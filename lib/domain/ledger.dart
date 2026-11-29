@@ -1,3 +1,5 @@
+import 'account_credit.dart';
+
 /// Values are signed integer paise; postings in a transaction must sum to zero.
 enum AccountKind { asset, liability, income, expense, equity }
 
@@ -19,12 +21,16 @@ class LedgerAccount {
     this.openingPaise = 0,
     this.icon = 'bank',
     this.colorValue,
+    this.cardDetails,
+    this.archived = false,
   });
   final String id, name, ownerId;
 
   /// Display hint: 'bank', 'cash', 'card', 'invest', 'gold' or 'loan'.
   final String icon;
   final int? colorValue;
+  final CardDetails? cardDetails;
+  final bool archived;
   final AccountKind kind;
   final Visibility visibility;
 
@@ -138,6 +144,47 @@ class LedgerTransaction {
       : (amountPaise * split!.myShareBps + 5000) ~/ 10000;
 }
 
+/// Signed expense shares. Distribute rounding for successive refunds against
+/// the cumulative amount so a full refund always offsets the original share.
+Map<LedgerTransaction, int> expenseShares(
+  Iterable<LedgerTransaction> transactions,
+) {
+  final result = <LedgerTransaction, int>{};
+  final refunds = <(String, String), List<LedgerTransaction>>{};
+  final originals = <(String, String), LedgerTransaction>{};
+  for (final t in transactions.where(
+    (t) => t.kind == TransactionKind.expense,
+  )) {
+    final original = t.refundOf;
+    if (original == null) {
+      originals[(t.workspaceId, t.id)] = t;
+      result[t] = t.mySharePaise;
+    } else {
+      (refunds[(t.workspaceId, original)] ??= []).add(t);
+    }
+  }
+  for (final entry in refunds.entries) {
+    final items = entry.value
+      ..sort((a, b) {
+        final byDate = a.date.compareTo(b.date);
+        return byDate == 0 ? a.id.compareTo(b.id) : byDate;
+      });
+    final bps =
+        originals[entry.key]?.split?.myShareBps ??
+        items.first.split?.myShareBps ??
+        10000;
+    var total = 0;
+    var allocated = 0;
+    for (final refund in items) {
+      total += refund.amountPaise;
+      final next = (total * bps + 5000) ~/ 10000;
+      result[refund] = allocated - next;
+      allocated = next;
+    }
+  }
+  return result;
+}
+
 /// A recorded repayment between linked partners. Not income or expense.
 class Settlement {
   const Settlement({
@@ -156,12 +203,14 @@ int netSharedBalance(
   Iterable<Settlement> settlements,
 ) {
   var net = 0;
-  for (final t in shared) {
+  final entries = shared.toList();
+  final shares = expenseShares(entries);
+  for (final t in entries) {
     final s = t.split;
     if (s == null || t.kind != TransactionKind.expense) continue;
     final sign = t.refundOf == null ? 1 : -1;
-    net +=
-        sign * (s.paidByMe ? t.amountPaise - t.mySharePaise : -t.mySharePaise);
+    final share = shares[t]!;
+    net += s.paidByMe ? sign * t.amountPaise - share : -share;
   }
   for (final s in settlements) {
     net += s.fromMe ? s.amountPaise : -s.amountPaise;
@@ -202,10 +251,12 @@ class MonthSummary {
 /// shared expenses count only the viewer's share.
 MonthSummary summarize(Iterable<LedgerTransaction> tx, DateTime month) {
   var income = 0, expense = 0;
-  for (final t in tx) {
+  final entries = tx.toList();
+  final shares = expenseShares(entries);
+  for (final t in entries) {
     if (t.date.year != month.year || t.date.month != month.month) continue;
     if (t.kind == TransactionKind.income) income += t.amountPaise;
-    if (t.kind == TransactionKind.expense) expense += t.spendingPaise;
+    expense += shares[t] ?? 0;
   }
   return MonthSummary(income, expense);
 }

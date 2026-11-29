@@ -23,7 +23,9 @@ int budgetSpent(
   DateTime month,
 ) {
   final period = budget.periodMonths <= 0 ? 1 : budget.periodMonths;
-  final total = transactions
+  final entries = transactions.toList();
+  final shares = expenseShares(entries);
+  final total = entries
       .where(
         (t) =>
             t.workspaceId == budget.workspaceId &&
@@ -33,6 +35,6 @@ int budgetSpent(
             (budget.category == null ||
                 t.category.toLowerCase() == budget.category!.toLowerCase()),
       )
-      .fold(0, (sum, t) => sum + t.spendingPaise);
+      .fold(0, (sum, t) => sum + (shares[t] ?? 0));
   return total < 0 ? 0 : total;
 }

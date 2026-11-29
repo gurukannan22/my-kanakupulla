@@ -181,7 +181,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
   DateTime _date = DateTime.now();
 
   List<LedgerAccount> _accounts(AppController app, bool shared) =>
-      app.repo.accountsFor(shared ? 'together' : 'me');
+      app.activeAccountsFor(shared ? 'together' : 'me');
 
   /// Picks a valid account id, defaulting to the first of the list.
   String? _pick(String? chosen, List<LedgerAccount> list, {String? not}) {
@@ -219,6 +219,17 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
       _ => TransactionKind.expense,
     };
     final list = _accounts(app, shared);
+    if ((_from != null && !list.any((a) => a.id == _from)) ||
+        (kind == TransactionKind.transfer &&
+            _to != null &&
+            !list.any((a) => a.id == _to))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Select an active account before saving.'),
+        ),
+      );
+      return;
+    }
     final account = _pick(_from, list);
     if (account == null) {
       ScaffoldMessenger.of(

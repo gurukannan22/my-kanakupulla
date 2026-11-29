@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
@@ -132,10 +133,10 @@ class PlannerScreen extends StatelessWidget {
                     !item.done)
                   TextButton(
                     onPressed: () async {
-                      final liabilities = app.accounts
+                      final liabilities = app.activeAccounts
                           .where((a) => a.kind == AccountKind.liability)
                           .toList();
-                      final assets = app.accounts
+                      final assets = app.activeAccounts
                           .where((a) => a.kind == AccountKind.asset)
                           .toList();
                       if (liabilities.isEmpty || assets.isEmpty) {
@@ -271,6 +272,8 @@ class PlanEditor extends StatefulWidget {
 }
 
 class _PlanEditorState extends State<PlanEditor> {
+  static const _receiptUnavailable =
+      'Receipt image unavailable. You can attach it again.';
   final form = GlobalKey<FormState>();
   late final title = TextEditingController(text: widget.existing?.title);
   String decimal(int? n) =>
@@ -285,13 +288,27 @@ class _PlanEditorState extends State<PlanEditor> {
   late DateTime date = widget.existing?.date ?? DateTime.now();
   late bool autoPost = widget.existing?.autoPost ?? false;
   late int interval = widget.existing?.interval ?? 0;
-  String? account, photo, record;
+  String? account, record;
+  String? _photo;
+  Uint8List? _photoBytes;
   DateTime? cycle;
+
+  void _setPhoto(String? encoded) {
+    _photo = encoded;
+    _photoBytes = null;
+    if (encoded == null) return;
+    try {
+      _photoBytes = base64Decode(encoded);
+    } on FormatException {
+      // An old attachment should not prevent editing its transaction notes.
+    }
+  }
+
   bool processing = false;
   @override
   void initState() {
     super.initState();
-    photo = widget.existing?.attachment;
+    _setPhoto(widget.existing?.attachment);
     record = widget.existing?.recordId;
     cycle = widget.existing?.cycleStart;
     account = widget.existing?.account;
@@ -324,7 +341,8 @@ class _PlanEditorState extends State<PlanEditor> {
       );
       if (!mounted) return;
       setState(() {
-        photo = base64Encode(bytes);
+        _photo = base64Encode(bytes);
+        _photoBytes = bytes;
         note.text = result.text;
       });
     } catch (_) {
@@ -360,9 +378,9 @@ class _PlanEditorState extends State<PlanEditor> {
         type != PlanType.warranty &&
         type != PlanType.shopping;
     final hasBasis = type == PlanType.investment || type == PlanType.loan;
-    final selected =
-        app.accounts.where((a) => a.id == account).firstOrNull ??
-        app.accounts.firstOrNull;
+    final selected = account == null || account!.isEmpty
+        ? app.activeAccounts.firstOrNull
+        : app.activeAccounts.where((a) => a.id == account).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(planLabels[type]!)),
       body: Form(
@@ -456,7 +474,7 @@ class _PlanEditorState extends State<PlanEditor> {
             if (type == PlanType.investment)
               DropdownButtonFormField<String>(
                 initialValue:
-                    app.accounts.any(
+                    app.activeAccounts.any(
                       (a) => a.id == account && a.icon == 'invest',
                     )
                     ? account
@@ -470,7 +488,9 @@ class _PlanEditorState extends State<PlanEditor> {
                     value: '',
                     child: Text('Track separately'),
                   ),
-                  for (final a in app.accounts.where((a) => a.icon == 'invest'))
+                  for (final a in app.activeAccounts.where(
+                    (a) => a.icon == 'invest',
+                  ))
                     DropdownMenuItem(
                       value: a.id,
                       child: Text(
@@ -488,7 +508,7 @@ class _PlanEditorState extends State<PlanEditor> {
                 initialValue: selected?.id,
                 decoration: const InputDecoration(labelText: 'Payment account'),
                 items: [
-                  for (final a in app.accounts)
+                  for (final a in app.activeAccounts)
                     DropdownMenuItem(
                       value: a.id,
                       child: Text(
@@ -499,7 +519,8 @@ class _PlanEditorState extends State<PlanEditor> {
                     ),
                 ],
                 onChanged: (v) => setState(() => account = v),
-                validator: (v) => v == null ? 'Add an account first' : null,
+                validator: (v) =>
+                    selected == null ? 'Choose an active account' : null,
               ),
             if (hasDate)
               ListTile(
@@ -532,8 +553,9 @@ class _PlanEditorState extends State<PlanEditor> {
                 onChanged: (v) => setState(() => autoPost = v),
               ),
             if (type == PlanType.bill)
-              DropdownButtonFormField(
+              DropdownButtonFormField<int>(
                 isExpanded: true,
+                key: const ValueKey('bill-interval'),
                 initialValue: interval,
                 items: [
                   for (final e in {
@@ -541,6 +563,10 @@ class _PlanEditorState extends State<PlanEditor> {
                     1: 'Monthly',
                     3: 'Quarterly',
                     12: 'Yearly',
+                    if (widget.existing case final previous?)
+                      if (!const {0, 1, 3, 12}.contains(previous.interval))
+                        previous.interval:
+                            '${previous.interval} months (existing)',
                   }.entries)
                     DropdownMenuItem(
                       value: e.key,
@@ -554,8 +580,14 @@ class _PlanEditorState extends State<PlanEditor> {
                 onChanged: (v) => setState(() => interval = v ?? 0),
               ),
             if (type == PlanType.receipt) ...[
-              if (photo != null)
-                Image.memory(base64Decode(photo!), height: 160),
+              if (_photoBytes case final bytes?)
+                Image.memory(
+                  bytes,
+                  height: 160,
+                  errorBuilder: (_, _, _) => const Text(_receiptUnavailable),
+                )
+              else if (_photo != null)
+                const Text(_receiptUnavailable),
               OutlinedButton(
                 onPressed: processing ? null : scan,
                 child: Text(
@@ -586,6 +618,19 @@ class _PlanEditorState extends State<PlanEditor> {
                   ? null
                   : () {
                       if (!form.currentState!.validate()) return;
+                      if (type == PlanType.investment &&
+                          account != null &&
+                          account!.isNotEmpty &&
+                          !app.activeAccounts.any((a) => a.id == account)) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Choose an active account or track separately.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       final old = widget.existing;
                       if (old != null && old.date != date) {
                         cancelReminder(old).catchError((_) {});
@@ -611,7 +656,7 @@ class _PlanEditorState extends State<PlanEditor> {
                               ? (account ?? '')
                               : (selected?.id ?? ''),
                           done: old?.done ?? false,
-                          attachment: photo,
+                          attachment: _photo,
                           recordId: record,
                           cycleStart: cycle,
                         ),
@@ -666,8 +711,10 @@ class ReportsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     String amount(int paise) => app.showBalance ? planAmount(paise) : '₹ ••••';
+    final transactions = app.transactions;
+    final shares = expenseShares(transactions);
     final months = {
-      for (final t in app.transactions) DateTime(t.date.year, t.date.month),
+      for (final t in transactions) DateTime(t.date.year, t.date.month),
     }.toList()..sort((a, b) => b.compareTo(a));
     return SubPage(
       eyebrow: 'Reports',
@@ -721,8 +768,8 @@ class ReportsScreen extends StatelessWidget {
               )) {
                 categories.update(
                   t.category,
-                  (v) => v + t.spendingPaise,
-                  ifAbsent: () => t.spendingPaise,
+                  (v) => v + (shares[t] ?? 0),
+                  ifAbsent: () => (shares[t] ?? 0),
                 );
               }
               return Card(

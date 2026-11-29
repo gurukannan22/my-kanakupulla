@@ -175,6 +175,7 @@ class _BudgetEditorState extends State<BudgetEditor> {
           const SizedBox(height: 14),
           DropdownButtonFormField<int>(
             isExpanded: true,
+            key: const ValueKey('budget-period'),
             initialValue: period,
             decoration: const InputDecoration(labelText: 'Budget period'),
             items: [
@@ -182,6 +183,10 @@ class _BudgetEditorState extends State<BudgetEditor> {
                 1: 'Monthly',
                 3: 'Quarterly',
                 12: 'Yearly',
+                if (!const {1, 3, 12}.contains(widget.existing?.periodMonths) &&
+                    widget.existing != null)
+                  widget.existing!.periodMonths:
+                      '${widget.existing!.periodMonths} months (existing)',
               }.entries)
                 DropdownMenuItem(
                   value: e.key,

@@ -83,20 +83,19 @@ flowchart TD
     leave --> private
     more --> prefs["Settings & privacy"]
     prefs --> device["Hide balances, use device unlock, or sign out"]
-    prefs --> data["Export CSV, manage encrypted backups,<br/>or opt in to encrypted personal sync"]
-    prefs --> erase["Confirm before erasing the local book"]
+    prefs --> data["Export activity CSV or view transaction history"]
 ```
 
 ## What works today
 
 | Area | Implemented | Still to verify or build |
 | --- | --- | --- |
-| Personal book | Android offline mode, Google sign-in code, device storage, manual entries, accounts, transaction filters, labels, and refunds | End-to-end sign-in and restore on the intended phones |
+| Personal book | Android offline mode, Google sign-in code, device storage, manual entries, accounts, transaction filters, labels, and refunds | End-to-end sign-in and device persistence on the intended phones; durable replacement before removing the device book |
 | SMS | On-device scan, review queue, and optional scan on app open. Detected entries still need approval or matching | Automatically save eligible alerts without routine confirmation, assign them to the right account, and test permission and duplicate handling on both phones |
 | Statements | Preview supported files; link exact candidates; correct an existing same-day private SMS expense when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances and issuer layouts, and more Android coverage |
 | Planning | Categories, reports, goals, budgets, bills, templates, and additional planning tools | Validate the routine on real devices with synthetic test data first |
 | Together | Opt-in pairing, shared expenses and splits, partial settlements, shared budgets and goals, and optional summaries | Two-device pairing, access and unlinking checks before relying on live sharing |
-| Privacy | Personal data stays separate from shared records. CSV export, encrypted backups, device lock, and optional encrypted private sync are implemented | Verify real-device behavior and sync before relying on them |
+| Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV export stay available; personal backup and sync controls are hidden | Verify on Android and decide the storage and security model before retiring device persistence |
 | MCP | A no-hosting-cost [local companion is available on a separate development branch](https://github.com/gurukannan22/my-kanakupulla/blob/dot/local-mcp/docs/mcp.md) | Not on `main`. It does not provide live phone access, Together access, or automatic SMS capture |
 
 ### Correct an account balance
@@ -109,10 +108,24 @@ Open an account from **Home** or **More → Accounts** and tap the pencil next t
 - **Change opening balance** changes the starting balance and shifts past balance
   totals without rewriting any entries or creating a new one.
 
+### Credit cards and account records
+
+Edit a credit card to set an optional credit limit, a due date, and a low
+available-credit threshold. The due date and threshold are shown in the app;
+they do not enable notifications. The amount owed and estimated available
+credit are two views of the same signed balance, not additional transactions.
+
+Account Detail offers 7D, 30D, 12W, 6M, 1Y and All filters. These change only
+which account records are shown, not its balance. Archived accounts stay
+under **More → Accounts → Archived**. They keep their balance and history
+but no longer appear for new entries. A statement can still be matched to an
+archived account by deliberately selecting it during review.
+
 ### Supported statement files
 
 CSV and the first sheet of XLSX use the columns `Date`, `Description` and
-`Amount`. Use `YYYY-MM-DD` and a negative amount for expenses. On Android,
+`Amount`. An optional `Transaction ID` column helps match repeat imports
+across overlapping files. Use `YYYY-MM-DD` and a negative amount for expenses. On Android,
 text PDFs are supported when each row contains a date, description, and
 signed amount. Scanned or password-protected statements currently need a
 different export. Receipt OCR is a separate feature.
@@ -142,7 +155,7 @@ align with calendar months.
 │   ├── main.dart            Flutter entry point and application shell
 │   ├── app_state.dart       Ledger, app state and workflow coordination
 │   ├── auth/                Google sign-in and session logic
-│   ├── data/                Storage, backup/sync, SMS, statement parsing and Supabase
+│   ├── data/                Device persistence, SMS, statement parsing and backend adapters
 │   ├── domain/              Ledger, money, budgets, pairing and planning models
 │   ├── ui/screens/          Home, activity, goals, import, sharing and settings
 │   └── supabase_config.dart Backend build configuration
@@ -184,16 +197,16 @@ flutter test
 flutter test test/statement_correction_test.dart
 ```
 
-The statement correction change passed all 41 local Flutter tests at the
-revision it was added to `main`. They use invented data; they are not proof
-of a real-device or Supabase integration run. Run these separately when you
+Local Flutter tests use invented data. They are not proof of a real-device
+or Supabase integration run. Run these separately when you
 have the appropriate development environment:
 
 ```sh
 flutter test -d <android-device-id> integration_test/android_features_test.dart
 (cd android && ./gradlew :app:testDebugUnitTest)
 flutter build apk --debug
-# Use only a disposable, migrated development database.
+# On a disposable database, install the migrations and staged settlement SQL first.
+# Then verify with:
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_finance.sql
 ```
 

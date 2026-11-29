@@ -215,7 +215,17 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
                     const Divider(),
                     DetailRow('Paid by', split.paidByMe ? 'You' : 'Partner'),
                     const Divider(),
-                    DetailRow('Your share', money(t.mySharePaise)),
+                    DetailRow(
+                      'Your share',
+                      money(
+                        (expenseShares(
+                                  AppScope.of(context).repo
+                                      .transactionsFor(t.workspaceId),
+                                )[t] ??
+                                t.spendingPaise)
+                            .abs(),
+                      ),
+                    ),
                   ],
                 ],
               ),

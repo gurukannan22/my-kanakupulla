@@ -12,12 +12,12 @@ class DebtsScreen extends StatelessWidget {
   const DebtsScreen({super.key});
 
   Future<void> _addDebt(BuildContext context, AppController app) async {
-    final personCtrl = TextEditingController();
-    final amountCtrl = TextEditingController();
-    final noteCtrl = TextEditingController();
+    var personInput = '';
+    var amountInput = '';
+    var noteInput = '';
     var kind = DebtKind.lent;
-    var postToAccount = app.accounts.isNotEmpty;
-    String? accountId = app.accounts.firstOrNull?.id;
+    var postToAccount = app.activeAccounts.isNotEmpty;
+    String? accountId = app.activeAccounts.firstOrNull?.id;
     DateTime? dueDate;
     final key = GlobalKey<FormState>();
 
@@ -55,14 +55,14 @@ class DebtsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
-                    controller: personCtrl,
+                    onChanged: (text) => personInput = text,
                     decoration: const InputDecoration(labelText: 'Person'),
                     validator: (s) =>
                         (s ?? '').trim().isEmpty ? 'Enter a name' : null,
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
-                    controller: amountCtrl,
+                    onChanged: (text) => amountInput = text,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
@@ -76,7 +76,7 @@ class DebtsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
-                    controller: noteCtrl,
+                    onChanged: (text) => noteInput = text,
                     decoration: const InputDecoration(
                       labelText: 'Description / Note',
                     ),
@@ -105,7 +105,7 @@ class DebtsScreen extends StatelessWidget {
                       if (d != null && c.mounted) setState(() => dueDate = d);
                     },
                   ),
-                  if (app.accounts.isNotEmpty) ...[
+                  if (app.activeAccounts.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
@@ -120,7 +120,7 @@ class DebtsScreen extends StatelessWidget {
                         initialValue: accountId,
                         decoration: const InputDecoration(labelText: 'Account'),
                         items: [
-                          for (final a in app.accounts)
+                          for (final a in app.activeAccounts)
                             DropdownMenuItem(
                               value: a.id,
                               child: Text(
@@ -152,12 +152,9 @@ class DebtsScreen extends StatelessWidget {
         ),
       ),
     );
-    final person = personCtrl.text.trim();
-    final paise = parseRupees(amountCtrl.text);
-    final note = noteCtrl.text.trim();
-    personCtrl.dispose();
-    amountCtrl.dispose();
-    noteCtrl.dispose();
+    final person = personInput.trim();
+    final paise = parseRupees(amountInput);
+    final note = noteInput.trim();
 
     if (save == true && paise != null && context.mounted) {
       app.addDebt(
@@ -182,18 +179,22 @@ class DebtsScreen extends StatelessWidget {
     AppController app,
     Debt debt,
   ) async {
-    final amountCtrl = TextEditingController(
-      text:
-          '${debt.remainingPaise ~/ 100}.${(debt.remainingPaise % 100).toString().padLeft(2, '0')}',
-    );
-    var updateAccount = app.accounts.isNotEmpty;
-    String? accountId = debt.accountId ?? app.accounts.firstOrNull?.id;
+    var amountInput =
+        '${debt.remainingPaise ~/ 100}.${(debt.remainingPaise % 100).toString().padLeft(2, '0')}';
+    var updateAccount = app.activeAccounts.isNotEmpty;
+    String? accountId = debt.accountId == null
+        ? app.activeAccounts.firstOrNull?.id
+        : app.activeAccounts
+              .where((a) => a.id == debt.accountId)
+              .firstOrNull
+              ?.id;
     final key = GlobalKey<FormState>();
 
     final save = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setState) => AlertDialog(
+          scrollable: true,
           insetPadding: const EdgeInsets.symmetric(
             horizontal: 18,
             vertical: 20,
@@ -209,7 +210,8 @@ class DebtsScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextFormField(
-                  controller: amountCtrl,
+                  initialValue: amountInput,
+                  onChanged: (text) => amountInput = text,
                   autofocus: true,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -226,7 +228,7 @@ class DebtsScreen extends StatelessWidget {
                     return null;
                   },
                 ),
-                if (app.accounts.isNotEmpty) ...[
+                if (app.activeAccounts.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -241,7 +243,7 @@ class DebtsScreen extends StatelessWidget {
                       initialValue: accountId,
                       decoration: const InputDecoration(labelText: 'Account'),
                       items: [
-                        for (final a in app.accounts)
+                        for (final a in app.activeAccounts)
                           DropdownMenuItem(
                             value: a.id,
                             child: Text(
@@ -252,6 +254,11 @@ class DebtsScreen extends StatelessWidget {
                           ),
                       ],
                       onChanged: (v) => setState(() => accountId = v),
+                      validator: (v) =>
+                          updateAccount &&
+                              !app.activeAccounts.any((a) => a.id == v)
+                          ? 'Choose an active account'
+                          : null,
                     ),
                 ],
               ],
@@ -272,10 +279,22 @@ class DebtsScreen extends StatelessWidget {
         ),
       ),
     );
-    final amount = parseRupees(amountCtrl.text);
-    amountCtrl.dispose();
+    final amount = parseRupees(amountInput);
     if (save == true && amount != null && context.mounted) {
-      app.repayDebt(debt, amount, accountId: updateAccount ? accountId : null);
+      final saved = app.repayDebt(
+        debt,
+        amount,
+        accountId: updateAccount ? accountId : null,
+      );
+      if (!saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'This debt or account changed. Open repayment again.',
+            ),
+          ),
+        );
+      }
     }
   }
 
