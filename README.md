@@ -1,52 +1,192 @@
 # Kanakupulla
 
-Kanakupulla is an Android-first Flutter app for personal and couples finances in INR. Continue without an account to start a private book on the device. A signed-in account has its own book. Both start with an empty cash account.
+Kanakupulla is an Android-first Flutter app for managing personal and shared
+money in INR. It is designed for two people who want to understand where
+their money goes, save more, and plan what they can put toward their goals.
 
-## Run on Android
+## The problem
 
-Use the Flutter SDK specified by the Dart constraint in `pubspec.yaml`, Android SDK 37, and a device or emulator running API 24 or later.
+Bank SMS alerts arrive quickly, but they can be incomplete, show a different
+amount from the final charge, or miss fees. Statements have the posted
+figures, but going through them manually every month is slow. A couple
+also needs a way to share the expenses they choose without sharing their
+entire bank history.
+
+The intended routine is simple: **log eligible expenses from SMS during the
+month, then reconcile them against each bank or card statement at month-end**.
+Normal alerts should not need a tap every time. Keep uncertain entries for
+review. Keep personal records private and enable **Together** only by choice.
+
+## User journey
+
+These diagrams follow the whole app, from first open to month-end review and
+privacy settings. Solid arrows show paths implemented in the app. Dashed arrows
+call out planned paths.
+
+### 1. Open the app and find your way around
+
+```mermaid
+flowchart TD
+    open([Open Kanakupulla]) --> unlock["Unlock if device lock is on"]
+    unlock --> entry{"How will you start?"}
+    entry -->|Offline| offline["Continue without an account"]
+    entry -->|Online| signin["Sign in with Google"]
+    offline --> book["Your private book"]
+    signin --> book
+    book --> setup["Start with Cash or add bank and card accounts"]
+    setup --> home["Home: balances, spending, and savings"]
+    home --> activity["Activity<br/>Search, edit, label, and refund"]
+    home --> add["Add a transaction<br/>Income, expense, or transfer"]
+    home --> goals["Goals<br/>Create and contribute"]
+    home --> more["More<br/>Reviews, planning, Together, and settings"]
+```
+
+### 2. Log activity and reconcile at month-end
+
+```mermaid
+flowchart TD
+    track{"How did the transaction arrive?"}
+    track -->|Manual| manual["Add income, expense, or transfer"]
+    track -->|Bank SMS| sms["Allow on-device scan and select the account"]
+    sms --> review["Today: approve or match the detected entry"]
+    sms -.-> auto["Planned: auto-log eligible alerts as provisional"]
+    auto -.-> uncertain["Planned: send uncertain alerts to review"]
+    manual --> ledger["You: personal ledger"]
+    review --> ledger
+    auto -.-> ledger
+    ledger -->|Month-end| upload["More → Statement review<br/>Choose the account and upload its statement"]
+    upload --> preview["Preview parsed rows and compare each with the ledger"]
+    preview -.-> faster["Planned: confirm reliable matches automatically"]
+    preview --> duplicate{"Row already imported?"}
+    duplicate -->|Yes| skip["Skip it"]
+    duplicate -->|No| exact{"Same account, amount, and date?"}
+    exact -->|Yes| link["Review and link the existing entry"]
+    exact -->|No| changed{"Same SMS expense with a different amount?"}
+    changed -->|Yes| correct["Choose the original charge<br/>Compare both amounts and confirm"]
+    changed -->|No| missing["Add if missing; leave unapproved if unsure"]
+    link --> audit["Update the ledger and keep private history"]
+    correct --> audit
+    missing -->|If approved| audit
+```
+
+### 3. Plan, share by choice, and manage privacy
+
+```mermaid
+flowchart TD
+    more["More"] --> planning["Planning tools<br/>Accounts, budgets, bills, reports, receipts, cards, debt, and investments"]
+    more --> pair{"Use Together?"}
+    pair -->|No| private["Stay in your personal book"]
+    pair -->|Yes| invite["Sign in and create or enter an invite code"]
+    invite --> shared["Together<br/>Shared expenses, splits, budgets, and goals"]
+    shared --> settle["Record a repayment or share a monthly summary"]
+    shared --> leave["Leave Together"]
+    leave --> private
+    more --> prefs["Settings & privacy"]
+    prefs --> device["Hide balances, use device unlock, or sign out"]
+    prefs --> data["Export CSV, manage encrypted backups,<br/>or opt in to encrypted personal sync"]
+    prefs --> erase["Confirm before erasing the local book"]
+```
+
+## What works today
+
+| Area | Implemented | Still to verify or build |
+| --- | --- | --- |
+| Personal book | Android offline mode, Google sign-in code, device storage, manual entries, accounts, transaction filters, labels, and refunds | End-to-end sign-in and restore on the intended phones |
+| SMS | On-device scan, review queue, and optional scan on app open. Detected entries still need approval or matching | Automatically save eligible alerts without routine confirmation, assign them to the right account, and test permission and duplicate handling on both phones |
+| Statements | Preview supported files; link exact candidates; correct an existing same-day private SMS expense when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances and issuer layouts, and more Android coverage |
+| Planning | Categories, reports, goals, budgets, bills, templates, and additional planning tools | Validate the routine on real devices with synthetic test data first |
+| Together | Opt-in pairing, shared expenses and splits, partial settlements, shared budgets and goals, and optional summaries | Two-device pairing, access and unlinking checks before relying on live sharing |
+| Privacy | Personal data stays separate from shared records. CSV export, encrypted backups, device lock, and optional encrypted private sync are implemented | Verify real-device behavior and sync before relying on them |
+| MCP | A no-hosting-cost [local companion is available on a separate development branch](https://github.com/gurukannan22/my-kanakupulla/blob/dot/local-mcp/docs/mcp.md) | Not on `main`. It does not provide live phone access, Together access, or automatic SMS capture |
+
+### Supported statement files
+
+CSV and the first sheet of XLSX use the columns `Date`, `Description` and
+`Amount`. Use `YYYY-MM-DD` and a negative amount for expenses. On Android,
+text PDFs are supported when each row contains a date, description, and
+signed amount. Scanned or password-protected statements currently need a
+different export. Receipt OCR is a separate feature.
+
+```csv
+Date,Description,Amount
+2026-11-14,Dinner,-620
+```
+
+Example with invented data: an SMS claims ₹640 and the statement posts ₹620.
+In **More → Statement review**, choose the matching account, select
+**Correct existing expense**, compare the two values, and confirm. The ledger
+keeps one ₹620 expense. Importing the same row again does not create a
+duplicate. Use the statement's actual dates; credit card cycles do not always
+align with calendar months.
+
+## Repository layout
+
+```text
+.
+├── android/                 Gradle, app manifest, native Android features and tests
+│   └── app/src/             SMS parsing, PDF extraction, resources and test code
+├── assets/brand/            App artwork
+├── docs/                   Architecture and development backlog
+├── integration_test/       Android flows, persistence, PDF extraction and receipt OCR
+├── lib/
+│   ├── main.dart            Flutter entry point and application shell
+│   ├── app_state.dart       Ledger, app state and workflow coordination
+│   ├── auth/                Google sign-in and session logic
+│   ├── data/                Storage, backup/sync, SMS, statement parsing and Supabase
+│   ├── domain/              Ledger, money, budgets, pairing and planning models
+│   ├── ui/screens/          Home, activity, goals, import, sharing and settings
+│   └── supabase_config.dart Backend build configuration
+├── supabase/
+│   ├── migrations/          Ordered PostgreSQL schema and access rules
+│   └── tests/               Shared-finance database regression checks
+├── test/                   Flutter unit and widget tests
+├── tool/                   Development utilities
+└── pubspec.yaml            Dart, Flutter and package settings
+```
+
+See [architecture and privacy](docs/architecture.md) and the
+[development backlog](docs/backlog.md).
+
+## Run locally
+
+Use Flutter 3.47.6 / Dart 3.13.5 (the SDK revision recorded in `.metadata`), Android SDK 37, and an Android device or emulator at
+API 24 or later. Install dependencies, select a target, and launch:
 
 ```sh
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter devices
-flutter run -d emulator-5554
+flutter run -d <device-id>
 ```
 
-Google sign-in requires an Android OAuth client for the app’s package and signing fingerprint, the matching Google provider in Supabase, and the web client ID at build time.
+Choose **Continue without account** to try the private book without setting
+up Google sign-in. To test authenticated features, apply the SQL migrations
+in order to a development Supabase project and configure its Google provider.
+The Android OAuth client must match the app package and the signing
+fingerprint. Pass the development Supabase URL, publishable key and web
+client ID at build time using `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and
+`GOOGLE_WEB_CLIENT_ID`. Do not put service-role keys in the app or this repo.
 
-```sh
-flutter run --dart-define=GOOGLE_WEB_CLIENT_ID=your-web-client-id
-```
-
-## Where to find things
-
-| Screen | What you can do |
-| --- | --- |
-| Home | Inspect ledger balances, six month-end balances, income, spending, goals and category breakdowns. |
-| Activity | Add income, expenses and transfers. Search, filter, edit, label, categorize selected records, record refunds and review changes. |
-| Goals | Set a target amount and optional date. Tap a goal to contribute. |
-| More → Accounts and Budgets | Create accounts and edit their names and opening balances. Track monthly, quarterly and annual spending limits. |
-| More → Bills and planning tools | Record scheduled expenses, choose automatic posting on app open, schedule reminders, use expense templates and category rules, track cards, debt, investments, warranties and shopping. Open Reports for category totals and a 30-day projection. |
-| More → SMS review or Statement review | Choose an account and review each line. You can match an exact amount or confirm a different amount against an existing same-day SMS expense. |
-| More → Receipts | Attach a photo, review recognized text and associate the receipt with a transaction. |
-| Together | Invite a signed-in partner, choose payer and split, set shared limits and goals, share a monthly summary, or record a partial settlement. |
-| More → Settings & privacy → Data and display | Customize Home, enable device unlock, export activity, manage encrypted backups, and opt into private cross-device sync. |
-
-## Supported statement layouts
-
-CSV and the first sheet of an XLSX workbook require `Date`, `Description` and `Amount` headers. Dates use YYYY-MM-DD. A negative amount means spending. Android can also read text PDFs that place a date, description and signed amount on the same line. Unsupported layouts require conversion. Scanned statement PDFs and password-protected documents currently require a different input file. Receipt OCR is a separate image workflow.
-
-## Backend and verification
-
-Apply the repository migrations in order to a development Supabase project before testing authenticated features. The second migration provides pairing limits, shared budgets and summaries, and encrypted sync and backup storage. The private book can run offline. See [architecture](docs/architecture.md) and [release checks](docs/backlog.md).
+## Test
 
 ```sh
 flutter analyze
 flutter test
-flutter test -d emulator-5554 integration_test/android_features_test.dart
-(cd android && ./gradlew :app:testDebugUnitTest)
-flutter build apk --debug
+flutter test test/statement_correction_test.dart
 ```
 
-The database regression script at `supabase/tests/shared_finance.sql` uses synthetic users inside a rolled-back transaction. Run it with `psql -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_finance.sql` against a disposable migrated database.
+The statement correction change passed all 41 local Flutter tests at the
+revision it was added to `main`. They use invented data; they are not proof
+of a real-device or Supabase integration run. Run these separately when you
+have the appropriate development environment:
 
+```sh
+flutter test -d <android-device-id> integration_test/android_features_test.dart
+(cd android && ./gradlew :app:testDebugUnitTest)
+flutter build apk --debug
+# Use only a disposable, migrated development database.
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_finance.sql
+```
+
+This is a private, low-maintenance project for two people. Use synthetic data
+in tests, keep real statements and credentials out of Git, and avoid adding
+required paid services.
