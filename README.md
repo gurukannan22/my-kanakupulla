@@ -27,7 +27,7 @@ flutter run --dart-define=GOOGLE_WEB_CLIENT_ID=your-web-client-id
 | Goals | Set a target amount and optional date. Tap a goal to contribute. |
 | More → Accounts and Budgets | Create accounts and edit their names and opening balances. Track monthly, quarterly and annual spending limits. |
 | More → Bills and planning tools | Record scheduled expenses, choose automatic posting on app open, schedule reminders, use expense templates and category rules, track cards, debt, investments, warranties and shopping. Open Reports for category totals and a 30-day projection. |
-| More → SMS review or Statement review | Choose an account, preview candidates and approve or match each line. |
+| More → SMS review or Statement review | Choose an account and review each line. You can match an exact amount or confirm a different amount against an existing same-day SMS expense. |
 | More → Receipts | Attach a photo, review recognized text and associate the receipt with a transaction. |
 | Together | Invite a signed-in partner, choose payer and split, set shared limits and goals, share a monthly summary, or record a partial settlement. |
 | More → Settings & privacy → Data and display | Customize Home, enable device unlock, export activity, manage encrypted backups, and opt into private cross-device sync. |

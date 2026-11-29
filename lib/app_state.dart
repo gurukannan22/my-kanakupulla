@@ -57,6 +57,64 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  bool hasImportedRecord(String key) =>
+      matchedImports.containsKey(key) ||
+      repo.transactionsFor('me').any((record) => record.id == key);
+
+  /// Offer only same-day SMS expenses in the chosen private account.
+  /// SMS records do not carry a merchant label, so the user must choose.
+  List<LedgerTransaction> statementCorrectionCandidates(
+    StatementLine line,
+    LedgerAccount account,
+  ) {
+    if (line.signed >= 0 ||
+        account.visibility != Visibility.private ||
+        !repo.accountsFor('me').any((a) => a.id == account.id) ||
+        hasImportedRecord(line.entry('me', account, '').id)) {
+      return const [];
+    }
+    return repo.transactionsFor('me').where((record) {
+      final date = record.date.toLocal();
+      return record.id.startsWith('import-${account.id}-sms-') &&
+          record.visibility == Visibility.private &&
+          record.kind == TransactionKind.expense &&
+          record.split == null &&
+          record.refundOf == null &&
+          record.postings.length == 2 &&
+          record.postings.first.accountId == account.id &&
+          record.postings.first.amountPaise < 0 &&
+          record.postings.first.amountPaise != line.signed &&
+          record.postings.last.accountId == 'expense' &&
+          date.year == line.date.year &&
+          date.month == line.date.month &&
+          date.day == line.date.day &&
+          !matchedImports.containsValue(record.id) &&
+          refundable(record) == record.amountPaise;
+    }).toList();
+  }
+
+  /// Updates the original expense and remembers this statement row's key.
+  /// Both the original postings and the approved statement row are audited.
+  bool correctStatementExpense(
+    StatementLine line,
+    LedgerAccount account,
+    LedgerTransaction record,
+    String source,
+  ) {
+    if (!statementCorrectionCandidates(line, account).contains(record)) {
+      return false;
+    }
+    final imported = line.entry('me', account, source);
+    final corrected = record.revised(
+      amount: -line.signed,
+      status: RecordStatus.verified,
+    );
+    matchedImports[imported.id] = record.id;
+    audit('me', 'Statement evidence · $source', imported);
+    revise(record, corrected);
+    return true;
+  }
+
   bool autoSms=false;
   List<StatementLine> smsCandidates=[];
   void setSmsReview(bool enabled,List<StatementLine> candidates){

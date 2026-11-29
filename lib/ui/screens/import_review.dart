@@ -5,13 +5,16 @@ import 'package:file_picker/file_picker.dart';
 
 import '../../app_state.dart';
 import '../../data/statements.dart';
+import '../../domain/ledger.dart' hide Visibility;
 import '../theme.dart';
 import '../widgets.dart';
 import '../../data/sms_review.dart';
 
 class ImportReview extends StatefulWidget {
-  const ImportReview({super.key, this.sms = false});
+  const ImportReview({super.key, this.sms = false, this.loadStatement});
   final bool sms;
+  final Future<({List<StatementLine> lines, String source})?> Function()?
+  loadStatement;
   @override
   State<ImportReview> createState() => _ImportReviewState();
 }
@@ -29,34 +32,19 @@ class _ImportReviewState extends State<ImportReview> {
     });
     try {
       if (widget.sms) {
-        lines=await readSmsCandidates(askPermission:true);
-        if(!mounted)return false;
-        final app=AppScope.of(context);app.setSmsReview(app.autoSms,lines);
+        lines = await readSmsCandidates(askPermission: true);
+        if (!mounted) return false;
+        final app = AppScope.of(context);
+        app.setSmsReview(app.autoSms, lines);
         source = 'SMS';
       } else {
-        final file = await FilePicker.pickFile(
-          type: FileType.custom,
-          allowedExtensions: ['csv', 'xlsx', 'pdf'],
-        );
-        if (file == null) return false;
-        if ((await file.length() ?? 8000001) > 8000000) {
-          throw const FormatException('Choose a file smaller than 8 MB.');
-        }
-        final ext = file.extension?.toLowerCase() ?? '';
-        final bytes = await file.readAsBytes();
-        if (ext == 'pdf') {
-          final text = await const MethodChannel('kanakupulla/pdf')
-              .invokeMethod<String>('extract', bytes);
-          lines = parsePdfText(text ?? '');
-        } else {
-          lines = await compute((data) => parseStatement(data.$1, data.$2), (
-            ext,
-            bytes,
-          ));
-        }
-        source = file.name;
+        final statement = await (widget.loadStatement ?? _pickStatement)();
+        if (statement == null || !mounted) return false;
+        lines = statement.lines;
+        source = statement.source;
       }
-      if (lines.isEmpty) error = 'No supported transactions found.';return true;
+      if (lines.isEmpty) error = 'No supported transactions found.';
+      return true;
     } on FormatException catch (e) {
       error = e.message;
     } on PlatformException catch (e) {
@@ -71,6 +59,100 @@ class _ImportReviewState extends State<ImportReview> {
     return false;
   }
 
+  Future<({List<StatementLine> lines, String source})?> _pickStatement() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['csv', 'xlsx', 'pdf'],
+    );
+    if (file == null) return null;
+    if ((await file.length() ?? 8000001) > 8000000) {
+      throw const FormatException('Choose a file smaller than 8 MB.');
+    }
+    final ext = file.extension?.toLowerCase() ?? '';
+    final bytes = await file.readAsBytes();
+    final List<StatementLine> parsed;
+    if (ext == 'pdf') {
+      final text = await const MethodChannel('kanakupulla/pdf')
+          .invokeMethod<String>('extract', bytes);
+      parsed = parsePdfText(text ?? '');
+    } else {
+      parsed = await compute((data) => parseStatement(data.$1, data.$2), (
+        ext,
+        bytes,
+      ));
+    }
+    return (lines: parsed, source: file.name);
+  }
+
+  Future<void> _reviewCorrection(
+    AppController app,
+    StatementLine line,
+    LedgerAccount account,
+    List<LedgerTransaction> candidates,
+  ) async {
+    final statementSource = source;
+    final record = await showDialog<LedgerTransaction>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Correct existing expense'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 16),
+            child: Text('Choose the SMS expense for this statement row.'),
+          ),
+          for (final candidate in candidates)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, candidate),
+              child: Text(
+                '${candidate.title} · '
+                '${TimeOfDay.fromDateTime(candidate.date.toLocal()).format(context)} · '
+                '${money(candidate.amountPaise, showPaise: true)}',
+              ),
+            ),
+        ],
+      ),
+    );
+    if (record == null || !mounted) return;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm amount correction'),
+        content: Text(
+          '${line.description} · ${dayMonth(line.date)}\n'
+          'Recorded SMS: ${money(record.amountPaise, showPaise: true)}\n'
+          'Posted statement: ${money(-line.signed, showPaise: true)}\n\n'
+          'The existing expense will be updated. No new expense will be added.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Confirm correction'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+    final corrected = app.correctStatementExpense(
+      line,
+      account,
+      record,
+      statementSource,
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          corrected
+              ? 'Expense corrected.'
+              : 'This record changed. Review the statement again.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -79,7 +161,7 @@ class _ImportReviewState extends State<ImportReview> {
         accounts.where((a) => a.id == account).firstOrNull ??
         accounts.firstOrNull;
     final entries = app.repo.transactionsFor('me');
-    final shown=widget.sms?app.smsCandidates:lines;
+    final shown = widget.sms ? app.smsCandidates : lines;
     return SubPage(
       eyebrow: 'Personal records',
       title: widget.sms ? 'Review bank messages' : 'Review a statement',
@@ -108,70 +190,117 @@ class _ImportReviewState extends State<ImportReview> {
                 : 'Choose statement',
           ),
         ),
-        if(widget.sms)SwitchListTile(title:const Text('Check for new alerts when I open the app'),value:app.autoSms,onChanged:busy?null:(on)async{if(!on){app.setSmsReview(false,[]);return;}final ok=await read();if(context.mounted&&ok)app.setSmsReview(true,lines);}),
-        if (error != null) Notice(error!),
-        for (final line in shown)
-          Builder(
-            builder: (_) {
-              final tx = line.entry('me', selected!, widget.sms?'SMS':source);
-              final exact =
-                  (widget.sms&&app.smsRecorded(line)) || entries.any((e) => e.id == tx.id) ||
-                  app.matchedImports.containsKey(tx.id);
-              final candidates = entries
-                  .where(
-                    (e) =>
-                        e.postings.first.accountId == selected.id &&
-                        e.postings.first.amountPaise == line.signed &&
-                        DateUtils.isSameDay(e.date, line.date),
-                  )
-                  .toList();
-              final possible = candidates.isNotEmpty;
-              return Card(
-                child: ListTile(
-                  title: Text(line.description),
-                  subtitle: Text(
-                    '${dayMonth(line.date)} · ${money(line.signed, showPaise: true)}${possible && !exact ? ' · Possible match' : ''}',
-                  ),
-                  onTap: !possible || exact
-                      ? null
-                      : () async {
-                          final chosen = await showDialog<String>(
-                            context: context,
-                            builder: (c) => SimpleDialog(
-                              title: const Text('Match existing record'),
-                              children: [
-                                for (final t in candidates)
-                                  SimpleDialogOption(
-                                    onPressed: () => Navigator.pop(c, t.id),
-                                    child: Text('${t.title} · ${t.category}'),
-                                  ),
-                              ],
-                            ),
-                          );
-                          final match = candidates
-                              .where((e) => e.id == chosen)
-                              .firstOrNull;
-                          if (match != null && context.mounted) {
-                            app.matchImport(tx.id, match, widget.sms?'SMS':source);
-                          }
-                        },
-                  trailing: exact
-                      ? const Icon(Icons.check)
-                      : TextButton(
-                          onPressed: () {
-                            if (app.repo
-                                .transactionsFor('me')
-                                .any((e) => e.id == tx.id)) {
-                              return;
-                            }
-                            app.addTransaction(tx);
-                          },
-                          child: Text(possible ? 'Add separately' : 'Approve'),
-                        ),
-                ),
-              );
-            },
+        if (widget.sms)
+          SwitchListTile(
+            title: const Text('Check for new alerts when I open the app'),
+            value: app.autoSms,
+            onChanged: busy
+                ? null
+                : (on) async {
+                    if (!on) {
+                      app.setSmsReview(false, []);
+                      return;
+                    }
+                    final ok = await read();
+                    if (context.mounted && ok) app.setSmsReview(true, lines);
+                  },
           ),
+        if (error != null) Notice(error!),
+        if (selected != null)
+          for (final line in shown)
+            Builder(
+              builder: (_) {
+                final tx = line.entry(
+                  'me',
+                  selected,
+                  widget.sms ? 'SMS' : source,
+                );
+                final exact =
+                    (widget.sms && app.smsRecorded(line)) ||
+                    app.hasImportedRecord(tx.id);
+                final corrections = widget.sms || exact
+                    ? const <LedgerTransaction>[]
+                    : app.statementCorrectionCandidates(line, selected);
+                final candidates = entries
+                    .where(
+                      (e) =>
+                          e.postings.first.accountId == selected.id &&
+                          e.postings.first.amountPaise == line.signed &&
+                          DateUtils.isSameDay(e.date, line.date),
+                    )
+                    .toList();
+                final possible = candidates.isNotEmpty;
+                return Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ListTile(
+                        title: Text(line.description),
+                        subtitle: Text(
+                          '${dayMonth(line.date)} · ${money(line.signed, showPaise: true)}${possible && !exact ? ' · Possible match' : ''}',
+                        ),
+                        onTap: !possible || exact
+                            ? null
+                            : () async {
+                                final chosen = await showDialog<String>(
+                                  context: context,
+                                  builder: (c) => SimpleDialog(
+                                    title: const Text('Match existing record'),
+                                    children: [
+                                      for (final t in candidates)
+                                        SimpleDialogOption(
+                                          onPressed: () =>
+                                              Navigator.pop(c, t.id),
+                                          child: Text(
+                                            '${t.title} · ${t.category}',
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                                final match = candidates
+                                    .where((e) => e.id == chosen)
+                                    .firstOrNull;
+                                if (match != null && context.mounted) {
+                                  app.matchImport(
+                                    tx.id,
+                                    match,
+                                    widget.sms ? 'SMS' : source,
+                                  );
+                                }
+                              },
+                        trailing: exact
+                            ? const Text('Already imported')
+                            : TextButton(
+                                onPressed: () {
+                                  if (app.hasImportedRecord(tx.id)) return;
+                                  app.addTransaction(tx);
+                                },
+                                child: Text(
+                                  possible || corrections.isNotEmpty
+                                      ? 'Add separately'
+                                      : 'Approve',
+                                ),
+                              ),
+                      ),
+                      if (corrections.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                          child: TextButton(
+                            onPressed: () => _reviewCorrection(
+                              app,
+                              line,
+                              selected,
+                              corrections,
+                            ),
+                            child: const Text('Correct existing expense'),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
       ],
     );
   }
