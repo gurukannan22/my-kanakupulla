@@ -30,7 +30,7 @@ class FinanceApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'Finance',
+    title: 'Kanakupulla',
     theme: ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
@@ -96,7 +96,7 @@ class _FinanceHomeState extends State<FinanceHome> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'FINANCE',
+              'KANAKUPULLA',
               style: TextStyle(
                 fontSize: 11,
                 letterSpacing: 1.6,

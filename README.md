@@ -1,6 +1,6 @@
-# Finance app foundation
+# Kanakupulla
 
-An unnamed Android-first Flutter prototype for personal and shared finances. All figures and records are illustrative and held in memory; restarting clears entries. No real accounts, persistence, sign-in, cloud sync, SMS access, statement import, reconciliation or security controls are connected. Do not enter sensitive financial information.
+An Android-first Flutter prototype for personal and shared finances. All figures and records are illustrative and held in memory; restarting clears entries. No real accounts, persistence, sign-in, cloud sync, SMS access, statement import, reconciliation or security controls are connected. Do not enter sensitive financial information.
 
 ## Run
 
