@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
@@ -271,6 +272,8 @@ class PlanEditor extends StatefulWidget {
 }
 
 class _PlanEditorState extends State<PlanEditor> {
+  static const _receiptUnavailable =
+      'Receipt image unavailable. You can attach it again.';
   final form = GlobalKey<FormState>();
   late final title = TextEditingController(text: widget.existing?.title);
   String decimal(int? n) =>
@@ -285,13 +288,27 @@ class _PlanEditorState extends State<PlanEditor> {
   late DateTime date = widget.existing?.date ?? DateTime.now();
   late bool autoPost = widget.existing?.autoPost ?? false;
   late int interval = widget.existing?.interval ?? 0;
-  String? account, photo, record;
+  String? account, record;
+  String? _photo;
+  Uint8List? _photoBytes;
   DateTime? cycle;
+
+  void _setPhoto(String? encoded) {
+    _photo = encoded;
+    _photoBytes = null;
+    if (encoded == null) return;
+    try {
+      _photoBytes = base64Decode(encoded);
+    } on FormatException {
+      // An old attachment should not prevent editing its transaction notes.
+    }
+  }
+
   bool processing = false;
   @override
   void initState() {
     super.initState();
-    photo = widget.existing?.attachment;
+    _setPhoto(widget.existing?.attachment);
     record = widget.existing?.recordId;
     cycle = widget.existing?.cycleStart;
     account = widget.existing?.account;
@@ -324,7 +341,8 @@ class _PlanEditorState extends State<PlanEditor> {
       );
       if (!mounted) return;
       setState(() {
-        photo = base64Encode(bytes);
+        _photo = base64Encode(bytes);
+        _photoBytes = bytes;
         note.text = result.text;
       });
     } catch (_) {
@@ -532,8 +550,9 @@ class _PlanEditorState extends State<PlanEditor> {
                 onChanged: (v) => setState(() => autoPost = v),
               ),
             if (type == PlanType.bill)
-              DropdownButtonFormField(
+              DropdownButtonFormField<int>(
                 isExpanded: true,
+                key: const ValueKey('bill-interval'),
                 initialValue: interval,
                 items: [
                   for (final e in {
@@ -541,6 +560,10 @@ class _PlanEditorState extends State<PlanEditor> {
                     1: 'Monthly',
                     3: 'Quarterly',
                     12: 'Yearly',
+                    if (widget.existing case final previous?)
+                      if (!const {0, 1, 3, 12}.contains(previous.interval))
+                        previous.interval:
+                            '${previous.interval} months (existing)',
                   }.entries)
                     DropdownMenuItem(
                       value: e.key,
@@ -554,8 +577,14 @@ class _PlanEditorState extends State<PlanEditor> {
                 onChanged: (v) => setState(() => interval = v ?? 0),
               ),
             if (type == PlanType.receipt) ...[
-              if (photo != null)
-                Image.memory(base64Decode(photo!), height: 160),
+              if (_photoBytes case final bytes?)
+                Image.memory(
+                  bytes,
+                  height: 160,
+                  errorBuilder: (_, _, _) => const Text(_receiptUnavailable),
+                )
+              else if (_photo != null)
+                const Text(_receiptUnavailable),
               OutlinedButton(
                 onPressed: processing ? null : scan,
                 child: Text(
@@ -611,7 +640,7 @@ class _PlanEditorState extends State<PlanEditor> {
                               ? (account ?? '')
                               : (selected?.id ?? ''),
                           done: old?.done ?? false,
-                          attachment: photo,
+                          attachment: _photo,
                           recordId: record,
                           cycleStart: cycle,
                         ),

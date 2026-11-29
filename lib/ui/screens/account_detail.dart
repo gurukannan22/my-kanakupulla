@@ -233,7 +233,7 @@ class AccountDetailScreen extends StatelessWidget {
     AppController app,
     LedgerAccount account,
   ) async {
-    final nameCtrl = TextEditingController(text: account.name);
+    var newName = account.name;
     var icon = account.icon;
     var colorValue = account.colorValue;
     final key = GlobalKey<FormState>();
@@ -250,7 +250,8 @@ class AccountDetailScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   TextFormField(
-                    controller: nameCtrl,
+                    initialValue: newName,
+                    onChanged: (value) => newName = value,
                     decoration: const InputDecoration(
                       labelText: 'Account name',
                     ),
@@ -259,24 +260,36 @@ class AccountDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: icon,
                     decoration: const InputDecoration(labelText: 'Type'),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'bank',
-                        child: Text('Bank / Savings'),
-                      ),
-                      DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                      DropdownMenuItem(
-                        value: 'card',
-                        child: Text('Credit card'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'invest',
-                        child: Text('Investments'),
-                      ),
-                      DropdownMenuItem(value: 'gold', child: Text('Gold')),
-                      DropdownMenuItem(value: 'loan', child: Text('Loan')),
+                    items: [
+                      for (final type in {
+                        'bank': 'Bank / Savings',
+                        'cash': 'Cash',
+                        'card': 'Credit card',
+                        'invest': 'Investments',
+                        'gold': 'Gold',
+                        'loan': 'Loan',
+                        // Preserve an older account type unless the owner chooses another.
+                        if (!const {
+                          'bank',
+                          'cash',
+                          'card',
+                          'invest',
+                          'gold',
+                          'loan',
+                        }.contains(account.icon))
+                          account.icon: 'Existing type',
+                      }.entries)
+                        DropdownMenuItem(
+                          value: type.key,
+                          child: Text(
+                            type.value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                     ],
                     onChanged: (v) => setState(() => icon = v ?? icon),
                   ),
@@ -328,8 +341,6 @@ class AccountDetailScreen extends StatelessWidget {
         ),
       ),
     );
-    final newName = nameCtrl.text;
-    nameCtrl.dispose();
     if (save == true && context.mounted) {
       app.editAccount(
         account,

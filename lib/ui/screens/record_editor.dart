@@ -80,8 +80,12 @@ class _RecordEditorState extends State<RecordEditor> {
                 final d = await showDatePicker(
                   context: context,
                   initialDate: date,
-                  firstDate: DateTime(1900),
-                  lastDate: DateTime(2200),
+                  firstDate: date.isBefore(DateTime(1900))
+                      ? date
+                      : DateTime(1900),
+                  lastDate: date.isAfter(DateTime(2200))
+                      ? date
+                      : DateTime(2200),
                 );
                 if (d != null && mounted) setState(() => date = d);
               },

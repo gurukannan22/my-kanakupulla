@@ -15,37 +15,51 @@ import 'ui/screens/more.dart';
 import 'ui/screens/planner.dart';
 import 'ui/screens/sign_in.dart';
 import 'ui/screens/transactions.dart';
-import '../../domain/planner.dart';
+import 'domain/planner.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(await openKanakupulla());
+}
+
+Future<Widget> openKanakupulla({
+  Future<void> Function()? initializeBackend,
+}) async {
   try {
-    await Supabase.initialize(
-      url: supabaseUrl,
-      publishableKey: supabasePublishableKey,
-    );
+    if (initializeBackend != null) {
+      await initializeBackend();
+    } else {
+      await Supabase.initialize(
+        url: supabaseUrl,
+        publishableKey: supabasePublishableKey,
+      );
+    }
   } catch (_) {
-    // Offline book remains usable even if Supabase initialization fails.
+    // Do not touch the Supabase singleton if initialization never completed.
+    return DeviceSession(
+      key: const ValueKey('offline'),
+      owner: 'offline',
+      name: 'there',
+      enableSync: false,
+      builder: (controller) => FinanceApp(controller: controller),
+    );
   }
   final auth = SupabaseAuthService();
-  runApp(
-    StreamBuilder<void>(
-      stream: auth.changes,
-      builder: (context, snapshot) {
-        final id = Supabase.instance.client.auth.currentUser?.id ?? 'offline';
-        return DeviceSession(
-          key: ValueKey(id),
-          owner: id,
-          name: (auth.displayName ?? '').trim().isEmpty
-              ? 'there'
-              : auth.displayName!.trim(),
-          builder: (controller) =>
-              FinanceApp(auth: auth, controller: controller),
-        );
-      },
-    ),
+  return StreamBuilder<void>(
+    stream: auth.changes,
+    builder: (context, snapshot) {
+      final id = Supabase.instance.client.auth.currentUser?.id ?? 'offline';
+      return DeviceSession(
+        key: ValueKey(id),
+        owner: id,
+        name: (auth.displayName ?? '').trim().isEmpty
+            ? 'there'
+            : auth.displayName!.trim(),
+        builder: (controller) => FinanceApp(auth: auth, controller: controller),
+      );
+    },
   );
 }
 
