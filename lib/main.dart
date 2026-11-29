@@ -148,15 +148,20 @@ class _ShellState extends State<Shell> {
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () => _go(3),
-                  child: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: K.sage.bg,
-                    child: Text(
-                      initial,
-                      style: TextStyle(
-                        color: K.sage.fg,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Center(
+                      child: CircleAvatar(
+                        radius: 16,
+                        backgroundColor: K.sage.bg,
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            color: K.sage.fg,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -171,7 +176,7 @@ class _ShellState extends State<Shell> {
             index: _tab,
             children: [
               HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
-              const TransactionsScreen(),
+              TransactionsScreen(onAdd: () => showAddSheet(context)),
               const GoalsScreen(),
               const MoreScreen(),
             ],
@@ -308,6 +313,7 @@ class _BottomNav extends StatelessWidget {
         selected: selected,
         button: true,
         label: label,
+        onTap: () => onTap(i),
         excludeSemantics: true,
         child: InkWell(
           onTap: () => onTap(i),
@@ -319,7 +325,7 @@ class _BottomNav extends StatelessWidget {
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOut,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
+                  horizontal: 10,
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
@@ -335,12 +341,19 @@ class _BottomNav extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 3),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected ? K.navActive : K.navInactive,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? K.navActive : K.navInactive,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -359,7 +372,8 @@ class _BottomNav extends StatelessWidget {
     child: SafeArea(
       top: false,
       child: SizedBox(
-        height: 66,
+        height:
+            66 + (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0, 22),
         child: Row(
           children: [
             _item(0),
@@ -369,6 +383,7 @@ class _BottomNav extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   label: 'Add transaction',
+                  onTap: onAdd,
                   excludeSemantics: true,
                   child: Material(
                     color: const Color(0xff2d6147),
@@ -379,8 +394,8 @@ class _BottomNav extends StatelessWidget {
                       onTap: onAdd,
                       borderRadius: BorderRadius.circular(14),
                       child: const SizedBox(
-                        width: 47,
-                        height: 47,
+                        width: 48,
+                        height: 48,
                         child: Icon(Icons.add_rounded, color: Colors.white),
                       ),
                     ),

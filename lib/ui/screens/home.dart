@@ -65,7 +65,7 @@ class HomeScreen extends StatelessWidget {
     final app = AppScope.of(context);
     final tx = app.transactions;
     final goals = app.goals.where((g) => !g.completed).take(2).toList();
-    final review=app.together?0:app.pendingReviewCount;
+    final review = app.together ? 0 : app.pendingReviewCount;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
       children: [
@@ -96,7 +96,7 @@ class HomeScreen extends StatelessWidget {
         const SizedBox(height: 14),
         if (!app.hiddenSections.contains('Monthly summary')) const MonthCard(),
         _UpcomingBillsCard(),
-        if (review>0) ...[
+        if (review > 0) ...[
           const SizedBox(height: 14),
           KCard(
             color: const Color(0xffeef2e7),
@@ -264,15 +264,16 @@ class NetWorthCard extends StatelessWidget {
                 color: Color(0xffd3e0cc),
               ),
               const SizedBox(width: 7),
-              Text(
-                app.together ? 'Shared net worth' : 'Net worth',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: Color(0xffd3e0cc),
-                  fontWeight: FontWeight.w500,
+              Expanded(
+                child: Text(
+                  app.together ? 'Shared net worth' : 'Net worth',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xffd3e0cc),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
-              const Spacer(),
               IconButton(
                 onPressed: app.toggleBalance,
                 tooltip: hidden ? 'Show balances' : 'Hide balances',
@@ -322,19 +323,29 @@ class NetWorthCard extends StatelessWidget {
           const SizedBox(height: 6),
           if (!hidden)
             ExcludeSemantics(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (final m in months)
-                    Text(
-                      m,
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        letterSpacing: .8,
-                        color: Color(0xff8ba184),
-                      ),
-                    ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final labelWidth =
+                      MediaQuery.textScalerOf(context).scale(9.5) * 3.5;
+                  final labels =
+                      constraints.maxWidth >= labelWidth * months.length
+                      ? months
+                      : [months.first, months.last];
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final label in labels)
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            letterSpacing: .8,
+                            color: Color(0xffa3b89b),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           const SizedBox(height: 10),
@@ -632,67 +643,67 @@ class SpendingCard extends StatelessWidget {
           ],
           Row(
             children: [
-          Semantics(
-            label: 'Spending by category, total ${money(total)}',
-            child: SizedBox(
-              width: 112,
-              height: 112,
-              child: CustomPaint(
-                painter: _DonutPainter([
-                  for (final e in topEntries) e.value / total,
-                ], colors),
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Total', style: K.small),
-                      Text(
-                        app.showBalance ? money(total) : '₹ ••••',
-                        style: K.title,
+              Semantics(
+                label: 'Spending by category, total ${money(total)}',
+                child: SizedBox(
+                  width: 112,
+                  height: 112,
+                  child: CustomPaint(
+                    painter: _DonutPainter([
+                      for (final e in topEntries) e.value / total,
+                    ], colors),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Total', style: K.small),
+                          Text(
+                            app.showBalance ? money(total) : '₹ ••••',
+                            style: K.title,
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  children: [
+                    for (final (i, e) in topEntries.indexed)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: colors[i],
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                e.key.isEmpty ? 'Other' : e.key,
+                                style: K.label.copyWith(color: K.text),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(
+                              '${(e.value * 100 / total).round()}%',
+                              style: K.small,
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 18),
-          Expanded(
-            child: Column(
-              children: [
-                for (final (i, e) in topEntries.indexed)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: colors[i],
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            e.key.isEmpty ? 'Other' : e.key,
-                            style: K.label.copyWith(color: K.text),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Text(
-                          '${(e.value * 100 / total).round()}%',
-                          style: K.small,
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
         ],
       ),
     );
@@ -744,140 +755,62 @@ class _WalletAccountsGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final accounts = app.accounts;
+    final workspaceId = app.workspace;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('My Accounts', style: K.h3),
-            TextButton.icon(
-              onPressed: onRecords,
-              icon: const Icon(Icons.list_alt_rounded, size: 18),
-              label: const Text('Records'),
-            ),
-          ],
-        ),
+        if (MediaQuery.textScalerOf(context).scale(14) > 19) ...[
+          const SectionTitle('My Accounts'),
+          TextButton(onPressed: onRecords, child: const Text('Records')),
+        ] else
+          SectionTitle('My Accounts', action: 'Records', onAction: onRecords),
         const SizedBox(height: 8),
         LayoutBuilder(
           builder: (context, constraints) {
-            final tileWidth = (constraints.maxWidth - 16) / 3;
+            const gap = 8.0;
+            final scaler = MediaQuery.textScalerOf(context);
+            final minWidth = (scaler.scale(12) * 7 + 16).clamp(99.0, 160.0);
+            final columns = ((constraints.maxWidth + gap) / (minWidth + gap))
+                .floor()
+                .clamp(1, 3);
+            final tileWidth =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
             return Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: gap,
+              runSpacing: gap,
               children: [
-                for (var i = 0; i < accounts.length; i++)
-                  SizedBox(
+                for (final (i, account) in accounts.indexed)
+                  _AccountTile(
                     width: tileWidth,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => AccountDetailScreen(
-                            accountId: accounts[i].id,
-                            workspaceId: app.workspace,
-                          ),
-                        ),
-                      ),
-                      child: Container(
-                        height: 64,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: accountTileColor(accounts[i], i),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  accountIcon(accounts[i].icon),
-                                  size: 14,
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    accounts[i].name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              app.showBalance
-                                  ? money(
-                                      accountBalance(
-                                        accounts[i],
-                                        app.transactions,
-                                      ),
-                                    )
-                                  : '₹ ••••',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
+                    icon: accountIcon(account.icon),
+                    label: account.name,
+                    background: Color.alphaBlend(
+                      Colors.black.withValues(alpha: .42),
+                      accountTileColor(account, i),
+                    ),
+                    foreground: Colors.white,
+                    balance: app.showBalance
+                        ? money(accountBalance(account, app.transactions))
+                        : '₹ ••••',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => AccountDetailScreen(
+                          accountId: account.id,
+                          workspaceId: workspaceId,
                         ),
                       ),
                     ),
                   ),
-                SizedBox(
+                _AccountTile(
                   width: tileWidth,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const AddAccountScreen(),
-                      ),
-                    ),
-                    child: Container(
-                      height: 64,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: K.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: K.border),
-                      ),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.add, size: 16, color: K.green),
-                          SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'Add account',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: K.text,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  icon: Icons.add,
+                  label: 'Add account',
+                  background: K.surface,
+                  foreground: K.green,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AddAccountScreen()),
                   ),
                 ),
               ],
@@ -887,6 +820,87 @@ class _WalletAccountsGrid extends StatelessWidget {
       ],
     );
   }
+}
+
+class _AccountTile extends StatelessWidget {
+  const _AccountTile({
+    required this.width,
+    required this.icon,
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.onTap,
+    this.balance,
+  });
+
+  final double width;
+  final IconData icon;
+  final String label;
+  final Color background, foreground;
+  final String? balance;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: Material(
+      color: background,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: balance == null
+            ? const BorderSide(color: K.border)
+            : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 68),
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 16, color: foreground),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (balance != null) ...[
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    balance!,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _QuickPills extends StatelessWidget {

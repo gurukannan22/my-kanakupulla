@@ -135,7 +135,7 @@ void main() {
     expect(find.text('Salary'), findsWidgets);
     await tester.enterText(find.byType(TextField).first, 'zzz');
     await tester.pumpAndSettle();
-    expect(find.text('Nothing matches yet'), findsOneWidget);
+    expect(find.text('No matching transactions'), findsOneWidget);
   });
 
   testWidgets('pairing opens Together; either person can leave', (

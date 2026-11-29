@@ -286,7 +286,11 @@ class Segmented<T> extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOut,
-                  height: 38,
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 5,
+                  ),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: e.key == value ? K.surface : Colors.transparent,
@@ -303,6 +307,7 @@ class Segmented<T> extends StatelessWidget {
                   ),
                   child: Text(
                     e.value,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: e.key == value
@@ -349,7 +354,7 @@ class ChipRow extends StatelessWidget {
                 borderRadius: BorderRadius.circular(7),
                 onTap: () => onSelected(o),
                 child: Container(
-                  height: 36,
+                  constraints: const BoxConstraints(minHeight: 48),
                   padding: const EdgeInsets.symmetric(horizontal: 13),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(

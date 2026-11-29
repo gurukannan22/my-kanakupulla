@@ -1,5 +1,6 @@
 import '../../domain/money.dart';
 export '../../domain/money.dart' show parseRupees;
+
 import 'package:flutter/material.dart' hide Split, Visibility;
 
 import '../../app_state.dart';
@@ -49,8 +50,11 @@ class _AddSheet extends StatelessWidget {
       if (app.linked)
         (_Entry.shared, Icons.handshake_outlined, 'Shared expense', K.lilac),
     ];
+    final stack =
+        MediaQuery.sizeOf(context).width < 350 ||
+        MediaQuery.textScalerOf(context).scale(14) > 19;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -64,34 +68,47 @@ class _AddSheet extends StatelessWidget {
               style: K.small,
             ),
             const SizedBox(height: 18),
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 2.3,
-              children: [
-                for (final (entry, icon, label, tone) in tiles)
-                  _Tile(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 10.0;
+                final width = stack
+                    ? constraints.maxWidth
+                    : (constraints.maxWidth - gap) / 2;
+                Widget tile(
+                  IconData icon,
+                  String label,
+                  Tone tone,
+                  VoidCallback action,
+                ) => SizedBox(
+                  width: width,
+                  child: _Tile(
                     icon: icon,
                     label: label,
                     tone: tone,
-                    onTap: () => _open(context, entry),
+                    onTap: action,
                   ),
-                _Tile(
-                  icon: Icons.account_balance_outlined,
-                  label: 'Account',
-                  tone: K.sand,
-                  onTap: () => _then(context, openAddAccount),
-                ),
-                _Tile(
-                  icon: Icons.flag_outlined,
-                  label: 'Goal',
-                  tone: K.sage,
-                  onTap: () => _then(context, openAddGoal),
-                ),
-              ],
+                );
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final (entry, icon, label, tone) in tiles)
+                      tile(icon, label, tone, () => _open(context, entry)),
+                    tile(
+                      Icons.account_balance_outlined,
+                      'Account',
+                      K.sand,
+                      () => _then(context, openAddAccount),
+                    ),
+                    tile(
+                      Icons.flag_outlined,
+                      'Goal',
+                      K.sage,
+                      () => _then(context, openAddGoal),
+                    ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 14),
             Row(
@@ -127,7 +144,7 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => KCard(
     onTap: onTap,
-    padding: const EdgeInsets.symmetric(horizontal: 12),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     radius: 12,
     child: Row(
       children: [
@@ -204,15 +221,17 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
     final list = _accounts(app, shared);
     final account = _pick(_from, list);
     if (account == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Create an account first.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Create an account first.')));
       return;
     }
     final to = _pick(_to, list, not: account);
     if (kind == TransactionKind.transfer && to == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Need at least two accounts for a transfer.')),
+        const SnackBar(
+          content: Text('Need at least two accounts for a transfer.'),
+        ),
       );
       return;
     }

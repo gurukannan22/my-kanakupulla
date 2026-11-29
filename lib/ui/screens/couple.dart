@@ -149,6 +149,8 @@ class _EnterCodeDialogState extends State<_EnterCodeDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
     title: Text("Enter partner's code", style: K.h3),
     content: Column(
       mainAxisSize: MainAxisSize.min,

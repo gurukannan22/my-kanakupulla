@@ -64,6 +64,7 @@ class AccountDetailScreen extends StatelessWidget {
     final mode = await showDialog<BalanceAdjustmentMode>(
       context: context,
       builder: (c) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         scrollable: true,
         title: const Text('Adjust balance'),
         content: Column(
@@ -107,6 +108,10 @@ class AccountDetailScreen extends StatelessWidget {
           final delta = target == null ? null : target - currentPaise;
           String exact(int amount) => money(amount, showPaise: true);
           return AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 20,
+            ),
             scrollable: true,
             title: Text(
               recording
@@ -122,6 +127,11 @@ class AccountDetailScreen extends StatelessWidget {
                   Text('Current balance: ${exact(currentPaise)}'),
                   const SizedBox(height: 12),
                   SegmentedButton<bool>(
+                    direction:
+                        MediaQuery.sizeOf(c).width - 84 <
+                            MediaQuery.textScalerOf(c).scale(13) * 20
+                        ? Axis.vertical
+                        : Axis.horizontal,
                     segments: const [
                       ButtonSegment(value: false, label: Text('Positive (+)')),
                       ButtonSegment(value: true, label: Text('Negative (−)')),
@@ -136,6 +146,7 @@ class AccountDetailScreen extends StatelessWidget {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
+                    textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
                       labelText: 'Target current balance',
                       prefixText: '₹ ',
@@ -413,56 +424,46 @@ class AccountDetailScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
+                Text('CURRENT BALANCE', style: K.eyebrow),
+                const SizedBox(height: 4),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('CURRENT BALANCE', style: K.eyebrow),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  app.showBalance
-                                      ? money(balance, showPaise: true)
-                                      : '₹ ••••',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: K.h1,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              IconButton(
-                                tooltip: 'Adjust balance',
-                                icon: const Icon(Icons.edit, size: 18),
-                                onPressed: () => _showBalanceAdjustModal(
-                                  context,
-                                  app,
-                                  account,
-                                  balance,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          app.showBalance
+                              ? money(balance, showPaise: true)
+                              : '₹ ••••',
+                          style: K.h1,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text('Last 30 days', style: K.label),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(0)}%',
-                          style: K.h3.copyWith(
-                            color: pct >= 0 ? K.positive : K.destructive,
-                          ),
-                        ),
-                      ],
+                    IconButton(
+                      tooltip: 'Adjust balance',
+                      icon: const Icon(Icons.edit, size: 20),
+                      onPressed: () => _showBalanceAdjustModal(
+                        context,
+                        app,
+                        account,
+                        balance,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Last 30 days', style: K.label),
+                    Text(
+                      '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(0)}%',
+                      style: K.h3.copyWith(
+                        color: pct >= 0 ? K.positive : K.destructive,
+                      ),
                     ),
                   ],
                 ),
