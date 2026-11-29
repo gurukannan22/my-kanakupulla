@@ -195,7 +195,14 @@ void main() {
     await _start(tester);
     await _tab(tester, 'Goals');
     expect(find.text('Big plans. Little steps.'), findsOneWidget);
-    expect(find.text('Personal'), findsNothing); // filter only when linked
+    // Personal goal badges may be visible; the workspace filter is link-only.
+    expect(
+      find.descendant(
+        of: find.byType(ChipRow),
+        matching: find.text('Personal'),
+      ),
+      findsNothing,
+    );
     await _tapText(tester, 'Completed');
     expect(find.text('New laptop'), findsOneWidget);
     expect(find.text('Emergency fund'), findsNothing);

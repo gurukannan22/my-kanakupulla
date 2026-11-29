@@ -11,7 +11,7 @@ class ReviewScreen extends StatelessWidget {
   const ReviewScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    if(AppScope.of(context).local)return const ImportReview(sms:true);
+    if (AppScope.of(context).local) return const ImportReview(sms: true);
     final items = AppScope.of(context).needsReview;
     return SubPage(
       eyebrow: 'SMS review',
@@ -68,10 +68,13 @@ class StatementReviewScreen extends StatelessWidget {
           title: 'Check before it counts.',
           subtitle: 'Lines found in your statement. Nothing has been imported.',
           children: [
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 14,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const KBadge('Preview only', tone: K.badgeAmber),
-                const Spacer(),
                 Text('${_lines.length} lines found', style: K.small),
               ],
             ),
@@ -93,15 +96,17 @@ class StatementReviewScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(title, style: K.bodyStrong),
-                                Text(category, style: K.small),
-                              ],
+                            child: AdaptivePair(
+                              primary: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(title, style: K.bodyStrong),
+                                  Text(category, style: K.small),
+                                ],
+                              ),
+                              secondary: MoneyLabel(money(paise)),
                             ),
                           ),
-                          Text(money(paise), style: K.amount),
                         ],
                       ),
                     ),

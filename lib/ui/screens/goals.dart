@@ -46,38 +46,32 @@ class _GoalsScreenState extends State<GoalsScreen> {
         ),
         const SizedBox(height: 22),
         KCard(
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Total allocated to goals', style: K.label),
-                    const SizedBox(height: 6),
-                    Text(
-                      app.showBalance ? money(allocated) : '₹ ••••',
-                      style: K.metric,
-                    ),
-                    const SizedBox(height: 4),
-                    Text('Plans, not additional assets', style: K.small),
-                  ],
+          child: AdaptivePair(
+            primary: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Total allocated to goals', style: K.label),
+                const SizedBox(height: 6),
+                MoneyLabel(
+                  app.showBalance ? money(allocated) : '₹ ••••',
+                  style: K.metric,
                 ),
-              ),
-              Container(width: 1, height: 56, color: K.border),
-              const SizedBox(width: 16),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const IconSquare(Icons.eco_outlined, size: 30, radius: 8),
-                  const SizedBox(height: 8),
-                  Text('In progress', style: K.small),
-                  Text(
-                    '$active thoughtful plan${active == 1 ? '' : 's'}',
-                    style: K.title,
-                  ),
-                ],
-              ),
-            ],
+                const SizedBox(height: 4),
+                Text('Plans, not additional assets', style: K.small),
+              ],
+            ),
+            secondary: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const IconSquare(Icons.eco_outlined, size: 30, radius: 8),
+                const SizedBox(height: 8),
+                Text('In progress', style: K.small),
+                Text(
+                  '$active thoughtful plan${active == 1 ? '' : 's'}',
+                  style: K.title,
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 18),

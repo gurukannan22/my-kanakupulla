@@ -173,10 +173,12 @@ class HomeScreen extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                child: Row(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     const Eyebrow('Latest activity'),
-                    const Spacer(),
                     Text(monthYear(app.month), style: K.small),
                   ],
                 ),
@@ -350,17 +352,15 @@ class NetWorthCard extends StatelessWidget {
             ),
           const SizedBox(height: 10),
           const Divider(color: Color(0x10ffffff)),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              const Expanded(
-                child: Text(
-                  '•  Assets minus liabilities',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: Color(0xffa3b89b)),
-                ),
+              const Text(
+                'Assets minus liabilities',
+                style: TextStyle(fontSize: 11.5, color: Color(0xffa3b89b)),
               ),
-              const SizedBox(width: 8),
               if (!app.local)
                 const Text(
                   'Monthly balances',
@@ -984,20 +984,15 @@ class _UpcomingBillsCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Upcoming Planned Payments', style: K.h3),
-                  TextButton(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const PlannerScreen(PlanType.bill),
-                      ),
-                    ),
-                    child: const Text('Show more'),
+              SectionTitle(
+                'Upcoming planned payments',
+                action: 'Show more',
+                onAction: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const PlannerScreen(PlanType.bill),
                   ),
-                ],
+                ),
               ),
               for (final b in upcoming.take(4)) ...[
                 const Divider(),
@@ -1014,20 +1009,15 @@ class _UpcomingBillsCard extends StatelessWidget {
                     tone: K.sage,
                   ),
                   title: Text(b.title, style: K.title),
-                  subtitle: Text(
-                    b.note.isEmpty ? 'Scheduled bill' : b.note,
-                    style: K.small,
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        app.showBalance ? '-${money(b.amount)}' : '₹ ••••',
-                        style: K.amount.copyWith(color: K.destructive),
-                      ),
-                      Text(dayMonth(b.date!), style: K.small),
-                    ],
+                  subtitle: AdaptivePair(
+                    primary: Text(
+                      '${dayMonth(b.date!)} · ${b.note.isEmpty ? 'Scheduled bill' : b.note}',
+                      style: K.small,
+                    ),
+                    secondary: MoneyLabel(
+                      app.showBalance ? '-${money(b.amount)}' : '₹ ••••',
+                      style: K.amount.copyWith(color: K.destructive),
+                    ),
                   ),
                 ),
               ],

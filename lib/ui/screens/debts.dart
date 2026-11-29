@@ -26,6 +26,10 @@ class DebtsScreen extends StatelessWidget {
       builder: (c) => StatefulBuilder(
         builder: (c, setState) => AlertDialog(
           title: const Text('Add debt'),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 20,
+          ),
           content: Form(
             key: key,
             child: SingleChildScrollView(
@@ -33,8 +37,14 @@ class DebtsScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SegmentedButton<DebtKind>(
+                    direction: MediaQuery.textScalerOf(c).scale(14) > 19
+                        ? Axis.vertical
+                        : Axis.horizontal,
                     segments: const [
-                      ButtonSegment(value: DebtKind.lent, label: Text('I lent')),
+                      ButtonSegment(
+                        value: DebtKind.lent,
+                        label: Text('I lent'),
+                      ),
                       ButtonSegment(
                         value: DebtKind.borrowed,
                         label: Text('I borrowed'),
@@ -106,11 +116,19 @@ class DebtsScreen extends StatelessWidget {
                     ),
                     if (postToAccount)
                       DropdownButtonFormField<String>(
+                        isExpanded: true,
                         initialValue: accountId,
                         decoration: const InputDecoration(labelText: 'Account'),
                         items: [
                           for (final a in app.accounts)
-                            DropdownMenuItem(value: a.id, child: Text(a.name)),
+                            DropdownMenuItem(
+                              value: a.id,
+                              child: Text(
+                                a.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                         ],
                         onChanged: (v) => setState(() => accountId = v),
                       ),
@@ -176,6 +194,10 @@ class DebtsScreen extends StatelessWidget {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setState) => AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 20,
+          ),
           title: Text(
             debt.kind == DebtKind.lent
                 ? 'Repayment from ${debt.person}'
@@ -215,11 +237,19 @@ class DebtsScreen extends StatelessWidget {
                   ),
                   if (updateAccount)
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: accountId,
                       decoration: const InputDecoration(labelText: 'Account'),
                       items: [
                         for (final a in app.accounts)
-                          DropdownMenuItem(value: a.id, child: Text(a.name)),
+                          DropdownMenuItem(
+                            value: a.id,
+                            child: Text(
+                              a.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                       ],
                       onChanged: (v) => setState(() => accountId = v),
                     ),
@@ -255,7 +285,9 @@ class DebtsScreen extends StatelessWidget {
     final active = app.debts.where((d) => !d.isClosed).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     final closed = app.debts.where((d) => d.isClosed).toList()
-      ..sort((a, b) => (b.closedDate ?? b.date).compareTo(a.closedDate ?? a.date));
+      ..sort(
+        (a, b) => (b.closedDate ?? b.date).compareTo(a.closedDate ?? a.date),
+      );
 
     return DefaultTabController(
       length: 2,
@@ -263,7 +295,10 @@ class DebtsScreen extends StatelessWidget {
         appBar: AppBar(
           title: const Text('Debts'),
           bottom: const TabBar(
-            tabs: [Tab(text: 'Active'), Tab(text: 'Closed')],
+            tabs: [
+              Tab(text: 'Active'),
+              Tab(text: 'Closed'),
+            ],
           ),
         ),
         floatingActionButton: FloatingActionButton(
@@ -275,8 +310,7 @@ class DebtsScreen extends StatelessWidget {
             _DebtList(
               debts: active,
               emptyTitle: 'Track what you lent and borrowed',
-              emptyBody:
-                  'Manage all your debts here. Tap the plus button to add the first one.',
+              emptyBody: 'Manage all your debts here. Tap the plus button to add the first one.',
               onRepay: (d) => _repayDebt(context, app, d),
               onForgive: app.forgiveDebt,
               onDelete: (d) async {
@@ -326,7 +360,7 @@ class _DebtList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (debts.isEmpty) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -359,8 +393,7 @@ class _DebtList extends StatelessWidget {
             ? '${d.person.toUpperCase()} OWES ME'
             : 'I OWE ${d.person.toUpperCase()}';
         final statusLabel = switch (d.status) {
-          DebtStatus.active =>
-            showBalance ? money(d.remainingPaise) : '₹ ••••',
+          DebtStatus.active => showBalance ? money(d.remainingPaise) : '₹ ••••',
           DebtStatus.repaid => 'Repaid',
           DebtStatus.forgiven => 'Forgiven',
         };
@@ -380,46 +413,50 @@ class _DebtList extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(d.person, style: K.title),
-                        Text(
-                          d.note.isEmpty
-                              ? (d.kind == DebtKind.lent ? 'Lent' : 'Borrowed')
-                              : d.note,
-                          style: K.body,
-                        ),
-                        if (d.dueDate != null && !d.isClosed)
+                    child: AdaptivePair(
+                      primary: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(d.person, style: K.title),
                           Text(
-                            'Due ${d.dueDate!.day}/${d.dueDate!.month}/${d.dueDate!.year}',
-                            style: K.small.copyWith(
-                              color: d.dueDate!.isBefore(DateTime.now())
-                                  ? K.destructive
+                            d.note.isEmpty
+                                ? (d.kind == DebtKind.lent
+                                      ? 'Lent'
+                                      : 'Borrowed')
+                                : d.note,
+                            style: K.body,
+                          ),
+                          if (d.dueDate != null && !d.isClosed)
+                            Text(
+                              'Due ${d.dueDate!.day}/${d.dueDate!.month}/${d.dueDate!.year}',
+                              style: K.small.copyWith(
+                                color: d.dueDate!.isBefore(DateTime.now())
+                                    ? K.destructive
+                                    : K.muted,
+                              ),
+                            ),
+                        ],
+                      ),
+                      secondary: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          MoneyLabel(
+                            statusLabel,
+                            style: K.amount.copyWith(
+                              color: d.status == DebtStatus.active
+                                  ? (d.kind == DebtKind.lent
+                                        ? K.positive
+                                        : K.destructive)
                                   : K.muted,
                             ),
                           ),
-                      ],
+                          Text(
+                            '${displayDate.day}/${displayDate.month}/${displayDate.year}',
+                            style: K.small,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        statusLabel,
-                        style: K.amount.copyWith(
-                          color: d.status == DebtStatus.active
-                              ? (d.kind == DebtKind.lent
-                                    ? K.positive
-                                    : K.destructive)
-                              : K.muted,
-                        ),
-                      ),
-                      Text(
-                        '${displayDate.day}/${displayDate.month}/${displayDate.year}',
-                        style: K.small,
-                      ),
-                    ],
                   ),
                 ],
               ),
@@ -437,7 +474,8 @@ class _DebtList extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 8),
-              Row(
+              Wrap(
+                spacing: 4,
                 children: [
                   if (onRepay != null)
                     TextButton(
@@ -449,7 +487,6 @@ class _DebtList extends StatelessWidget {
                       onPressed: () => onForgive!(d),
                       child: const Text('Forgive'),
                     ),
-                  const Spacer(),
                   TextButton(
                     onPressed: () => onDelete(d),
                     child: const Text(
@@ -466,4 +503,3 @@ class _DebtList extends StatelessWidget {
     );
   }
 }
-

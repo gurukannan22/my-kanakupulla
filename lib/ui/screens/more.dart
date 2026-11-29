@@ -103,7 +103,7 @@ class MoreScreen extends StatelessWidget {
               icon: Icons.mark_email_unread_outlined,
               tone: K.sand,
               title: 'SMS review',
-              subtitle: app.pendingReviewCount==0
+              subtitle: app.pendingReviewCount == 0
                   ? 'All caught up'
                   : '${app.pendingReviewCount} waiting for you',
               onTap: () => _push(context, const ReviewScreen()),
@@ -247,9 +247,8 @@ class AccountsScreen extends StatelessWidget {
                   subtitle: a.visibility == Visibility.shared
                       ? 'Shared'
                       : 'Only you',
-                  trailing: Text(
+                  value: MoneyLabel(
                     app.showBalance ? money(accountBalance(a, tx)) : '₹ ••••',
-                    style: K.amount,
                   ),
                 ),
             ],
