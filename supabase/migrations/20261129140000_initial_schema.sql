@@ -736,3 +736,4 @@ grant execute on function public.record_transaction(
 grant execute on function public.create_pairing_invite() to authenticated;
 grant execute on function public.join_with_code(text) to authenticated;
 grant execute on function public.leave_couple() to authenticated;
+
