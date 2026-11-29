@@ -8,10 +8,11 @@ class Budget {
     required this.title,
     required this.limitPaise,
     this.category,
-  }) : assert(limitPaise > 0);
+    this.periodMonths = 1,
+  }) : assert(limitPaise > 0 && periodMonths > 0);
   final String id, workspaceId, title;
   final String? category;
-  final int limitPaise;
+  final int limitPaise, periodMonths;
 }
 
 /// Transfers and income never consume a spending budget. Shared expenses use
@@ -20,14 +21,18 @@ int budgetSpent(
   Budget budget,
   Iterable<LedgerTransaction> transactions,
   DateTime month,
-) => transactions
-    .where(
-      (t) =>
-          t.workspaceId == budget.workspaceId &&
-          t.date.year == month.year &&
-          t.date.month == month.month &&
-          t.kind == TransactionKind.expense &&
-          (budget.category == null ||
-              t.category.toLowerCase() == budget.category!.toLowerCase()),
-    )
-    .fold(0, (sum, t) => sum + t.mySharePaise);
+) {
+  final period = budget.periodMonths <= 0 ? 1 : budget.periodMonths;
+  final total = transactions
+      .where(
+        (t) =>
+            t.workspaceId == budget.workspaceId &&
+            t.date.year == month.year &&
+            (t.date.month - 1) ~/ period == (month.month - 1) ~/ period &&
+            t.kind == TransactionKind.expense &&
+            (budget.category == null ||
+                t.category.toLowerCase() == budget.category!.toLowerCase()),
+      )
+      .fold(0, (sum, t) => sum + t.spendingPaise);
+  return total < 0 ? 0 : total;
+}

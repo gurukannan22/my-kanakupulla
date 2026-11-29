@@ -29,7 +29,14 @@ class SupabaseAuthService implements AuthService {
 
   GoTrueClient get _auth => Supabase.instance.client.auth;
   User? get _user => _auth.currentUser;
-  bool _initialized = false;
+  static bool _initialized = false;
+
+  Future<void> _ensureGoogleInit() async {
+    if (!_initialized && webClientId.isNotEmpty) {
+      await GoogleSignIn.instance.initialize(serverClientId: webClientId);
+      _initialized = true;
+    }
+  }
 
   @override
   Stream<void> get changes => _auth.onAuthStateChange;
@@ -47,10 +54,7 @@ class SupabaseAuthService implements AuthService {
   Future<bool> signInWithGoogle() async {
     if (webClientId.isEmpty) throw GoogleNotConfigured();
     final google = GoogleSignIn.instance;
-    if (!_initialized) {
-      await google.initialize(serverClientId: webClientId);
-      _initialized = true;
-    }
+    await _ensureGoogleInit();
     final GoogleSignInAccount account;
     try {
       account = await google.authenticate(scopeHint: const ['email']);
@@ -72,6 +76,7 @@ class SupabaseAuthService implements AuthService {
   @override
   Future<void> signOut() async {
     await _auth.signOut();
+    await _ensureGoogleInit();
     if (_initialized) await GoogleSignIn.instance.signOut();
   }
 }

@@ -2,24 +2,51 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_state.dart';
+import 'data/device_session.dart';
 import 'auth/auth_service.dart';
 import 'supabase_config.dart';
 import 'ui/screens/add_sheet.dart';
+import 'ui/screens/budgets.dart';
+import 'ui/screens/data_controls.dart';
+import 'ui/screens/debts.dart';
 import 'ui/screens/goals.dart';
 import 'ui/screens/home.dart';
 import 'ui/screens/more.dart';
+import 'ui/screens/planner.dart';
 import 'ui/screens/sign_in.dart';
 import 'ui/screens/transactions.dart';
+import '../../domain/planner.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(
-    url: supabaseUrl,
-    publishableKey: supabasePublishableKey,
+  try {
+    await Supabase.initialize(
+      url: supabaseUrl,
+      publishableKey: supabasePublishableKey,
+    );
+  } catch (_) {
+    // Offline book remains usable even if Supabase initialization fails.
+  }
+  final auth = SupabaseAuthService();
+  runApp(
+    StreamBuilder<void>(
+      stream: auth.changes,
+      builder: (context, snapshot) {
+        final id = Supabase.instance.client.auth.currentUser?.id ?? 'offline';
+        return DeviceSession(
+          key: ValueKey(id),
+          owner: id,
+          name: (auth.displayName ?? '').trim().isEmpty
+              ? 'there'
+              : auth.displayName!.trim(),
+          builder: (controller) =>
+              FinanceApp(auth: auth, controller: controller),
+        );
+      },
+    ),
   );
-  runApp(FinanceApp(auth: SupabaseAuthService()));
 }
 
 class FinanceApp extends StatefulWidget {
@@ -36,7 +63,24 @@ class FinanceApp extends StatefulWidget {
 }
 
 class _FinanceAppState extends State<FinanceApp> {
-  late final AppController _controller = widget.controller ?? AppController();
+  late AppController _controller = widget.controller ?? AppController();
+  late bool _ownsController = widget.controller == null;
+
+  @override
+  void didUpdateWidget(covariant FinanceApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      if (_ownsController) _controller.dispose();
+      _controller = widget.controller ?? AppController();
+      _ownsController = widget.controller == null;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,64 +114,170 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: K.canvas,
-        surfaceTintColor: Colors.transparent,
-        titleSpacing: 20,
-        title: const Brand(),
-        actions: [
-          IconButton(
-            tooltip: app.showBalance ? 'Hide balances' : 'Show balances',
-            onPressed: app.toggleBalance,
-            icon: Icon(
-              app.showBalance
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-              color: K.muted,
+    final initial = app.profileName.trim().isNotEmpty
+        ? app.profileName.trim()[0].toUpperCase()
+        : '?';
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tab != 0) _go(0);
+      },
+      child: Scaffold(
+        drawer: _AppDrawer(onTab: _go),
+        appBar: AppBar(
+          backgroundColor: K.canvas,
+          surfaceTintColor: Colors.transparent,
+          titleSpacing: 12,
+          title: const Brand(),
+          actions: [
+            IconButton(
+              tooltip: app.showBalance ? 'Hide balances' : 'Show balances',
+              onPressed: app.toggleBalance,
+              icon: Icon(
+                app.showBalance
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                color: K.muted,
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16, left: 2),
-            child: Semantics(
-              button: true,
-              label: 'Profile and more',
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () => _go(3),
-                child: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: K.sage.bg,
-                  child: Text(
-                    app.profileName[0],
-                    style: TextStyle(
-                      color: K.sage.fg,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
+            Padding(
+              padding: const EdgeInsets.only(right: 16, left: 2),
+              child: Semantics(
+                button: true,
+                label: 'Profile and more',
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => _go(3),
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: K.sage.bg,
+                    child: Text(
+                      initial,
+                      style: TextStyle(
+                        color: K.sage.fg,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: IndexedStack(
-          index: _tab,
-          children: [
-            HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
-            const TransactionsScreen(),
-            const GoalsScreen(),
-            const MoreScreen(),
           ],
         ),
+        body: SafeArea(
+          top: false,
+          child: IndexedStack(
+            index: _tab,
+            children: [
+              HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
+              const TransactionsScreen(),
+              const GoalsScreen(),
+              const MoreScreen(),
+            ],
+          ),
+        ),
+        bottomNavigationBar: _BottomNav(
+          index: _tab,
+          onTap: _go,
+          onAdd: () => showAddSheet(context),
+        ),
       ),
-      bottomNavigationBar: _BottomNav(
-        index: _tab,
-        onTap: _go,
-        onAdd: () => showAddSheet(context),
+    );
+  }
+}
+
+class _AppDrawer extends StatelessWidget {
+  const _AppDrawer({required this.onTab});
+  final ValueChanged<int> onTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    void openScreen(Widget screen) {
+      Navigator.pop(context);
+      Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    }
+
+    return Drawer(
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            ListTile(
+              leading: CircleAvatar(
+                backgroundColor: K.sage.bg,
+                child: Text(
+                  app.profileName.trim().isNotEmpty
+                      ? app.profileName.trim()[0].toUpperCase()
+                      : '?',
+                  style: TextStyle(
+                    color: K.sage.fg,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              title: Text(app.profileName, style: K.h3),
+              subtitle: const Text('My Wallet · Self-secured'),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.home_outlined),
+              title: const Text('Home'),
+              onTap: () {
+                Navigator.pop(context);
+                onTab(0);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.account_balance_outlined),
+              title: const Text('Accounts'),
+              onTap: () => openScreen(const AccountsScreen()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: const Text('Records'),
+              onTap: () {
+                Navigator.pop(context);
+                onTab(1);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.event_repeat_outlined),
+              title: const Text('Planned payments'),
+              onTap: () => openScreen(const PlannerScreen(PlanType.bill)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.account_balance_wallet_outlined),
+              title: const Text('Budgets'),
+              onTap: () => openScreen(const BudgetsScreen()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.handshake_outlined),
+              title: const Text('Debts'),
+              onTap: () => openScreen(const DebtsScreen()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.flag_outlined),
+              title: const Text('Goals'),
+              onTap: () {
+                Navigator.pop(context);
+                onTab(2);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.insights_outlined),
+              title: const Text('Reports'),
+              onTap: () => openScreen(const ReportsScreen()),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.shield_outlined),
+              title: const Text('Data & Privacy'),
+              onTap: () => openScreen(const DataControls()),
+            ),
+          ],
+        ),
       ),
     );
   }

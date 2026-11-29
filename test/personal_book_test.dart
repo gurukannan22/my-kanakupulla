@@ -1,0 +1,184 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:excel/excel.dart' as x;
+import 'package:finance_app/data/backup.dart';
+import 'package:finance_app/data/local_book.dart';
+import 'package:finance_app/data/personal_sync.dart';
+import 'package:finance_app/data/statements.dart';
+import 'package:finance_app/domain/budget.dart';
+import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/planner.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('auto-post catches up once and leaves future occurrences scheduled',(){
+ final app=decodeBook(null,'A');
+ app.saveItem(PlannerItem(id:'due',workspace:'me',type:PlanType.bill,title:'Rent',amount:100,account:'cash',date:DateTime(2028,1,31),anchorDay:31,interval:1,autoPost:true));
+ app.recordDueBills(DateTime(2028,3,1));app.recordDueBills(DateTime(2028,3,1));
+ expect(app.transactions.length,2);expect(app.items.single.date,DateTime(2028,3,31));
+ });
+  test('sync detects concurrent edits before uploading', () {
+    expect(
+      syncAction(localChanged: true, remoteChanged: true),
+      SyncAction.conflict,
+    );
+    expect(
+      syncAction(localChanged: false, remoteChanged: true),
+      SyncAction.download,
+    );
+    expect(
+      syncAction(localChanged: true, remoteChanged: false),
+      SyncAction.upload,
+    );
+    expect(
+      syncAction(localChanged: false, remoteChanged: false),
+      SyncAction.current,
+    );
+  });
+  test('new personal book has no example transactions and isolation survives a restart', () {
+    final a = decodeBook(null, 'A'), b = decodeBook(null, 'B');
+    final bill = PlannerItem(
+      id: 'rent',
+      workspace: 'me',
+      type: PlanType.bill,
+      title: 'Rent',
+      amount: 10001,
+      account: 'cash',
+      date: DateTime(2028, 1, 31),
+      anchorDay: 31,
+      interval: 1,
+    );
+    a.saveItem(bill);
+    expect(a.recordPlan(bill), isTrue);
+    expect(a.recordPlan(bill), isFalse);
+    expect(a.items.single.date, DateTime(2028, 2, 29));
+    final next = decodeBook(encodeBook(a), 'A');
+    expect(next.recordPlan(next.items.single), isTrue);
+    expect(next.items.single.date, DateTime(2028, 3, 31));
+    expect(netWorth(next.accounts, next.transactions), -20002);
+    expect(b.transactions, isEmpty);
+    expect(b.items, isEmpty);
+  });
+  test('rules, budget periods, revision history and partial refunds survive restore', () {
+    final app = decodeBook(null, 'A');
+    app.saveItem(
+      const PlannerItem(
+        id: 'r',
+        workspace: 'me',
+        type: PlanType.rule,
+        title: 'cafe',
+        note: 'Dining',
+      ),
+    );
+    final date = DateTime.now();
+    final t = StatementLine(
+      'coffee',
+      date,
+      'Cafe',
+      -1050,
+    ).entry('me', app.accounts.first, 'CSV');
+    app.addTransaction(t);
+    final original = app.transactions.single;
+    app.refund(original, 50);
+    expect(() => app.refund(original, 1001), throwsStateError);
+    final edited = original.revised(title: 'Coffee', labels: ['work']);
+    app.revise(original, edited);
+    expect(() => app.revise(edited, null), throwsStateError);
+    final restored = decodeBook(encodeBook(app), 'A');
+    final budget = Budget(
+      id: 'q',
+      workspaceId: 'me',
+      title: 'Dining',
+      limitPaise: 2000,
+      category: 'Dining',
+      periodMonths: 3,
+    );
+    expect(budgetSpent(budget, restored.transactions, date), 1000);
+    expect(summarize(restored.transactions, date).expensePaise, 1000);
+    expect(
+      restored.transactions.singleWhere((t) => t.refundOf == null).labels,
+      ['work'],
+    );
+    expect(restored.history, isNotEmpty);
+  });
+  test('loan repayments charge interest as spending and reduce principal via transfer', () {
+    final app = decodeBook(null, 'A');
+    app.addAccount(
+      const LedgerAccount(
+        id: 'loan',
+        name: 'Loan',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        openingPaise: -5000,
+      ),
+    );
+    const item = PlannerItem(
+      id: 'l',
+      workspace: 'me',
+      type: PlanType.loan,
+      title: 'Loan',
+      amount: 5000,
+      basis: 100,
+    );
+    app.saveItem(item);
+    app.repay(item, 600, 'cash', 'loan');
+    app.repay(item, 600, 'cash', 'loan');
+    expect(app.items.single.amount, 4500);
+    expect(app.items.single.basis, 0);
+    expect(app.transactions.length, 2);
+    expect(summarize(app.transactions, DateTime.now()).expensePaise, 100);
+  });
+  test('statement preserves duplicate rows, matches without adding and rejects bad dates', () {
+    Uint8List bytes(String s) => utf8.encode(s);
+    const header = 'Date,Description,Amount\n';
+    final lines = parseStatement(
+      'csv',
+      bytes(
+        '${header}2026-11-03,"Coffee, tea",-10.50\n2026-11-03,"Coffee, tea",-10.50',
+      ),
+    );
+    expect(lines.map((l) => l.key).toSet().length, 2);
+    expect(lines.first.signed, -1050);
+    expect(
+      () => parseStatement('csv', bytes('${header}2026-02-30,Invalid,10')),
+      throwsFormatException,
+    );
+    final app = decodeBook(null, 'A');
+    final t = lines.first.entry('me', app.accounts.first, 'test.csv');
+    app.addTransaction(t);
+    app.matchImport('sms-1', t, 'SMS');
+    expect(decodeBook(encodeBook(app), 'A').matchedImports['sms-1'], t.id);
+    expect(app.transactions.length, 1);
+  });
+  test('reads a generated spreadsheet and a supported text PDF', () {
+    final book = x.Excel.createExcel();
+    final sheet = book[book.getDefaultSheet()!];
+    sheet.appendRow([
+      for (final h in ['Date', 'Description', 'Amount']) x.TextCellValue(h),
+    ]);
+    sheet.appendRow([
+      x.DateCellValue(year: 2026, month: 11, day: 3),
+      x.TextCellValue('Bus'),
+      x.DoubleCellValue(-12.5),
+    ]);
+    expect(
+      parseStatement('xlsx', Uint8List.fromList(book.encode()!)).single.signed,
+      -1250,
+    );
+    expect(parsePdfText('2026-11-03 Bus -12.50').single.signed, -1250);
+  });
+  test(
+    'encrypted backup round-trips and rejects incorrect passphrase',
+    () async {
+      const pass = 'example test passphrase';
+      final encrypted = await sealBackup(('personal purchase', pass));
+      expect(encrypted, isNot(contains('personal purchase')));
+      expect(await openBackup((encrypted, pass)), 'personal purchase');
+      await expectLater(
+        openBackup((encrypted, 'wrong password')),
+        throwsA(anything),
+      );
+    },
+  );
+}

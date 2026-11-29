@@ -1,3 +1,5 @@
+import '../app_state.dart';
+
 import 'package:flutter/material.dart';
 
 import '../domain/ledger.dart';
@@ -394,38 +396,42 @@ class Brand extends StatelessWidget {
     return Semantics(
       label: 'Kanakupulla',
       excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Transform.rotate(
-            angle: .26,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                bar(14, K.green),
-                bar(21, const Color(0xff79a26b)),
-                bar(17, const Color(0xffb2c29c)),
-              ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Transform.rotate(
+              angle: .26,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  bar(14, K.green),
+                  bar(21, const Color(0xff79a26b)),
+                  bar(17, const Color(0xffb2c29c)),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Text.rich(
-            const TextSpan(
-              text: 'kanakupulla',
-              children: [
-                TextSpan(
-                  text: '.',
-                  style: TextStyle(color: Color(0xff92aa70)),
-                ),
-              ],
+            const SizedBox(width: 8),
+            Text.rich(
+              const TextSpan(
+                text: 'kanakupulla',
+                children: [
+                  TextSpan(
+                    text: '.',
+                    style: TextStyle(color: Color(0xff92aa70)),
+                  ),
+                ],
+              ),
+              style: K.h2.copyWith(
+                color: K.green,
+                fontWeight: const FontWeight(750),
+                letterSpacing: -1,
+              ),
             ),
-            style: K.h2.copyWith(
-              color: K.green,
-              fontWeight: const FontWeight(750),
-              letterSpacing: -1,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -592,7 +598,9 @@ class DemoFooter extends StatelessWidget {
   const DemoFooter({super.key});
   @override
   Widget build(BuildContext context) => Text(
-    'Illustrative data · Not connected to your accounts',
+    AppScope.of(context).local
+        ? 'Personal records · Stored on this device'
+        : 'Illustrative data · Not connected to your accounts',
     style: K.small,
     textAlign: TextAlign.center,
   );
@@ -602,6 +610,7 @@ IconData accountIcon(String key) => switch (key) {
   'cash' => Icons.payments_outlined,
   'card' => Icons.credit_card_rounded,
   'invest' => Icons.trending_up_rounded,
+  'gold' => Icons.diamond_outlined,
   'loan' => Icons.request_quote_outlined,
   _ => Icons.account_balance_outlined,
 };

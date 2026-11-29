@@ -1,0 +1,106 @@
+enum PlanType {
+  bill,
+  shopping,
+  warranty,
+  investment,
+  loan,
+  card,
+  template,
+  rule,
+  receipt,
+}
+
+class PlannerItem {
+  const PlannerItem({
+    required this.id,
+    required this.workspace,
+    required this.type,
+    required this.title,
+    this.amount = 0,
+    this.date,
+    this.note = '',
+    this.account = '',
+    this.interval = 0,
+    this.anchorDay = 0,
+    this.done = false,this.autoPost=false,
+    this.attachment,
+    this.recordId,
+    this.cycleStart,
+    this.basis = 0,
+  });
+  final String id, workspace, title, note, account;
+  final PlanType type;
+  final int amount, interval, anchorDay, basis;
+  final DateTime? date;
+  final bool done,autoPost;
+  final String? attachment, recordId;
+  final DateTime? cycleStart;
+  PlannerItem advance() {
+    final d = date;
+    final repeats = d != null && interval > 0;
+    final effectiveAnchor = anchorDay == 0 && d != null ? d.day : anchorDay;
+    final next = repeats ? nextMonth(d, interval, effectiveAnchor) : d;
+    return PlannerItem(
+      id: id,
+      workspace: workspace,
+      type: type,
+      title: title,
+      amount: amount,
+      date: next,
+      note: note,
+      account: account,
+      interval: interval,
+      anchorDay: repeats ? effectiveAnchor : anchorDay,
+      done: repeats ? false : !done,
+      autoPost: autoPost,
+      basis: basis,
+      attachment: attachment,
+      recordId: recordId,
+      cycleStart: cycleStart,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'space': workspace,
+    'type': type.name,
+    'title': title,
+    'amount': amount,
+    'date': date?.toIso8601String(),
+    'note': note,
+    'account': account,
+    'interval': interval,
+    'anchor': anchorDay,
+    'done': done,'autoPost':autoPost,
+    'basis': basis,
+    'attachment': attachment,
+    'recordId': recordId,
+    'cycleStart': cycleStart?.toIso8601String(),
+  };
+  factory PlannerItem.fromJson(Map<String, dynamic> j) => PlannerItem(
+    id: (j['id'] ?? '').toString(),
+    workspace: (j['space'] ?? 'me').toString(),
+    type: PlanType.values.firstWhere(
+      (t) => t.name == j['type'],
+      orElse: () => PlanType.bill,
+    ),
+    title: (j['title'] ?? '').toString(),
+    amount: (j['amount'] as num?)?.toInt() ?? 0,
+    date: DateTime.tryParse((j['date'] ?? '').toString()),
+    note: (j['note'] ?? '').toString(),
+    account: (j['account'] ?? '').toString(),
+    interval: (j['interval'] as num?)?.toInt() ?? 0,
+    anchorDay: (j['anchor'] as num?)?.toInt() ?? 0,
+    done: j['done'] == true,
+    autoPost: j['autoPost'] == true,
+    basis: (j['basis'] as num?)?.toInt() ?? 0,
+    attachment: j['attachment'] as String?,
+    recordId: j['recordId'] as String?,
+    cycleStart: DateTime.tryParse((j['cycleStart'] ?? '').toString()),
+  );
+}
+
+DateTime nextMonth(DateTime from, int months, int anchorDay) {
+  final last = DateTime(from.year, from.month + months + 1, 0);
+  return DateTime(last.year, last.month, anchorDay.clamp(1, last.day));
+}

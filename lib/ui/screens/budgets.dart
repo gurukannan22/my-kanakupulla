@@ -6,20 +6,44 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'add_sheet.dart' show parseRupees;
 
-class BudgetsScreen extends StatelessWidget {
+class BudgetsScreen extends StatefulWidget {
   const BudgetsScreen({super.key});
+  @override
+  State<BudgetsScreen> createState() => _BudgetsScreenState();
+}
+
+class _BudgetsScreenState extends State<BudgetsScreen> {
+  int offset = 0;
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final month = DateTime(app.month.year, app.month.month + offset);
     return SubPage(
       eyebrow: 'Monthly budgets',
       title: 'Make space for your plans.',
       subtitle:
-          'Limits for ${app.together ? 'Together' : 'your personal space'} · ${app.month.month}/${app.month.year} · demo session only',
+          'Limits for ${app.together ? 'Together' : 'your personal space'} · ${month.month}/${month.year}',
       children: [
-        const Notice(
-          'Budgets are kept in this session only. They are not saved or shared yet.',
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              tooltip: 'Previous month',
+              onPressed: () => setState(() => offset--),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Text(monthYear(month)),
+            IconButton(
+              tooltip: 'Next month',
+              onPressed: () => setState(() => offset++),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
         ),
+        if (!app.local)
+          const Notice(
+            'Budgets are kept in this session only. They are not saved or shared yet.',
+          ),
         const SizedBox(height: 18),
         if (app.budgets.isEmpty)
           const EmptyState(
@@ -30,7 +54,7 @@ class BudgetsScreen extends StatelessWidget {
           for (final budget in app.budgets) ...[
             Builder(
               builder: (context) {
-                final spent = budgetSpent(budget, app.transactions, app.month);
+                final spent = budgetSpent(budget, app.transactions, month);
                 final difference = budget.limitPaise - spent;
                 return KCard(
                   onTap: () => _edit(context, budget),
@@ -49,6 +73,18 @@ class BudgetsScreen extends StatelessWidget {
                         style: K.small,
                       ),
                       const SizedBox(height: 12),
+                      Text(switch (budget.periodMonths) {
+                        3 => 'Quarterly limit',
+                        12 => 'Annual limit',
+                        _ => 'Monthly limit',
+                      }, style: K.small),
+                      if (spent * 10 >= budget.limitPaise * 8)
+                        Text(
+                          spent >= budget.limitPaise
+                              ? 'Budget limit reached'
+                              : 'Over 80% used',
+                          style: K.label,
+                        ),
                       LinearProgressIndicator(
                         value: (spent / budget.limitPaise).clamp(0.0, 1.0),
                         minHeight: 7,
@@ -94,6 +130,7 @@ class BudgetEditor extends StatefulWidget {
 }
 
 class _BudgetEditorState extends State<BudgetEditor> {
+  late int period = widget.existing?.periodMonths ?? 1;
   final form = GlobalKey<FormState>();
   late final TextEditingController title, category, limit;
   @override
@@ -134,11 +171,24 @@ class _BudgetEditorState extends State<BudgetEditor> {
                 v == null || v.trim().isEmpty ? 'Enter a name' : null,
           ),
           const SizedBox(height: 14),
+          DropdownButtonFormField(
+            initialValue: period,
+            decoration: const InputDecoration(labelText: 'Budget period'),
+            items: [
+              for (final e in {
+                1: 'Monthly',
+                3: 'Quarterly',
+                12: 'Yearly',
+              }.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) => setState(() => period = v ?? 1),
+          ),
           TextFormField(
             controller: limit,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(
-              labelText: 'Monthly limit',
+              labelText: 'Spending limit',
               prefixText: '₹ ',
             ),
             validator: (v) =>
@@ -164,6 +214,7 @@ class _BudgetEditorState extends State<BudgetEditor> {
                       DateTime.now().microsecondsSinceEpoch.toString(),
                   workspaceId: widget.existing?.workspaceId ?? app.workspace,
                   title: title.text.trim(),
+                  periodMonths: period,
                   limitPaise: parseRupees(limit.text)!,
                   category: category.text.trim().isEmpty
                       ? null

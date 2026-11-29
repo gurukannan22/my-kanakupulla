@@ -3,13 +3,17 @@ import 'package:flutter/material.dart' hide Split, Visibility;
 import '../../app_state.dart';
 import '../../domain/couple_link.dart';
 import '../../domain/ledger.dart';
-import '../components.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'couple.dart';
 import 'budgets.dart';
 import 'create_forms.dart';
 import 'review.dart';
+import 'account_detail.dart';
+import 'planner.dart';
+import 'data_controls.dart';
+import 'online_couple.dart';
+import '../../domain/planner.dart';
 import 'sign_in.dart';
 
 void _push(BuildContext context, Widget page) =>
@@ -38,7 +42,9 @@ class MoreScreen extends StatelessWidget {
                 radius: 22,
                 backgroundColor: K.sage.bg,
                 child: Text(
-                  app.profileName[0],
+                  app.profileName.trim().isNotEmpty
+                      ? app.profileName.trim()[0].toUpperCase()
+                      : '?',
                   style: TextStyle(
                     color: K.sage.fg,
                     fontWeight: FontWeight.w700,
@@ -52,7 +58,9 @@ class MoreScreen extends StatelessWidget {
                   children: [
                     Text(app.profileName, style: K.h3),
                     Text(
-                      'Your personal space · Illustrative profile',
+                      app.local
+                          ? 'Private records on this device'
+                          : 'Your personal space · Illustrative profile',
                       style: K.small,
                     ),
                   ],
@@ -75,7 +83,7 @@ class MoreScreen extends StatelessWidget {
             MenuRow(
               icon: Icons.pie_chart_outline,
               title: 'Budgets',
-              subtitle: 'Monthly spending limits',
+              subtitle: 'Monthly, quarterly and annual limits',
               onTap: () => _push(context, const BudgetsScreen()),
             ),
             MenuRow(
@@ -83,7 +91,7 @@ class MoreScreen extends StatelessWidget {
               tone: K.blue,
               title: 'Bills & subscriptions',
               subtitle: 'What comes round every month',
-              onTap: () => _push(context, const BillsScreen()),
+              onTap: () => _push(context, const PlannerScreen(PlanType.bill)),
             ),
           ],
         ),
@@ -95,9 +103,9 @@ class MoreScreen extends StatelessWidget {
               icon: Icons.mark_email_unread_outlined,
               tone: K.sand,
               title: 'SMS review',
-              subtitle: app.needsReview.isEmpty
+              subtitle: app.pendingReviewCount==0
                   ? 'All caught up'
-                  : '${app.needsReview.length} waiting for you',
+                  : '${app.pendingReviewCount} waiting for you',
               onTap: () => _push(context, const ReviewScreen()),
             ),
             MenuRow(
@@ -110,27 +118,60 @@ class MoreScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 22),
+        if (app.local && (AuthScope.maybeOf(context)?.signedIn ?? false))
+          MenuGroup(
+            title: 'Together',
+            children: [
+              MenuRow(
+                icon: Icons.group_outlined,
+                title: 'Couple mode',
+                subtitle: 'Invite a partner and manage shared expenses',
+                onTap: () => _push(context, const OnlineCoupleScreen()),
+              ),
+            ],
+          ),
+        if (!app.local)
+          MenuGroup(
+            title: 'Together',
+            children: [
+              MenuRow(
+                icon: Icons.favorite_border_rounded,
+                tone: K.lilac,
+                title: 'Couple mode',
+                subtitle: switch (link.status) {
+                  CoupleStatus.solo => 'Off · Personal only',
+                  CoupleStatus.inviting => 'Code waiting to be entered',
+                  CoupleStatus.linked => 'Linked with ${link.partnerName}',
+                },
+                onTap: () => _push(context, const CoupleModeScreen()),
+              ),
+              if (app.linked)
+                MenuRow(
+                  icon: Icons.handshake_outlined,
+                  tone: K.peach,
+                  title: 'Shared expenses',
+                  subtitle: 'Who paid, who owes',
+                  onTap: () => _push(context, const SharedExpensesScreen()),
+                ),
+            ],
+          ),
+        const SizedBox(height: 22),
         MenuGroup(
-          title: 'Together',
+          title: 'Planning tools',
           children: [
             MenuRow(
-              icon: Icons.favorite_border_rounded,
-              tone: K.lilac,
-              title: 'Couple mode',
-              subtitle: switch (link.status) {
-                CoupleStatus.solo => 'Off · Personal only',
-                CoupleStatus.inviting => 'Code waiting to be entered',
-                CoupleStatus.linked => 'Linked with ${link.partnerName}',
-              },
-              onTap: () => _push(context, const CoupleModeScreen()),
+              icon: Icons.bar_chart,
+              title: 'Reports',
+              subtitle: 'Monthly cash flow and categories',
+              onTap: () => _push(context, const ReportsScreen()),
             ),
-            if (app.linked)
-              MenuRow(
-                icon: Icons.handshake_outlined,
-                tone: K.peach,
-                title: 'Shared expenses',
-                subtitle: 'Who paid, who owes',
-                onTap: () => _push(context, const SharedExpensesScreen()),
+            for (final e in planLabels.entries.where(
+              (e) => e.key != PlanType.bill,
+            ))
+              ListTile(
+                title: Text(e.value),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _push(context, PlannerScreen(e.key)),
               ),
           ],
         ),
@@ -188,6 +229,12 @@ class AccountsScreen extends StatelessWidget {
                   icon: accountIcon(a.icon),
                   tone: a.kind == AccountKind.liability ? K.peach : K.sage,
                   title: a.name,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AccountDetailScreen(accountId: a.id),
+                    ),
+                  ),
                   subtitle: a.visibility == Visibility.shared
                       ? 'Shared'
                       : 'Only you',
@@ -215,37 +262,6 @@ class AccountsScreen extends StatelessWidget {
   }
 }
 
-class BillsScreen extends StatelessWidget {
-  const BillsScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
-    final bills = app.repo
-        .transactionsFor('me')
-        .where(
-          (t) => t.category == 'Utilities' || t.category == 'Subscriptions',
-        )
-        .toList();
-    final total = bills.fold<int>(0, (s, t) => s + t.amountPaise);
-    return SubPage(
-      eyebrow: 'Bills & subscriptions',
-      title: 'The regulars.',
-      subtitle: 'Recurring payments seen this month: ${money(total)}.',
-      children: [
-        KCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              for (final (i, t) in bills.indexed)
-                TxRow(t, showDivider: i < bills.length - 1),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
   @override
@@ -256,6 +272,12 @@ class SettingsScreen extends StatelessWidget {
       title: 'Your privacy, your rules.',
       children: [
         const AccountGroup(),
+        ListTile(
+          title: const Text('Data and display'),
+          subtitle: const Text('Dashboard, app lock, export and backups'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _push(context, const DataControls()),
+        ),
         MenuGroup(
           title: 'Display',
           children: [
@@ -271,31 +293,35 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 22),
-        MenuGroup(
-          title: 'Sharing',
-          children: [
-            MenuRow(
-              icon: Icons.favorite_border_rounded,
-              tone: K.lilac,
-              title: 'Couple mode',
-              subtitle: app.linked
-                  ? 'Linked with ${app.link.partnerName}'
-                  : 'Off · Nothing is shared',
-              onTap: () => _push(context, const CoupleModeScreen()),
-            ),
-            const MenuRow(
-              icon: Icons.lock_outline,
-              tone: K.blue,
-              title: 'New records are private',
-              subtitle: 'Personal records are never shared automatically',
-            ),
-          ],
-        ),
+        if (!app.local)
+          MenuGroup(
+            title: 'Sharing',
+            children: [
+              MenuRow(
+                icon: Icons.favorite_border_rounded,
+                tone: K.lilac,
+                title: 'Couple mode',
+                subtitle: app.linked
+                    ? 'Linked with ${app.link.partnerName}'
+                    : 'Off · Nothing is shared',
+                onTap: () => _push(context, const CoupleModeScreen()),
+              ),
+              const MenuRow(
+                icon: Icons.lock_outline,
+                tone: K.blue,
+                title: 'New records are private',
+                subtitle: 'Personal records are never shared automatically',
+              ),
+            ],
+          ),
         const SizedBox(height: 22),
-        const Notice(
-          'Your data is kept in memory on this device for now and resets '
-          'when the app restarts. Saving between launches is coming next.',
-        ),
+        if (app.local)
+          const Notice('Your personal records are saved on this device.')
+        else
+          const Notice(
+            'Your data is kept in memory on this device for now and resets '
+            'when the app restarts. Saving between launches is coming next.',
+          ),
       ],
     );
   }

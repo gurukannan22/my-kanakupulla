@@ -4,6 +4,7 @@ import '../../app_state.dart';
 import '../../domain/ledger.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'account_detail.dart' show walletTileColors;
 import 'add_sheet.dart' show parseRupees;
 
 Future<void> openAddAccount(BuildContext context) => Navigator.of(context).push(
@@ -113,6 +114,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     'cash': 'Cash',
     'card': 'Credit card',
     'invest': 'Investment',
+    'gold': 'Gold',
     'loan': 'Loan',
   };
 
@@ -120,6 +122,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   final _name = TextEditingController();
   final _balance = TextEditingController();
   String _type = 'bank';
+  int? _colorValue;
   bool? _together;
 
   bool get _owed => _type == 'card' || _type == 'loan';
@@ -146,6 +149,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         visibility: together ? Visibility.shared : Visibility.private,
         openingPaise: _owed ? -paise : paise,
         icon: _type,
+        colorValue: _colorValue,
       ),
     );
     final messenger = ScaffoldMessenger.of(context);
@@ -207,6 +211,34 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             together: _together ?? app.together,
             onChanged: (v) => setState(() => _together = v),
           ),
+        const SizedBox(height: 18),
+        Text('Tile color', style: K.label),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final col in walletTileColors)
+              InkWell(
+                onTap: () => setState(() => _colorValue = col.toARGB32()),
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: col,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: _colorValue == col.toARGB32()
+                          ? K.text
+                          : Colors.transparent,
+                      width: 2.5,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -235,6 +267,7 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
   final _saved = TextEditingController();
   final _note = TextEditingController();
   String _icon = 'flag';
+  DateTime? targetDate;
   bool? _together;
 
   @override
@@ -259,6 +292,7 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
         savedPaise: _optionalRupees(_saved.text)!,
         detail: _note.text.trim().isEmpty ? _icons[_icon]! : _note.text.trim(),
         icon: _icon,
+        targetDate: targetDate,
       ),
     );
     final messenger = ScaffoldMessenger.of(context);
@@ -285,6 +319,23 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
               (v == null || v.trim().isEmpty) ? 'Give the goal a name' : null,
         ),
         const SizedBox(height: 14),
+        ListTile(
+          title: const Text('Target date'),
+          subtitle: Text(
+            targetDate == null
+                ? 'Optional'
+                : '${dayMonth(targetDate!)} ${targetDate!.year}',
+          ),
+          onTap: () async {
+            final d = await showDatePicker(
+              context: context,
+              initialDate: targetDate ?? DateTime.now(),
+              firstDate: DateTime(1900),
+              lastDate: DateTime(2200),
+            );
+            if (d != null && mounted) setState(() => targetDate = d);
+          },
+        ),
         TextFormField(
           controller: _target,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -304,9 +355,15 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
             prefixText: '₹ ',
             helperText: 'Optional',
           ),
-          validator: (v) => _optionalRupees(v ?? '') == null
-              ? 'Enter an amount like 2500 or 99.50'
-              : null,
+          validator: (v) {
+            final saved = _optionalRupees(v ?? '');
+            if (saved == null) return 'Enter an amount like 2500 or 99.50';
+            final target = parseRupees(_target.text);
+            if (target != null && saved > target) {
+              return 'Saved cannot exceed target';
+            }
+            return null;
+          },
         ),
         const SizedBox(height: 14),
         TextFormField(

@@ -66,7 +66,7 @@ class _SignInScreenState extends State<SignInScreen> {
       _error = e is GoogleNotConfigured
           ? e.toString()
           : 'Could not sign in with Google. Please try again.';
-      debugPrint('Google sign-in failed: $e');
+      debugPrint('Google sign-in failed (${e.runtimeType}).');
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -90,9 +90,7 @@ class _SignInScreenState extends State<SignInScreen> {
           const PageHeading(
             eyebrow: 'Welcome',
             title: 'Your money, your space.',
-            subtitle:
-                'Sign in to keep your records safe across devices. Your '
-                'personal records stay private to you.',
+            subtitle: 'Sign in to open your private book on this device.',
           ),
           const SizedBox(height: 32),
           FilledButton.icon(

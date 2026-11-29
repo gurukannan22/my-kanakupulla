@@ -16,9 +16,16 @@ class TransactionsScreen extends StatefulWidget {
 class _TransactionsScreenState extends State<TransactionsScreen> {
   String _kind = 'All';
   String _query = '';
+  String? account;
+  DateTimeRange? range;
+  final selected = <String>{};
+  bool selecting = false;
   bool _reviewOnly = false;
 
   Future<void> _openFilters() async {
+    final accounts = AppScope.of(context).accounts;
+    var accountFilter = accounts.any((a) => a.id == account) ? account : null;
+    var dates = range;
     final result = await showModalBottomSheet<bool>(
       context: context,
       builder: (context) {
@@ -32,6 +39,40 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text('Filters', style: K.h2),
+                  DropdownButtonFormField<String>(
+                    initialValue: accountFilter ?? '',
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('All accounts'),
+                      ),
+                      for (final a in accounts)
+                        DropdownMenuItem(value: a.id, child: Text(a.name)),
+                    ],
+                    onChanged: (v) =>
+                        setSheet(() => accountFilter = v == '' ? null : v),
+                  ),
+                  ListTile(
+                    title: Text(
+                      dates == null
+                          ? 'All dates'
+                          : '${dayMonth(dates!.start)} – ${dayMonth(dates!.end)}',
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Clear dates',
+                      onPressed: () => setSheet(() => dates = null),
+                      icon: const Icon(Icons.clear),
+                    ),
+                    onTap: () async {
+                      final r = await showDateRangePicker(
+                        context: context,
+                        firstDate: DateTime(1900),
+                        lastDate: DateTime(2200),
+                        initialDateRange: dates,
+                      );
+                      if (r != null) setSheet(() => dates = r);
+                    },
+                  ),
                   const SizedBox(height: 14),
                   KCard(
                     padding: EdgeInsets.zero,
@@ -57,7 +98,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         );
       },
     );
-    if (result != null) setState(() => _reviewOnly = result);
+    if (result != null) {
+      setState(() {
+        _reviewOnly = result;
+        account = accountFilter;
+        range = dates;
+      });
+    }
   }
 
   @override
@@ -67,9 +114,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final list = app.transactions.where((t) {
       if (_kind != 'All' && kindLabel(t.kind) != _kind) return false;
       if (_reviewOnly && t.status != RecordStatus.needsReview) return false;
+      if (account != null &&
+          app.accounts.any((a) => a.id == account) &&
+          !t.postings.any((p) => p.accountId == account)) {
+        return false;
+      }
+      final date = DateUtils.dateOnly(t.date);
+      if (range != null &&
+          (date.isBefore(range!.start) || date.isAfter(range!.end))) {
+        return false;
+      }
       if (q.isEmpty) return true;
       return t.title.toLowerCase().contains(q) ||
-          t.category.toLowerCase().contains(q);
+          t.category.toLowerCase().contains(q) ||
+          t.labels.any((l) => l.toLowerCase().contains(q));
     }).toList();
     final groups = <DateTime, List<LedgerTransaction>>{};
     for (final t in list) {
@@ -113,9 +171,17 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               icon: Icon(
                 Icons.tune_rounded,
                 size: 18,
-                color: _reviewOnly ? K.green : K.muted,
+                color: (_reviewOnly || account != null || range != null)
+                    ? K.green
+                    : K.muted,
               ),
-              label: Text(_reviewOnly ? 'Filters · 1' : 'Filters'),
+              label: Text(() {
+                final count =
+                    (_reviewOnly ? 1 : 0) +
+                    (account != null ? 1 : 0) +
+                    (range != null ? 1 : 0);
+                return count > 0 ? 'Filters · $count' : 'Filters';
+              }()),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
@@ -139,6 +205,61 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           ],
         ),
         const SizedBox(height: 10),
+        Row(
+          children: [
+            TextButton(
+              onPressed: () => setState(() {
+                selecting = !selecting;
+                selected.clear();
+              }),
+              child: Text(selecting ? 'Cancel selection' : 'Select records'),
+            ),
+            if (selecting)
+              TextButton(
+                onPressed: list.where((t) => selected.contains(t.id)).isEmpty
+                    ? null
+                    : () async {
+                        var category = '';
+                        final v = await showDialog<String>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: const Text('Assign category'),
+                            content: TextField(
+                              onChanged: (s) => category = s.trim(),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(c),
+                                child: const Text('Cancel'),
+                              ),
+                              FilledButton(
+                                onPressed: () {
+                                  if (category.isNotEmpty) {
+                                    Navigator.pop(c, category);
+                                  }
+                                },
+                                child: const Text('Apply'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (v == null || !mounted) return;
+                        for (final t in list.where(
+                          (t) => selected.contains(t.id),
+                        )) {
+                          app.revise(t, t.revised(category: v));
+                        }
+                        setState(() {
+                          selected.clear();
+                          selecting = false;
+                        });
+                      },
+                child: Text(
+                  'Categorize (${list.where((t) => selected.contains(t.id)).length})',
+                ),
+              ),
+          ],
+        ),
         if (list.isEmpty)
           const EmptyState(
             title: 'Nothing matches yet',
@@ -156,7 +277,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               child: Column(
                 children: [
                   for (final (i, t) in e.value.indexed)
-                    TxRow(t, showDivider: i < e.value.length - 1),
+                    if (selecting)
+                      CheckboxListTile(
+                        title: Text(t.title),
+                        value: selected.contains(t.id),
+                        onChanged: (v) => setState(() {
+                          if (v == true) {
+                            selected.add(t.id);
+                          } else {
+                            selected.remove(t.id);
+                          }
+                        }),
+                      )
+                    else
+                      TxRow(t, showDivider: i < e.value.length - 1),
                 ],
               ),
             ),

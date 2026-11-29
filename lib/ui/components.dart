@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart' hide Split, Visibility;
 
 import '../domain/ledger.dart';
+import '../app_state.dart';
+import 'screens/record_editor.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 String signedAmount(LedgerTransaction t) => switch (t.kind) {
   TransactionKind.income => money(t.amountPaise, signed: true),
-  TransactionKind.expense => money(-t.amountPaise),
+  TransactionKind.expense => money(
+    t.postings.isEmpty ? 0 : -t.amountPaise,
+  ),
   TransactionKind.transfer => money(t.amountPaise),
 };
 
@@ -82,7 +86,9 @@ class TxRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  signedAmount(t),
+                  AppScope.of(context).showBalance
+                      ? signedAmount(t)
+                      : '₹ ••••',
                   style: K.amount.copyWith(
                     color: t.kind == TransactionKind.income
                         ? K.positive
@@ -185,7 +191,14 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
                 children: [
                   DetailRow('Date', '${dayMonth(t.date)} ${t.date.year}'),
                   const Divider(),
-                  DetailRow('Type', kindLabel(t.kind)),
+                  DetailRow(
+                    'Type',
+                    t.refundOf == null ? kindLabel(t.kind) : 'Refund',
+                  ),
+                  if (t.labels.isNotEmpty) ...[
+                    const Divider(),
+                    DetailRow('Labels', t.labels.join(', ')),
+                  ],
                   if (t.category.isNotEmpty) ...[
                     const Divider(),
                     DetailRow('Category', t.category),
@@ -208,6 +221,25 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
                 ],
               ),
             ),
+            if ((t.workspaceId == 'me' || AppScope.of(context).linked) &&
+                t.kind == TransactionKind.expense &&
+                t.refundOf == null &&
+                AppScope.of(context).refundable(t) > 0)
+              TextButton(
+                onPressed: () async {
+                  final app = AppScope.of(context);
+                  final p = await amountDialog(
+                    context,
+                    'Refund received',
+                    maximum: app.refundable(t),
+                  );
+                  if (p != null && context.mounted) {
+                    app.refund(t, p);
+                    Navigator.pop(context);
+                  }
+                },
+                child: const Text('Record refund'),
+              ),
             if (t.status == RecordStatus.needsReview) ...[
               const SizedBox(height: 14),
               const Notice(
@@ -217,6 +249,23 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
               ),
             ],
             const SizedBox(height: 18),
+            if (t.status == RecordStatus.needsReview)
+              FilledButton(
+                onPressed: () {
+                  AppScope.of(context)
+                      .revise(t, t.revised(status: RecordStatus.verified));
+                  Navigator.pop(context);
+                },
+                child: const Text('Confirm transaction'),
+              ),
+            TextButton(
+              onPressed: () {
+                final nav = Navigator.of(context);
+                nav.pop();
+                nav.push(MaterialPageRoute(builder: (_) => RecordEditor(t)));
+              },
+              child: const Text('Edit transaction'),
+            ),
             OutlinedButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Close'),
@@ -263,6 +312,17 @@ class GoalCard extends StatelessWidget {
     final (bg, border, symbol, track, fill) = _themes[toneIndex % 3];
     final shared = goal.workspaceId == 'together';
     return KCard(
+      onTap: goal.completed
+          ? null
+          : () async {
+              final app = AppScope.of(context);
+              final amount = await amountDialog(
+                context,
+                'Contribute to ${goal.title}',
+                maximum: goal.remainingPaise,
+              );
+              if (amount != null && context.mounted) app.contribute(goal, amount);
+            },
       color: bg,
       borderColor: border,
       radius: 12,
@@ -292,6 +352,11 @@ class GoalCard extends StatelessWidget {
             style: K.h3.copyWith(fontWeight: const FontWeight(550)),
           ),
           const SizedBox(height: 4),
+          if (goal.targetDate != null)
+            Text(
+              'Target ${dayMonth(goal.targetDate!)} ${goal.targetDate!.year}',
+              style: K.small,
+            ),
           Text.rich(
             TextSpan(
               children: [

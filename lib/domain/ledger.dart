@@ -16,11 +16,13 @@ class LedgerAccount {
     this.visibility = Visibility.private,
     this.openingPaise = 0,
     this.icon = 'bank',
+    this.colorValue,
   });
   final String id, name, ownerId;
 
-  /// Display hint: 'bank', 'cash', 'card', 'invest' or 'loan'.
+  /// Display hint: 'bank', 'cash', 'card', 'invest', 'gold' or 'loan'.
   final String icon;
+  final int? colorValue;
   final AccountKind kind;
   final Visibility visibility;
 
@@ -51,14 +53,19 @@ class LedgerTransaction {
     required this.title,
     required this.date,
     required this.kind,
-    required this.postings,
+    required List<Posting> postings,
     this.category = '',
     this.accountLabel = '',
     this.status = RecordStatus.provisional,
     this.visibility = Visibility.private,
     this.split,
-  }) {
+    this.refundOf,
+    List<String> labels = const [],
+  }) : postings = List.unmodifiable(postings),
+       labels = List.unmodifiable(labels) {
     if (postings.length < 2 ||
+        postings.any((p) => p.amountPaise == 0) ||
+        postings.map((p) => p.accountId).toSet().length < 2 ||
         postings.fold<int>(0, (sum, p) => sum + p.amountPaise) != 0) {
       throw ArgumentError(
         'A transaction must have at least two balanced postings',
@@ -72,12 +79,50 @@ class LedgerTransaction {
   final RecordStatus status;
   final Visibility visibility;
   final Split? split;
-  int get amountPaise => postings.first.amountPaise.abs();
+  final String? refundOf;
+  final List<String> labels;
+  int get spendingPaise => refundOf == null ? mySharePaise : -mySharePaise;
+  LedgerTransaction revised({
+    String? title,
+    String? category,
+    DateTime? date,
+    RecordStatus? status,
+    int? amount,
+    List<String>? labels,
+  }) {
+    if (amount != null && (amount <= 0 || postings.length != 2)) {
+      throw ArgumentError('Invalid replacement amount');
+    }
+    return LedgerTransaction(
+      id: id,
+      workspaceId: workspaceId,
+      title: title ?? this.title,
+      date: date ?? this.date,
+      kind: kind,
+      category: category ?? this.category,
+      accountLabel: accountLabel,
+      status: status ?? this.status,
+      visibility: visibility,
+      split: split,
+      refundOf: refundOf,
+      labels: labels ?? this.labels,
+      postings: amount == null
+          ? postings
+          : [
+              for (final p in postings)
+                Posting(p.accountId, p.amountPaise.sign * amount),
+            ],
+    );
+  }
+
+  int get amountPaise => postings
+      .where((p) => p.amountPaise > 0)
+      .fold<int>(0, (sum, p) => sum + p.amountPaise);
 
   /// My portion of a shared expense, rounded to the paisa.
   int get mySharePaise => split == null
       ? amountPaise
-      : (amountPaise * split!.myShareBps / 10000).round();
+      : (amountPaise * split!.myShareBps + 5000) ~/ 10000;
 }
 
 /// A recorded repayment between linked partners. Not income or expense.
@@ -101,7 +146,8 @@ int netSharedBalance(
   for (final t in shared) {
     final s = t.split;
     if (s == null || t.kind != TransactionKind.expense) continue;
-    net += s.paidByMe ? t.amountPaise - t.mySharePaise : -t.mySharePaise;
+    final sign = t.refundOf == null ? 1 : -1;
+    net += sign * (s.paidByMe ? t.amountPaise - t.mySharePaise : -t.mySharePaise);
   }
   for (final s in settlements) {
     net += s.fromMe ? s.amountPaise : -s.amountPaise;
@@ -118,14 +164,17 @@ class Goal {
     required this.targetPaise,
     required this.detail,
     this.icon = 'flag',
-  });
+    this.targetDate,
+  }) : assert(targetPaise > 0);
   final String id, workspaceId, title, detail, icon;
   final int savedPaise, targetPaise;
+  final DateTime? targetDate;
   double get progress =>
-      targetPaise == 0 ? 0 : (savedPaise / targetPaise).clamp(0, 1).toDouble();
-  bool get completed => savedPaise >= targetPaise;
-  int get remainingPaise =>
-      (targetPaise - savedPaise).clamp(0, targetPaise).toInt();
+      targetPaise <= 0 ? 0 : (savedPaise / targetPaise).clamp(0, 1).toDouble();
+  bool get completed => targetPaise > 0 && savedPaise >= targetPaise;
+  int get remainingPaise => targetPaise <= 0
+      ? 0
+      : (targetPaise - savedPaise).clamp(0, targetPaise).toInt();
 }
 
 class MonthSummary {
@@ -142,7 +191,7 @@ MonthSummary summarize(Iterable<LedgerTransaction> tx, DateTime month) {
   for (final t in tx) {
     if (t.date.year != month.year || t.date.month != month.month) continue;
     if (t.kind == TransactionKind.income) income += t.amountPaise;
-    if (t.kind == TransactionKind.expense) expense += t.mySharePaise;
+    if (t.kind == TransactionKind.expense) expense += t.spendingPaise;
   }
   return MonthSummary(income, expense);
 }
@@ -191,5 +240,8 @@ abstract interface class LedgerRepository {
   void addTransaction(LedgerTransaction transaction);
   void addSettlement(Settlement settlement);
   void addAccount(LedgerAccount account);
+  void updateAccount(LedgerAccount account);
   void addGoal(Goal goal);
+  void updateGoal(Goal goal);
+  void removeTransaction(String space, String id);
 }

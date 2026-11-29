@@ -1,3 +1,5 @@
+import '../../domain/money.dart';
+export '../../domain/money.dart' show parseRupees;
 import 'package:flutter/material.dart' hide Split, Visibility;
 
 import '../../app_state.dart';
@@ -144,18 +146,6 @@ class _Tile extends StatelessWidget {
   );
 }
 
-final _amountPattern = RegExp(r'^(\d{1,9})(?:\.(\d{1,2}))?$');
-
-/// Parses "1,250.5" into paise, or null when it is not a positive amount.
-int? parseRupees(String input) {
-  final m = _amountPattern.firstMatch(input.replaceAll(',', '').trim());
-  if (m == null) return null;
-  final paise =
-      int.parse(m.group(1)!) * 100 +
-      int.parse((m.group(2) ?? '0').padRight(2, '0'));
-  return paise > 0 ? paise : null;
-}
-
 class _EntryFormScreen extends StatefulWidget {
   const _EntryFormScreen({required this.entry});
   final _Entry entry;
@@ -170,6 +160,8 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
   bool _paidByMe = true;
   String? _from;
   String? _to;
+  String _category = '';
+  DateTime _date = DateTime.now();
 
   List<LedgerAccount> _accounts(AppController app, bool shared) =>
       app.repo.accountsFor(shared ? 'together' : 'me');
@@ -211,9 +203,19 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
     };
     final list = _accounts(app, shared);
     final account = _pick(_from, list);
-    if (account == null) return;
+    if (account == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Create an account first.')),
+      );
+      return;
+    }
     final to = _pick(_to, list, not: account);
-    if (kind == TransactionKind.transfer && to == null) return;
+    if (kind == TransactionKind.transfer && to == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Need at least two accounts for a transfer.')),
+      );
+      return;
+    }
     String name(String? id) => list.firstWhere((a) => a.id == id).name;
     final postings = switch (kind) {
       TransactionKind.income => [
@@ -234,13 +236,15 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
         id: 'u${DateTime.now().microsecondsSinceEpoch}',
         workspaceId: shared ? 'together' : 'me',
         title: _title.text.trim(),
-        date: DateTime.now(),
+        date: _date,
         kind: kind,
-        category: switch (kind) {
-          TransactionKind.income => 'Income',
-          TransactionKind.transfer => 'Transfer',
-          TransactionKind.expense => 'Other',
-        },
+        category: _category.trim().isNotEmpty
+            ? _category.trim()
+            : switch (kind) {
+                TransactionKind.income => 'Income',
+                TransactionKind.transfer => 'Transfer',
+                TransactionKind.expense => 'Other',
+              },
         accountLabel: switch (kind) {
           TransactionKind.transfer => '${name(account)} → ${name(to)}',
           _ => name(account),
@@ -378,6 +382,24 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
                   : null,
             ),
             ..._accountFields(app, shared),
+            if (widget.entry != _Entry.transfer)
+              TextFormField(
+                decoration: const InputDecoration(labelText: 'Category'),
+                onChanged: (s) => _category = s,
+              ),
+            ListTile(
+              title: const Text('Transaction date'),
+              subtitle: Text('${dayMonth(_date)} ${_date.year}'),
+              onTap: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  initialDate: _date,
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime(2200),
+                );
+                if (d != null && mounted) setState(() => _date = d);
+              },
+            ),
             if (shared && widget.entry != _Entry.income) ...[
               const SizedBox(height: 20),
               Text('Paid by', style: K.label),

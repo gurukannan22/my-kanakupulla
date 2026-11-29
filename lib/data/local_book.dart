@@ -1,0 +1,175 @@
+import 'dart:convert';
+
+import '../app_state.dart';
+import '../domain/budget.dart';
+import '../domain/debt.dart';
+import '../domain/ledger.dart';
+import '../domain/planner.dart';
+import 'demo_repository.dart';
+
+Map<String, dynamic> encodeEntry(LedgerTransaction t) => {
+  'id': t.id,
+  'title': t.title,
+  'date': t.date.toIso8601String(),
+  'kind': t.kind.name,
+  'refund': t.refundOf,
+  'labels': t.labels,
+  'category': t.category,
+  'account': t.accountLabel,
+  'status': t.status.name,
+  'postings': [
+    for (final p in t.postings) [p.accountId, p.amountPaise],
+  ],
+};
+
+String encodeBook(AppController app) => jsonEncode({
+  'version': 1,
+  'audit': app.history.where((e) => e['workspace'] == 'me').toList(),
+  'visible': app.showBalance,
+  'matched': app.matchedImports,
+  'lock': app.lockEnabled,
+  'hidden': app.hiddenSections.toList(),
+  'accounts': [
+    for (final a in app.repo.accountsFor('me'))
+      {
+        'id': a.id,
+        'name': a.name,
+        'kind': a.kind.name,
+        'opening': a.openingPaise,
+        'icon': a.icon,
+        if (a.colorValue != null) 'color': a.colorValue,
+      },
+  ],
+  'entries': app.repo.transactionsFor('me').map(encodeEntry).toList(),
+  'goals': [
+    for (final g in app.repo.goalsFor('me'))
+      {
+        'id': g.id,
+        'title': g.title,
+        'saved': g.savedPaise,
+        'target': g.targetPaise,
+        'targetDate': g.targetDate?.toIso8601String(),
+        'detail': g.detail,
+        'icon': g.icon,
+      },
+  ],
+  'budgets': [
+    for (final b in app.budgetsFor('me'))
+      {
+        'id': b.id,
+        'title': b.title,
+        'limit': b.limitPaise,
+        'period': b.periodMonths,
+        'category': b.category,
+      },
+  ],
+  'items': app.itemsFor('me').map((i) => i.toJson()).toList(),
+  'debts': app.debtsFor('me').map((d) => d.toJson()).toList(),
+});
+
+AppController decodeBook(String? raw, String name) {
+  final repo = DemoRepository.empty();
+  final app = AppController(repo: repo, profileName: name, local: true);
+  if (raw == null) {
+    repo.addAccount(
+      const LedgerAccount(
+        id: 'cash',
+        name: 'Cash',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+        icon: 'cash',
+      ),
+    );
+    return app;
+  }
+  final j = jsonDecode(raw);
+  if (j['version'] != 1) {
+    throw const FormatException('Unsupported book version');
+  }
+  app.history.addAll(List<Map<String, dynamic>>.from(j['audit'] ?? []));
+  app.matchedImports.addAll(Map<String, String>.from(j['matched'] ?? {}));
+  app.showBalance = j['visible'];
+  app.lockEnabled = j['lock'] ?? false;
+  app.hiddenSections = Set<String>.from(j['hidden'] ?? []);
+  for (final a in j['accounts']) {
+    repo.addAccount(
+      LedgerAccount(
+        id: a['id'],
+        name: a['name'],
+        kind: AccountKind.values.byName(a['kind']),
+        ownerId: 'me',
+        openingPaise: a['opening'],
+        icon: a['icon'],
+        colorValue: (a['color'] as num?)?.toInt(),
+      ),
+    );
+  }
+  for (final t in j['entries']) {
+    repo.addTransaction(
+      LedgerTransaction(
+        id: t['id'],
+        workspaceId: 'me',
+        title: t['title'],
+        date: DateTime.parse(t['date']),
+        kind: TransactionKind.values.byName(t['kind']),
+        refundOf: t['refund'],
+        labels: List<String>.from(t['labels'] ?? []),
+        category: t['category'],
+        accountLabel: t['account'],
+        status: RecordStatus.values.byName(t['status']),
+        postings: [for (final p in t['postings']) Posting(p[0], p[1])],
+      ),
+    );
+  }
+  for (final g in j['goals']) {
+    repo.addGoal(
+      Goal(
+        id: g['id'],
+        workspaceId: 'me',
+        title: g['title'],
+        savedPaise: g['saved'],
+        targetPaise: g['target'],
+        targetDate: DateTime.tryParse(g['targetDate'] ?? ''),
+        detail: g['detail'],
+        icon: g['icon'],
+      ),
+    );
+  }
+  for (final b in j['budgets']) {
+    if (b['limit'] is! int ||
+        b['limit'] <= 0 ||
+        ![1, 3, 12].contains(b['period'] ?? 1)) {
+      throw const FormatException('Invalid budget');
+    }
+    app.saveBudget(
+      Budget(
+        id: b['id'],
+        workspaceId: 'me',
+        title: b['title'],
+        limitPaise: b['limit'],
+        periodMonths: b['period'] ?? 1,
+        category: b['category'],
+      ),
+    );
+  }
+  for (final i in j['items']) {
+    final item = PlannerItem.fromJson(i);
+    if (item.workspace != 'me' ||
+        item.amount < 0 ||
+        item.basis < 0 ||
+        ![0, 1, 3, 12].contains(item.interval) ||
+        (item.type == PlanType.bill && item.date == null)) {
+      throw const FormatException('Invalid private book');
+    }
+    app.saveItem(item);
+  }
+  for (final d in (j['debts'] as List? ?? const [])) {
+    if (d is Map<String, dynamic>) {
+      final debt = Debt.fromJson(d);
+      if (debt.amountPaise > 0 && debt.workspaceId == 'me') {
+        app.addDebt(debt);
+      }
+    }
+  }
+  return app;
+}

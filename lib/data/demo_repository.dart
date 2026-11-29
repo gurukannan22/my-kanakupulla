@@ -4,6 +4,27 @@ import '../domain/ledger.dart';
 /// Workspaces: 'me' (personal, always available) and 'together' (only
 /// reachable while couple mode is linked).
 class DemoRepository implements LedgerRepository {
+  DemoRepository.empty() {
+    _accounts.clear();
+    _transactions.clear();
+    _goals.clear();
+  }
+
+  DemoRepository();
+
+  @override
+  void removeTransaction(String space, String id) =>
+      _transactions.removeWhere((t) => t.workspaceId == space && t.id == id);
+
+  @override
+  void updateGoal(Goal goal) {
+    final i = _goals.indexWhere(
+      (g) => g.workspaceId == goal.workspaceId && g.id == goal.id,
+    );
+    if (i < 0) throw StateError('Unknown goal');
+    _goals[i] = goal;
+  }
+
   final List<LedgerAccount> _accounts = [
     LedgerAccount(
       id: 'bank',
@@ -264,6 +285,13 @@ class DemoRepository implements LedgerRepository {
 
   @override
   void addSettlement(Settlement settlement) => _settlements.add(settlement);
+
+  @override
+  void updateAccount(LedgerAccount account) {
+    final index = _accounts.indexWhere((a) => a.id == account.id);
+    if (index < 0) throw StateError('Unknown account');
+    _accounts[index] = account;
+  }
 
   @override
   void addAccount(LedgerAccount account) => _accounts.add(account);

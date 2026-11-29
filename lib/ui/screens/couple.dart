@@ -1,3 +1,5 @@
+import 'record_editor.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -397,29 +399,12 @@ class SharedExpensesScreen extends StatelessWidget {
 
   Future<void> _settle(BuildContext context, int net, String partner) async {
     final app = AppScope.of(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Record settlement?', style: K.h3),
-        content: Text(
-          net > 0
-              ? 'Record that $partner paid you ${money(net)}.'
-              : 'Record that you paid $partner ${money(-net)}.',
-          style: K.body,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Record'),
-          ),
-        ],
-      ),
+    final amount = await amountDialog(
+      context,
+      net > 0 ? 'Payment from $partner' : 'Payment to $partner',
+      maximum: net.abs(),
     );
-    if (ok == true) app.settleUp();
+    if (amount != null) app.settleUp(amount);
   }
 
   @override

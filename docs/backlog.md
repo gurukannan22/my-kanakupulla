@@ -1,23 +1,21 @@
-# Kanakupulla backlog
+# Release checks and remaining coverage
 
-Scope decision: no bank sync, multi-currency or web application. INR is the sole currency. Financial information below remains demo-only until a secure, durable repository is connected and verified.
+Android and INR are the supported platform and currency. Bank synchronization, multi-currency and a web app are outside scope.
 
-## Foundation
+## Verification before distribution
 
-1. Connect the applied Supabase schema to authenticated users with secure asynchronous repositories; handle loading, failure, sign-out, account isolation and offline behavior. Test row-level security across two users. Do not enable real data until pairing-code rate limits and access rules are verified.
-2. Complete ledger invariants, account and transaction editing, categories, dates, refunds, settlements and audit revisions. Ensure all summaries derive from the ledger.
-3. Replace demo budgets with persisted monthly budgets, then add periods, categories, alerts and shared-budget permissions. The current session-only budget prototype is not a backend feature.
+- Exercise Google sign-in, invitation expiry, partner joining and leaving, contributions, partial settlements and revocation on two separately authenticated Android devices against the migrated target project.
+- Verify encrypted sync through airplane mode, a stale revision, a wrong passphrase, sign-out during a request and account switching. Confirm that neither account can read the other's snapshot. Test file and cloud restore with a realistic receipt collection.
+- Exercise SMS permission grant, denial and revocation with synthetic alerts and representative redacted formats. Verify notification delivery after reboot, timezone changes and background restrictions on supported Android versions.
+- Test app lock through Android credential changes, activity recreation and backgrounding. Test TalkBack focus order, large font settings and the receipt picker on physical devices.
+- Test each intended bank statement layout with redacted samples. Current support covers the documented date, description and signed-amount format. Broader bank-specific column mapping, scanned statement OCR and password prompts need separate coverage.
+- Configure production Android signing and Google OAuth fingerprints for distribution, and verify store eligibility for the SMS permission. The debug artifact is suitable for development testing.
 
-## Financial tracking and automation
+## Product limits in this build
 
-4. Implement consent-based on-device Android SMS parsing, permission-denied alternatives, deduplication and review. Raw messages and OTPs must not be uploaded by default.
-5. Add CSV/XLSX/PDF statement import with local processing where feasible, provenance, deterministic matching, proposed corrections and an approval/audit trail. Test redacted statements before claiming support.
-6. Add recurring bills, subscriptions and payments, reminders, idempotent occurrence generation and cash-flow projections.
-7. Add reports, configurable dashboard widgets, transaction filters, labels, rules, templates, bulk editing and import/export.
+- Cross-device sync resolves divergent books by choosing a copy. The app does not merge concurrent line-level edits. Encrypted cloud snapshots are capped at 16 MB. Back up both copies before resolving a conflict if both contain changes you want to keep.
+- Personal and shared planning are separate. Shared budgets show household monthly spending. Custom budget periods and category budgets live in the personal book.
+- Card statements, loan terms and investment values use manual inputs. Repayment records, periodic expenses and valuations update the ledger through explicit actions or an enabled automatic bill. Brokerage pricing and interest accrual schedules are outside the implemented calculations.
+- Reminders are scheduled per dated item. Android controls delivery time. Choose the next reminder when a recurring occurrence advances.
+- Operational feedback is local. The build does not send private transaction data to an analytics or crash-reporting service.
 
-## Planning and shared finances
-
-8. Persist goals and contributions, target dates and shared permissions. Connect couples pairing and granular sharing only after security and rate-limit tests; implement partial settlements.
-9. Add credit card cycles, due dates and repayments; debt principal and interest; investment and asset tracking with manual valuation and distinct contributions and gains.
-10. Add receipt attachments and reviewed OCR, warranties and reminders, and shopping lists.
-11. Complete app lock, accessibility, local data protection, backups, restore and deletion, observability and release testing. Never treat example numbers as real account information.

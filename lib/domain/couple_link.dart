@@ -40,7 +40,7 @@ String? normalizePairingCode(String input) {
 }
 
 String formatPairingCode(String code) =>
-    '${code.substring(0, 3)}-${code.substring(3)}';
+    code.length <= 3 ? code : '${code.substring(0, 3)}-${code.substring(3)}';
 
 sealed class JoinResult {
   const JoinResult();
@@ -90,6 +90,7 @@ class DemoPairingService implements PairingService {
 
   @override
   CoupleLink generateCode() {
+    if (link.isLinked) return link;
     final code = List.generate(
       pairingCodeLength,
       (_) => pairingAlphabet[_random.nextInt(pairingAlphabet.length)],
