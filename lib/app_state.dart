@@ -675,7 +675,11 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
-  void addTransaction(LedgerTransaction t) {
+  void addTransaction(
+    LedgerTransaction t, {
+    bool applyCategoryRules = true,
+    String auditAction = 'Added',
+  }) {
     final rule = _items
         .where(
           (i) =>
@@ -685,10 +689,12 @@ class AppController extends ChangeNotifier {
               t.title.toLowerCase().contains(i.title.trim().toLowerCase()),
         )
         .firstOrNull;
-    if (rule != null && t.kind != TransactionKind.transfer) {
+    if (applyCategoryRules &&
+        rule != null &&
+        t.kind != TransactionKind.transfer) {
       t = t.revised(category: rule.note);
     }
-    audit(t.workspaceId, 'Added', t);
+    audit(t.workspaceId, auditAction, t);
     repo.addTransaction(t);
     notifyListeners();
   }

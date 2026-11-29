@@ -12,14 +12,17 @@ import 'package:local_auth/local_auth.dart';
 
 import '../../app_state.dart';
 import '../../data/local_book.dart';
+import '../../data/mcp_action.dart';
 import '../../data/personal_sync.dart';
 import '../../data/backup.dart';
 import '../../data/reminders.dart';
 import '../../data/statements.dart';
+import '../theme.dart' show money;
 import '../widgets.dart';
 
 class DataControls extends StatefulWidget {
-  const DataControls({super.key});
+  const DataControls({super.key, this.pickAiAction});
+  final Future<McpAction?> Function()? pickAiAction;
   @override
   State<DataControls> createState() => _DataControlsState();
 }
@@ -42,11 +45,18 @@ class _DataControlsState extends State<DataControls> {
     }
   }
 
-  Future<bool> confirm(String text) async =>
+  Future<bool> confirm(
+    String text, {
+    String? details,
+    String approve = 'Continue',
+  }) async =>
       await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: Text(text),
+          content: details == null
+              ? null
+              : SingleChildScrollView(child: Text(details)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
@@ -54,7 +64,7 @@ class _DataControlsState extends State<DataControls> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Continue'),
+              child: Text(approve),
             ),
           ],
         ),
@@ -131,6 +141,46 @@ class _DataControlsState extends State<DataControls> {
     }
     app.restorePersonal(restored);
     message = 'Personal book restored.';
+  }
+
+  Future<McpAction?> pickAiChange() async {
+    final file = await FilePicker.pickFile();
+    if (file == null || !mounted) return null;
+    if ((await file.length() ?? 64001) > 64000) {
+      throw const FormatException('Choose one encrypted AI change file.');
+    }
+    if (!mounted) return null;
+    final pass = await password(false);
+    if (pass == null || !mounted) return null;
+    final sealed = utf8.decode(await file.readAsBytes());
+    return compute(openMcpAction, (sealed, pass));
+  }
+
+  Future<void> reviewAiChange(AppController app) async {
+    try {
+      final action = await (widget.pickAiAction ?? pickAiChange)();
+      if (action == null || !mounted) return;
+      final target = reviewMcpAction(app, action);
+      final original = target.original;
+      final value = money(action.amountPaise, showPaise: true);
+      final date = action.date.toIso8601String().substring(0, 10);
+      final description = original == null
+          ? 'Add ${action.kind.name}: ${action.title} · $value. Category: ${action.category}.'
+          : 'Change ${original.title} from ${money(original.amountPaise, showPaise: true)} to $value. This does not verify it against a statement.';
+      if (!await confirm(
+            'Apply this AI change?',
+            details:
+                '${target.account.name} · $date\n\n$description\n\nOnly your personal book will change.',
+            approve: 'Apply change',
+          ) ||
+          !mounted) {
+        return;
+      }
+      applyMcpAction(app, action);
+      message = 'AI change applied to your personal book.';
+    } on FormatException catch (e) {
+      message = e.message;
+    }
   }
 
   Future<void> cloud(AppController app, bool upload) async {
@@ -343,6 +393,14 @@ class _DataControlsState extends State<DataControls> {
             title: const Text('Restore encrypted backup'),
             onTap: busy ? null : () => run(() => restore(app)),
           ),
+          if (app.workspace == 'me')
+            ListTile(
+              title: const Text('Review AI change'),
+              subtitle: const Text(
+                'Open an encrypted proposal and approve it yourself',
+              ),
+              onTap: busy ? null : () => run(() => reviewAiChange(app)),
+            ),
           ListTile(
             title: const Text('Erase personal book on this device'),
             onTap: busy
