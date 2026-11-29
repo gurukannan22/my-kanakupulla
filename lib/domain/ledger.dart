@@ -14,16 +14,34 @@ class LedgerAccount {
     required this.kind,
     required this.ownerId,
     this.visibility = Visibility.private,
+    this.openingPaise = 0,
+    this.icon = 'bank',
   });
   final String id, name, ownerId;
+
+  /// Display hint: 'bank', 'cash', 'card', 'invest' or 'loan'.
+  final String icon;
   final AccountKind kind;
   final Visibility visibility;
+
+  /// Signed opening balance: assets positive, liabilities negative.
+  final int openingPaise;
 }
 
 class Posting {
   const Posting(this.accountId, this.amountPaise);
   final String accountId;
   final int amountPaise;
+}
+
+/// How a shared expense is divided between the two linked people.
+class Split {
+  const Split({required this.paidByMe, this.myShareBps = 5000})
+    : assert(myShareBps >= 0 && myShareBps <= 10000);
+  final bool paidByMe;
+
+  /// My share in basis points (5000 = 50%).
+  final int myShareBps;
 }
 
 class LedgerTransaction {
@@ -34,8 +52,11 @@ class LedgerTransaction {
     required this.date,
     required this.kind,
     required this.postings,
+    this.category = '',
+    this.accountLabel = '',
     this.status = RecordStatus.provisional,
     this.visibility = Visibility.private,
+    this.split,
   }) {
     if (postings.length < 2 ||
         postings.fold<int>(0, (sum, p) => sum + p.amountPaise) != 0) {
@@ -44,14 +65,116 @@ class LedgerTransaction {
       );
     }
   }
-  final String id, workspaceId, title;
+  final String id, workspaceId, title, category, accountLabel;
   final DateTime date;
   final TransactionKind kind;
   final List<Posting> postings;
   final RecordStatus status;
   final Visibility visibility;
+  final Split? split;
   int get amountPaise => postings.first.amountPaise.abs();
+
+  /// My portion of a shared expense, rounded to the paisa.
+  int get mySharePaise => split == null
+      ? amountPaise
+      : (amountPaise * split!.myShareBps / 10000).round();
 }
+
+/// A recorded repayment between linked partners. Not income or expense.
+class Settlement {
+  const Settlement({
+    required this.amountPaise,
+    required this.fromMe,
+    required this.date,
+  });
+  final int amountPaise;
+  final bool fromMe;
+  final DateTime date;
+}
+
+/// Positive: partner owes me. Negative: I owe partner.
+int netSharedBalance(
+  Iterable<LedgerTransaction> shared,
+  Iterable<Settlement> settlements,
+) {
+  var net = 0;
+  for (final t in shared) {
+    final s = t.split;
+    if (s == null || t.kind != TransactionKind.expense) continue;
+    net += s.paidByMe ? t.amountPaise - t.mySharePaise : -t.mySharePaise;
+  }
+  for (final s in settlements) {
+    net += s.fromMe ? s.amountPaise : -s.amountPaise;
+  }
+  return net;
+}
+
+class Goal {
+  const Goal({
+    required this.id,
+    required this.workspaceId,
+    required this.title,
+    required this.savedPaise,
+    required this.targetPaise,
+    required this.detail,
+    this.icon = 'flag',
+  });
+  final String id, workspaceId, title, detail, icon;
+  final int savedPaise, targetPaise;
+  double get progress =>
+      targetPaise == 0 ? 0 : (savedPaise / targetPaise).clamp(0, 1).toDouble();
+  bool get completed => savedPaise >= targetPaise;
+  int get remainingPaise =>
+      (targetPaise - savedPaise).clamp(0, targetPaise).toInt();
+}
+
+class MonthSummary {
+  const MonthSummary(this.incomePaise, this.expensePaise);
+  final int incomePaise, expensePaise;
+  int get savedPaise => incomePaise - expensePaise;
+  double get savingsRate => incomePaise == 0 ? 0 : savedPaise / incomePaise;
+}
+
+/// Totals for one month. Transfers (e.g. card repayments) are excluded, and
+/// shared expenses count only the viewer's share.
+MonthSummary summarize(Iterable<LedgerTransaction> tx, DateTime month) {
+  var income = 0, expense = 0;
+  for (final t in tx) {
+    if (t.date.year != month.year || t.date.month != month.month) continue;
+    if (t.kind == TransactionKind.income) income += t.amountPaise;
+    if (t.kind == TransactionKind.expense) expense += t.mySharePaise;
+  }
+  return MonthSummary(income, expense);
+}
+
+/// Net worth from opening balances plus every posting to asset or
+/// liability accounts in scope.
+int netWorth(Iterable<LedgerAccount> accounts, Iterable<LedgerTransaction> tx) {
+  final ids = {
+    for (final a in accounts)
+      if (a.kind == AccountKind.asset || a.kind == AccountKind.liability) a.id,
+  };
+  var total = accounts
+      .where((a) => ids.contains(a.id))
+      .fold<int>(0, (s, a) => s + a.openingPaise);
+  for (final t in tx) {
+    for (final p in t.postings) {
+      if (ids.contains(p.accountId)) total += p.amountPaise;
+    }
+  }
+  return total;
+}
+
+/// One account's balance: its opening balance plus every posting to it.
+int accountBalance(LedgerAccount account, Iterable<LedgerTransaction> tx) =>
+    tx.fold<int>(
+      account.openingPaise,
+      (sum, t) =>
+          sum +
+          t.postings
+              .where((p) => p.accountId == account.id)
+              .fold<int>(0, (s, p) => s + p.amountPaise),
+    );
 
 /// A visibility check for presentation only, never a substitute for backend rules.
 bool canSeeTransaction({
@@ -63,5 +186,10 @@ bool canSeeTransaction({
 abstract interface class LedgerRepository {
   List<LedgerTransaction> transactionsFor(String workspaceId);
   List<LedgerAccount> accountsFor(String workspaceId);
+  List<Goal> goalsFor(String workspaceId);
+  List<Settlement> get settlements;
   void addTransaction(LedgerTransaction transaction);
+  void addSettlement(Settlement settlement);
+  void addAccount(LedgerAccount account);
+  void addGoal(Goal goal);
 }

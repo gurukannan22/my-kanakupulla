@@ -1,0 +1,403 @@
+import 'package:flutter/material.dart' hide Split, Visibility;
+
+import '../../app_state.dart';
+import '../../domain/ledger.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'create_forms.dart';
+
+enum _Entry { expense, income, transfer, shared }
+
+/// "Make a little update": choose what to record, then fill in a short form.
+Future<void> showAddSheet(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (_) => const _AddSheet(),
+);
+
+class _AddSheet extends StatelessWidget {
+  const _AddSheet();
+
+  void _then(BuildContext context, Future<void> Function(BuildContext) open) {
+    final nav = Navigator.of(context);
+    nav.pop();
+    open(nav.context);
+  }
+
+  void _open(BuildContext context, _Entry entry) {
+    final nav = Navigator.of(context);
+    nav.pop();
+    nav.push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => _EntryFormScreen(entry: entry),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final tiles = [
+      (_Entry.expense, Icons.south_west_rounded, 'Expense', K.peach),
+      (_Entry.income, Icons.north_east_rounded, 'Income', K.sage),
+      if (!app.together)
+        (_Entry.transfer, Icons.swap_horiz_rounded, 'Transfer', K.blue),
+      if (app.linked)
+        (_Entry.shared, Icons.handshake_outlined, 'Shared expense', K.lilac),
+    ];
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Make a little update', style: K.h2),
+            const SizedBox(height: 4),
+            Text(
+              'Current workspace: ${app.together ? 'Together' : 'Personal'}'
+              '${app.linked ? ' · Sharing is always your choice' : ''}',
+              style: K.small,
+            ),
+            const SizedBox(height: 18),
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 2.3,
+              children: [
+                for (final (entry, icon, label, tone) in tiles)
+                  _Tile(
+                    icon: icon,
+                    label: label,
+                    tone: tone,
+                    onTap: () => _open(context, entry),
+                  ),
+                _Tile(
+                  icon: Icons.account_balance_outlined,
+                  label: 'Account',
+                  tone: K.sand,
+                  onTap: () => _then(context, openAddAccount),
+                ),
+                _Tile(
+                  icon: Icons.flag_outlined,
+                  label: 'Goal',
+                  tone: K.sage,
+                  onTap: () => _then(context, openAddGoal),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Icon(Icons.lock_outline, size: 15, color: K.muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'New personal records are private by default.',
+                    style: K.small,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({
+    required this.icon,
+    required this.label,
+    required this.tone,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final Tone tone;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => KCard(
+    onTap: onTap,
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    radius: 12,
+    child: Row(
+      children: [
+        IconSquare(icon, tone: tone, size: 34, radius: 9),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: K.bodyStrong,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+final _amountPattern = RegExp(r'^(\d{1,9})(?:\.(\d{1,2}))?$');
+
+/// Parses "1,250.5" into paise, or null when it is not a positive amount.
+int? parseRupees(String input) {
+  final m = _amountPattern.firstMatch(input.replaceAll(',', '').trim());
+  if (m == null) return null;
+  final paise =
+      int.parse(m.group(1)!) * 100 +
+      int.parse((m.group(2) ?? '0').padRight(2, '0'));
+  return paise > 0 ? paise : null;
+}
+
+class _EntryFormScreen extends StatefulWidget {
+  const _EntryFormScreen({required this.entry});
+  final _Entry entry;
+  @override
+  State<_EntryFormScreen> createState() => _EntryFormScreenState();
+}
+
+class _EntryFormScreenState extends State<_EntryFormScreen> {
+  final _form = GlobalKey<FormState>();
+  final _title = TextEditingController();
+  final _amount = TextEditingController();
+  bool _paidByMe = true;
+  String? _from;
+  String? _to;
+
+  List<LedgerAccount> _accounts(AppController app, bool shared) =>
+      app.repo.accountsFor(shared ? 'together' : 'me');
+
+  /// Picks a valid account id, defaulting to the first of the list.
+  String? _pick(String? chosen, List<LedgerAccount> list, {String? not}) {
+    if (list.any((a) => a.id == chosen && a.id != not)) return chosen;
+    for (final a in list) {
+      if (a.id != not) return a.id;
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _amount.dispose();
+    super.dispose();
+  }
+
+  String get _heading => switch (widget.entry) {
+    _Entry.expense => 'New expense',
+    _Entry.income => 'New income',
+    _Entry.transfer => 'New transfer',
+    _Entry.shared => 'New shared expense',
+  };
+
+  void _save() {
+    if (!_form.currentState!.validate()) return;
+    final app = AppScope.of(context);
+    final paise = parseRupees(_amount.text)!;
+    final shared =
+        widget.entry == _Entry.shared ||
+        (app.together && widget.entry != _Entry.transfer);
+    final kind = switch (widget.entry) {
+      _Entry.income => TransactionKind.income,
+      _Entry.transfer => TransactionKind.transfer,
+      _ => TransactionKind.expense,
+    };
+    final list = _accounts(app, shared);
+    final account = _pick(_from, list);
+    if (account == null) return;
+    final to = _pick(_to, list, not: account);
+    if (kind == TransactionKind.transfer && to == null) return;
+    String name(String? id) => list.firstWhere((a) => a.id == id).name;
+    final postings = switch (kind) {
+      TransactionKind.income => [
+        Posting(account, paise),
+        Posting('income', -paise),
+      ],
+      TransactionKind.transfer => [
+        Posting(account, -paise),
+        Posting(to!, paise),
+      ],
+      TransactionKind.expense => [
+        Posting(account, -paise),
+        Posting('expense', paise),
+      ],
+    };
+    app.addTransaction(
+      LedgerTransaction(
+        id: 'u${DateTime.now().microsecondsSinceEpoch}',
+        workspaceId: shared ? 'together' : 'me',
+        title: _title.text.trim(),
+        date: DateTime.now(),
+        kind: kind,
+        category: switch (kind) {
+          TransactionKind.income => 'Income',
+          TransactionKind.transfer => 'Transfer',
+          TransactionKind.expense => 'Other',
+        },
+        accountLabel: switch (kind) {
+          TransactionKind.transfer => '${name(account)} → ${name(to)}',
+          _ => name(account),
+        },
+        status: RecordStatus.verified,
+        visibility: shared ? Visibility.shared : Visibility.private,
+        split: shared && kind == TransactionKind.expense
+            ? Split(paidByMe: _paidByMe)
+            : null,
+        postings: postings,
+      ),
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          shared ? 'Saved to Together.' : 'Saved. Only you can see this.',
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _accountFields(AppController app, bool shared) {
+    final list = _accounts(app, shared);
+    final transfer = widget.entry == _Entry.transfer;
+    final from = _pick(_from, list);
+    final to = _pick(_to, list, not: from);
+    DropdownButtonFormField<String> field(
+      String label,
+      String? value,
+      ValueChanged<String?> onChanged, {
+      String? not,
+    }) => DropdownButtonFormField<String>(
+      initialValue: value,
+      key: ValueKey('$label-$value'),
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        for (final a in list)
+          if (a.id != not)
+            DropdownMenuItem(
+              value: a.id,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(accountIcon(a.icon), size: 18, color: K.muted),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(a.name, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+              ),
+            ),
+      ],
+      onChanged: (v) => setState(() => onChanged(v)),
+    );
+    return [
+      const SizedBox(height: 14),
+      if (!transfer)
+        field(
+          widget.entry == _Entry.income ? 'Received into' : 'Paid from',
+          from,
+          (v) => _from = v,
+        )
+      else if (list.length < 2)
+        const Notice(
+          'Add a second account to move money between accounts.',
+          icon: Icons.swap_horiz_rounded,
+        )
+      else ...[
+        field('From', from, (v) => _from = v),
+        const SizedBox(height: 14),
+        field('To', to, (v) => _to = v, not: from),
+        const SizedBox(height: 10),
+        Text(
+          'Transfers move money between your accounts and never count as '
+          'spending.',
+          style: K.small,
+        ),
+      ],
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final shared =
+        widget.entry == _Entry.shared ||
+        (app.together && widget.entry != _Entry.transfer);
+    final partner = app.link.partnerName ?? 'Partner';
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: K.canvas,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          tooltip: 'Close',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: Form(
+        key: _form,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          children: [
+            PageHeading(
+              eyebrow: shared ? 'Together' : 'Personal',
+              title: '$_heading.',
+              subtitle: shared
+                  ? 'Visible to you and $partner.'
+                  : 'Private to you. Nothing is shared.',
+            ),
+            const SizedBox(height: 22),
+            TextFormField(
+              controller: _title,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Description'),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Add a short description'
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Amount',
+                prefixText: '₹ ',
+              ),
+              validator: (v) => parseRupees(v ?? '') == null
+                  ? 'Enter an amount like 250 or 99.50'
+                  : null,
+            ),
+            ..._accountFields(app, shared),
+            if (shared && widget.entry != _Entry.income) ...[
+              const SizedBox(height: 20),
+              Text('Paid by', style: K.label),
+              const SizedBox(height: 8),
+              Segmented<bool>(
+                options: {true: 'You', false: partner},
+                value: _paidByMe,
+                onChanged: (v) => setState(() => _paidByMe = v),
+              ),
+              const SizedBox(height: 10),
+              Text('Split 50 / 50', style: K.small),
+            ],
+            const SizedBox(height: 28),
+            FilledButton(
+              onPressed: _save,
+              child: const Text('Save transaction'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
