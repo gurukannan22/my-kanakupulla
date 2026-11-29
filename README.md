@@ -99,6 +99,16 @@ flowchart TD
 | Privacy | Personal data stays separate from shared records. CSV export, encrypted backups, device lock, and optional encrypted private sync are implemented | Verify real-device behavior and sync before relying on them |
 | MCP | A no-hosting-cost [local companion is available on a separate development branch](https://github.com/gurukannan22/my-kanakupulla/blob/dot/local-mcp/docs/mcp.md) | Not on `main`. It does not provide live phone access, Together access, or automatic SMS capture |
 
+### Correct an account balance
+
+Open an account from **Home** or **More → Accounts** and tap the pencil next to
+**Current balance**. Enter the correct current balance and review the preview.
+
+- **Record balance adjustment** adds a dated entry for the difference without
+  counting it as income or spending.
+- **Change opening balance** changes the starting balance and shifts past balance
+  totals without rewriting any entries or creating a new one.
+
 ### Supported statement files
 
 CSV and the first sheet of XLSX use the columns `Date`, `Description` and

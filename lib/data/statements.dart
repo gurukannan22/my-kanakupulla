@@ -127,7 +127,7 @@ String ledgerCsv(Iterable<LedgerTransaction> tx) {
         safe(t.title),
         '${t.postings.first.amountPaise < 0 ? '-' : ''}${t.amountPaise ~/ 100}.${(t.amountPaise % 100).toString().padLeft(2, '0')}',
         safe(t.category),
-        t.kind.name,
+        t.balanceAdjustmentPaise == null ? t.kind.name : 'adjustment',
         safe(t.accountLabel),
       ],
   ]);

@@ -774,8 +774,10 @@ class _WalletAccountsGrid extends StatelessWidget {
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) =>
-                              AccountDetailScreen(accountId: accounts[i].id),
+                          builder: (_) => AccountDetailScreen(
+                            accountId: accounts[i].id,
+                            workspaceId: app.workspace,
+                          ),
                         ),
                       ),
                       child: Container(

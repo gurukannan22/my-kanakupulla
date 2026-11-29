@@ -5,7 +5,7 @@ import '../../domain/ledger.dart';
 import '../components.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'add_sheet.dart' show parseRupees;
+import '../../domain/money.dart';
 
 const walletTileColors = [
   Color(0xFFE89D3C),
@@ -41,12 +41,19 @@ String accountTypeLabel(LedgerAccount account) => switch (account.icon) {
   'invest' => 'Investment',
   'gold' => 'Gold',
   'loan' => 'Loan',
-  _ => account.kind == AccountKind.liability ? 'Credit / Liability' : 'Savings account',
+  _ =>
+    account.kind == AccountKind.liability
+        ? 'Credit / Liability'
+        : 'Savings account',
 };
 
 class AccountDetailScreen extends StatelessWidget {
-  const AccountDetailScreen({super.key, required this.accountId});
-  final String accountId;
+  const AccountDetailScreen({
+    super.key,
+    required this.accountId,
+    required this.workspaceId,
+  });
+  final String accountId, workspaceId;
 
   Future<void> _showBalanceAdjustModal(
     BuildContext context,
@@ -54,25 +61,24 @@ class AccountDetailScreen extends StatelessWidget {
     LedgerAccount account,
     int currentPaise,
   ) async {
-    final mode = await showDialog<String>(
+    final mode = await showDialog<BalanceAdjustmentMode>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Choose how to adjust your balance'),
+        scrollable: true,
+        title: const Text('Adjust balance'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             _AdjustOption(
-              title: 'Adjust by record',
-              subtitle:
-                  'Write the correct balance and Kanakupulla will create a correction record for it. Use this if you\'ve forgotten to track just a few expenses.',
-              onTap: () => Navigator.pop(c, 'record'),
+              title: 'Record balance adjustment',
+              subtitle: 'Add a dated entry for the difference. It won’t count as income or spending.',
+              onTap: () => Navigator.pop(c, BalanceAdjustmentMode.record),
             ),
             const SizedBox(height: 10),
             _AdjustOption(
-              title: 'Change initial balance',
-              subtitle:
-                  'Write the correct balance and Kanakupulla will change the initial balance on your account. Use this if you haven\'t tracked for a long time.',
-              onTap: () => Navigator.pop(c, 'initial'),
+              title: 'Change opening balance',
+              subtitle: 'Correct the starting balance. Existing entries stay unchanged and no new entry is added.',
+              onTap: () => Navigator.pop(c, BalanceAdjustmentMode.opening),
             ),
           ],
         ),
@@ -85,81 +91,129 @@ class AccountDetailScreen extends StatelessWidget {
       ),
     );
     if (mode == null || !context.mounted) return;
-    final ctrl = TextEditingController(
-      text:
-          '${currentPaise.abs() ~/ 100}.${(currentPaise.abs() % 100).toString().padLeft(2, '0')}',
-    );
-    var isNegative =
-        currentPaise < 0 ||
-        (currentPaise == 0 && account.kind == AccountKind.liability);
-    final key = GlobalKey<FormState>();
-    final confirmed = await showDialog<bool>(
+    final recording = mode == BalanceAdjustmentMode.record;
+    final magnitude = currentPaise.abs();
+    var input =
+        '${magnitude ~/ 100}.${(magnitude % 100).toString().padLeft(2, '0')}';
+    var negative = currentPaise < 0;
+    String? conflict;
+    final formKey = GlobalKey<FormState>();
+    final applied = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, setState) => AlertDialog(
-          title: Text(
-            mode == 'record' ? 'Correct balance' : 'New current balance',
-          ),
-          content: Form(
-            key: key,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('Positive (+)')),
-                    ButtonSegment(value: true, label: Text('Owed (-)')),
+        builder: (c, setState) {
+          final parsed = parseRupees(input, allowZero: true);
+          final target = parsed == null ? null : (negative ? -parsed : parsed);
+          final delta = target == null ? null : target - currentPaise;
+          String exact(int amount) => money(amount, showPaise: true);
+          return AlertDialog(
+            scrollable: true,
+            title: Text(
+              recording
+                  ? 'Record balance adjustment'
+                  : 'Change opening balance',
+            ),
+            content: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Current balance: ${exact(currentPaise)}'),
+                  const SizedBox(height: 12),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Positive (+)')),
+                      ButtonSegment(value: true, label: Text('Negative (−)')),
+                    ],
+                    selected: {negative},
+                    onSelectionChanged: (selection) =>
+                        setState(() => negative = selection.first),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    initialValue: input,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Target current balance',
+                      prefixText: '₹ ',
+                    ),
+                    onChanged: (value) => setState(() => input = value),
+                    validator: (_) => target == null
+                        ? 'Enter a rupee amount with up to two decimal places'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  if (delta == 0)
+                    const Text('No change to save.')
+                  else if (delta != null) ...[
+                    Text('New current balance: ${exact(target!)}'),
+                    if (recording) ...[
+                      Text(
+                        'Entry today: ${money(delta, showPaise: true, signed: true)}',
+                      ),
+                      const Text('Income and spending stay unchanged.'),
+                    ] else ...[
+                      Text(
+                        'Opening balance: ${exact(account.openingPaise)} → '
+                        '${exact(account.openingPaise + delta)}',
+                      ),
+                      const Text('No new entry. Past balances will shift.'),
+                    ],
                   ],
-                  selected: {isNegative},
-                  onSelectionChanged: (s) =>
-                      setState(() => isNegative = s.first),
+                  if (conflict != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      conflict!,
+                      style: TextStyle(color: Theme.of(c).colorScheme.error),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: delta == 0 || conflict != null
+                    ? null
+                    : () {
+                        if (!formKey.currentState!.validate()) return;
+                        try {
+                          final changed = app.reconcileAccountBalance(
+                            account,
+                            expectedBalance: currentPaise,
+                            targetPaise: target!,
+                            mode: mode,
+                          );
+                          Navigator.pop(c, changed);
+                        } on StateError catch (error) {
+                          setState(() => conflict = error.message);
+                        }
+                      },
+                child: Text(
+                  recording ? 'Record adjustment' : 'Update opening balance',
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: ctrl,
-                  autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Target balance',
-                    prefixText: '₹ ',
-                  ),
-                  validator: (s) {
-                    final v = (s ?? '').trim();
-                    if (RegExp(r'^0+(?:\.0{1,2})?$').hasMatch(v)) return null;
-                    return parseRupees(v) == null ? 'Enter an amount' : null;
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (key.currentState!.validate()) Navigator.pop(c, true);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+              ),
+            ],
+          );
+        },
       ),
     );
-    final rawText = ctrl.text.trim();
-    ctrl.dispose();
-    if (confirmed != true || !context.mounted) return;
-    final absPaise = RegExp(r'^0+(?:\.0{1,2})?$').hasMatch(rawText)
-        ? 0
-        : (parseRupees(rawText) ?? 0);
-    final target = isNegative ? -absPaise : absPaise;
-    if (mode == 'record') {
-      app.adjustBalanceByRecord(account, target);
-    } else {
-      app.changeInitialBalance(account, target);
+    if (applied == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            recording
+                ? 'Balance adjustment recorded.'
+                : 'Opening balance updated.',
+          ),
+        ),
+      );
     }
   }
 
@@ -186,7 +240,9 @@ class AccountDetailScreen extends StatelessWidget {
                 children: [
                   TextFormField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Account name'),
+                    decoration: const InputDecoration(
+                      labelText: 'Account name',
+                    ),
                     validator: (s) =>
                         (s ?? '').trim().isEmpty ? 'Enter a name' : null,
                   ),
@@ -195,10 +251,19 @@ class AccountDetailScreen extends StatelessWidget {
                     initialValue: icon,
                     decoration: const InputDecoration(labelText: 'Type'),
                     items: const [
-                      DropdownMenuItem(value: 'bank', child: Text('Bank / Savings')),
+                      DropdownMenuItem(
+                        value: 'bank',
+                        child: Text('Bank / Savings'),
+                      ),
                       DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                      DropdownMenuItem(value: 'card', child: Text('Credit card')),
-                      DropdownMenuItem(value: 'invest', child: Text('Investments')),
+                      DropdownMenuItem(
+                        value: 'card',
+                        child: Text('Credit card'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'invest',
+                        child: Text('Investments'),
+                      ),
                       DropdownMenuItem(value: 'gold', child: Text('Gold')),
                       DropdownMenuItem(value: 'loan', child: Text('Loan')),
                     ],
@@ -213,7 +278,8 @@ class AccountDetailScreen extends StatelessWidget {
                     children: [
                       for (final col in walletTileColors)
                         InkWell(
-                          onTap: () => setState(() => colorValue = col.toARGB32()),
+                          onTap: () =>
+                              setState(() => colorValue = col.toARGB32()),
                           borderRadius: BorderRadius.circular(16),
                           child: Container(
                             width: 28,
@@ -267,20 +333,25 @@ class AccountDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final account = app.accounts.where((a) => a.id == accountId).firstOrNull;
+    final accounts = workspaceId == 'together' && !app.linked
+        ? const <LedgerAccount>[]
+        : app.repo.accountsFor(workspaceId);
+    final account = accounts.where((a) => a.id == accountId).firstOrNull;
     if (account == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Account Detail')),
         body: const Center(child: Text('Account not found.')),
       );
     }
-    final index = app.accounts.indexOf(account);
+    final index = accounts.indexOf(account);
+    final transactions = app.repo.transactionsFor(workspaceId);
     final color = accountTileColor(account, index);
-    final txs = app.transactions
-        .where((t) => t.postings.any((p) => p.accountId == account.id))
-        .toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
-    final balance = accountBalance(account, app.transactions);
+    final txs =
+        transactions
+            .where((t) => t.postings.any((p) => p.accountId == account.id))
+            .toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
+    final balance = accountBalance(account, transactions);
     final cutoff = DateTime.now().subtract(const Duration(days: 30));
     final recentDelta = txs
         .where((t) => !t.date.isBefore(cutoff))
@@ -345,32 +416,41 @@ class AccountDetailScreen extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('TODAY', style: K.eyebrow),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Text(
-                              app.showBalance ? money(balance) : '₹ ••••',
-                              style: K.h1,
-                            ),
-                            const SizedBox(width: 6),
-                            IconButton(
-                              tooltip: 'Adjust balance',
-                              icon: const Icon(Icons.edit, size: 18),
-                              onPressed: () => _showBalanceAdjustModal(
-                                context,
-                                app,
-                                account,
-                                balance,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('CURRENT BALANCE', style: K.eyebrow),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  app.showBalance
+                                      ? money(balance, showPaise: true)
+                                      : '₹ ••••',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: K.h1,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
+                              const SizedBox(width: 6),
+                              IconButton(
+                                tooltip: 'Adjust balance',
+                                icon: const Icon(Icons.edit, size: 18),
+                                onPressed: () => _showBalanceAdjustModal(
+                                  context,
+                                  app,
+                                  account,
+                                  balance,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -442,4 +522,3 @@ class _AdjustOption extends StatelessWidget {
     ),
   );
 }
-

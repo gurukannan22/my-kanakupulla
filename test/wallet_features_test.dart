@@ -71,7 +71,7 @@ void main() {
     expect(mar.date, DateTime(2026, 3, 31));
   });
 
-  test('adjustBalanceByRecord and changeInitialBalance update account balance', () {
+  test('record and opening balance adjustments reach the target', () {
     final repo = DemoRepository.empty()
       ..addAccount(
         const LedgerAccount(
@@ -83,11 +83,21 @@ void main() {
         ),
       );
     final app = AppController(repo: repo, local: true);
-    app.adjustBalanceByRecord(app.accounts.first, 15000);
+    app.reconcileAccountBalance(
+      app.accounts.first,
+      expectedBalance: 10000,
+      targetPaise: 15000,
+      mode: BalanceAdjustmentMode.record,
+    );
     expect(accountBalance(app.accounts.first, app.transactions), 15000);
     expect(app.transactions.length, 1);
 
-    app.changeInitialBalance(app.accounts.first, 20000);
+    app.reconcileAccountBalance(
+      app.accounts.first,
+      expectedBalance: 15000,
+      targetPaise: 20000,
+      mode: BalanceAdjustmentMode.opening,
+    );
     expect(accountBalance(app.accounts.first, app.transactions), 20000);
     expect(app.transactions.length, 1);
     expect(app.accounts.first.openingPaise, 15000);
@@ -101,7 +111,12 @@ void main() {
       icon: 'card',
     );
     app.addAccount(card);
-    app.adjustBalanceByRecord(card, -30000);
+    app.reconcileAccountBalance(
+      card,
+      expectedBalance: -25000,
+      targetPaise: -30000,
+      mode: BalanceAdjustmentMode.record,
+    );
     expect(accountBalance(card, app.transactions), -30000);
   });
 
@@ -189,14 +204,14 @@ void main() {
     await tester.pumpWidget(
       AppScope(
         controller: app,
-        child: const MaterialApp(home: AccountDetailScreen(accountId: 'kotak')),
+        child: const MaterialApp(home: AccountDetailScreen(accountId: 'kotak', workspaceId: 'me')),
       ),
     );
     expect(find.text('Kotak Mahindra Bank'), findsOneWidget);
     await tester.tap(find.byTooltip('Adjust balance'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose how to adjust your balance'), findsOneWidget);
-    expect(find.text('Adjust by record'), findsOneWidget);
-    expect(find.text('Change initial balance'), findsOneWidget);
+    expect(find.text('Adjust balance'), findsOneWidget);
+    expect(find.text('Record balance adjustment'), findsOneWidget);
+    expect(find.text('Change opening balance'), findsOneWidget);
   });
 }

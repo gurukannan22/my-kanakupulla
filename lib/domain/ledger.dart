@@ -5,6 +5,8 @@ enum Visibility { private, shared, summaryOnly }
 
 enum TransactionKind { expense, income, transfer }
 
+enum BalanceAdjustmentMode { record, opening }
+
 enum RecordStatus { provisional, verified, needsReview }
 
 class LedgerAccount {
@@ -81,6 +83,17 @@ class LedgerTransaction {
   final Split? split;
   final String? refundOf;
   final List<String> labels;
+
+  /// The signed change to the actual account, not its balancing equity leg.
+  /// The ID discriminator falls outside manually entered category names.
+  int? get balanceAdjustmentPaise =>
+      kind == TransactionKind.transfer &&
+          id.startsWith('adj-') &&
+          postings.length == 2 &&
+          postings.any((p) => p.accountId == 'equity')
+      ? postings.firstWhere((p) => p.accountId != 'equity').amountPaise
+      : null;
+
   int get spendingPaise => refundOf == null ? mySharePaise : -mySharePaise;
   LedgerTransaction revised({
     String? title,
@@ -147,7 +160,8 @@ int netSharedBalance(
     final s = t.split;
     if (s == null || t.kind != TransactionKind.expense) continue;
     final sign = t.refundOf == null ? 1 : -1;
-    net += sign * (s.paidByMe ? t.amountPaise - t.mySharePaise : -t.mySharePaise);
+    net +=
+        sign * (s.paidByMe ? t.amountPaise - t.mySharePaise : -t.mySharePaise);
   }
   for (final s in settlements) {
     net += s.fromMe ? s.amountPaise : -s.amountPaise;

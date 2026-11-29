@@ -6,13 +6,22 @@ import 'screens/record_editor.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-String signedAmount(LedgerTransaction t) => switch (t.kind) {
-  TransactionKind.income => money(t.amountPaise, signed: true),
-  TransactionKind.expense => money(
-    t.postings.isEmpty ? 0 : -t.amountPaise,
-  ),
-  TransactionKind.transfer => money(t.amountPaise),
-};
+String recordTypeLabel(LedgerTransaction t) =>
+    t.balanceAdjustmentPaise == null ? kindLabel(t.kind) : 'Adjustment';
+
+String signedAmount(LedgerTransaction t) {
+  final adjustment = t.balanceAdjustmentPaise;
+  if (adjustment != null) {
+    return money(adjustment, signed: true, showPaise: true);
+  }
+  return switch (t.kind) {
+    TransactionKind.income => money(t.amountPaise, signed: true),
+    TransactionKind.expense => money(
+      t.postings.isEmpty ? 0 : -t.amountPaise,
+    ),
+    TransactionKind.transfer => money(t.amountPaise),
+  };
+}
 
 /// A ledger row: coloured icon, title, category · visibility, signed amount.
 class TxRow extends StatelessWidget {
@@ -56,7 +65,7 @@ class TxRow extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          '${t.category.isEmpty ? kindLabel(t.kind) : t.category} · ',
+                          '${t.category.isEmpty ? recordTypeLabel(t) : t.category} · ',
                           style: K.small,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -115,7 +124,7 @@ class TxRow extends StatelessWidget {
                           ),
                         ],
                       )
-                    : Text(kindLabel(t.kind), style: K.small),
+                    : Text(recordTypeLabel(t), style: K.small),
               ],
             ),
             const SizedBox(width: 2),
@@ -180,7 +189,9 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
                     tone: K.badgeAmber,
                   ),
                 },
-                if (t.kind == TransactionKind.transfer)
+                if (t.balanceAdjustmentPaise != null)
+                  const KBadge('Not income or spending', tone: K.blue)
+                else if (t.kind == TransactionKind.transfer)
                   const KBadge('Transfer · not an expense', tone: K.blue),
               ],
             ),
@@ -193,7 +204,7 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
                   const Divider(),
                   DetailRow(
                     'Type',
-                    t.refundOf == null ? kindLabel(t.kind) : 'Refund',
+                    t.refundOf == null ? recordTypeLabel(t) : 'Refund',
                   ),
                   if (t.labels.isNotEmpty) ...[
                     const Divider(),

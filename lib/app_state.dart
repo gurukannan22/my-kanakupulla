@@ -374,38 +374,50 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void adjustBalanceByRecord(LedgerAccount account, int targetPaise) {
+  /// Applies the exact change previewed on Account Detail. If the ledger or
+  /// account changed while the dialog was open, require a fresh preview.
+  bool reconcileAccountBalance(
+    LedgerAccount account, {
+    required int expectedBalance,
+    required int targetPaise,
+    required BalanceAdjustmentMode mode,
+  }) {
     final space = account.visibility == Visibility.shared ? 'together' : 'me';
-    if (space == 'together' && !linked) return;
-    final current = accountBalance(account, repo.transactionsFor(space));
-    final diff = targetPaise - current;
-    if (diff == 0) return;
-    final isGain = diff > 0;
-    final t = LedgerTransaction(
-      id: 'adj-${DateTime.now().microsecondsSinceEpoch}',
-      workspaceId: space,
-      title: 'Balance adjustment',
-      date: DateTime.now(),
-      kind: isGain ? TransactionKind.income : TransactionKind.expense,
-      category: 'Adjustment',
-      accountLabel: account.name,
-      status: RecordStatus.verified,
-      visibility: account.visibility,
-      postings: [
-        Posting(account.id, diff),
-        Posting(isGain ? 'income' : 'expense', -diff),
-      ],
-    );
-    addTransaction(t);
-  }
-
-  void changeInitialBalance(LedgerAccount account, int targetPaise) {
-    final space = account.visibility == Visibility.shared ? 'together' : 'me';
-    if (space == 'together' && !linked) return;
-    final current = accountBalance(account, repo.transactionsFor(space));
-    final diff = targetPaise - current;
-    if (diff == 0) return;
-    editAccount(account, account.name, account.openingPaise + diff);
+    final latest = repo
+        .accountsFor(space)
+        .where((a) => a.id == account.id)
+        .firstOrNull;
+    if ((space == 'together' && !linked) ||
+        latest != account ||
+        accountBalance(account, repo.transactionsFor(space)) != expectedBalance) {
+      throw StateError(
+        'This account changed. Reopen Adjust balance to try again.',
+      );
+    }
+    final delta = targetPaise - expectedBalance;
+    if (delta == 0) return false;
+    if (mode == BalanceAdjustmentMode.opening) {
+      editAccount(account, account.name, account.openingPaise + delta);
+    } else {
+      final now = DateTime.now();
+      addTransaction(
+        LedgerTransaction(
+          id: 'adj-${now.microsecondsSinceEpoch}',
+          workspaceId: space,
+          title: 'Balance adjustment',
+          date: now,
+          // Keep existing backup and sync enum values. The equity offset
+          // distinguishes this from a transfer between tracked accounts.
+          kind: TransactionKind.transfer,
+          category: 'Adjustment',
+          accountLabel: account.name,
+          status: RecordStatus.verified,
+          visibility: account.visibility,
+          postings: [Posting(account.id, delta), Posting('equity', -delta)],
+        ),
+      );
+    }
+    return true;
   }
 
   int refundable(LedgerTransaction t) =>

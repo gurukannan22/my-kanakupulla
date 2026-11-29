@@ -112,7 +112,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final app = AppScope.of(context);
     final q = _query.trim().toLowerCase();
     final list = app.transactions.where((t) {
-      if (_kind != 'All' && kindLabel(t.kind) != _kind) return false;
+      if (_kind != 'All' && recordTypeLabel(t) != _kind) return false;
       if (_reviewOnly && t.status != RecordStatus.needsReview) return false;
       if (account != null &&
           app.accounts.any((a) => a.id == account) &&
@@ -148,7 +148,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         const SizedBox(height: 22),
         const WorkspaceSwitch(),
         ChipRow(
-          options: const ['All', 'Expense', 'Income', 'Transfer'],
+          options: const ['All', 'Expense', 'Income', 'Transfer', 'Adjustment'],
           selected: _kind,
           onSelected: (v) => setState(() => _kind = v),
         ),

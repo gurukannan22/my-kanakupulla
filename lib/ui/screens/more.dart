@@ -208,10 +208,16 @@ class AccountsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final groups = [
-      ('Personal', app.repo.accountsFor('me'), app.repo.transactionsFor('me')),
+      (
+        'Personal',
+        'me',
+        app.repo.accountsFor('me'),
+        app.repo.transactionsFor('me'),
+      ),
       if (app.linked)
         (
           'Together',
+          'together',
           app.repo.accountsFor('together'),
           app.repo.transactionsFor('together'),
         ),
@@ -220,7 +226,7 @@ class AccountsScreen extends StatelessWidget {
       eyebrow: 'Accounts',
       title: 'All the places your money lives.',
       children: [
-        for (final (name, accounts, tx) in groups) ...[
+        for (final (name, workspaceId, accounts, tx) in groups) ...[
           MenuGroup(
             title: name,
             children: [
@@ -232,7 +238,10 @@ class AccountsScreen extends StatelessWidget {
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => AccountDetailScreen(accountId: a.id),
+                      builder: (_) => AccountDetailScreen(
+                        accountId: a.id,
+                        workspaceId: workspaceId,
+                      ),
                     ),
                   ),
                   subtitle: a.visibility == Visibility.shared
