@@ -3,15 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:finance_app/main.dart';
 
 void main() {
-  testWidgets('navigation, workspace and transaction entry work', (
+  testWidgets('workspace, transaction entry and navigation work', (
     tester,
   ) async {
     await tester.pumpWidget(const FinanceApp());
-    expect(find.text('My finances'), findsOneWidget);
-    await tester.tap(find.text('Activity').last);
+    expect(find.text('Net worth'), findsOneWidget);
+    await tester.tap(find.text('Transactions').last);
     await tester.pumpAndSettle();
-    expect(find.text('Groceries'), findsOneWidget);
-    await tester.tap(find.text('Add transaction'));
+    expect(find.text('Dinner together'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Add transaction'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'Tea');
     await tester.enterText(find.byType(TextFormField).at(1), '42.50');
@@ -19,21 +19,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tea'), findsOneWidget);
     expect(find.text('−₹42.50'), findsOneWidget);
-    await tester.tap(find.text('My finances'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Together').last);
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
     expect(find.text('Tea'), findsNothing);
-    expect(find.text('Dinner together'), findsOneWidget);
+    expect(find.text('Groceries'), findsOneWidget);
   });
-  testWidgets('reconciliation is clearly a preview', (tester) async {
+  testWidgets('reconciliation remains clearly a preview', (tester) async {
     await tester.pumpWidget(const FinanceApp());
-    await tester.tap(find.text('Accounts').last);
+    await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Preview statement review'), 200);
-    await tester.tap(find.text('Preview statement review'));
+    await tester.tap(find.text('Statement review'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Preview only'), findsOneWidget);
     expect(find.text('₹2,399'), findsOneWidget);
+  });
+  testWidgets('goals filters and workspace hide unshared records', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const FinanceApp());
+    await tester.tap(find.text('Goals').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Our home'), findsOneWidget);
+    await tester.tap(find.text('Completed'));
+    await tester.pumpAndSettle();
+    expect(find.text('No goals to show in this view.'), findsOneWidget);
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Partner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Our home'), findsNothing);
   });
 }

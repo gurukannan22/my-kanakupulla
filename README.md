@@ -11,6 +11,6 @@ flutter pub get
 flutter run
 ```
 
-Select an Android device or emulator. Run `flutter analyze` and `flutter test` for checks. The app has four tabs, a workspace switcher, transaction entry, filters and a statement-review example. Plan and overview amounts are static examples, not calculations from the ledger. Entries use placeholder accounts and categories; transfers do not yet select a destination.
+Select an Android device or emulator. Run `flutter analyze` and `flutter test` for checks. The app has Home, Transactions, Goals and More navigation, a workspace switcher, transaction entry, filters and a statement-review example. Accounts and the illustrative plan are available under More. Goals and progress are illustrative; goal creation and contributions are not connected. Plan and overview amounts are static examples, not calculations from the ledger. Entries use placeholder accounts and categories; transfers do not yet select a destination.
 
 See [architecture](docs/architecture.md) and [backlog](docs/backlog.md). The repository is local; no remote is configured by this project.

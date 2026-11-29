@@ -7,8 +7,8 @@ void main() => runApp(const FinanceApp());
 
 const ink = Color(0xff1c2825);
 const muted = Color(0xff697772);
-const accent = Color(0xff315f50);
-const canvas = Color(0xfff6f7f3);
+const accent = Color(0xff17674d);
+const canvas = Color(0xfff8f7f4);
 
 String money(int paise) {
   final negative = paise < 0;
@@ -69,392 +69,463 @@ class FinanceHome extends StatefulWidget {
 class _FinanceHomeState extends State<FinanceHome> {
   final LedgerRepository repo = DemoRepository();
   int tab = 0;
-  String workspace = 'me';
-  String filter = 'All';
-  String get workspaceName => switch (workspace) {
-    'me' => 'My finances',
-    'partner' => 'Partner',
-    _ => 'Together',
-  };
-  void add() async {
+  String workspace = 'together';
+  String goalFilter = 'All';
+  String transactionFilter = 'All';
+  bool showBalance = true;
+
+  Future<void> add() async {
+    if (workspace == 'partner') return;
     final t = await showModalBottomSheet<LedgerTransaction>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => EntrySheet(workspace: workspace),
     );
-    if (t != null) setState(() => repo.addTransaction(t));
+    if (t != null && mounted) setState(() => repo.addTransaction(t));
   }
+
+  void reconcile() =>
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const ReconciliationPage()));
+  void showMorePage(String title, List<Widget> children) =>
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: Text(title)),
+            body: ListView(
+              padding: const EdgeInsets.all(20),
+              children: children,
+            ),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final tx = repo.transactionsFor(workspace);
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 20,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'KANAKUPULLA',
-              style: TextStyle(
-                fontSize: 11,
-                letterSpacing: 1.6,
-                fontWeight: FontWeight.w700,
-                color: muted,
-              ),
-            ),
-            PopupMenuButton<String>(
-              padding: EdgeInsets.zero,
-              onSelected: (v) => setState(() => workspace = v),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'me', child: Text('My finances')),
-                PopupMenuItem(value: 'partner', child: Text('Partner')),
-                PopupMenuItem(value: 'together', child: Text('Together')),
-              ],
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    workspaceName,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const Icon(Icons.keyboard_arrow_down, size: 21),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 20),
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xffe8eee9),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text(
-                  'DEMO',
-                  style: TextStyle(
-                    fontSize: 10,
-                    letterSpacing: .8,
-                    color: accent,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
           children: [
-            if (workspace != 'me')
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Note(
-                  workspace == 'partner'
-                      ? 'Only explicitly shared records will appear here. No partner data is connected.'
-                      : 'Together includes shared demo records only; private finances are excluded.',
-                ),
-              ),
             if (tab == 0) ...home(tx),
-            if (tab == 1) ...activity(tx),
-            if (tab == 2) ...plan(),
-            if (tab == 3) ...accounts(),
+            if (tab == 1) ...transactions(tx),
+            if (tab == 2) ...goals(),
+            if (tab == 3) ...more(),
           ],
         ),
       ),
-      floatingActionButton: workspace == 'partner'
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: add,
-              backgroundColor: accent,
-              foregroundColor: Colors.white,
-              elevation: 1,
-              icon: const Icon(Icons.add),
-              label: const Text('Add transaction'),
-            ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          height: 66,
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: Color(0xffe8e8e5))),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Activity',
+          child: Row(
+            children: [
+              navItem(0, Icons.home_outlined, Icons.home, 'Home'),
+              navItem(
+                1,
+                Icons.receipt_long_outlined,
+                Icons.receipt_long,
+                'Transactions',
+              ),
+              Expanded(
+                child: Center(
+                  child: Semantics(
+                    label: 'Add transaction',
+                    button: true,
+                    child: InkWell(
+                      onTap: workspace == 'partner' ? null : add,
+                      borderRadius: BorderRadius.circular(30),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: workspace == 'partner' ? Colors.grey : accent,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.add,
+                          color: Colors.white,
+                          size: 28,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              navItem(
+                2,
+                Icons.track_changes_outlined,
+                Icons.track_changes,
+                'Goals',
+              ),
+              navItem(3, Icons.menu, Icons.menu, 'More'),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.pie_chart_outline),
-            selectedIcon: Icon(Icons.pie_chart),
-            label: 'Plan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet),
-            label: 'Accounts',
-          ),
-        ],
+        ),
       ),
     );
   }
 
+  Widget navItem(int index, IconData icon, IconData selected, String label) =>
+      Expanded(
+        child: InkWell(
+          onTap: () => setState(() => tab = index),
+          child: Semantics(
+            selected: tab == index,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  tab == index ? selected : icon,
+                  size: 23,
+                  color: tab == index ? accent : ink,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: tab == index ? accent : ink,
+                    fontWeight: tab == index
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+  Widget scope() => WorkspaceSelector(
+    value: workspace,
+    onChanged: (value) => setState(() => workspace = value),
+  );
+  Widget demoLabel() => const Text(
+    'DEMO DATA',
+    style: TextStyle(
+      fontSize: 10,
+      color: muted,
+      fontWeight: FontWeight.w700,
+      letterSpacing: .5,
+    ),
+  );
+  Widget privacyNote() => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Text(
+      workspace == 'partner'
+          ? 'No partner data has been shared.'
+          : 'Shared examples only. Private finances are excluded.',
+      style: const TextStyle(color: muted, fontSize: 11),
+    ),
+  );
+
   List<Widget> home(List<LedgerTransaction> tx) => [
-    const Text(
-      'A clearer view of your money',
-      style: TextStyle(fontSize: 14, color: muted),
+    Row(
+      children: [
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            CircleAvatar(
+              radius: 21,
+              backgroundColor: const Color(0xffdcebe0),
+              child: const Icon(Icons.person, color: accent),
+            ),
+            Positioned(
+              left: 27,
+              child: CircleAvatar(
+                radius: 21,
+                backgroundColor: const Color(0xffe9ded5),
+                child: const Icon(
+                  Icons.person_outline,
+                  color: Color(0xff7b6659),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
+        demoLabel(),
+        const SizedBox(width: 8),
+      ],
     ),
     const SizedBox(height: 20),
-    Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    const Text(
+      'Good to see you',
+      style: TextStyle(
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -.5,
+      ),
+    ),
+    const SizedBox(height: 3),
+    const Text(
+      'Here’s your financial story together.',
+      style: TextStyle(fontSize: 13, color: muted),
+    ),
+    const SizedBox(height: 16),
+    scope(),
+    if (workspace != 'me') privacyNote(),
+    const SizedBox(height: 16),
+    if (workspace == 'partner')
+      const Empty('No partner finances to show yet.')
+    else ...[
+      Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Text(
+                  'Net worth',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: showBalance ? 'Hide balance' : 'Show balance',
+                  onPressed: () => setState(() => showBalance = !showBalance),
+                  icon: Icon(
+                    showBalance
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 18,
+                  ),
+                ),
+                const Spacer(),
+                demoLabel(),
+              ],
+            ),
+            Text(
+              showBalance
+                  ? (workspace == 'together' ? '₹14,67,450' : '₹2,24,550')
+                  : '••••••',
+              style: const TextStyle(
+                fontSize: 29,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.8,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 42,
+              width: double.infinity,
+              child: CustomPaint(painter: TrendPainter()),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Illustrative value and trend',
+              style: TextStyle(fontSize: 11, color: muted),
+            ),
+          ],
+        ),
+      ),
+      Row(
         children: [
-          const Text(
-            'OVERVIEW · DEMO',
-            style: TextStyle(
-              color: muted,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1,
-              fontSize: 11,
+          Expanded(
+            child: summaryCard(
+              Icons.arrow_upward,
+              'Income',
+              '₹1,50,000',
+              const Color(0xffe3f6e8),
             ),
           ),
-          const SizedBox(height: 14),
-          Text(
-            workspace == 'me'
-                ? '₹2,24,550'
-                : workspace == 'together'
-                ? '₹45,000'
-                : '—',
-            style: const TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -1,
+          const SizedBox(width: 8),
+          Expanded(
+            child: summaryCard(
+              Icons.arrow_downward,
+              'Expenses',
+              '₹75,000',
+              const Color(0xffffe9e8),
+              iconColor: Color(0xffbd4b48),
             ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Illustrative account balance',
-            style: TextStyle(color: muted),
-          ),
-          const SizedBox(height: 22),
-          const Divider(),
-          const SizedBox(height: 8),
-          const Row(
-            children: [
-              Expanded(child: Metric('Income', '₹85,000')),
-              Expanded(child: Metric('Spending', '₹42,350')),
-            ],
-          ),
-          const SizedBox(height: 7),
-          const Text(
-            'Example monthly figures; not calculated from demo activity.',
-            style: TextStyle(fontSize: 11, color: muted),
           ),
         ],
       ),
-    ),
-    const SizedBox(height: 26),
+      Row(
+        children: [
+          Expanded(
+            child: summaryCard(
+              Icons.savings_outlined,
+              'Savings',
+              '₹75,000',
+              const Color(0xffe3f6e8),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: summaryCard(
+              Icons.donut_large,
+              'Savings rate',
+              '50%',
+              const Color(0xffe3f6e8),
+            ),
+          ),
+        ],
+      ),
+      const Text(
+        'Example monthly figures, not calculated from activity.',
+        style: TextStyle(color: muted, fontSize: 11),
+      ),
+      const SizedBox(height: 12),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const SectionTitle('Goals'),
+          TextButton(
+            onPressed: () => setState(() => tab = 2),
+            child: const Text('See all ›'),
+          ),
+        ],
+      ),
+      GoalCard(
+        title: workspace == 'together' ? 'Our home' : 'Emergency fund',
+        current: workspace == 'together' ? 42000000 : 18000000,
+        target: workspace == 'together' ? 200000000 : 30000000,
+        icon: workspace == 'together'
+            ? Icons.home_outlined
+            : Icons.shield_outlined,
+      ),
+    ],
     Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         const SectionTitle('Recent activity'),
         TextButton(
           onPressed: () => setState(() => tab = 1),
-          child: const Text('See all'),
+          child: const Text('See all ›'),
         ),
       ],
     ),
     if (tx.isEmpty)
-      const Empty('No shared activity to show yet.')
+      const Empty('No activity to show yet.')
     else
       ...tx.take(3).map(transactionTile),
-    const SizedBox(height: 20),
-    Panel(
-      child: Row(
+  ];
+  Widget summaryCard(
+    IconData icon,
+    String label,
+    String value,
+    Color background, {
+    Color iconColor = accent,
+  }) => Container(
+    margin: const EdgeInsets.only(bottom: 8),
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: const Color(0xffeeeeeb)),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Icon(icon, size: 20, color: iconColor),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                style: const TextStyle(fontSize: 11, color: muted),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  List<Widget> transactions(List<LedgerTransaction> tx) {
+    final visible = tx
+        .where(
+          (t) =>
+              transactionFilter == 'All' ||
+              t.kind.name == transactionFilter.toLowerCase(),
+        )
+        .toList();
+    final groups = <String, List<LedgerTransaction>>{};
+    for (final t in visible) {
+      final key = '${t.date.day}/${t.date.month}/${t.date.year}';
+      (groups[key] ??= []).add(t);
+    }
+    return [
+      Row(
         children: [
-          const Icon(Icons.fact_check_outlined, color: accent),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Check your statements',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'See how a monthly review works.',
-                  style: TextStyle(color: muted, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: reconcile,
-            icon: const Icon(Icons.arrow_forward),
-          ),
+          const Expanded(child: SectionTitle('Transactions')),
+          demoLabel(),
         ],
       ),
-    ),
-  ];
-  List<Widget> activity(List<LedgerTransaction> tx) {
-    final visible = tx
-        .where((t) => filter == 'All' || t.kind.name == filter.toLowerCase())
-        .toList();
-    return [
-      const SectionTitle('Activity'),
-      const SizedBox(height: 5),
-      const Text(
-        'Your transactions, in one place.',
-        style: TextStyle(color: muted),
-      ),
       const SizedBox(height: 16),
+      scope(),
+      if (workspace != 'me') privacyNote(),
+      const SizedBox(height: 14),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: ['All', 'Expense', 'Income', 'Transfer']
               .map(
                 (f) => Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: 6),
                   child: ChoiceChip(
                     label: Text(f),
-                    selected: filter == f,
-                    onSelected: (_) => setState(() => filter = f),
+                    selected: transactionFilter == f,
+                    onSelected: (_) => setState(() => transactionFilter = f),
                   ),
                 ),
               )
               .toList(),
         ),
       ),
-      const SizedBox(height: 18),
+      const SizedBox(height: 20),
+      const Text(
+        'TRANSACTIONS · DEMO',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: muted,
+          letterSpacing: .5,
+        ),
+      ),
+      const SizedBox(height: 8),
       if (visible.isEmpty)
         const Empty('No transactions in this view.')
       else
-        ...visible.map(transactionTile),
-    ];
-  }
-
-  List<Widget> plan() => [
-    const SectionTitle('Your plan'),
-    const SizedBox(height: 5),
-    const Text('Illustrative monthly plan', style: TextStyle(color: muted)),
-    const SizedBox(height: 20),
-    Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'SPENDING PLAN',
-            style: TextStyle(
-              color: muted,
-              letterSpacing: 1,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            '₹12,650 left',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 5),
-          const Text(
-            '₹42,350 of ₹55,000 planned',
-            style: TextStyle(color: muted),
-          ),
-          const SizedBox(height: 16),
-          LinearProgressIndicator(
-            value: .77,
-            minHeight: 7,
-            borderRadius: BorderRadius.circular(8),
-            backgroundColor: const Color(0xffe7eee9),
-            color: accent,
-          ),
-        ],
-      ),
-    ),
-    const SizedBox(height: 24),
-    const SectionTitle('Goals'),
-    const SizedBox(height: 12),
-    const Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Emergency fund',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-          ),
-          SizedBox(height: 8),
-          Text('₹1,80,000 of ₹3,00,000', style: TextStyle(color: muted)),
-          SizedBox(height: 14),
-          LinearProgressIndicator(
-            value: .6,
-            minHeight: 7,
-            color: accent,
-            backgroundColor: Color(0xffe7eee9),
-          ),
-        ],
-      ),
-    ),
-  ];
-  List<Widget> accounts() {
-    final accounts = repo.accountsFor(workspace);
-    return [
-      const SectionTitle('Accounts'),
-      const SizedBox(height: 5),
-      const Text(
-        'Balances and statement review',
-        style: TextStyle(color: muted),
-      ),
-      const SizedBox(height: 20),
-      if (accounts.isEmpty)
-        const Empty('No accounts shared in this workspace.')
-      else
-        ...accounts.map(
-          (a) => Panel(
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: const Color(0xffe8eee9),
-                child: Icon(
-                  a.kind == AccountKind.liability
-                      ? Icons.credit_card
-                      : Icons.account_balance_outlined,
-                  color: accent,
+        ...groups.entries.expand(
+          (group) => [
+            Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 4),
+              child: Text(
+                group.key,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              title: Text(
-                a.name,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                a.visibility == Visibility.shared
-                    ? 'Shared · demo'
-                    : 'Private · demo',
-              ),
-              trailing: const Text('Demo', style: TextStyle(color: muted)),
             ),
-          ),
+            ...group.value.map(transactionTile),
+          ],
         ),
-      const SizedBox(height: 18),
-      OutlinedButton.icon(
-        onPressed: reconcile,
-        icon: const Icon(Icons.fact_check_outlined),
-        label: const Text('Preview statement review'),
-      ),
     ];
   }
 
@@ -463,7 +534,7 @@ class _FinanceHomeState extends State<FinanceHome> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: CircleAvatar(
-          backgroundColor: const Color(0xffe8eee9),
+          backgroundColor: const Color(0xffe6f3e9),
           child: Icon(
             t.kind == TransactionKind.income
                 ? Icons.south_west
@@ -476,10 +547,10 @@ class _FinanceHomeState extends State<FinanceHome> {
         ),
         title: Text(
           t.title,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
         ),
         subtitle: Text(
-          '${t.date.day}/${t.date.month}/${t.date.year} · ${t.status == RecordStatus.verified ? 'Verified' : 'Provisional'}',
+          '${t.kind.name[0].toUpperCase()}${t.kind.name.substring(1)} · ${t.status == RecordStatus.verified ? 'Verified' : 'Provisional'}',
           style: const TextStyle(fontSize: 12, color: muted),
         ),
         trailing: Text(
@@ -488,15 +559,230 @@ class _FinanceHomeState extends State<FinanceHome> {
               : t.kind == TransactionKind.income
               ? '+'
               : ''}${money(t.amountPaise)}',
-          style: const TextStyle(fontWeight: FontWeight.w700),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: t.kind == TransactionKind.income ? accent : ink,
+          ),
         ),
       ),
-      const Divider(height: 1, color: Color(0xffe5eae6)),
+      const Divider(height: 1, color: Color(0xffeeeeeb)),
     ],
   );
-  void reconcile() =>
-      Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => const ReconciliationPage()));
+
+  List<Widget> goals() {
+    final examples = workspace == 'partner'
+        ? <GoalExample>[]
+        : workspace == 'together'
+        ? const [
+            GoalExample('Our home', 42000000, 200000000, Icons.home_outlined),
+            GoalExample('Travel fund', 6000000, 30000000, Icons.flight_takeoff),
+            GoalExample(
+              'Future plans',
+              35000000,
+              100000000,
+              Icons.favorite_border,
+            ),
+            GoalExample(
+              'Emergency fund',
+              30000000,
+              60000000,
+              Icons.shield_outlined,
+            ),
+          ]
+        : const [
+            GoalExample(
+              'Emergency fund',
+              18000000,
+              30000000,
+              Icons.shield_outlined,
+            ),
+            GoalExample('Travel fund', 6000000, 30000000, Icons.flight_takeoff),
+          ];
+    return [
+      Row(
+        children: [
+          const Expanded(child: SectionTitle('Goals')),
+          demoLabel(),
+        ],
+      ),
+      const SizedBox(height: 14),
+      scope(),
+      if (workspace != 'me') privacyNote(),
+      const SizedBox(height: 16),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: ['All', 'In progress', 'Completed']
+              .map(
+                (f) => Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(f),
+                    selected: goalFilter == f,
+                    onSelected: (_) => setState(() => goalFilter = f),
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (examples.isEmpty || goalFilter == 'Completed')
+        const Empty('No goals to show in this view.')
+      else
+        ...examples.map(
+          (g) => GoalCard(
+            title: g.title,
+            current: g.current,
+            target: g.target,
+            icon: g.icon,
+          ),
+        ),
+      const SizedBox(height: 8),
+      const Text(
+        'Example goals. Creating goals and recording contributions are coming later.',
+        style: TextStyle(color: muted, fontSize: 11),
+      ),
+    ];
+  }
+
+  List<Widget> more() => [
+    const SectionTitle('More'),
+    const SizedBox(height: 6),
+    const Text('Your finances and tools', style: TextStyle(color: muted)),
+    const SizedBox(height: 18),
+    scope(),
+    const SizedBox(height: 18),
+    Panel(
+      child: Column(
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(
+              Icons.account_balance_wallet_outlined,
+              color: accent,
+            ),
+            title: const Text('Accounts'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showMorePage('Accounts', accounts()),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.pie_chart_outline, color: accent),
+            title: const Text('Plan & budgets'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showMorePage('Plan & budgets', plan()),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.fact_check_outlined, color: accent),
+            title: const Text('Statement review'),
+            subtitle: const Text('Preview'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: reconcile,
+          ),
+        ],
+      ),
+    ),
+    const Note(
+      'Demo only. Accounts, sharing, SMS and statement import are not connected.',
+    ),
+  ];
+  List<Widget> accounts() {
+    final accounts = repo.accountsFor(workspace);
+    return [
+      const Text('Illustrative accounts', style: TextStyle(color: muted)),
+      const SizedBox(height: 16),
+      if (accounts.isEmpty)
+        const Empty('No accounts shared in this workspace.')
+      else
+        ...accounts.map(
+          (a) => Panel(
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(
+                Icons.account_balance_outlined,
+                color: accent,
+              ),
+              title: Text(a.name),
+              subtitle: Text(
+                a.visibility == Visibility.shared
+                    ? 'Shared · demo'
+                    : 'Private · demo',
+              ),
+            ),
+          ),
+        ),
+      OutlinedButton.icon(
+        onPressed: reconcile,
+        icon: const Icon(Icons.fact_check_outlined),
+        label: const Text('Preview statement review'),
+      ),
+    ];
+  }
+
+  List<Widget> plan() => workspace == 'partner'
+      ? [const Empty('No partner plan has been shared.')]
+      : [
+          const Note('Illustrative monthly plan'),
+          const SizedBox(height: 16),
+          const Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Spending plan',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                SizedBox(height: 10),
+                Text(
+                  '₹12,650 left',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+                ),
+                SizedBox(height: 5),
+                Text(
+                  '₹42,350 of ₹55,000 planned',
+                  style: TextStyle(color: muted),
+                ),
+                SizedBox(height: 14),
+                LinearProgressIndicator(value: .77, color: accent),
+              ],
+            ),
+          ),
+        ];
+}
+
+class TrendPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final points = [0.83, .72, .76, .55, .62, .45, .49, .3, .35, .12];
+    final path = Path()..moveTo(0, size.height * points.first);
+    for (var i = 1; i < points.length; i++) {
+      path.lineTo(
+        size.width * i / (points.length - 1),
+        size.height * points[i],
+      );
+    }
+    final fill = Path.from(path)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(fill, Paint()..color = const Color(0xffe2f4e6));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xff2fb768)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class EntrySheet extends StatefulWidget {
@@ -735,7 +1021,7 @@ class Panel extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: const Color(0xffe5eae6)),
     ),
-    child: child,
+    child: Material(color: Colors.transparent, child: child),
   );
 }
 
@@ -794,5 +1080,136 @@ class Metric extends StatelessWidget {
         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
       ),
     ],
+  );
+}
+
+class WorkspaceSelector extends StatelessWidget {
+  const WorkspaceSelector({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+  final String value;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(3),
+    decoration: BoxDecoration(
+      color: const Color(0xffecefeb),
+      borderRadius: BorderRadius.circular(30),
+    ),
+    child: Row(
+      children: [
+        for (final item in const [
+          ('together', 'Together'),
+          ('me', 'You'),
+          ('partner', 'Partner'),
+        ])
+          Expanded(
+            child: Semantics(
+              selected: value == item.$1,
+              button: true,
+              child: InkWell(
+                onTap: () => onChanged(item.$1),
+                borderRadius: BorderRadius.circular(25),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    color: value == item.$1 ? accent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                  child: Text(
+                    item.$2,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: value == item.$1 ? Colors.white : ink,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class GoalExample {
+  const GoalExample(this.title, this.current, this.target, this.icon);
+  final String title;
+  final int current, target;
+  final IconData icon;
+}
+
+class GoalCard extends StatelessWidget {
+  const GoalCard({
+    super.key,
+    required this.title,
+    required this.current,
+    required this.target,
+    required this.icon,
+  });
+  final String title;
+  final int current, target;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Panel(
+    child: Row(
+      children: [
+        Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            color: const Color(0xffe0f0e3),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: accent),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                '${money(current)} of ${money(target)}',
+                style: const TextStyle(fontSize: 12, color: muted),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: LinearProgressIndicator(
+                      value: current / target,
+                      minHeight: 6,
+                      borderRadius: BorderRadius.circular(8),
+                      color: const Color(0xff43ae70),
+                      backgroundColor: const Color(0xffe9ede9),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Text(
+                    '${(current * 100 / target).round()}%',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
   );
 }
