@@ -59,7 +59,13 @@ class AppController extends ChangeNotifier {
         record.id.startsWith('import-$accountId-') && sameKind(record.id);
     return ownsRow ||
         matchedImports.entries.any(
-          (entry) => entry.value == record.id && sameKind(entry.key),
+          (entry) =>
+              entry.value == record.id &&
+              !entry.key.startsWith('sms-ref-') &&
+              sameKind(entry.key) &&
+              (!sms ||
+                  !entry.key.startsWith('import-') ||
+                  entry.key.startsWith('import-$accountId-')),
         );
   }
 
@@ -127,11 +133,19 @@ class AppController extends ChangeNotifier {
     String source, {
     required bool sms,
   }) {
-    if ((sms && !activeAccountsFor('me').any((a) => a.id == account.id)) ||
+    if ((sms && (!_canUseSmsAccount(line, account) || smsRecorded(line))) ||
         !exactImportCandidates(line, account, sms: sms).contains(record)) {
       return false;
     }
-    return matchImport(line.entry('me', account, source).id, record, source);
+    final matched = matchImport(
+      line.entry('me', account, source).id,
+      record,
+      source,
+    );
+    if (matched && sms && _rememberSmsDelivery(line, record.id)) {
+      notifyListeners();
+    }
+    return matched;
   }
 
   bool matchImport(String key, LedgerTransaction record, String source) {
@@ -218,15 +232,82 @@ class AppController extends ChangeNotifier {
 
   bool autoSms = false;
   List<StatementLine> smsCandidates = [];
+  // Session-only account choices, private to this book. Never guess from an
+  // account name or default to Cash when a bank alert requires a mapping.
+  final Map<String, String> _hdfcSmsAccounts = {};
+  List<LedgerAccount> get smsBankAccounts => activeAccountsFor('me')
+      .where(
+        (a) =>
+            a.visibility == Visibility.private &&
+            a.kind == AccountKind.asset &&
+            a.icon == 'bank',
+      )
+      .toList();
+
+  LedgerAccount? hdfcSmsAccount(String suffix) => smsBankAccounts
+      .where((a) => a.id == _hdfcSmsAccounts[suffix])
+      .firstOrNull;
+
+  void chooseHdfcSmsAccount(String suffix, String accountId) {
+    if (!smsBankAccounts.any((a) => a.id == accountId)) return;
+    _hdfcSmsAccounts[suffix] = accountId;
+    notifyListeners();
+  }
+
+  bool _canUseSmsAccount(StatementLine line, LedgerAccount account) {
+    final suffix = line.hdfcLastFour;
+    return account.visibility == Visibility.private &&
+        activeAccountsFor('me').any((a) => a.id == account.id) &&
+        (suffix == null || hdfcSmsAccount(suffix)?.id == account.id);
+  }
+
+  bool addSmsLine(StatementLine line, LedgerAccount account) {
+    if (!_canUseSmsAccount(line, account) || smsRecorded(line)) return false;
+    final record = line.entry('me', account, 'SMS');
+    _rememberSmsDelivery(line, record.id);
+    addTransaction(record);
+    return true;
+  }
+
+  // Record only a one-way digest, never the original bank reference.
+  bool _rememberSmsDelivery(StatementLine line, String recordId) {
+    final key = line.smsDeliveryKey;
+    if (key == null || matchedImports.containsKey(key)) return false;
+    matchedImports[key] = recordId;
+    return true;
+  }
+
+  String? _recordForSmsKey(String key) =>
+      repo
+          .transactionsFor('me')
+          .where((t) => t.id.endsWith('-$key'))
+          .firstOrNull
+          ?.id ??
+      matchedImports.entries
+          .where((e) => e.key.endsWith('-$key'))
+          .firstOrNull
+          ?.value;
+
   void setSmsReview(bool enabled, List<StatementLine> candidates) {
     autoSms = enabled;
-    smsCandidates = candidates;
+    // Upgrade old matches before grouping. The older Android row might be
+    // behind a duplicate delivered later in the inbox.
+    for (final line in candidates) {
+      if (line.smsDeliveryKey == null) continue;
+      final existing = _recordForSmsKey(line.key);
+      if (existing != null) _rememberSmsDelivery(line, existing);
+    }
+    final seen = <String>{};
+    smsCandidates = [
+      for (final line in candidates)
+        if (seen.add(line.smsDeliveryKey ?? line.key)) line,
+    ];
     notifyListeners();
   }
 
   bool smsRecorded(StatementLine line) =>
-      repo.transactionsFor('me').any((t) => t.id.endsWith('-${line.key}')) ||
-      matchedImports.keys.any((k) => k.endsWith('-${line.key}'));
+      matchedImports.containsKey(line.smsDeliveryKey) ||
+      _recordForSmsKey(line.key) != null;
   int get pendingReviewCount =>
       needsReview.length +
       smsCandidates.where((line) => !smsRecorded(line)).length;

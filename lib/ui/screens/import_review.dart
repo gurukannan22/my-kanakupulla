@@ -165,8 +165,8 @@ class _ImportReviewState extends State<ImportReview> {
     final accounts = widget.sms
         ? app.activeAccountsFor('me')
         : app.repo.accountsFor('me');
-    final selected = account == null
-        ? accounts.where((a) => !a.archived).firstOrNull
+    final selectedAccount = account == null
+        ? (widget.sms ? null : accounts.where((a) => !a.archived).firstOrNull)
         : accounts.where((a) => a.id == account).firstOrNull;
     final shown = widget.sms ? app.smsCandidates : lines;
     return SubPage(
@@ -175,15 +175,19 @@ class _ImportReviewState extends State<ImportReview> {
       children: [
         Text(
           widget.sms
-              ? 'Scan the last 30 days on this device. Only amounts, dates and direction appear here. Review the account before adding each payment.'
+              ? 'Scan up to 250 alerts from the last 30 days on this device. For recognized HDFC alerts, choose the matching bank account once per masked number while the book is open. Match existing transfers or refunds instead of adding them as income or expenses.'
               : 'CSV and first-sheet XLSX files need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per line. For a refund or transfer, match the corresponding record instead of adding it as income or spending.',
         ),
         const SizedBox(height: 14),
         DropdownButtonFormField<String>(
-          key: ValueKey(selected?.id),
+          key: ValueKey(selectedAccount?.id),
           isExpanded: true,
-          initialValue: selected?.id,
-          decoration: const InputDecoration(labelText: 'Post to account'),
+          initialValue: selectedAccount?.id,
+          decoration: InputDecoration(
+            labelText: widget.sms
+                ? 'Account for other alerts'
+                : 'Post to account',
+          ),
           items: [
             for (final a in accounts)
               DropdownMenuItem(
@@ -198,10 +202,12 @@ class _ImportReviewState extends State<ImportReview> {
           onChanged: busy ? null : (v) => setState(() => account = v),
         ),
         const SizedBox(height: 8),
-        if (selected == null)
+        if (!widget.sms && selectedAccount == null)
           const Notice('Choose a personal account to review records.'),
         FilledButton(
-          onPressed: busy || selected == null ? null : read,
+          onPressed: busy || (!widget.sms && selectedAccount == null)
+              ? null
+              : read,
           child: Text(
             busy
                 ? 'Reading…'
@@ -238,18 +244,70 @@ class _ImportReviewState extends State<ImportReview> {
                 '$source · ${shown.length} row${shown.length == 1 ? '' : 's'}. Nothing is added until you approve or match it.',
           ),
         ],
-        if (selected != null)
+        if (widget.sms)
+          for (final suffix
+              in shown
+                  .where((line) => !app.smsRecorded(line))
+                  .map((line) => line.hdfcLastFour)
+                  .nonNulls
+                  .toSet())
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('hdfc-$suffix-${app.hdfcSmsAccount(suffix)?.id}'),
+                isExpanded: true,
+                initialValue: app.hdfcSmsAccount(suffix)?.id,
+                decoration: InputDecoration(labelText: 'HDFC •$suffix'),
+                items: [
+                  for (final a in app.smsBankAccounts)
+                    DropdownMenuItem(
+                      value: a.id,
+                      child: Text(
+                        a.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: busy
+                    ? null
+                    : (id) {
+                        if (id != null) app.chooseHdfcSmsAccount(suffix, id);
+                      },
+                disabledHint: app.smsBankAccounts.isEmpty
+                    ? const Text('Add a personal bank account first')
+                    : null,
+              ),
+            ),
+        if (widget.sms || selectedAccount != null)
           for (final line in shown)
             Builder(
               builder: (_) {
+                final suffix = widget.sms ? line.hdfcLastFour : null;
+                final selected = suffix == null
+                    ? selectedAccount
+                    : app.hdfcSmsAccount(suffix);
+                final seenSms = widget.sms && app.smsRecorded(line);
+                if (selected == null) {
+                  return Card(
+                    child: ListTile(
+                      title: Text(line.description),
+                      subtitle: Text(
+                        seenSms
+                            ? 'Already imported'
+                            : suffix == null
+                            ? 'Choose an account for this alert above.'
+                            : 'Choose a bank account for HDFC •$suffix.',
+                      ),
+                    ),
+                  );
+                }
                 final tx = line.entry(
                   'me',
                   selected,
                   widget.sms ? 'SMS' : source,
                 );
-                final exact =
-                    (widget.sms && app.smsRecorded(line)) ||
-                    app.hasImportedRecord(tx.id);
+                final exact = seenSms || app.hasImportedRecord(tx.id);
                 final corrections = widget.sms || exact
                     ? const <LedgerTransaction>[]
                     : app.statementCorrectionCandidates(line, selected);
@@ -404,26 +462,19 @@ class _ImportReviewState extends State<ImportReview> {
                                                 return;
                                               }
                                             }
-                                            if ((widget.sms &&
-                                                    !app
-                                                        .activeAccountsFor('me')
-                                                        .any(
-                                                          (a) =>
-                                                              a.id ==
-                                                              selected.id,
-                                                        )) ||
-                                                app.hasImportedRecord(tx.id)) {
-                                              return;
+                                            if (widget.sms) {
+                                              app.addSmsLine(line, selected);
+                                            } else if (!app.hasImportedRecord(
+                                              tx.id,
+                                            )) {
+                                              app.addTransaction(tx);
                                             }
-                                            app.addTransaction(tx);
                                           },
                                     child: Text(
                                       overlap ||
                                               possible ||
                                               corrections.isNotEmpty
                                           ? 'Add separately'
-                                          : widget.sms
-                                          ? 'Approve'
                                           : tx.kind == TransactionKind.income
                                           ? 'Add as income'
                                           : 'Add as expense',

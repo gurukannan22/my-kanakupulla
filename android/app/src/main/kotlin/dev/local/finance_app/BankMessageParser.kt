@@ -2,7 +2,13 @@ package dev.local.finance_app
 
 /** Conservative extraction for reviewed INR alerts. No original text leaves this parser. */
 internal object BankMessageParser {
-    data class Candidate(val amount: String, val income: Boolean)
+    data class Candidate(
+        val amount: String,
+        val income: Boolean,
+        val lastFour: String? = null,
+        val bankDate: String? = null,
+        val reference: String? = null,
+    )
     private val ignored = Regex("""\botp\b|one[ -]?time|password|verification|declined|failed|reversed|attempt|will be|scheduled|due on""", RegexOption.IGNORE_CASE)
     private const val NUMBER = """((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?)(?![\d,.])"""
     private const val CURRENCY = """(?:INR|Rs\.?|₹)\s*"""
@@ -10,8 +16,27 @@ internal object BankMessageParser {
     private val after = Regex("""$VERB\s*(?:by\s+|with\s+|for\s+|of\s+|:\s*)?$CURRENCY$NUMBER""", RegexOption.IGNORE_CASE)
     private val before = Regex("""$CURRENCY$NUMBER\s+(?:(?:has been|was|is)\s+)?$VERB""", RegexOption.IGNORE_CASE)
 
-    fun parse(body: String): Candidate? {
+    private val hdfcSender = Regex("""^(?:[A-Z]{2}-)?HDFCBK(?:-[A-Z])?$""", RegexOption.IGNORE_CASE)
+    private val hdfcSent = Regex(
+        """^Sent[ \t]+$CURRENCY$NUMBER[ \t]*\r?\nFrom[ \t]+HDFC Bank[ \t]+A/C[ \t]+(?:\*+|X+)(\d{4})[ \t]*\r?\nTo[ \t]+[^\r\n]+\r?\nOn[ \t]+(\d{2}/\d{2}/\d{2,4})[ \t]*\r?\nRef[ \t]+(\d{8,24})(?=[ \t]*(?:\r?\n|$))""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val hdfcCredit = Regex(
+        """^Credit Alert![ \t]*$CURRENCY$NUMBER[ \t]+credited to HDFC Bank[ \t]+A/c[ \t]+(?:\*+|X+)(\d{4})[ \t]+on[ \t]+(\d{2}-\d{2}-\d{2,4})[ \t]+from[ \t]+VPA[ \t]+[^\s]+[ \t]+\(UPI[ \t]+(\d{8,24})\)(?:[ \t\r\n]*[.]?)?$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun parse(body: String, sender: String? = null): Candidate? {
         if (ignored.containsMatchIn(body)) return null
+        if (sender != null && hdfcSender.matches(sender.trim())) {
+            for ((pattern, income) in listOf(hdfcSent to false, hdfcCredit to true)) {
+                val alert = pattern.find(body.trim()) ?: continue
+                val (amount, lastFour, date, reference) = alert.destructured
+                return Candidate(amount, income, lastFour, date, reference)
+            }
+            // Other HDFC formats retain generic review support, with no bank
+            // routing metadata attached.
+        }
         val forward = after.find(body)
         val backward = before.find(body)
         if (forward != null && backward != null) return null

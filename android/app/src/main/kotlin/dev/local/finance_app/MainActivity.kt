@@ -67,11 +67,19 @@ class MainActivity : FlutterFragmentActivity() {
             try {
                 val rows = mutableListOf<Map<String,Any>>()
                 val cutoff = System.currentTimeMillis() - 30L*86400000
-                contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI,arrayOf("_id","date","body"),"date >= ?",arrayOf(cutoff.toString()),"date DESC")?.use { cursor ->
+                contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI,arrayOf("_id","date","body","address"),"date >= ?",arrayOf(cutoff.toString()),"date DESC")?.use { cursor ->
                     while(cursor.moveToNext() && rows.size < 250){
                         val body = cursor.getString(2) ?: continue
-                        val candidate = BankMessageParser.parse(body) ?: continue
-                        rows.add(mapOf("id" to cursor.getString(0),"date" to cursor.getLong(1),"amount" to candidate.amount,"income" to candidate.income))
+                        val candidate = BankMessageParser.parse(body, cursor.getString(3)) ?: continue
+                        rows.add(buildMap {
+                            put("id", cursor.getString(0))
+                            put("date", cursor.getLong(1))
+                            put("amount", candidate.amount)
+                            put("income", candidate.income)
+                            candidate.lastFour?.let { put("hdfcLastFour", it) }
+                            candidate.bankDate?.let { put("hdfcDate", it) }
+                            candidate.reference?.let { put("hdfcRef", it) }
+                        })
                     }
                 }
                 runOnUiThread { pending?.success(rows); pending=null }

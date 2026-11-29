@@ -8,10 +8,23 @@ import 'package:excel/excel.dart' as x;
 import '../domain/ledger.dart';
 
 class StatementLine {
-  const StatementLine(this.key, this.date, this.description, this.signed);
+  const StatementLine(
+    this.key,
+    this.date,
+    this.description,
+    this.signed, {
+    this.hdfcLastFour,
+    this.smsDeliveryKey,
+    this.smsReceivedAt,
+  });
   final String key, description;
   final DateTime date;
   final int signed;
+
+  // Optional on-device evidence; the raw SMS, sender and reference are not
+  // stored in the book. The signed amount and bank date scope repeated alerts.
+  final String? hdfcLastFour, smsDeliveryKey;
+  final DateTime? smsReceivedAt;
 
   // New statement identities retain the old matching signature at the end.
   // It is evidence for an ambiguous overlap, not proof of duplication.
