@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart' hide Visibility;
 import 'data/demo_repository.dart';
 import 'domain/couple_link.dart';
 import 'domain/ledger.dart';
+import 'domain/budget.dart';
 
 /// App-wide state: the personal ledger, the opt-in couple link and which
 /// space is in view. 'together' is only reachable while linked.
@@ -15,6 +16,20 @@ class AppController extends ChangeNotifier {
   final DemoPairingService pairing;
   String _workspace = 'me';
   bool showBalance = true;
+  final List<Budget> _budgets = [];
+  List<Budget> get budgets =>
+      List.unmodifiable(_budgets.where((b) => b.workspaceId == workspace));
+  void saveBudget(Budget budget) {
+    if (budget.workspaceId == 'together' && !linked) return;
+    _budgets.removeWhere((existing) => existing.id == budget.id);
+    _budgets.add(budget);
+    notifyListeners();
+  }
+
+  void deleteBudget(String id) {
+    _budgets.removeWhere((b) => b.id == id && b.workspaceId == workspace);
+    notifyListeners();
+  }
 
   /// Illustrative profile name for the demo.
   final String profileName = 'Ananya';

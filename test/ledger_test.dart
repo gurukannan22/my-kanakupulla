@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/domain/couple_link.dart';
 import 'package:finance_app/ui/screens/add_sheet.dart';
@@ -59,14 +60,17 @@ void main() {
   });
 
   group('pairing', () {
-    test('generating a code invites; own code and bad formats are rejected', () {
-      final p = DemoPairingService();
-      final link = p.generateCode();
-      expect(link.status, CoupleStatus.inviting);
-      expect(p.joinWithCode(link.code!), isA<JoinRejected>());
-      expect(p.joinWithCode('ab'), isA<JoinRejected>());
-      expect(p.link.status, CoupleStatus.inviting);
-    });
+    test(
+      'generating a code invites; own code and bad formats are rejected',
+      () {
+        final p = DemoPairingService();
+        final link = p.generateCode();
+        expect(link.status, CoupleStatus.inviting);
+        expect(p.joinWithCode(link.code!), isA<JoinRejected>());
+        expect(p.joinWithCode('ab'), isA<JoinRejected>());
+        expect(p.link.status, CoupleStatus.inviting);
+      },
+    );
     test('a valid code links, and leaving returns to solo', () {
       final p = DemoPairingService();
       expect(p.joinWithCode('abc-234'), isA<Joined>());
@@ -112,8 +116,9 @@ void main() {
     expect(m.incomePaise, 13500000);
     expect(m.expensePaise, 84250 + 42000 + 285000 + 64900);
     expect(
-      summarize([shared(1000, paidByMe: true)], DateTime(2026, 11))
-          .expensePaise,
+      summarize([
+        shared(1000, paidByMe: true),
+      ], DateTime(2026, 11)).expensePaise,
       500,
     );
   });
@@ -133,5 +138,31 @@ void main() {
     expect(parseRupees('0'), isNull);
     expect(parseRupees('1.234'), isNull);
     expect(parseRupees('abc'), isNull);
+  });
+  test('budget counts matching expenses in the selected space and month', () {
+    final repo = DemoRepository();
+    const all = Budget(
+      id: 'b',
+      workspaceId: 'me',
+      title: 'All',
+      limitPaise: 1000000,
+    );
+    const food = Budget(
+      id: 'f',
+      workspaceId: 'me',
+      title: 'Food',
+      limitPaise: 1000000,
+      category: 'groceries',
+    );
+    final tx = [
+      ...repo.transactionsFor('me'),
+      ...repo.transactionsFor('together'),
+    ];
+    expect(
+      budgetSpent(all, tx, DateTime(2026, 11)),
+      84250 + 42000 + 285000 + 64900,
+    );
+    expect(budgetSpent(food, tx, DateTime(2026, 11)), 84250);
+    expect(budgetSpent(all, tx, DateTime(2026, 10)), 0);
   });
 }

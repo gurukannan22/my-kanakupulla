@@ -7,6 +7,7 @@ import '../components.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'couple.dart';
+import 'budgets.dart';
 import 'create_forms.dart';
 import 'review.dart';
 import 'sign_in.dart';
@@ -70,6 +71,12 @@ class MoreScreen extends StatelessWidget {
               title: 'Accounts',
               subtitle: 'All the places your money lives',
               onTap: () => _push(context, const AccountsScreen()),
+            ),
+            MenuRow(
+              icon: Icons.pie_chart_outline,
+              title: 'Budgets',
+              subtitle: 'Monthly spending limits',
+              onTap: () => _push(context, const BudgetsScreen()),
             ),
             MenuRow(
               icon: Icons.event_repeat_outlined,
