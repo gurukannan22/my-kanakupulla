@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart' hide Visibility;
 
 import 'data/demo_repository.dart';
+import 'domain/account_credit.dart';
 import 'domain/couple_link.dart';
 import 'domain/debt.dart';
 import 'domain/ledger.dart';
@@ -42,11 +43,110 @@ class AppController extends ChangeNotifier {
   }
 
   final Map<String, String> matchedImports = {};
-  void matchImport(String key, LedgerTransaction record, String source) {
-    if (record.workspaceId != 'me' ||
+  String _importKey(String id, String accountId) {
+    final prefix = 'import-$accountId-';
+    return id.startsWith(prefix) ? id.substring(prefix.length) : id;
+  }
+
+  bool _hasEvidence(
+    LedgerTransaction record,
+    String accountId, {
+    required bool sms,
+  }) {
+    bool sameKind(String id) =>
+        _importKey(id, accountId).startsWith('sms-') == sms;
+    final ownsRow =
+        record.id.startsWith('import-$accountId-') && sameKind(record.id);
+    return ownsRow ||
+        matchedImports.entries.any(
+          (entry) => entry.value == record.id && sameKind(entry.key),
+        );
+  }
+
+  bool _eligibleImportRecord(
+    LedgerTransaction record,
+    String accountId, {
+    required bool sms,
+  }) =>
+      record.workspaceId == 'me' &&
+      record.visibility == Visibility.private &&
+      record.balanceAdjustmentPaise == null &&
+      !record.postings.any((posting) => posting.accountId == 'equity') &&
+      record.postings.any((posting) => posting.accountId == accountId) &&
+      !_hasEvidence(record, accountId, sms: sms);
+
+  List<LedgerTransaction> exactImportCandidates(
+    StatementLine line,
+    LedgerAccount account, {
+    required bool sms,
+  }) {
+    final date = line.date.toLocal();
+    return repo.transactionsFor('me').where((record) {
+      final recorded = record.date.toLocal();
+      return _eligibleImportRecord(record, account.id, sms: sms) &&
+          record.postings.any(
+            (posting) =>
+                posting.accountId == account.id &&
+                posting.amountPaise == line.signed,
+          ) &&
+          recorded.year == date.year &&
+          recorded.month == date.month &&
+          recorded.day == date.day;
+    }).toList();
+  }
+
+  // Warn about identical unreferenced rows from other files and old imports;
+  // preserve exact repeat protection without guessing whether a purchase is new.
+  bool hasStatementOverlap(StatementLine line, LedgerAccount account) {
+    final signature = line.overlapSignature;
+    if (signature == null || line.key.startsWith('statement-v2:reference:')) {
+      return false;
+    }
+    final ownId = line.entry('me', account, '').id;
+    final scope = 'import-${account.id}-';
+    for (final id in <String>[
+      ...matchedImports.keys,
+      ...repo.transactionsFor('me').map((record) => record.id),
+    ]) {
+      if (id == ownId || !id.startsWith(scope)) continue;
+      final key = id.substring(scope.length);
+      if (key.startsWith('statement-v2:file:') &&
+              key.split(':')[2] != line.key.split(':')[2] &&
+              key.endsWith(':$signature') ||
+          key.startsWith('$signature-')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool matchImportLine(
+    StatementLine line,
+    LedgerAccount account,
+    LedgerTransaction record,
+    String source, {
+    required bool sms,
+  }) {
+    if ((sms && !activeAccountsFor('me').any((a) => a.id == account.id)) ||
+        !exactImportCandidates(line, account, sms: sms).contains(record)) {
+      return false;
+    }
+    return matchImport(line.entry('me', account, source).id, record, source);
+  }
+
+  bool matchImport(String key, LedgerTransaction record, String source) {
+    final sms = key.startsWith('sms-') || key.contains('-sms-');
+    final accountId = record.postings
+        .where((p) => repo.accountsFor('me').any((a) => a.id == p.accountId))
+        .map((p) => p.accountId)
+        .firstWhere(
+          (id) => key.startsWith('import-$id-'),
+          orElse: () => record.postings.first.accountId,
+        );
+    if (!_eligibleImportRecord(record, accountId, sms: sms) ||
         !repo.transactionsFor('me').contains(record) ||
-        matchedImports.containsKey(key)) {
-      return;
+        hasImportedRecord(key)) {
+      return false;
     }
     matchedImports[key] = record.id;
     audit('me', 'Matched $source', record);
@@ -55,6 +155,7 @@ class AppController extends ChangeNotifier {
     } else {
       notifyListeners();
     }
+    return true;
   }
 
   bool hasImportedRecord(String key) =>
@@ -88,7 +189,7 @@ class AppController extends ChangeNotifier {
           date.year == line.date.year &&
           date.month == line.date.month &&
           date.day == line.date.day &&
-          !matchedImports.containsValue(record.id) &&
+          !_hasEvidence(record, account.id, sms: false) &&
           refundable(record) == record.amountPaise;
     }).toList();
   }
@@ -115,13 +216,20 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
-  bool autoSms=false;
-  List<StatementLine> smsCandidates=[];
-  void setSmsReview(bool enabled,List<StatementLine> candidates){
-    autoSms=enabled;smsCandidates=candidates;notifyListeners();
+  bool autoSms = false;
+  List<StatementLine> smsCandidates = [];
+  void setSmsReview(bool enabled, List<StatementLine> candidates) {
+    autoSms = enabled;
+    smsCandidates = candidates;
+    notifyListeners();
   }
-  bool smsRecorded(StatementLine line)=>repo.transactionsFor('me').any((t)=>t.id.endsWith('-${line.key}'))||matchedImports.keys.any((k)=>k.endsWith('-${line.key}'));
-  int get pendingReviewCount=>needsReview.length+smsCandidates.where((line)=>!smsRecorded(line)).length;
+
+  bool smsRecorded(StatementLine line) =>
+      repo.transactionsFor('me').any((t) => t.id.endsWith('-${line.key}')) ||
+      matchedImports.keys.any((k) => k.endsWith('-${line.key}'));
+  int get pendingReviewCount =>
+      needsReview.length +
+      smsCandidates.where((line) => !smsRecorded(line)).length;
   bool lockEnabled = false;
   Set<String> hiddenSections = {};
   void setHidden(String name, bool hidden) {
@@ -201,6 +309,12 @@ class AppController extends ChangeNotifier {
 
   void addDebt(Debt debt, {bool postToAccount = false}) {
     if (debt.workspaceId == 'together' && !linked) return;
+    if (postToAccount &&
+        debt.accountId != null &&
+        !activeAccountsFor(debt.workspaceId)
+            .any((a) => a.id == debt.accountId)) {
+      return;
+    }
     _debts.removeWhere(
       (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
     );
@@ -236,14 +350,20 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void repayDebt(Debt debt, int amountPaise, {String? accountId}) {
-    if (amountPaise <= 0 || debt.isClosed) return;
+  bool repayDebt(Debt debt, int amountPaise, {String? accountId}) {
+    if (amountPaise <= 0) return false;
     final idx = _debts.indexWhere(
       (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
     );
-    if (idx < 0) return;
-    final applied = amountPaise.clamp(0, debt.remainingPaise).toInt();
-    if (applied == 0) return;
+    if (idx < 0 || !identical(_debts[idx], debt) || debt.isClosed) return false;
+    if (amountPaise > debt.remainingPaise) return false;
+    final acct = accountId == null
+        ? null
+        : activeAccountsFor(debt.workspaceId)
+              .where((a) => a.id == accountId)
+              .firstOrNull;
+    if (accountId != null && acct == null) return false;
+    final applied = amountPaise;
     final nextRepaid = debt.repaidPaise + applied;
     final done = nextRepaid >= debt.amountPaise;
     _debts[idx] = debt.copyWith(
@@ -251,35 +371,30 @@ class AppController extends ChangeNotifier {
       status: done ? DebtStatus.repaid : DebtStatus.active,
       closedDate: done ? DateTime.now() : null,
     );
-    if (accountId != null) {
-      final acct = repo
-          .accountsFor(debt.workspaceId)
-          .where((a) => a.id == accountId)
-          .firstOrNull;
-      if (acct != null) {
-        final isLent = debt.kind == DebtKind.lent;
-        addTransaction(
-          LedgerTransaction(
-            id: 'debt-repay-${DateTime.now().microsecondsSinceEpoch}',
-            workspaceId: debt.workspaceId,
-            title: isLent
-                ? 'Repaid by ${debt.person}'
-                : 'Repaid to ${debt.person}',
-            date: DateTime.now(),
-            kind: TransactionKind.transfer,
-            category: 'Debt repayment',
-            accountLabel: acct.name,
-            status: RecordStatus.verified,
-            postings: [
-              Posting(acct.id, isLent ? applied : -applied),
-              Posting('equity', isLent ? -applied : applied),
-            ],
-          ),
-        );
-        return;
-      }
+    if (acct != null) {
+      final isLent = debt.kind == DebtKind.lent;
+      addTransaction(
+        LedgerTransaction(
+          id: 'debt-repay-${DateTime.now().microsecondsSinceEpoch}',
+          workspaceId: debt.workspaceId,
+          title: isLent
+              ? 'Repaid by ${debt.person}'
+              : 'Repaid to ${debt.person}',
+          date: DateTime.now(),
+          kind: TransactionKind.transfer,
+          category: 'Debt repayment',
+          accountLabel: acct.name,
+          status: RecordStatus.verified,
+          postings: [
+            Posting(acct.id, isLent ? applied : -applied),
+            Posting('equity', isLent ? -applied : applied),
+          ],
+        ),
+      );
+      return true;
     }
     notifyListeners();
+    return true;
   }
 
   void forgiveDebt(Debt debt) {
@@ -300,7 +415,12 @@ class AppController extends ChangeNotifier {
     );
     notifyListeners();
   }
-  void saveItem(PlannerItem item) {_storeItem(item);notifyListeners();}
+
+  void saveItem(PlannerItem item) {
+    _storeItem(item);
+    notifyListeners();
+  }
+
   void _storeItem(PlannerItem item) {
     if (item.workspace != workspace) throw StateError('Workspace changed');
     _items.removeWhere((i) => i.workspace == workspace && i.id == item.id);
@@ -352,13 +472,16 @@ class AppController extends ChangeNotifier {
     int opening, {
     String? icon,
     int? colorValue,
+    CardDetails? cardDetails,
+    bool? archived,
   }) {
     if (a.visibility == Visibility.shared && !linked) return;
     final space = a.visibility == Visibility.shared ? 'together' : 'me';
-    if (name.trim().isEmpty ||
-        !repo.accountsFor(space).any((existing) => existing.id == a.id)) {
-      return;
-    }
+    final current = repo
+        .accountsFor(space)
+        .where((x) => x.id == a.id)
+        .firstOrNull;
+    if (name.trim().isEmpty || current == null) return;
     repo.updateAccount(
       LedgerAccount(
         id: a.id,
@@ -369,6 +492,8 @@ class AppController extends ChangeNotifier {
         openingPaise: opening,
         icon: icon ?? a.icon,
         colorValue: colorValue ?? a.colorValue,
+        cardDetails: cardDetails ?? current.cardDetails,
+        archived: archived ?? current.archived,
       ),
     );
     notifyListeners();
@@ -389,7 +514,8 @@ class AppController extends ChangeNotifier {
         .firstOrNull;
     if ((space == 'together' && !linked) ||
         latest != account ||
-        accountBalance(account, repo.transactionsFor(space)) != expectedBalance) {
+        accountBalance(account, repo.transactionsFor(space)) !=
+            expectedBalance) {
       throw StateError(
         'This account changed. Reopen Adjust balance to try again.',
       );
@@ -485,6 +611,9 @@ class AppController extends ChangeNotifier {
 
   List<LedgerTransaction> get transactions => repo.transactionsFor(workspace);
   List<LedgerAccount> get accounts => repo.accountsFor(workspace);
+  List<LedgerAccount> activeAccountsFor(String space) =>
+      repo.accountsFor(space).where((a) => !a.archived).toList();
+  List<LedgerAccount> get activeAccounts => activeAccountsFor(workspace);
   List<Goal> get goals => repo.goalsFor(workspace);
 
   /// Personal goals, plus shared goals while linked.
@@ -521,7 +650,7 @@ class AppController extends ChangeNotifier {
   }
 
   bool applyValuation(PlannerItem item) {
-    final account = accounts
+    final account = activeAccounts
         .where((a) => a.id == item.account && a.icon == 'invest')
         .firstOrNull;
     if (item.type != PlanType.investment ||
@@ -562,8 +691,12 @@ class AppController extends ChangeNotifier {
         ![PlanType.loan, PlanType.card].contains(item.type)) {
       return;
     }
-    if (!accounts.any((a) => a.id == from && a.kind == AccountKind.asset) ||
-        !accounts.any((a) => a.id == to && a.kind == AccountKind.liability)) {
+    if (!activeAccounts.any(
+          (a) => a.id == from && a.kind == AccountKind.asset,
+        ) ||
+        !activeAccounts.any(
+          (a) => a.id == to && a.kind == AccountKind.liability,
+        )) {
       return;
     }
     final interestDue = item.type == PlanType.loan && item.basis > 0
@@ -609,7 +742,8 @@ class AppController extends ChangeNotifier {
     for (final space in spaces) {
       final due = _items
           .where(
-            (i) => i.workspace == space && i.type == PlanType.bill && i.autoPost,
+            (i) =>
+                i.workspace == space && i.type == PlanType.bill && i.autoPost,
           )
           .toList();
       for (final initial in due) {
@@ -645,8 +779,10 @@ class AppController extends ChangeNotifier {
         item.amount <= 0) {
       return false;
     }
-    final spaceAccounts = repo.accountsFor(space);
-    final account = spaceAccounts.where((a) => a.id == item.account).firstOrNull;
+    final spaceAccounts = activeAccountsFor(space);
+    final account = spaceAccounts
+        .where((a) => a.id == item.account)
+        .firstOrNull;
     if (account == null) return false;
     final bill = item.type == PlanType.bill;
     if (!bill && item.type != PlanType.template) return false;

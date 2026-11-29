@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../app_state.dart';
+import '../domain/account_credit.dart';
 import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
@@ -37,7 +38,9 @@ String encodeBook(AppController app) => jsonEncode({
         'kind': a.kind.name,
         'opening': a.openingPaise,
         'icon': a.icon,
+        if (a.archived) 'archived': true,
         if (a.colorValue != null) 'color': a.colorValue,
+        if (a.cardDetails != null) 'cardDetails': a.cardDetails!.toJson(),
       },
   ],
   'entries': app.repo.transactionsFor('me').map(encodeEntry).toList(),
@@ -101,6 +104,8 @@ AppController decodeBook(String? raw, String name) {
         openingPaise: a['opening'],
         icon: a['icon'],
         colorValue: (a['color'] as num?)?.toInt(),
+        cardDetails: CardDetails.fromJson(a['cardDetails']),
+        archived: a['archived'] == true,
       ),
     );
   }

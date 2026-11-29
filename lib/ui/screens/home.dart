@@ -578,16 +578,18 @@ class SpendingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final transactions = app.transactions;
+    final shares = expenseShares(transactions);
     final byCategory = <String, int>{};
-    for (final t in app.transactions) {
+    for (final t in transactions) {
       if (t.kind != TransactionKind.expense) continue;
       if (t.date.year != app.month.year || t.date.month != app.month.month) {
         continue;
       }
       byCategory.update(
         t.category,
-        (v) => v + t.spendingPaise,
-        ifAbsent: () => t.spendingPaise,
+        (v) => v + (shares[t] ?? 0),
+        ifAbsent: () => (shares[t] ?? 0),
       );
     }
     final entries = byCategory.entries.where((e) => e.value > 0).toList()
@@ -609,14 +611,14 @@ class SpendingCard extends StatelessWidget {
             ),
           ];
     final prevMonth = DateTime(app.month.year, app.month.month - 1);
-    final prevTotal = app.transactions
+    final prevTotal = transactions
         .where(
           (t) =>
               t.kind == TransactionKind.expense &&
               t.date.year == prevMonth.year &&
               t.date.month == prevMonth.month,
         )
-        .fold<int>(0, (s, t) => s + t.spendingPaise);
+        .fold<int>(0, (s, t) => s + (shares[t] ?? 0));
     final deltaPct = prevTotal <= 0
         ? null
         : ((total - prevTotal) * 100 / prevTotal).round();
@@ -754,7 +756,7 @@ class _WalletAccountsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final accounts = app.accounts;
+    final accounts = app.activeAccounts;
     final workspaceId = app.workspace;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

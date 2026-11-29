@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../app_state.dart';
+import '../domain/account_credit.dart';
 import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
@@ -17,10 +18,23 @@ class LocalDatabase {
 
   static Future<LocalDatabase> open(String owner) async {
     final safeOwner = owner.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final dbPath = p.join(await getDatabasesPath(), 'kanakupulla_$safeOwner.db');
+    final dbPath = p.join(
+      await getDatabasesPath(),
+      'kanakupulla_$safeOwner.db',
+    );
     final db = await openDatabase(
       dbPath,
-      version: 1,
+      version: 3,
+      onUpgrade: (db, oldVersion, _) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
+        }
+        if (oldVersion < 3) {
+          await db.execute(
+            'ALTER TABLE accounts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
+          );
+        }
+      },
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -31,7 +45,8 @@ class LocalDatabase {
         await db.execute(
           'CREATE TABLE accounts ('
           'id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, '
-          'opening_paise INTEGER NOT NULL, icon TEXT NOT NULL, color_value INTEGER)',
+          'opening_paise INTEGER NOT NULL, icon TEXT NOT NULL, color_value INTEGER, '
+          'card_details TEXT, archived INTEGER NOT NULL DEFAULT 0)',
         );
         await db.execute(
           'CREATE TABLE transactions ('
@@ -116,7 +131,9 @@ class LocalDatabase {
     app.lockEnabled = meta['lock'] == 'true';
     app.autoSms = meta['autoSms'] == 'true';
     if (meta['hidden'] != null) {
-      app.hiddenSections = Set<String>.from(jsonDecode(meta['hidden']!) as List);
+      app.hiddenSections = Set<String>.from(
+        jsonDecode(meta['hidden']!) as List,
+      );
     }
 
     for (final a in await _db.query('accounts')) {
@@ -128,7 +145,11 @@ class LocalDatabase {
           ownerId: 'me',
           openingPaise: (a['opening_paise'] as num).toInt(),
           icon: a['icon'] as String,
+          archived: a['archived'] == 1,
           colorValue: (a['color_value'] as num?)?.toInt(),
+          cardDetails: a['card_details'] is String
+              ? CardDetails.fromJson(jsonDecode(a['card_details'] as String))
+              : null,
         ),
       );
     }
@@ -291,7 +312,11 @@ class LocalDatabase {
           'kind': a.kind.name,
           'opening_paise': a.openingPaise,
           'icon': a.icon,
+          'archived': a.archived ? 1 : 0,
           'color_value': a.colorValue,
+          'card_details': a.cardDetails == null
+              ? null
+              : jsonEncode(a.cardDetails!.toJson()),
         });
       }
 

@@ -33,9 +33,26 @@ select public.contribute_shared_goal(:'goal',2500);
 insert into public.accounts(workspace_id,name,kind,visibility) values (:'space','Test shared cash','asset','shared') returning id as cash \gset
 select id as expense from public.accounts where workspace_id=:'space' and kind='expense' \gset
 select public.record_transaction(:'space','Shared lunch','expense',jsonb_build_array(jsonb_build_object('account_id',:'cash','amount_paise',-501),jsonb_build_object('account_id',:'expense','amount_paise',501)),p_visibility=>'shared',p_paid_by=>auth.uid(),p_owner_share_bps=>5000);
+do $$
+begin
+  if has_table_privilege('authenticated', 'public.settlements', 'INSERT') or
+     has_function_privilege('anon', 'public.settle_shared(bigint,bigint)', 'EXECUTE') or
+     has_function_privilege('anon', 'private.record_shared_settlement(bigint,bigint)', 'EXECUTE') then
+    raise exception 'Unexpected settlement write privileges';
+  end if;
+end;
+$$;
 select public.settle_shared(250,100);
 select public.settle_shared(150,150);
-do $$begin if (select sum(amount_paise) from public.settlements)<>250 then raise exception 'Settlement mismatch'; end if;end$$;
+do $$
+begin
+  if (select count(*) from public.settlements) <> 2 or
+     (select sum(amount_paise) from public.settlements) is distinct from 250 or
+     exists (select 1 from public.settlements where created_by <> auth.uid() or payee_id <> auth.uid()) then
+    raise exception 'Settlement mismatch';
+  end if;
+end;
+$$;
 insert into public.shared_month_totals(workspace_id,month_start,income_paise,expense_paise)
 values(:'space','2026-11-01',50000,10000);
 select public.leave_couple();

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../app_state.dart';
+import '../../domain/account_credit.dart';
 import '../../domain/ledger.dart';
 import '../components.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../../domain/money.dart';
+import 'card_fields.dart';
 
 const walletTileColors = [
   Color(0xFFE89D3C),
@@ -47,13 +49,20 @@ String accountTypeLabel(LedgerAccount account) => switch (account.icon) {
         : 'Savings account',
 };
 
-class AccountDetailScreen extends StatelessWidget {
+class AccountDetailScreen extends StatefulWidget {
   const AccountDetailScreen({
     super.key,
     required this.accountId,
     required this.workspaceId,
   });
   final String accountId, workspaceId;
+
+  @override
+  State<AccountDetailScreen> createState() => _AccountDetailScreenState();
+}
+
+class _AccountDetailScreenState extends State<AccountDetailScreen> {
+  AccountRecordRange _range = AccountRecordRange.all;
 
   Future<void> _showBalanceAdjustModal(
     BuildContext context,
@@ -236,6 +245,8 @@ class AccountDetailScreen extends StatelessWidget {
     var newName = account.name;
     var icon = account.icon;
     var colorValue = account.colorValue;
+    var archived = account.archived;
+    final card = CardDetailsDraft(account.cardDetails);
     final key = GlobalKey<FormState>();
     final save = await showDialog<bool>(
       context: context,
@@ -294,6 +305,20 @@ class AccountDetailScreen extends StatelessWidget {
                     onChanged: (v) => setState(() => icon = v ?? icon),
                   ),
                   const SizedBox(height: 14),
+                  if (account.kind == AccountKind.liability &&
+                      icon == 'card') ...[
+                    CardFields(draft: card, onChanged: () => setState(() {})),
+                    const SizedBox(height: 14),
+                  ],
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Archive account'),
+                    subtitle: const Text(
+                      'Keep history; hide from new records.',
+                    ),
+                    value: archived,
+                    onChanged: (value) => setState(() => archived = value),
+                  ),
                   Text('Tile color', style: K.label),
                   const SizedBox(height: 8),
                   Wrap(
@@ -348,6 +373,10 @@ class AccountDetailScreen extends StatelessWidget {
         account.openingPaise,
         icon: icon,
         colorValue: colorValue,
+        archived: archived,
+        cardDetails: account.kind == AccountKind.liability && icon == 'card'
+            ? card.build()
+            : null,
       );
     }
   }
@@ -355,10 +384,10 @@ class AccountDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final accounts = workspaceId == 'together' && !app.linked
+    final accounts = widget.workspaceId == 'together' && !app.linked
         ? const <LedgerAccount>[]
-        : app.repo.accountsFor(workspaceId);
-    final account = accounts.where((a) => a.id == accountId).firstOrNull;
+        : app.repo.accountsFor(widget.workspaceId);
+    final account = accounts.where((a) => a.id == widget.accountId).firstOrNull;
     if (account == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Account Detail')),
@@ -366,7 +395,7 @@ class AccountDetailScreen extends StatelessWidget {
       );
     }
     final index = accounts.indexOf(account);
-    final transactions = app.repo.transactionsFor(workspaceId);
+    final transactions = app.repo.transactionsFor(widget.workspaceId);
     final color = accountTileColor(account, index);
     final txs =
         transactions
@@ -374,7 +403,29 @@ class AccountDetailScreen extends StatelessWidget {
             .toList()
           ..sort((a, b) => b.date.compareTo(a.date));
     final balance = accountBalance(account, transactions);
-    final cutoff = DateTime.now().subtract(const Duration(days: 30));
+    final now = DateTime.now();
+    final shown = txs.where((t) => _range.includes(t.date, now)).toList();
+    final netMovement = shown
+        .expand((t) => t.postings)
+        .where((p) => p.accountId == account.id)
+        .fold<int>(0, (sum, p) => sum + p.amountPaise);
+    final card = account.kind == AccountKind.liability && account.icon == 'card'
+        ? account.cardDetails ?? const CardDetails()
+        : null;
+    final available = card?.availablePaise(balance);
+    final availableFirst =
+        card?.showAvailableFirst == true && available != null;
+    final mainLabel = card == null
+        ? 'CURRENT BALANCE'
+        : availableFirst
+        ? 'AVAILABLE CREDIT (EST.)'
+        : 'AMOUNT OWED';
+    final mainPaise = card == null
+        ? balance
+        : availableFirst
+        ? available
+        : card.owedPaise(balance);
+    final cutoff = now.subtract(const Duration(days: 30));
     final recentDelta = txs
         .where((t) => !t.date.isBefore(cutoff))
         .fold<int>(
@@ -435,7 +486,7 @@ class AccountDetailScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                Text('CURRENT BALANCE', style: K.eyebrow),
+                Text(mainLabel, style: K.eyebrow),
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -445,7 +496,7 @@ class AccountDetailScreen extends StatelessWidget {
                         alignment: Alignment.centerLeft,
                         child: Text(
                           app.showBalance
-                              ? money(balance, showPaise: true)
+                              ? money(mainPaise, showPaise: true)
                               : '₹ ••••',
                           style: K.h1,
                         ),
@@ -463,6 +514,39 @@ class AccountDetailScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (card != null) ...[
+                  if (available != null)
+                    Text(
+                      app.showBalance
+                          ? availableFirst
+                                ? 'Amount owed: ${money(card.owedPaise(balance), showPaise: true)}'
+                                : 'Available credit (est.): ${money(available, showPaise: true)}'
+                          : availableFirst
+                          ? 'Amount owed: ₹ ••••'
+                          : 'Available credit (est.): ₹ ••••',
+                      style: K.body,
+                    )
+                  else
+                    Text(
+                      'Add a credit limit to see available credit.',
+                      style: K.label,
+                    ),
+                  if (app.showBalance && balance > 0)
+                    Text(
+                      'Credit on card: ${money(balance, showPaise: true)}',
+                      style: K.label,
+                    ),
+                  if (app.showBalance && card.isLowAvailable(balance))
+                    Text(
+                      'Low available credit',
+                      style: K.body.copyWith(color: K.destructive),
+                    ),
+                  if (card.paymentDue case final date?)
+                    Text(
+                      'Payment due: ${MaterialLocalizations.of(context).formatMediumDate(date)}',
+                      style: K.label,
+                    ),
+                ],
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -482,17 +566,42 @@ class AccountDetailScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          SectionTitle('Last records', subtitle: '${txs.length} entries'),
+          SectionTitle('Last records', subtitle: '${shown.length} entries'),
+          ChipRow(
+            options: [
+              for (final range in AccountRecordRange.values) range.label,
+            ],
+            selected: _range.label,
+            onSelected: (value) => setState(() {
+              _range = AccountRecordRange.values.firstWhere(
+                (range) => range.label == value,
+              );
+            }),
+          ),
           const SizedBox(height: 8),
-          if (txs.isEmpty)
-            const KCard(child: Text('No records for this account yet.'))
+          if (shown.isNotEmpty && app.showBalance)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Net account movement: ${money(netMovement, showPaise: true, signed: true)}',
+                style: K.label,
+              ),
+            ),
+          if (shown.isEmpty)
+            KCard(
+              child: Text(
+                txs.isEmpty
+                    ? 'No records for this account yet.'
+                    : 'No records in this date range.',
+              ),
+            )
           else
             KCard(
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
-                  for (var i = 0; i < txs.length; i++)
-                    TxRow(txs[i], showDivider: i > 0),
+                  for (var i = 0; i < shown.length; i++)
+                    TxRow(shown[i], showDivider: i > 0),
                 ],
               ),
             ),

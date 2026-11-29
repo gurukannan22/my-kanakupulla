@@ -162,11 +162,12 @@ class _ImportReviewState extends State<ImportReview> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final accounts = app.repo.accountsFor('me');
-    final selected =
-        accounts.where((a) => a.id == account).firstOrNull ??
-        accounts.firstOrNull;
-    final entries = app.repo.transactionsFor('me');
+    final accounts = widget.sms
+        ? app.activeAccountsFor('me')
+        : app.repo.accountsFor('me');
+    final selected = account == null
+        ? accounts.where((a) => !a.archived).firstOrNull
+        : accounts.where((a) => a.id == account).firstOrNull;
     final shown = widget.sms ? app.smsCandidates : lines;
     return SubPage(
       eyebrow: 'Personal records',
@@ -175,10 +176,11 @@ class _ImportReviewState extends State<ImportReview> {
         Text(
           widget.sms
               ? 'Scan the last 30 days on this device. Only amounts, dates and direction appear here. Review the account before adding each payment.'
-              : 'CSV and first-sheet XLSX files need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per line.',
+              : 'CSV and first-sheet XLSX files need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per line. For a refund or transfer, match the corresponding record instead of adding it as income or spending.',
         ),
         const SizedBox(height: 14),
         DropdownButtonFormField<String>(
+          key: ValueKey(selected?.id),
           isExpanded: true,
           initialValue: selected?.id,
           decoration: const InputDecoration(labelText: 'Post to account'),
@@ -187,7 +189,7 @@ class _ImportReviewState extends State<ImportReview> {
               DropdownMenuItem(
                 value: a.id,
                 child: Text(
-                  a.name,
+                  a.archived ? '${a.name} (archived)' : a.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -197,9 +199,7 @@ class _ImportReviewState extends State<ImportReview> {
         ),
         const SizedBox(height: 8),
         if (selected == null)
-          const Notice(
-            'Add a personal account first, then return here to review.',
-          ),
+          const Notice('Choose a personal account to review records.'),
         FilledButton(
           onPressed: busy || selected == null ? null : read,
           child: Text(
@@ -253,15 +253,16 @@ class _ImportReviewState extends State<ImportReview> {
                 final corrections = widget.sms || exact
                     ? const <LedgerTransaction>[]
                     : app.statementCorrectionCandidates(line, selected);
-                final candidates = entries
-                    .where(
-                      (e) =>
-                          e.postings.first.accountId == selected.id &&
-                          e.postings.first.amountPaise == line.signed &&
-                          DateUtils.isSameDay(e.date, line.date),
-                    )
-                    .toList();
+                final candidates = app.exactImportCandidates(
+                  line,
+                  selected,
+                  sms: widget.sms,
+                );
                 final possible = candidates.isNotEmpty;
+                final overlap =
+                    !widget.sms &&
+                    !exact &&
+                    app.hasStatementOverlap(line, selected);
                 return Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -269,7 +270,11 @@ class _ImportReviewState extends State<ImportReview> {
                       ListTile(
                         title: Text(line.description),
                         subtitle: Text(
-                          '${dayMonth(line.date)} · ${money(line.signed, showPaise: true)}${possible && !exact ? ' · Possible match' : ''}',
+                          '${dayMonth(line.date)} · ${money(line.signed, showPaise: true)}${overlap
+                              ? ' · Possible overlap with an earlier statement'
+                              : possible && !exact
+                              ? ' · Possible match'
+                              : ''}',
                         ),
                       ),
                       Padding(
@@ -313,11 +318,26 @@ class _ImportReviewState extends State<ImportReview> {
                                                   .firstOrNull;
                                               if (match != null &&
                                                   context.mounted) {
-                                                app.matchImport(
-                                                  tx.id,
-                                                  match,
-                                                  widget.sms ? 'SMS' : source,
-                                                );
+                                                final linked = app
+                                                    .matchImportLine(
+                                                      line,
+                                                      selected,
+                                                      match,
+                                                      widget.sms
+                                                          ? 'SMS'
+                                                          : source,
+                                                      sms: widget.sms,
+                                                    );
+                                                if (!linked) {
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                        const SnackBar(
+                                                          content: Text(
+                                                            'This record is no longer available to match.',
+                                                          ),
+                                                        ),
+                                                      );
+                                                }
                                               }
                                             },
                                       child: const Text(
@@ -341,16 +361,72 @@ class _ImportReviewState extends State<ImportReview> {
                                   TextButton(
                                     onPressed: busy
                                         ? null
-                                        : () {
-                                            if (app.hasImportedRecord(tx.id)) {
+                                        : () async {
+                                            if (overlap) {
+                                              final confirmed =
+                                                  await showDialog<bool>(
+                                                    context: context,
+                                                    builder: (dialog) =>
+                                                        AlertDialog(
+                                                          scrollable: true,
+                                                          title: const Text(
+                                                            'Add as a separate purchase?',
+                                                          ),
+                                                          content: const Text(
+                                                            'An earlier statement contains a row with the same date, description and amount. Add this only if it is a different transaction.',
+                                                          ),
+                                                          actions: [
+                                                            TextButton(
+                                                              onPressed: () =>
+                                                                  Navigator.pop(
+                                                                    dialog,
+                                                                    false,
+                                                                  ),
+                                                              child: const Text(
+                                                                'Cancel',
+                                                              ),
+                                                            ),
+                                                            FilledButton(
+                                                              onPressed: () =>
+                                                                  Navigator.pop(
+                                                                    dialog,
+                                                                    true,
+                                                                  ),
+                                                              child: const Text(
+                                                                'Add this row',
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                  );
+                                              if (confirmed != true ||
+                                                  !context.mounted) {
+                                                return;
+                                              }
+                                            }
+                                            if ((widget.sms &&
+                                                    !app
+                                                        .activeAccountsFor('me')
+                                                        .any(
+                                                          (a) =>
+                                                              a.id ==
+                                                              selected.id,
+                                                        )) ||
+                                                app.hasImportedRecord(tx.id)) {
                                               return;
                                             }
                                             app.addTransaction(tx);
                                           },
                                     child: Text(
-                                      possible || corrections.isNotEmpty
+                                      overlap ||
+                                              possible ||
+                                              corrections.isNotEmpty
                                           ? 'Add separately'
-                                          : 'Approve',
+                                          : widget.sms
+                                          ? 'Approve'
+                                          : tx.kind == TransactionKind.income
+                                          ? 'Add as income'
+                                          : 'Add as expense',
                                     ),
                                   ),
                                 ],

@@ -226,35 +226,39 @@ class AccountsScreen extends StatelessWidget {
       eyebrow: 'Accounts',
       title: 'All the places your money lives.',
       children: [
-        for (final (name, workspaceId, accounts, tx) in groups) ...[
-          MenuGroup(
-            title: name,
-            children: [
-              for (final a in accounts)
-                MenuRow(
-                  icon: accountIcon(a.icon),
-                  tone: a.kind == AccountKind.liability ? K.peach : K.sage,
-                  title: a.name,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AccountDetailScreen(
-                        accountId: a.id,
-                        workspaceId: workspaceId,
+        for (final (name, workspaceId, accounts, tx) in groups)
+          for (final archived in [false, true])
+            if (!archived || accounts.any((a) => a.archived)) ...[
+              MenuGroup(
+                title: archived ? '$name · Archived' : name,
+                children: [
+                  for (final a in accounts.where((a) => a.archived == archived))
+                    MenuRow(
+                      icon: accountIcon(a.icon),
+                      tone: a.kind == AccountKind.liability ? K.peach : K.sage,
+                      title: a.name,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => AccountDetailScreen(
+                            accountId: a.id,
+                            workspaceId: workspaceId,
+                          ),
+                        ),
+                      ),
+                      subtitle: a.visibility == Visibility.shared
+                          ? 'Shared'
+                          : 'Only you',
+                      value: MoneyLabel(
+                        app.showBalance
+                            ? money(accountBalance(a, tx))
+                            : '₹ ••••',
                       ),
                     ),
-                  ),
-                  subtitle: a.visibility == Visibility.shared
-                      ? 'Shared'
-                      : 'Only you',
-                  value: MoneyLabel(
-                    app.showBalance ? money(accountBalance(a, tx)) : '₹ ••••',
-                  ),
-                ),
+                ],
+              ),
+              const SizedBox(height: 20),
             ],
-          ),
-          const SizedBox(height: 20),
-        ],
         OutlinedButton.icon(
           onPressed: () => openAddAccount(context),
           icon: const Icon(Icons.add_rounded),
@@ -282,7 +286,7 @@ class SettingsScreen extends StatelessWidget {
         const AccountGroup(),
         ListTile(
           title: const Text('Data and display'),
-          subtitle: const Text('Dashboard, app lock, export and backups'),
+          subtitle: const Text('Dashboard, app lock and CSV export'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _push(context, const DataControls()),
         ),

@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'account_detail.dart' show walletTileColors;
 import 'add_sheet.dart' show parseRupees;
+import 'card_fields.dart';
 
 Future<void> openAddAccount(BuildContext context) => Navigator.of(context).push(
   MaterialPageRoute(
@@ -58,15 +59,18 @@ class _FormPage extends StatelessWidget {
     ),
     body: Form(
       key: formKey,
-      child: ListView(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        children: [
-          PageHeading(eyebrow: eyebrow, title: title, subtitle: subtitle),
-          const SizedBox(height: 22),
-          ...children,
-          const SizedBox(height: 28),
-          FilledButton(onPressed: onSave, child: Text(saveLabel)),
-        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageHeading(eyebrow: eyebrow, title: title, subtitle: subtitle),
+            const SizedBox(height: 22),
+            ...children,
+            const SizedBox(height: 28),
+            FilledButton(onPressed: onSave, child: Text(saveLabel)),
+          ],
+        ),
       ),
     ),
   );
@@ -121,6 +125,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _balance = TextEditingController();
+  final _card = CardDetailsDraft();
   String _type = 'bank';
   int? _colorValue;
   bool? _together;
@@ -150,6 +155,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         openingPaise: _owed ? -paise : paise,
         icon: _type,
         colorValue: _colorValue,
+        cardDetails: _type == 'card' ? _card.build() : null,
       ),
     );
     final messenger = ScaffoldMessenger.of(context);
@@ -206,6 +212,10 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
               ? 'Enter an amount like 2500 or 99.50'
               : null,
         ),
+        if (_type == 'card') ...[
+          const SizedBox(height: 18),
+          CardFields(draft: _card, onChanged: () => setState(() {})),
+        ],
         if (app.linked)
           _SpacePicker(
             together: _together ?? app.together,

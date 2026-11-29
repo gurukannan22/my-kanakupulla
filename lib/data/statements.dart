@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cryptography/dart.dart';
 import 'package:csv/csv.dart' as table;
 import 'package:excel/excel.dart' as x;
 
@@ -11,6 +12,11 @@ class StatementLine {
   final String key, description;
   final DateTime date;
   final int signed;
+
+  // New statement identities retain the old matching signature at the end.
+  // It is evidence for an ambiguous overlap, not proof of duplication.
+  String? get overlapSignature =>
+      key.startsWith('statement-v2:') ? key.split(':').last : null;
   LedgerTransaction entry(
     String workspace,
     LedgerAccount account,
@@ -88,14 +94,23 @@ List<StatementLine> _parseRows(List<List<dynamic>> rows) {
   if (cols.contains(-1)) {
     throw const FormatException('Use Date, Description and Amount columns.');
   }
-  final seen = <String, int>{};
-  final lines = <StatementLine>[];
+  final refIndex = headers.indexOf('transaction id');
+  final parsed = <(String, DateTime, String, int, String?)>[];
+  final references = <String>{};
   for (final (i, row) in rows.skip(1).indexed) {
     String cell(int n) =>
         cols[n] < row.length ? row[cols[n]].toString().trim() : '';
     final raw = cell(0), date = DateTime.tryParse(raw), title = cell(1);
-    final m = RegExp(r'^([+-]?)(\d{1,10})(?:\.(\d{1,2}))?$')
-        .firstMatch(cell(2).replaceAll(',', ''));
+    final amount = cell(2);
+    final validGrouping =
+        !amount.contains(',') ||
+        RegExp(
+          r'^[+-]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$',
+        ).hasMatch(amount);
+    final m = validGrouping
+        ? RegExp(r'^([+-]?)(\d{1,10})(?:\.(\d{1,2}))?$')
+              .firstMatch(amount.replaceAll(',', ''))
+        : null;
     if (date == null ||
         date.toIso8601String().substring(0, 10) != raw ||
         title.isEmpty ||
@@ -111,8 +126,32 @@ List<StatementLine> _parseRows(List<List<dynamic>> rows) {
     final fingerprint = base64Url.encode(
       utf8.encode(jsonEncode([raw, title, signed])),
     );
+    final rawReference = refIndex >= 0 && refIndex < row.length
+        ? row[refIndex]?.toString().trim()
+        : null;
+    final reference = rawReference == null || rawReference.isEmpty
+        ? null
+        : rawReference;
+    if (reference != null && !references.add(reference)) {
+      throw FormatException('Repeated transaction ID on row ${i + 2}.');
+    }
+    parsed.add((fingerprint, date, title, signed, reference));
+  }
+  String hash(Object value) => base64Url.encode(
+    const DartSha256().hashSync(utf8.encode(jsonEncode(value))).bytes,
+  );
+  final statementHash = hash([
+    for (final (fingerprint, _, _, _, reference) in parsed)
+      [fingerprint, reference],
+  ]);
+  final seen = <String, int>{};
+  final lines = <StatementLine>[];
+  for (final (fingerprint, date, title, signed, reference) in parsed) {
     final number = seen.update(fingerprint, (v) => v + 1, ifAbsent: () => 1);
-    lines.add(StatementLine('$fingerprint-$number', date, title, signed));
+    final key = reference == null
+        ? 'statement-v2:file:$statementHash:$number:$fingerprint'
+        : 'statement-v2:reference:${hash(reference)}';
+    lines.add(StatementLine(key, date, title, signed));
   }
   return lines;
 }

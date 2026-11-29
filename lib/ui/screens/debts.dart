@@ -16,8 +16,8 @@ class DebtsScreen extends StatelessWidget {
     var amountInput = '';
     var noteInput = '';
     var kind = DebtKind.lent;
-    var postToAccount = app.accounts.isNotEmpty;
-    String? accountId = app.accounts.firstOrNull?.id;
+    var postToAccount = app.activeAccounts.isNotEmpty;
+    String? accountId = app.activeAccounts.firstOrNull?.id;
     DateTime? dueDate;
     final key = GlobalKey<FormState>();
 
@@ -105,7 +105,7 @@ class DebtsScreen extends StatelessWidget {
                       if (d != null && c.mounted) setState(() => dueDate = d);
                     },
                   ),
-                  if (app.accounts.isNotEmpty) ...[
+                  if (app.activeAccounts.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
@@ -120,7 +120,7 @@ class DebtsScreen extends StatelessWidget {
                         initialValue: accountId,
                         decoration: const InputDecoration(labelText: 'Account'),
                         items: [
-                          for (final a in app.accounts)
+                          for (final a in app.activeAccounts)
                             DropdownMenuItem(
                               value: a.id,
                               child: Text(
@@ -181,10 +181,13 @@ class DebtsScreen extends StatelessWidget {
   ) async {
     var amountInput =
         '${debt.remainingPaise ~/ 100}.${(debt.remainingPaise % 100).toString().padLeft(2, '0')}';
-    var updateAccount = app.accounts.isNotEmpty;
-    String? accountId = app.accounts.any((a) => a.id == debt.accountId)
-        ? debt.accountId
-        : app.accounts.firstOrNull?.id;
+    var updateAccount = app.activeAccounts.isNotEmpty;
+    String? accountId = debt.accountId == null
+        ? app.activeAccounts.firstOrNull?.id
+        : app.activeAccounts
+              .where((a) => a.id == debt.accountId)
+              .firstOrNull
+              ?.id;
     final key = GlobalKey<FormState>();
 
     final save = await showDialog<bool>(
@@ -225,7 +228,7 @@ class DebtsScreen extends StatelessWidget {
                     return null;
                   },
                 ),
-                if (app.accounts.isNotEmpty) ...[
+                if (app.activeAccounts.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -240,7 +243,7 @@ class DebtsScreen extends StatelessWidget {
                       initialValue: accountId,
                       decoration: const InputDecoration(labelText: 'Account'),
                       items: [
-                        for (final a in app.accounts)
+                        for (final a in app.activeAccounts)
                           DropdownMenuItem(
                             value: a.id,
                             child: Text(
@@ -251,6 +254,11 @@ class DebtsScreen extends StatelessWidget {
                           ),
                       ],
                       onChanged: (v) => setState(() => accountId = v),
+                      validator: (v) =>
+                          updateAccount &&
+                              !app.activeAccounts.any((a) => a.id == v)
+                          ? 'Choose an active account'
+                          : null,
                     ),
                 ],
               ],
@@ -273,7 +281,20 @@ class DebtsScreen extends StatelessWidget {
     );
     final amount = parseRupees(amountInput);
     if (save == true && amount != null && context.mounted) {
-      app.repayDebt(debt, amount, accountId: updateAccount ? accountId : null);
+      final saved = app.repayDebt(
+        debt,
+        amount,
+        accountId: updateAccount ? accountId : null,
+      );
+      if (!saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'This debt or account changed. Open repayment again.',
+            ),
+          ),
+        );
+      }
     }
   }
 

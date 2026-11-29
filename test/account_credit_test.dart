@@ -1,0 +1,295 @@
+import 'package:finance_app/app_state.dart';
+import 'package:finance_app/data/local_book.dart';
+import 'package:finance_app/domain/account_credit.dart';
+import 'package:finance_app/domain/ledger.dart' hide Visibility;
+import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/ui/screens/more.dart';
+import 'package:finance_app/ui/screens/account_detail.dart';
+import 'package:finance_app/ui/screens/create_forms.dart';
+import 'package:finance_app/ui/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const sampleCard = LedgerAccount(
+  id: 'card-sample',
+  name: 'Test card',
+  kind: AccountKind.liability,
+  ownerId: 'me',
+  icon: 'card',
+  openingPaise: -51500,
+  cardDetails: CardDetails(
+    limitPaise: 12000000,
+    lowAvailablePaise: 11950000,
+    showAvailableFirst: true,
+  ),
+);
+const limitKey = ValueKey('credit-limit');
+const thresholdKey = ValueKey('low-available-credit');
+
+Future<void> tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> show(WidgetTester tester, AppController app, Widget page) async {
+  kUseGoogleFonts = false;
+  tester.view.physicalSize = const Size(760, 1100);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  addTearDown(app.dispose);
+  await tester.pumpWidget(
+    AppScope(
+      controller: app,
+      child: MaterialApp(theme: buildTheme(), home: page),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+LedgerTransaction expense(String id, DateTime date) => LedgerTransaction(
+  id: id,
+  workspaceId: 'me',
+  title: id,
+  kind: TransactionKind.expense,
+  date: date,
+  postings: const [Posting('card-sample', -100), Posting('expense', 100)],
+);
+
+void main() {
+  test(
+    'archiving preserves history and prevents stale automatic bill posts',
+    () {
+      final previous = DateTime.now().subtract(const Duration(days: 1));
+      final book = AppController(local: true)
+        ..addAccount(sampleCard)
+        ..addTransaction(expense('original entry', previous));
+      final bill = PlannerItem(
+        id: 'archive-bill',
+        workspace: 'me',
+        type: PlanType.bill,
+        title: 'Scheduled payment',
+        date: previous,
+        amount: 200,
+        autoPost: true,
+        account: sampleCard.id,
+      );
+      book.saveItem(bill);
+      book.editAccount(
+        sampleCard,
+        sampleCard.name,
+        sampleCard.openingPaise,
+        archived: true,
+      );
+      final archived = book.accounts.singleWhere((a) => a.id == sampleCard.id);
+      expect(archived.archived, isTrue);
+      expect(book.activeAccounts.any((a) => a.id == archived.id), isFalse);
+      expect(accountBalance(archived, book.transactions), -51600);
+      final count = book.transactions.length;
+      book.recordDueBills(DateTime.now());
+      expect(book.transactions.length, count);
+      expect(book.items.singleWhere((i) => i.id == bill.id).done, isFalse);
+      final restored = decodeBook(encodeBook(book), 'test');
+      expect(
+        restored.accounts.singleWhere((a) => a.id == archived.id).archived,
+        isTrue,
+      );
+      expect(restored.activeAccounts.any((a) => a.id == archived.id), isFalse);
+      book.editAccount(
+        archived,
+        archived.name,
+        archived.openingPaise,
+        archived: false,
+      );
+      expect(book.activeAccounts.any((a) => a.id == archived.id), isTrue);
+      book.recordDueBills(DateTime.now());
+      expect(book.transactions.length, count + 1);
+      book.dispose();
+      restored.dispose();
+    },
+  );
+
+  testWidgets('archived card opens from Accounts without losing its balance', (
+    tester,
+  ) async {
+    final app = AppController(local: true)..addAccount(sampleCard);
+    app.editAccount(
+      sampleCard,
+      sampleCard.name,
+      sampleCard.openingPaise,
+      archived: true,
+    );
+    await show(tester, app, const AccountsScreen());
+    expect(find.text('PERSONAL · ARCHIVED'), findsOneWidget);
+    await tap(tester, find.text(sampleCard.name));
+    expect(find.text('AVAILABLE CREDIT (EST.)'), findsOneWidget);
+    expect(find.text('Amount owed: ₹515.00'), findsOneWidget);
+  });
+
+  test(
+    'available credit is a paise estimate and does not hide over-limit debt',
+    () {
+      const card = CardDetails(
+        limitPaise: 12000000,
+        lowAvailablePaise: 11948500,
+      );
+      expect(card.owedPaise(-51500), 51500);
+      expect(card.availablePaise(-51500), 11948500);
+      expect(card.isLowAvailable(-51500), isTrue);
+      expect(card.availablePaise(-13000000), 0);
+      expect(card.owedPaise(-13000000), 13000000);
+      expect(card.owedPaise(200), 0);
+      expect(card.availablePaise(200), 12000000);
+      expect(const CardDetails().availablePaise(-51500), isNull);
+    },
+  );
+
+  test(
+    'range boundaries use inclusive local days and clamp leap-day dates',
+    () {
+      final now = DateTime(2024, 8, 31, 21);
+      expect(
+        AccountRecordRange.week.includes(DateTime(2024, 8, 25), now),
+        isTrue,
+      );
+      expect(
+        AccountRecordRange.week.includes(DateTime(2024, 8, 24, 23, 59), now),
+        isFalse,
+      );
+      expect(
+        AccountRecordRange.month.includes(DateTime(2024, 8, 2), now),
+        isTrue,
+      );
+      expect(
+        AccountRecordRange.month.includes(DateTime(2024, 8, 1), now),
+        isFalse,
+      );
+      expect(
+        AccountRecordRange.quarter.includes(DateTime(2024, 6, 9), now),
+        isTrue,
+      );
+      expect(
+        AccountRecordRange.quarter.includes(DateTime(2024, 6, 8), now),
+        isFalse,
+      );
+      expect(
+        AccountRecordRange.halfYear.includes(DateTime(2024, 2, 29), now),
+        isTrue,
+      );
+      expect(
+        AccountRecordRange.halfYear.includes(DateTime(2024, 2, 28), now),
+        isFalse,
+      );
+      expect(
+        AccountRecordRange.year.includes(DateTime(2023, 8, 31), now),
+        isTrue,
+      );
+      expect(
+        AccountRecordRange.year.includes(DateTime(2023, 8, 30), now),
+        isFalse,
+      );
+      expect(
+        AccountRecordRange.week.includes(DateTime(2024, 9, 1), now),
+        isFalse,
+      );
+      expect(
+        AccountRecordRange.all.includes(DateTime(2024, 9, 1), now),
+        isTrue,
+      );
+    },
+  );
+
+  test('metadata round-trips in the existing book format without postings', () {
+    final app = decodeBook(null, 'Fixture');
+    app.addAccount(sampleCard);
+    app.editAccount(
+      sampleCard,
+      sampleCard.name,
+      sampleCard.openingPaise,
+      cardDetails: CardDetails(
+        limitPaise: 12000000,
+        lowAvailablePaise: 50000,
+        paymentDue: DateTime(2026, 12, 10),
+      ),
+    );
+    final restored = decodeBook(encodeBook(app), 'Fixture');
+    addTearDown(app.dispose);
+    addTearDown(restored.dispose);
+    final card = restored.accounts.last;
+    expect(card.kind, AccountKind.liability);
+    expect(card.cardDetails?.paymentDue, DateTime(2026, 12, 10));
+    expect(card.cardDetails?.limitPaise, 12000000);
+    expect(card.cardDetails?.lowAvailablePaise, 50000);
+    expect(accountBalance(card, restored.transactions), -51500);
+    expect(restored.transactions, isEmpty);
+    expect(restored.accounts.first.cardDetails, isNull);
+  });
+
+  testWidgets(
+    'opens both card amounts and cancel does not alter ledger or limit',
+    (tester) async {
+      final app = decodeBook(null, 'Fixture')..addAccount(sampleCard);
+      await show(
+        tester,
+        app,
+        const AccountDetailScreen(accountId: 'card-sample', workspaceId: 'me'),
+      );
+      expect(find.text('₹1,19,485.00'), findsOneWidget);
+      expect(find.text('Amount owed: ₹515.00'), findsOneWidget);
+      expect(find.text('Low available credit'), findsOneWidget);
+      await tap(tester, find.byTooltip('Edit account'));
+      await tester.ensureVisible(find.byKey(limitKey));
+      await tester.enterText(find.byKey(limitKey), '100');
+      await tap(tester, find.text('Cancel'));
+      expect(app.accounts.last.cardDetails?.limitPaise, 12000000);
+      expect(app.transactions, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'filters account records and net movement without mutating balance',
+    (tester) async {
+      final now = DateTime.now();
+      final app = decodeBook(null, 'Fixture')..addAccount(sampleCard);
+      app.addTransaction(
+        expense('Earlier expense', DateTime(now.year, now.month, now.day - 17)),
+      );
+      await show(
+        tester,
+        app,
+        const AccountDetailScreen(accountId: 'card-sample', workspaceId: 'me'),
+      );
+      expect(find.text('Earlier expense'), findsOneWidget);
+      expect(find.text('Net account movement: −₹1.00'), findsOneWidget);
+      await tap(tester, find.text('7D'));
+      expect(find.text('Earlier expense'), findsNothing);
+      expect(find.text('No records in this date range.'), findsOneWidget);
+      await tap(tester, find.text('30D'));
+      expect(find.text('Earlier expense'), findsOneWidget);
+      expect(accountBalance(app.accounts.last, app.transactions), -51600);
+    },
+  );
+
+  testWidgets(
+    'creating a card stores INR limit and preserves private defaults',
+    (tester) async {
+      final app = decodeBook(null, 'Fixture');
+      await show(tester, app, const AddAccountScreen());
+      await tap(tester, find.text('Credit card'));
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'Synthetic card',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), '515');
+      await tester.ensureVisible(find.byKey(limitKey));
+      await tester.enterText(find.byKey(limitKey), '1,20,000');
+      await tap(tester, find.widgetWithText(FilledButton, 'Add account'));
+      final account = app.accounts.last;
+      expect(account.name, 'Synthetic card');
+      expect(account.kind, AccountKind.liability);
+      expect(account.visibility.name, 'private');
+      expect(account.cardDetails?.limitPaise, 12000000);
+      expect(account.openingPaise, -51500);
+    },
+  );
+}

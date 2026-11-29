@@ -7,9 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../app_state.dart';
 import 'local_book.dart';
 import 'local_db.dart';
-import 'personal_sync.dart';
 import 'sms_review.dart';
-import 'supabase_db.dart';
 
 /// Serialize saves across session changes so a returning user loads the latest write.
 class DeviceSession extends StatefulWidget {
@@ -29,7 +27,7 @@ class DeviceSession extends StatefulWidget {
 
 class _DeviceSessionState extends State<DeviceSession>
     with WidgetsBindingObserver {
-  bool locked = false, authenticating = false, syncStarted = false;
+  bool locked = false, authenticating = false;
   String? lockError;
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -59,10 +57,6 @@ class _DeviceSessionState extends State<DeviceSession>
           locked = false;
           lockError = null;
         });
-        if (sync != null && !syncStarted) {
-          syncStarted = true;
-          unawaited(sync!.start());
-        }
         book?.recordDueBills(DateTime.now());
         unawaited(scanIfEnabled());
       }
@@ -77,18 +71,27 @@ class _DeviceSessionState extends State<DeviceSession>
     }
   }
 
-  Future<void> scanIfEnabled() async{
-   final current=book;if(locked||current==null||!current.autoSms)return;
-   try{final lines=await readSmsCandidates(askPermission:false);if(mounted&&!locked&&current.autoSms)current.setSmsReview(true,lines);}catch(_){/* Manual review remains available. */}
+  Future<void> scanIfEnabled() async {
+    final current = book;
+    if (locked || current == null || !current.autoSms) return;
+    try {
+      final lines = await readSmsCandidates(askPermission: false);
+      if (mounted && !locked && current.autoSms) {
+        current.setSmsReview(true, lines);
+      }
+    } catch (_) {
+      /* Manual review remains available. */
+    }
   }
+
   static const storage = FlutterSecureStorage();
   static Future<void> pending = Future.value();
   LocalDatabase? localDb;
-  SupabaseDbService? remoteDb;
-  Timer? _remotePushTimer;
   AppController? book;
-  PersonalSync? sync;
   bool failed = false, writeFailed = false;
+  bool _saveQueued = false, _saveRequested = false;
+  String? _lastSavedBook;
+  bool? _lastSavedAutoSms;
   String get storageKey => 'kanakupulla.private.v1.${widget.owner}';
   @override
   void initState() {
@@ -98,15 +101,14 @@ class _DeviceSessionState extends State<DeviceSession>
   }
 
   Future<void> load() async {
+    LocalDatabase? db;
     try {
       await pending;
-      LocalDatabase? db;
       try {
         db = await LocalDatabase.open(widget.owner);
       } catch (_) {
         // Fallback when sqflite platform channel is not mounted (e.g. pure unit tests).
       }
-      localDb = db;
 
       AppController loaded;
       if (db != null) {
@@ -136,23 +138,26 @@ class _DeviceSessionState extends State<DeviceSession>
         await db?.close();
         return;
       }
+      _lastSavedBook = encodeBook(loaded);
+      _lastSavedAutoSms = loaded.autoSms;
+      localDb = db;
       book = loaded..addListener(save);
       locked = book!.lockEnabled;
-      if (widget.enableSync && widget.owner != 'offline') {
-        sync = PersonalSync(widget.owner, book!);
-        remoteDb = SupabaseDbService(widget.owner, book!);
-        if (!locked) {
-          syncStarted = true;
-          unawaited(sync!.start());
-          unawaited(remoteDb!.pushBook().catchError((_) {}));
-        }
-      }
+      // Keep existing books on the device until there is a reviewed migration.
+      // Signing in does not start a personal cloud upload or restore.
       if (!locked) {
         unawaited(scanIfEnabled());
         book!.recordDueBills(DateTime.now());
       }
       setState(() => failed = false);
     } catch (_) {
+      if (db != null && !identical(db, localDb)) {
+        try {
+          await db.close();
+        } catch (_) {
+          // Surface the opening error rather than a cleanup error.
+        }
+      }
       if (mounted) setState(() => failed = true);
     }
   }
@@ -160,38 +165,56 @@ class _DeviceSessionState extends State<DeviceSession>
   void save() {
     final current = book;
     if (current == null) return;
-    final db = localDb;
-    final raw = db == null ? encodeBook(current) : null;
-    final key = storageKey, auto = current.autoSms;
+    _saveRequested = true;
+    if (_saveQueued) return;
+    _saveQueued = true;
+    final db = localDb, key = storageKey;
     pending = pending.then((_) async {
       try {
-        if (db != null) {
-          await db.saveBook(current);
-        } else {
-          await storage.write(key: key, value: raw!);
-          await storage.write(key: '$key.autoSms', value: auto ? 'yes' : 'no');
-        }
+        do {
+          _saveRequested = false;
+          final raw = encodeBook(current), auto = current.autoSms;
+          // View changes and SMS scans can notify without changing the book.
+          // Coalesce queued writes and skip unchanged durable snapshots.
+          if (raw == _lastSavedBook && auto == _lastSavedAutoSms) continue;
+          if (db != null) {
+            await db.saveBook(current);
+          } else {
+            await storage.write(key: key, value: raw);
+            await storage.write(
+              key: '$key.autoSms',
+              value: auto ? 'yes' : 'no',
+            );
+          }
+          _lastSavedBook = raw;
+          _lastSavedAutoSms = auto;
+        } while (_saveRequested);
         if (mounted && writeFailed) setState(() => writeFailed = false);
       } catch (_) {
         if (mounted) setState(() => writeFailed = true);
+      } finally {
+        _saveQueued = false;
       }
     });
-    if (remoteDb != null && !locked) {
-      _remotePushTimer?.cancel();
-      _remotePushTimer = Timer(const Duration(seconds: 3), () {
-        unawaited(remoteDb?.pushBook().catchError((_) {}));
-      });
-    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _remotePushTimer?.cancel();
-    sync?.dispose();
     book?.removeListener(save);
     book?.dispose();
-    unawaited(localDb?.close());
+    final db = localDb;
+    // Sign-out can happen during a write. Close only after queued saves and
+    // let the next identity wait on the same queue before opening its book.
+    if (db != null) {
+      pending = pending.then((_) async {
+        try {
+          await db.close();
+        } catch (_) {
+          // A close failure must not block the next session's reads.
+        }
+      });
+    }
     super.dispose();
   }
 
@@ -200,6 +223,7 @@ class _DeviceSessionState extends State<DeviceSession>
     final current = book;
     if (current == null || writeFailed) {
       return MaterialApp(
+        debugShowCheckedModeBanner: false,
         home: Scaffold(
           body: Center(
             child: failed || writeFailed
@@ -222,9 +246,7 @@ class _DeviceSessionState extends State<DeviceSession>
         ),
       );
     }
-    final child = sync == null
-        ? widget.builder(current)
-        : SyncScope(service: sync!, child: widget.builder(current));
+    final child = widget.builder(current);
     return Stack(
       textDirection: TextDirection.ltr,
       children: [
@@ -238,6 +260,7 @@ class _DeviceSessionState extends State<DeviceSession>
         if (locked)
           Positioned.fill(
             child: MaterialApp(
+              debugShowCheckedModeBanner: false,
               home: Scaffold(
                 body: Center(
                   child: Column(
