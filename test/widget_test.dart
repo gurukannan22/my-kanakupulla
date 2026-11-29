@@ -1,52 +1,211 @@
+import 'package:finance_app/main.dart';
+import 'package:finance_app/ui/theme.dart';
+import 'package:finance_app/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:finance_app/main.dart';
+
+Future<void> _start(WidgetTester tester) async {
+  kUseGoogleFonts = false;
+  tester.view.physicalSize = const Size(1170, 2532);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(const FinanceApp());
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tab(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapText(WidgetTester tester, String text) async {
+  final f = find.text(text).first;
+  if (find.text(text).evaluate().isEmpty) {
+    // Lists build lazily: scroll the visible vertical list until it appears.
+    await tester.scrollUntilVisible(
+      find.text(text),
+      250,
+      scrollable: find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .last,
+    );
+  }
+  await tester.ensureVisible(f);
+  await tester.pumpAndSettle();
+  await tester.tap(f);
+  await tester.pumpAndSettle();
+}
+
+Finder get _workspaceSwitch => find.byType(Segmented<String>);
 
 void main() {
-  testWidgets('workspace, transaction entry and navigation work', (
+  testWidgets('personal by default: no Together switch until paired', (
     tester,
   ) async {
-    await tester.pumpWidget(const FinanceApp());
-    expect(find.text('Net worth'), findsOneWidget);
-    await tester.tap(find.text('Transactions').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Dinner together'), findsOneWidget);
+    await _start(tester);
+    expect(find.textContaining('Good'), findsWidgets);
+    expect(_workspaceSwitch, findsNothing);
+    await _tab(tester, 'Activity');
+    expect(_workspaceSwitch, findsNothing);
+    expect(find.text('Weekly groceries'), findsNothing);
+  });
+
+  testWidgets('adding an expense shows it in activity', (tester) async {
+    await _start(tester);
     await tester.tap(find.bySemanticsLabel('Add transaction'));
     await tester.pumpAndSettle();
+    expect(find.text('Make a little update'), findsOneWidget);
+    expect(find.text('Shared expense'), findsNothing);
+    await tester.tap(find.text('Expense'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save transaction'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add a short description'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).at(0), 'Tea');
     await tester.enterText(find.byType(TextFormField).at(1), '42.50');
     await tester.tap(find.text('Save transaction'));
     await tester.pumpAndSettle();
+    await _tab(tester, 'Activity');
     expect(find.text('Tea'), findsOneWidget);
     expect(find.text('−₹42.50'), findsOneWidget);
-    await tester.tap(find.text('You'));
+  });
+
+  testWidgets('add an account, then spend from it', (tester) async {
+    await _start(tester);
+    await tester.tap(find.bySemanticsLabel('Add transaction'));
     await tester.pumpAndSettle();
-    expect(find.text('Tea'), findsNothing);
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add an account.'), findsOneWidget);
+    await tester.tap(find.text('Cash'));
+    await tester.enterText(find.byType(TextFormField).at(0), 'Wallet');
+    await tester.enterText(find.byType(TextFormField).at(1), '1,000');
+    await tester.tap(find.text('Add account').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Wallet added.'), findsOneWidget);
+
+    // Spend ₹250 from the new account.
+    await tester.tap(find.bySemanticsLabel('Add transaction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expense'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'Snacks');
+    await tester.enterText(find.byType(TextFormField).at(1), '250');
+    await tester.tap(find.text('Salary account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wallet').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save transaction'));
+    await tester.pumpAndSettle();
+
+    await _tab(tester, 'More');
+    await _tapText(tester, 'Accounts');
+    expect(find.text('Wallet'), findsOneWidget);
+    expect(find.text('₹750'), findsOneWidget);
+    expect(find.text('Add account'), findsOneWidget);
+  });
+
+  testWidgets('create a goal from the Goals tab', (tester) async {
+    await _start(tester);
+    await _tab(tester, 'Goals');
+    await _tapText(tester, "What's your next little big thing?");
+    await tester.tap(find.text('Create goal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Give the goal a name'), findsOneWidget);
+    expect(find.text('Enter a target like 50000'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(0), 'New bike');
+    await tester.enterText(find.byType(TextFormField).at(1), '80000');
+    await tester.enterText(find.byType(TextFormField).at(2), '20000');
+    await tester.tap(find.text('Create goal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Goal "New bike" created.'), findsOneWidget);
+    await _tapText(tester, 'New bike');
+    expect(find.text('New bike'), findsOneWidget);
+  });
+
+  testWidgets('search narrows activity', (tester) async {
+    await _start(tester);
+    await _tab(tester, 'Activity');
     expect(find.text('Groceries'), findsOneWidget);
-  });
-  testWidgets('reconciliation remains clearly a preview', (tester) async {
-    await tester.pumpWidget(const FinanceApp());
-    await tester.tap(find.text('More'));
+    await tester.enterText(find.byType(TextField).first, 'salary');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Statement review'));
+    expect(find.text('Groceries'), findsNothing);
+    expect(find.text('Salary'), findsWidgets);
+    await tester.enterText(find.byType(TextField).first, 'zzz');
     await tester.pumpAndSettle();
-    expect(find.textContaining('Preview only'), findsOneWidget);
-    expect(find.text('₹2,399'), findsOneWidget);
+    expect(find.text('Nothing matches yet'), findsOneWidget);
   });
-  testWidgets('goals filters and workspace hide unshared records', (
+
+  testWidgets('pairing opens Together; either person can leave', (
     tester,
   ) async {
-    await tester.pumpWidget(const FinanceApp());
-    await tester.tap(find.text('Goals').last);
+    await _start(tester);
+    await _tab(tester, 'More');
+    await _tapText(tester, 'Couple mode');
+    await _tapText(tester, 'Generate a code');
+    expect(find.text('Share this code.'), findsOneWidget);
+    await _tapText(tester, 'Simulate partner joining (demo)');
+    expect(find.text('Linked with Partner.'), findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Our home'), findsOneWidget);
-    await tester.tap(find.text('Completed'));
+
+    await _tab(tester, 'Home');
+    expect(_workspaceSwitch, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: _workspaceSwitch, matching: find.text('Together')),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('No goals to show in this view.'), findsOneWidget);
-    await tester.tap(find.text('All'));
+    expect(find.textContaining('Together shows shared'), findsOneWidget);
+    await _tab(tester, 'Activity');
+    expect(find.text('Weekly groceries'), findsOneWidget);
+    expect(find.text('Groceries'), findsNothing);
+
+    await _tab(tester, 'More');
+    await _tapText(tester, 'Couple mode');
+    await _tapText(tester, 'Leave couple mode');
+    await tester.tap(find.text('Leave'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Partner'));
+    expect(find.text('Your money, your space.'), findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Our home'), findsNothing);
+    await _tab(tester, 'Activity');
+    expect(_workspaceSwitch, findsNothing);
+    expect(find.text('Weekly groceries'), findsNothing);
+    expect(find.text('Groceries'), findsOneWidget);
+  });
+
+  testWidgets('entering a partner code validates, then links', (tester) async {
+    await _start(tester);
+    await _tab(tester, 'More');
+    await _tapText(tester, 'Couple mode');
+    await _tapText(tester, "Enter partner's code");
+    await tester.enterText(find.byType(TextField).last, 'abc');
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Codes are 6 letters'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'KQ7-M2P');
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    expect(find.text('Linked with Partner.'), findsOneWidget);
+  });
+
+  testWidgets('goal filters', (tester) async {
+    await _start(tester);
+    await _tab(tester, 'Goals');
+    expect(find.text('Big plans. Little steps.'), findsOneWidget);
+    expect(find.text('Personal'), findsNothing); // filter only when linked
+    await _tapText(tester, 'Completed');
+    expect(find.text('New laptop'), findsOneWidget);
+    expect(find.text('Emergency fund'), findsNothing);
+  });
+
+  testWidgets('statement review is clearly a preview', (tester) async {
+    await _start(tester);
+    await _tab(tester, 'More');
+    await _tapText(tester, 'Statement review');
+    expect(find.text('Preview only'), findsOneWidget);
+    expect(find.text('₹2,399'), findsOneWidget);
   });
 }

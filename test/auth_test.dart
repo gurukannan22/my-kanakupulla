@@ -1,0 +1,68 @@
+import 'dart:async';
+
+import 'package:finance_app/auth/auth_service.dart';
+import 'package:finance_app/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class FakeAuth implements AuthService {
+  FakeAuth({this.configured = true, this.cancel = false});
+  final bool configured, cancel;
+  final _ctrl = StreamController<void>.broadcast();
+  bool _in = false;
+
+  @override
+  Stream<void> get changes => _ctrl.stream;
+  @override
+  bool get signedIn => _in;
+  @override
+  String? get email => _in ? 'test@example.com' : null;
+  @override
+  String? get displayName => _in ? 'Test User' : null;
+
+  @override
+  Future<bool> signInWithGoogle() async {
+    if (!configured) throw GoogleNotConfigured();
+    if (cancel) return false;
+    _in = true;
+    _ctrl.add(null);
+    return true;
+  }
+
+  @override
+  Future<void> signOut() async {
+    _in = false;
+    _ctrl.add(null);
+  }
+}
+
+void main() {
+  testWidgets('signing in with Google opens the app', (tester) async {
+    await tester.pumpWidget(FinanceApp(auth: FakeAuth()));
+    expect(find.text('Continue with Google'), findsOneWidget);
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue with Google'), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+  });
+
+  testWidgets('cancelling the picker stays on sign-in', (tester) async {
+    await tester.pumpWidget(FinanceApp(auth: FakeAuth(cancel: true)));
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue with Google'), findsOneWidget);
+  });
+
+  testWidgets('missing client id shows a setup hint', (tester) async {
+    await tester.pumpWidget(FinanceApp(auth: FakeAuth(configured: false)));
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('GOOGLE_WEB_CLIENT_ID'), findsOneWidget);
+  });
+
+  testWidgets('continue without an account', (tester) async {
+    await tester.pumpWidget(FinanceApp(auth: FakeAuth()));
+    await tester.tap(find.text('Continue without an account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+  });
+}

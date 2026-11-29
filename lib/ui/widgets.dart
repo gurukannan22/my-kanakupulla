@@ -1,0 +1,643 @@
+import 'package:flutter/material.dart';
+
+import '../domain/ledger.dart';
+import 'theme.dart';
+
+/// White, hairline-bordered card (radius 14, no shadow).
+class KCard extends StatelessWidget {
+  const KCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(K.pad),
+    this.color = K.surface,
+    this.borderColor = K.border,
+    this.radius = K.radius,
+    this.onTap,
+  });
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color color, borderColor;
+  final double radius;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: color,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: BorderSide(color: borderColor),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
+}
+
+class Eyebrow extends StatelessWidget {
+  const Eyebrow(this.text, {super.key, this.color});
+  final String text;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) => Text(
+    text.toUpperCase(),
+    style: color == null ? K.eyebrow : K.eyebrow.copyWith(color: color),
+  );
+}
+
+/// Eyebrow + large heading (ending in an accent dot) + supporting line.
+class PageHeading extends StatelessWidget {
+  const PageHeading({
+    super.key,
+    this.eyebrow,
+    required this.title,
+    this.subtitle,
+  });
+  final String? eyebrow;
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = title.endsWith('.');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (eyebrow != null) ...[Eyebrow(eyebrow!), const SizedBox(height: 10)],
+        Semantics(
+          header: true,
+          child: Text.rich(
+            TextSpan(
+              text: dot ? title.substring(0, title.length - 1) : title,
+              children: [
+                if (dot)
+                  const TextSpan(
+                    text: '.',
+                    style: TextStyle(color: K.accentDot),
+                  ),
+              ],
+            ),
+            style: K.h1,
+          ),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 8),
+          Text(subtitle!, style: K.body),
+        ],
+      ],
+    );
+  }
+}
+
+/// Section title with an optional subtitle and trailing text action.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(
+    this.title, {
+    super.key,
+    this.subtitle,
+    this.action,
+    this.onAction,
+  });
+  final String title;
+  final String? subtitle, action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(header: true, child: Text(title, style: K.h2)),
+            if (subtitle != null) ...[
+              const SizedBox(height: 4),
+              Text(subtitle!, style: K.small.copyWith(fontSize: 12.5)),
+            ],
+          ],
+        ),
+      ),
+      if (action != null)
+        TextButton(
+          onPressed: onAction,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          child: Text(action!),
+        ),
+    ],
+  );
+}
+
+class IconSquare extends StatelessWidget {
+  const IconSquare(
+    this.icon, {
+    super.key,
+    this.tone = K.sage,
+    this.size = 36,
+    this.radius = 10,
+  });
+  final IconData icon;
+  final Tone tone;
+  final double size, radius;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: tone.bg,
+      borderRadius: BorderRadius.circular(radius),
+    ),
+    child: Icon(icon, size: size * .5, color: tone.fg),
+  );
+}
+
+/// Small rounded status badge.
+class KBadge extends StatelessWidget {
+  const KBadge(this.text, {super.key, this.tone = K.badgeGreen, this.icon});
+  final String text;
+  final Tone tone;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+    decoration: BoxDecoration(
+      color: tone.bg,
+      borderRadius: BorderRadius.circular(5),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 11, color: tone.fg),
+          const SizedBox(width: 4),
+        ],
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: tone.fg,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class KProgress extends StatelessWidget {
+  const KProgress(
+    this.value, {
+    super.key,
+    this.track = const Color(0xffe0e7d7),
+    this.fill = const Color(0xff789662),
+  });
+  final double value;
+  final Color track, fill;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(3),
+    child: LinearProgressIndicator(
+      value: value,
+      minHeight: 5,
+      backgroundColor: track,
+      valueColor: AlwaysStoppedAnimation(fill),
+      semanticsValue: '${(value * 100).round()}%',
+    ),
+  );
+}
+
+/// Tinted informational panel.
+class Notice extends StatelessWidget {
+  const Notice(
+    this.text, {
+    super.key,
+    this.tone = K.notice,
+    this.icon = Icons.info_outline_rounded,
+  });
+  final String text;
+  final Tone tone;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+    decoration: BoxDecoration(
+      color: tone.bg,
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 17, color: tone.fg),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(fontSize: 12.5, height: 1.45, color: tone.fg),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Segmented pill control (Figma workspace selector style).
+class Segmented<T> extends StatelessWidget {
+  const Segmented({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+  final Map<T, String> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(
+      color: const Color(0xffecefe8),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(
+      children: [
+        for (final e in options.entries)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: e.key == value,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(e.key),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: e.key == value ? K.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(7),
+                    boxShadow: e.key == value
+                        ? const [
+                            BoxShadow(
+                              color: Color(0x10273c24),
+                              blurRadius: 3,
+                              offset: Offset(0, 1),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Text(
+                    e.value,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: e.key == value
+                          ? const FontWeight(650)
+                          : FontWeight.w500,
+                      color: e.key == value
+                          ? const Color(0xff355e40)
+                          : const Color(0xff8b9386),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Horizontal filter chips.
+class ChipRow extends StatelessWidget {
+  const ChipRow({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+  });
+  final List<String> options;
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        for (final o in options)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Semantics(
+              button: true,
+              selected: o == selected,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(7),
+                onTap: () => onSelected(o),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: o == selected
+                        ? const Color(0xffedf2e8)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Text(
+                    o,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: o == selected
+                          ? const FontWeight(550)
+                          : FontWeight.w400,
+                      color: o == selected
+                          ? const Color(0xff41623c)
+                          : const Color(0xff8a9380),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The Kanakupulla mark (three rotated bars) and wordmark.
+class Brand extends StatelessWidget {
+  const Brand({super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double h, Color c) => Container(
+      width: 5,
+      height: h,
+      margin: const EdgeInsets.symmetric(horizontal: 1.2),
+      decoration: BoxDecoration(
+        color: c,
+        borderRadius: BorderRadius.circular(3),
+      ),
+    );
+    return Semantics(
+      label: 'Kanakupulla',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Transform.rotate(
+            angle: .26,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                bar(14, K.green),
+                bar(21, const Color(0xff79a26b)),
+                bar(17, const Color(0xffb2c29c)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text.rich(
+            const TextSpan(
+              text: 'kanakupulla',
+              children: [
+                TextSpan(
+                  text: '.',
+                  style: TextStyle(color: Color(0xff92aa70)),
+                ),
+              ],
+            ),
+            style: K.h2.copyWith(
+              color: K.green,
+              fontWeight: const FontWeight(750),
+              letterSpacing: -1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.title,
+    required this.message,
+    this.icon = Icons.spa_outlined,
+  });
+  final String title, message;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => KCard(
+    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+    child: Column(
+      children: [
+        IconSquare(icon, size: 44, radius: 12),
+        const SizedBox(height: 14),
+        Text(title, style: K.h3, textAlign: TextAlign.center),
+        const SizedBox(height: 6),
+        Text(message, style: K.body, textAlign: TextAlign.center),
+      ],
+    ),
+  );
+}
+
+/// One row in a grouped menu card.
+class MenuRow extends StatelessWidget {
+  const MenuRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.tone = K.sage,
+    this.trailing,
+    this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Tone tone;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+      child: Row(
+        children: [
+          IconSquare(icon, tone: tone, size: 34, radius: 9),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: K.title),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(subtitle!, style: K.small),
+                ],
+              ],
+            ),
+          ),
+          trailing ??
+              (onTap == null
+                  ? const SizedBox()
+                  : const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Color(0xffa4ae9a),
+                    )),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Card of menu rows with an eyebrow above it.
+class MenuGroup extends StatelessWidget {
+  const MenuGroup({super.key, required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 9),
+        child: Eyebrow(title),
+      ),
+      KCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const Divider(height: 1),
+              children[i],
+            ],
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// One label/value row in a details list.
+class DetailRow extends StatelessWidget {
+  const DetailRow(this.label, this.value, {super.key});
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 120, child: Text(label, style: K.label)),
+        Expanded(
+          child: Text(value, style: K.bodyStrong, textAlign: TextAlign.right),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Secondary page scaffold with a back button and a scrolling body.
+class SubPage extends StatelessWidget {
+  const SubPage({
+    super.key,
+    required this.title,
+    required this.children,
+    this.eyebrow,
+    this.subtitle,
+  });
+  final String title;
+  final String? eyebrow, subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(),
+    body: SafeArea(
+      top: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+        children: [
+          PageHeading(eyebrow: eyebrow, title: title, subtitle: subtitle),
+          const SizedBox(height: 24),
+          ...children,
+          const SizedBox(height: 28),
+          const DemoFooter(),
+        ],
+      ),
+    ),
+  );
+}
+
+class DemoFooter extends StatelessWidget {
+  const DemoFooter({super.key});
+  @override
+  Widget build(BuildContext context) => Text(
+    'Illustrative data · Not connected to your accounts',
+    style: K.small,
+    textAlign: TextAlign.center,
+  );
+}
+
+IconData accountIcon(String key) => switch (key) {
+  'cash' => Icons.payments_outlined,
+  'card' => Icons.credit_card_rounded,
+  'invest' => Icons.trending_up_rounded,
+  'loan' => Icons.request_quote_outlined,
+  _ => Icons.account_balance_outlined,
+};
+
+IconData goalIcon(String key) => switch (key) {
+  'shield' => Icons.shield_outlined,
+  'travel' => Icons.flight_takeoff_rounded,
+  'laptop' => Icons.laptop_mac_rounded,
+  'home' => Icons.home_outlined,
+  _ => Icons.flag_outlined,
+};
+
+IconData categoryIcon(String category) => switch (category) {
+  'Salary' => Icons.south_west_rounded,
+  'Groceries' => Icons.shopping_basket_outlined,
+  'Dining out' => Icons.local_cafe_outlined,
+  'Utilities' => Icons.bolt_rounded,
+  'Subscriptions' => Icons.subscriptions_outlined,
+  'Card repayment' => Icons.swap_horiz_rounded,
+  'Home' => Icons.cleaning_services_outlined,
+  _ => Icons.receipt_long_outlined,
+};
+
+Tone categoryTone(String category) => switch (category) {
+  'Salary' => K.sage,
+  'Groceries' => K.peach,
+  'Dining out' => K.sand,
+  'Utilities' => K.blue,
+  'Subscriptions' => K.lilac,
+  'Card repayment' => K.blue,
+  'Home' => K.lilac,
+  _ => K.sage,
+};
+
+String kindLabel(TransactionKind kind) => switch (kind) {
+  TransactionKind.income => 'Income',
+  TransactionKind.expense => 'Expense',
+  TransactionKind.transfer => 'Transfer',
+};
