@@ -152,11 +152,13 @@ class PlannerScreen extends StatelessWidget {
                       final ok = await showDialog<bool>(
                         context: context,
                         builder: (ctx) => AlertDialog(
+                          scrollable: true,
                           title: const Text('Record repayment'),
                           content: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               DropdownButtonFormField(
+                                isExpanded: true,
                                 initialValue: from,
                                 decoration: const InputDecoration(
                                   labelText: 'Pay from',
@@ -165,12 +167,17 @@ class PlannerScreen extends StatelessWidget {
                                   for (final a in assets)
                                     DropdownMenuItem(
                                       value: a.id,
-                                      child: Text(a.name),
+                                      child: Text(
+                                        a.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                 ],
                                 onChanged: (v) => from = v!,
                               ),
                               DropdownButtonFormField(
+                                isExpanded: true,
                                 initialValue: to,
                                 decoration: const InputDecoration(
                                   labelText: 'Credit to',
@@ -179,7 +186,11 @@ class PlannerScreen extends StatelessWidget {
                                   for (final a in liabilities)
                                     DropdownMenuItem(
                                       value: a.id,
-                                      child: Text(a.name),
+                                      child: Text(
+                                        a.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                 ],
                                 onChanged: (v) => to = v!,
@@ -272,7 +283,7 @@ class _PlanEditorState extends State<PlanEditor> {
   );
   late final note = TextEditingController(text: widget.existing?.note);
   late DateTime date = widget.existing?.date ?? DateTime.now();
-  late bool autoPost=widget.existing?.autoPost??false;
+  late bool autoPost = widget.existing?.autoPost ?? false;
   late int interval = widget.existing?.interval ?? 0;
   String? account, photo, record;
   DateTime? cycle;
@@ -460,17 +471,32 @@ class _PlanEditorState extends State<PlanEditor> {
                     child: Text('Track separately'),
                   ),
                   for (final a in app.accounts.where((a) => a.icon == 'invest'))
-                    DropdownMenuItem(value: a.id, child: Text(a.name)),
+                    DropdownMenuItem(
+                      value: a.id,
+                      child: Text(
+                        a.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                 ],
                 onChanged: (v) => account = v,
               ),
             if (payment)
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: selected?.id,
                 decoration: const InputDecoration(labelText: 'Payment account'),
                 items: [
                   for (final a in app.accounts)
-                    DropdownMenuItem(value: a.id, child: Text(a.name)),
+                    DropdownMenuItem(
+                      value: a.id,
+                      child: Text(
+                        a.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                 ],
                 onChanged: (v) => setState(() => account = v),
                 validator: (v) => v == null ? 'Add an account first' : null,
@@ -496,9 +522,18 @@ class _PlanEditorState extends State<PlanEditor> {
                   if (d != null) setState(() => date = d);
                 },
               ),
-            if(type==PlanType.bill)SwitchListTile(title:const Text('Record automatically when due'),subtitle:const Text('Due occurrences enter your ledger when you open the app. No money is moved.'),value:autoPost,onChanged:(v)=>setState(()=>autoPost=v)),
+            if (type == PlanType.bill)
+              SwitchListTile(
+                title: const Text('Record automatically when due'),
+                subtitle: const Text(
+                  'Due occurrences enter your ledger when you open the app. No money is moved.',
+                ),
+                value: autoPost,
+                onChanged: (v) => setState(() => autoPost = v),
+              ),
             if (type == PlanType.bill)
               DropdownButtonFormField(
+                isExpanded: true,
                 initialValue: interval,
                 items: [
                   for (final e in {
@@ -507,7 +542,14 @@ class _PlanEditorState extends State<PlanEditor> {
                     3: 'Quarterly',
                     12: 'Yearly',
                   }.entries)
-                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    DropdownMenuItem(
+                      value: e.key,
+                      child: Text(
+                        e.value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                 ],
                 onChanged: (v) => setState(() => interval = v ?? 0),
               ),
@@ -560,7 +602,8 @@ class _PlanEditorState extends State<PlanEditor> {
                           basis: parseRupees(basis.text) ?? 0,
                           date: hasDate ? date : null,
                           note: note.text.trim(),
-                          interval: interval,autoPost:autoPost,
+                          interval: interval,
+                          autoPost: autoPost,
                           anchorDay: old?.date == date
                               ? old!.anchorDay
                               : date.day,
@@ -573,7 +616,9 @@ class _PlanEditorState extends State<PlanEditor> {
                           cycleStart: cycle,
                         ),
                       );
-                      if(type==PlanType.bill&&autoPost)app.recordDueBills(DateTime.now());
+                      if (type == PlanType.bill && autoPost) {
+                        app.recordDueBills(DateTime.now());
+                      }
                       Navigator.pop(context);
                     },
               child: const Text('Save'),
@@ -620,6 +665,7 @@ class ReportsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    String amount(int paise) => app.showBalance ? planAmount(paise) : '₹ ••••';
     final months = {
       for (final t in app.transactions) DateTime(t.date.year, t.date.month),
     }.toList()..sort((a, b) => b.compareTo(a));
@@ -653,8 +699,10 @@ class ReportsScreen extends StatelessWidget {
                 );
             return ListTile(
               title: const Text('Cash after upcoming bills'),
-              subtitle: const Text('Next 30 days, including overdue bills'),
-              trailing: Text(planAmount(cash - due)),
+              subtitle: AdaptivePair(
+                primary: const Text('Next 30 days, including overdue bills'),
+                secondary: MoneyLabel(amount(cash - due)),
+              ),
             );
           },
         ),
@@ -680,20 +728,20 @@ class ReportsScreen extends StatelessWidget {
               return Card(
                 child: ExpansionTile(
                   title: Text(monthYear(month)),
-                  subtitle: Text('Net ${planAmount(summary.savedPaise)}'),
+                  subtitle: Align(
+                    alignment: Alignment.centerLeft,
+                    child: MoneyLabel(
+                      'Net ${amount(summary.savedPaise)}',
+                      style: K.label,
+                    ),
+                  ),
                   children: [
-                    ListTile(
-                      title: const Text('Income'),
-                      trailing: Text(planAmount(summary.incomePaise)),
-                    ),
-                    ListTile(
-                      title: const Text('Expenses'),
-                      trailing: Text(planAmount(summary.expensePaise)),
-                    ),
+                    _ReportValue('Income', amount(summary.incomePaise)),
+                    _ReportValue('Expenses', amount(summary.expensePaise)),
                     for (final e in categories.entries)
-                      ListTile(
-                        title: Text(e.key.isEmpty ? 'Other' : e.key),
-                        trailing: Text(planAmount(e.value)),
+                      _ReportValue(
+                        e.key.isEmpty ? 'Other' : e.key,
+                        amount(e.value),
                       ),
                   ],
                 ),
@@ -703,4 +751,18 @@ class ReportsScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ReportValue extends StatelessWidget {
+  const _ReportValue(this.label, this.value);
+  final String label, value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    child: AdaptivePair(
+      primary: Text(label, style: K.bodyStrong),
+      secondary: MoneyLabel(value),
+    ),
+  );
 }

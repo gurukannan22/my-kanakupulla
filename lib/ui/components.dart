@@ -16,9 +16,7 @@ String signedAmount(LedgerTransaction t) {
   }
   return switch (t.kind) {
     TransactionKind.income => money(t.amountPaise, signed: true),
-    TransactionKind.expense => money(
-      t.postings.isEmpty ? 0 : -t.amountPaise,
-    ),
+    TransactionKind.expense => money(t.postings.isEmpty ? 0 : -t.amountPaise),
     TransactionKind.transfer => money(t.amountPaise),
   };
 }
@@ -33,10 +31,13 @@ class TxRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final shared = t.visibility == Visibility.shared;
     final review = t.status == RecordStatus.needsReview;
+    final amount = AppScope.of(context).showBalance
+        ? signedAmount(t)
+        : '₹ ••••';
     return InkWell(
       onTap: () => showTransactionDetails(context, t),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
         decoration: BoxDecoration(
           border: showDivider
               ? const Border(bottom: BorderSide(color: K.divider))
@@ -51,83 +52,69 @@ class TxRow extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t.title,
-                    style: K.bodyStrong,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          '${t.category.isEmpty ? recordTypeLabel(t) : t.category} · ',
-                          style: K.small,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+              child: AdaptivePair(
+                primary: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.title,
+                      style: K.bodyStrong,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${t.category.isEmpty ? recordTypeLabel(t) : t.category} · ',
+                            style: K.small,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                      Icon(
-                        shared ? Icons.group_outlined : Icons.lock_outline,
-                        size: 11,
-                        color: K.faint,
-                      ),
-                      const SizedBox(width: 3),
-                      Flexible(
-                        child: Text(
-                          shared ? 'Shared' : 'Only you',
-                          style: K.small,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        Icon(
+                          shared ? Icons.group_outlined : Icons.lock_outline,
+                          size: 11,
+                          color: K.faint,
                         ),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            shared ? 'Shared' : 'Only you',
+                            style: K.small,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                secondary: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    MoneyLabel(
+                      amount,
+                      style: K.amount.copyWith(
+                        color: t.kind == TransactionKind.income
+                            ? K.positive
+                            : K.text,
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      review ? 'Needs review' : recordTypeLabel(t),
+                      style: review
+                          ? K.small.copyWith(color: K.badgeAmber.fg)
+                          : K.small,
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  AppScope.of(context).showBalance
-                      ? signedAmount(t)
-                      : '₹ ••••',
-                  style: K.amount.copyWith(
-                    color: t.kind == TransactionKind.income
-                        ? K.positive
-                        : K.text,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                review
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              color: Color(0xffc79a4f),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Needs review',
-                            style: K.small.copyWith(color: K.badgeAmber.fg),
-                          ),
-                        ],
-                      )
-                    : Text(recordTypeLabel(t), style: K.small),
-              ],
-            ),
-            const SizedBox(width: 2),
+            const SizedBox(width: 4),
             const Icon(
               Icons.chevron_right_rounded,
               size: 18,
@@ -164,12 +151,13 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
             const SizedBox(height: 12),
             Text(t.title, style: K.h3, textAlign: TextAlign.center),
             const SizedBox(height: 6),
-            Text(
-              signedAmount(t),
-              textAlign: TextAlign.center,
-              style: K.metric.copyWith(
-                fontSize: 30,
-                color: t.kind == TransactionKind.income ? K.positive : K.text,
+            Center(
+              child: MoneyLabel(
+                signedAmount(t),
+                style: K.metric.copyWith(
+                  fontSize: 30,
+                  color: t.kind == TransactionKind.income ? K.positive : K.text,
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -332,7 +320,9 @@ class GoalCard extends StatelessWidget {
                 'Contribute to ${goal.title}',
                 maximum: goal.remainingPaise,
               );
-              if (amount != null && context.mounted) app.contribute(goal, amount);
+              if (amount != null && context.mounted) {
+                app.contribute(goal, amount);
+              }
             },
       color: bg,
       borderColor: border,
@@ -350,10 +340,12 @@ class GoalCard extends StatelessWidget {
                 radius: 9,
               ),
               const Spacer(),
-              KBadge(
-                shared ? 'Together' : 'Personal',
-                icon: shared ? Icons.group_outlined : Icons.lock_outline,
-                tone: Tone(K.surface.withValues(alpha: .7), symbol.fg),
+              Flexible(
+                child: KBadge(
+                  shared ? 'Together' : 'Personal',
+                  icon: shared ? Icons.group_outlined : Icons.lock_outline,
+                  tone: Tone(K.surface.withValues(alpha: .7), symbol.fg),
+                ),
               ),
             ],
           ),

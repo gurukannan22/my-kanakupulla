@@ -5,10 +5,12 @@ import '../../domain/ledger.dart';
 import '../components.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'add_sheet.dart';
 import 'home.dart';
 
 class TransactionsScreen extends StatefulWidget {
-  const TransactionsScreen({super.key});
+  const TransactionsScreen({super.key, this.onAdd});
+  final VoidCallback? onAdd;
   @override
   State<TransactionsScreen> createState() => _TransactionsScreenState();
 }
@@ -16,11 +18,19 @@ class TransactionsScreen extends StatefulWidget {
 class _TransactionsScreenState extends State<TransactionsScreen> {
   String _kind = 'All';
   String _query = '';
+  final _search = TextEditingController();
+
   String? account;
   DateTimeRange? range;
   final selected = <String>{};
   bool selecting = false;
   bool _reviewOnly = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   Future<void> _openFilters() async {
     final accounts = AppScope.of(context).accounts;
@@ -28,11 +38,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     var dates = range;
     final result = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
       builder: (context) {
         var review = _reviewOnly;
         return StatefulBuilder(
           builder: (context, setSheet) => SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -40,6 +52,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 children: [
                   Text('Filters', style: K.h2),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Account'),
                     initialValue: accountFilter ?? '',
                     items: [
                       const DropdownMenuItem(
@@ -47,7 +61,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         child: Text('All accounts'),
                       ),
                       for (final a in accounts)
-                        DropdownMenuItem(value: a.id, child: Text(a.name)),
+                        DropdownMenuItem(
+                          value: a.id,
+                          child: Text(
+                            a.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                     ],
                     onChanged: (v) =>
                         setSheet(() => accountFilter = v == '' ? null : v),
@@ -70,7 +91,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         lastDate: DateTime(2200),
                         initialDateRange: dates,
                       );
-                      if (r != null) setSheet(() => dates = r);
+                      if (r != null && context.mounted) {
+                        setSheet(() => dates = r);
+                      }
                     },
                   ),
                   const SizedBox(height: 14),
@@ -98,7 +121,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         );
       },
     );
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() {
         _reviewOnly = result;
         account = accountFilter;
@@ -153,120 +176,150 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           onSelected: (v) => setState(() => _kind = v),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                onChanged: (v) => setState(() => _query = v),
-                decoration: const InputDecoration(
-                  hintText: 'Search transactions',
-                  prefixIcon: Icon(Icons.search_rounded, size: 20),
-                  isDense: true,
-                ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final search = TextField(
+              controller: _search,
+              onChanged: (v) => setState(() => _query = v),
+              decoration: const InputDecoration(
+                hintText: 'Search transactions',
+                prefixIcon: Icon(Icons.search_rounded, size: 20),
+                isDense: true,
               ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
+            );
+            final count =
+                (_reviewOnly ? 1 : 0) +
+                (account != null ? 1 : 0) +
+                (range != null ? 1 : 0);
+            final filters = OutlinedButton.icon(
               onPressed: _openFilters,
               icon: Icon(
                 Icons.tune_rounded,
                 size: 18,
-                color: (_reviewOnly || account != null || range != null)
-                    ? K.green
-                    : K.muted,
+                color: count > 0 ? K.green : K.muted,
               ),
-              label: Text(() {
-                final count =
-                    (_reviewOnly ? 1 : 0) +
-                    (account != null ? 1 : 0) +
-                    (range != null ? 1 : 0);
-                return count > 0 ? 'Filters · $count' : 'Filters';
-              }()),
+              label: Text(count > 0 ? 'Filters · $count' : 'Filters'),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
-            ),
-          ],
+            );
+            if (constraints.maxWidth < 300 ||
+                MediaQuery.textScalerOf(context).scale(14) > 19) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [search, const SizedBox(height: 8), filters],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: search),
+                const SizedBox(width: 8),
+                filters,
+              ],
+            );
+          },
         ),
         const SizedBox(height: 16),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
           children: [
-            Expanded(
-              child: Text(
-                '${list.length} transaction${list.length == 1 ? '' : 's'} · '
-                '${monthYear(app.month)}',
-                style: K.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+            Text(
+              '${list.length} transaction${list.length == 1 ? '' : 's'} · '
+              '${range == null ? 'All dates' : '${dayMonth(range!.start)} – ${dayMonth(range!.end)}'}',
+              style: K.label,
             ),
-            const SizedBox(width: 8),
             Text('Amounts in INR', style: K.small),
           ],
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
+        if (list.isNotEmpty || selecting)
+          Wrap(
+            children: [
+              TextButton(
+                onPressed: () => setState(() {
+                  selecting = !selecting;
+                  selected.clear();
+                }),
+                child: Text(selecting ? 'Cancel selection' : 'Select records'),
+              ),
+              if (selecting)
+                TextButton(
+                  onPressed: list.where((t) => selected.contains(t.id)).isEmpty
+                      ? null
+                      : () async {
+                          var category = '';
+                          final v = await showDialog<String>(
+                            context: context,
+                            builder: (c) => AlertDialog(
+                              title: const Text('Assign category'),
+                              content: TextField(
+                                onChanged: (s) => category = s.trim(),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(c),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () {
+                                    if (category.isNotEmpty) {
+                                      Navigator.pop(c, category);
+                                    }
+                                  },
+                                  child: const Text('Apply'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (v == null || !mounted) return;
+                          for (final t in list.where(
+                            (t) => selected.contains(t.id),
+                          )) {
+                            app.revise(t, t.revised(category: v));
+                          }
+                          setState(() {
+                            selected.clear();
+                            selecting = false;
+                          });
+                        },
+                  child: Text(
+                    'Categorize (${list.where((t) => selected.contains(t.id)).length})',
+                  ),
+                ),
+            ],
+          ),
+        if (list.isEmpty) ...[
+          if (app.transactions.isEmpty) ...[
+            const EmptyState(
+              title: 'No transactions yet',
+              message: 'Add an expense, income or transfer to get started.',
+              icon: Icons.receipt_long_outlined,
+            ),
+            TextButton.icon(
+              onPressed: widget.onAdd ?? () => showAddSheet(context),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add a transaction'),
+            ),
+          ] else ...[
+            const EmptyState(
+              title: 'No matching transactions',
+              message: 'Try a different search or clear your filters.',
+              icon: Icons.search_off_rounded,
+            ),
             TextButton(
               onPressed: () => setState(() {
-                selecting = !selecting;
-                selected.clear();
+                _search.clear();
+                _query = '';
+                _kind = 'All';
+                _reviewOnly = false;
+                account = null;
+                range = null;
               }),
-              child: Text(selecting ? 'Cancel selection' : 'Select records'),
+              child: const Text('Clear search and filters'),
             ),
-            if (selecting)
-              TextButton(
-                onPressed: list.where((t) => selected.contains(t.id)).isEmpty
-                    ? null
-                    : () async {
-                        var category = '';
-                        final v = await showDialog<String>(
-                          context: context,
-                          builder: (c) => AlertDialog(
-                            title: const Text('Assign category'),
-                            content: TextField(
-                              onChanged: (s) => category = s.trim(),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(c),
-                                child: const Text('Cancel'),
-                              ),
-                              FilledButton(
-                                onPressed: () {
-                                  if (category.isNotEmpty) {
-                                    Navigator.pop(c, category);
-                                  }
-                                },
-                                child: const Text('Apply'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (v == null || !mounted) return;
-                        for (final t in list.where(
-                          (t) => selected.contains(t.id),
-                        )) {
-                          app.revise(t, t.revised(category: v));
-                        }
-                        setState(() {
-                          selected.clear();
-                          selecting = false;
-                        });
-                      },
-                child: Text(
-                  'Categorize (${list.where((t) => selected.contains(t.id)).length})',
-                ),
-              ),
           ],
-        ),
-        if (list.isEmpty)
-          const EmptyState(
-            title: 'Nothing matches yet',
-            message: 'Try a different word or clear the filters.',
-            icon: Icons.search_off_rounded,
-          )
-        else
+        ] else
           for (final e in groups.entries) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),

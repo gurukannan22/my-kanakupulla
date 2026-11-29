@@ -32,7 +32,9 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
               onPressed: () => setState(() => offset--),
               icon: const Icon(Icons.chevron_left),
             ),
-            Text(monthYear(month)),
+            Flexible(
+              child: Text(monthYear(month), textAlign: TextAlign.center),
+            ),
             IconButton(
               tooltip: 'Next month',
               onPressed: () => setState(() => offset++),
@@ -171,7 +173,8 @@ class _BudgetEditorState extends State<BudgetEditor> {
                 v == null || v.trim().isEmpty ? 'Enter a name' : null,
           ),
           const SizedBox(height: 14),
-          DropdownButtonFormField(
+          DropdownButtonFormField<int>(
+            isExpanded: true,
             initialValue: period,
             decoration: const InputDecoration(labelText: 'Budget period'),
             items: [
@@ -180,10 +183,18 @@ class _BudgetEditorState extends State<BudgetEditor> {
                 3: 'Quarterly',
                 12: 'Yearly',
               }.entries)
-                DropdownMenuItem(value: e.key, child: Text(e.value)),
+                DropdownMenuItem(
+                  value: e.key,
+                  child: Text(
+                    e.value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
             ],
             onChanged: (v) => setState(() => period = v ?? 1),
           ),
+          const SizedBox(height: 14),
           TextFormField(
             controller: limit,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -200,6 +211,7 @@ class _BudgetEditorState extends State<BudgetEditor> {
             decoration: const InputDecoration(
               labelText: 'Category',
               helperText: 'Leave blank for all expenses; otherwise use an existing category.',
+              helperMaxLines: 3,
             ),
           ),
           const SizedBox(height: 24),

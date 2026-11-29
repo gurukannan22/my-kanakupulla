@@ -106,35 +106,74 @@ class SectionTitle extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      Expanded(
-        child: Column(
+  Widget build(BuildContext context) {
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(header: true, child: Text(title, style: K.h2)),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(subtitle!, style: K.small.copyWith(fontSize: 12.5)),
+        ],
+      ],
+    );
+    if (action == null) return heading;
+    return AdaptivePair(
+      primary: heading,
+      secondary: TextButton(onPressed: onAction, child: Text(action!)),
+    );
+  }
+}
+
+/// Keep the label and the value readable rather than crowding one off-screen.
+/// At standard width the two areas align side by side; on compact or
+/// enlarged layouts the value follows the label in reading order.
+class AdaptivePair extends StatelessWidget {
+  const AdaptivePair({
+    super.key,
+    required this.primary,
+    required this.secondary,
+  });
+  final Widget primary, secondary;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final stack =
+          constraints.maxWidth < 245 ||
+          MediaQuery.textScalerOf(context).scale(14) > 19;
+      if (stack) {
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(header: true, child: Text(title, style: K.h2)),
-            if (subtitle != null) ...[
-              const SizedBox(height: 4),
-              Text(subtitle!, style: K.small.copyWith(fontSize: 12.5)),
-            ],
-          ],
-        ),
-      ),
-      if (action != null)
-        TextButton(
-          onPressed: onAction,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(44, 36),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            textStyle: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
+          children: [primary, const SizedBox(height: 5), secondary],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: primary),
+          const SizedBox(width: 10),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * .46),
+            child: secondary,
           ),
-          child: Text(action!),
-        ),
-    ],
+        ],
+      );
+    },
+  );
+}
+
+/// Keep a rupee figure whole when the parent cannot fit every digit at its
+/// preferred size. The full text remains available to accessibility tools.
+class MoneyLabel extends StatelessWidget {
+  const MoneyLabel(this.amount, {super.key, this.style});
+  final String amount;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Text(amount, style: style ?? K.amount),
   );
 }
 
@@ -183,12 +222,14 @@ class KBadge extends StatelessWidget {
           Icon(icon, size: 11, color: tone.fg),
           const SizedBox(width: 4),
         ],
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: tone.fg,
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: tone.fg,
+            ),
           ),
         ),
       ],
@@ -286,7 +327,11 @@ class Segmented<T> extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOut,
-                  height: 38,
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 5,
+                  ),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: e.key == value ? K.surface : Colors.transparent,
@@ -303,6 +348,7 @@ class Segmented<T> extends StatelessWidget {
                   ),
                   child: Text(
                     e.value,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: e.key == value
@@ -349,7 +395,7 @@ class ChipRow extends StatelessWidget {
                 borderRadius: BorderRadius.circular(7),
                 onTap: () => onSelected(o),
                 child: Container(
-                  height: 36,
+                  constraints: const BoxConstraints(minHeight: 48),
                   padding: const EdgeInsets.symmetric(horizontal: 13),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
@@ -471,14 +517,26 @@ class MenuRow extends StatelessWidget {
     this.subtitle,
     this.tone = K.sage,
     this.trailing,
+    this.value,
     this.onTap,
   });
   final IconData icon;
   final String title;
   final String? subtitle;
   final Tone tone;
-  final Widget? trailing;
+  final Widget? trailing, value;
   final VoidCallback? onTap;
+
+  Widget _labels() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: K.title),
+      if (subtitle != null) ...[
+        const SizedBox(height: 2),
+        Text(subtitle!, style: K.small),
+      ],
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -490,16 +548,9 @@ class MenuRow extends StatelessWidget {
           IconSquare(icon, tone: tone, size: 34, radius: 9),
           const SizedBox(width: 13),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: K.title),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 2),
-                  Text(subtitle!, style: K.small),
-                ],
-              ],
-            ),
+            child: value == null
+                ? _labels()
+                : AdaptivePair(primary: _labels(), secondary: value!),
           ),
           trailing ??
               (onTap == null
@@ -547,17 +598,13 @@ class MenuGroup extends StatelessWidget {
 class DetailRow extends StatelessWidget {
   const DetailRow(this.label, this.value, {super.key});
   final String label, value;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 12),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 120, child: Text(label, style: K.label)),
-        Expanded(
-          child: Text(value, style: K.bodyStrong, textAlign: TextAlign.right),
-        ),
-      ],
+    child: AdaptivePair(
+      primary: Text(label, style: K.label),
+      secondary: Text(value, style: K.bodyStrong),
     ),
   );
 }

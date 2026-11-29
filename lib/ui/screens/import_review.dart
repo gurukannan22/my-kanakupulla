@@ -28,7 +28,7 @@ class _ImportReviewState extends State<ImportReview> {
     setState(() {
       busy = true;
       error = null;
-      lines = [];
+      if (widget.sms) lines = [];
     });
     try {
       if (widget.sms) {
@@ -40,6 +40,10 @@ class _ImportReviewState extends State<ImportReview> {
       } else {
         final statement = await (widget.loadStatement ?? _pickStatement)();
         if (statement == null || !mounted) return false;
+        if (statement.lines.isEmpty) {
+          error = 'No supported transactions found in this file.';
+          return false;
+        }
         lines = statement.lines;
         source = statement.source;
       }
@@ -116,6 +120,8 @@ class _ImportReviewState extends State<ImportReview> {
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         title: const Text('Confirm amount correction'),
         content: Text(
           '${line.description} · ${dayMonth(line.date)}\n'
@@ -171,15 +177,29 @@ class _ImportReviewState extends State<ImportReview> {
               ? 'Scan the last 30 days on this device. Only amounts, dates and direction appear here. Review the account before adding each payment.'
               : 'CSV and first-sheet XLSX files need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per line.',
         ),
-        DropdownButtonFormField(
+        const SizedBox(height: 14),
+        DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: selected?.id,
           decoration: const InputDecoration(labelText: 'Post to account'),
           items: [
             for (final a in accounts)
-              DropdownMenuItem(value: a.id, child: Text(a.name)),
+              DropdownMenuItem(
+                value: a.id,
+                child: Text(
+                  a.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
           ],
-          onChanged: (v) => setState(() => account = v),
+          onChanged: busy ? null : (v) => setState(() => account = v),
         ),
+        const SizedBox(height: 8),
+        if (selected == null)
+          const Notice(
+            'Add a personal account first, then return here to review.',
+          ),
         FilledButton(
           onPressed: busy || selected == null ? null : read,
           child: Text(
@@ -205,7 +225,19 @@ class _ImportReviewState extends State<ImportReview> {
                     if (context.mounted && ok) app.setSmsReview(true, lines);
                   },
           ),
-        if (error != null) Notice(error!),
+        if (error != null)
+          Semantics(
+            liveRegion: true,
+            child: Notice(error!, tone: K.noticeWarn),
+          ),
+        if (!widget.sms && source.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          SectionTitle(
+            'Statement preview',
+            subtitle:
+                '$source · ${shown.length} row${shown.length == 1 ? '' : 's'}. Nothing is added until you approve or match it.',
+          ),
+        ],
         if (selected != null)
           for (final line in shown)
             Builder(
@@ -239,63 +271,91 @@ class _ImportReviewState extends State<ImportReview> {
                         subtitle: Text(
                           '${dayMonth(line.date)} · ${money(line.signed, showPaise: true)}${possible && !exact ? ' · Possible match' : ''}',
                         ),
-                        onTap: !possible || exact
-                            ? null
-                            : () async {
-                                final chosen = await showDialog<String>(
-                                  context: context,
-                                  builder: (c) => SimpleDialog(
-                                    title: const Text('Match existing record'),
-                                    children: [
-                                      for (final t in candidates)
-                                        SimpleDialogOption(
-                                          onPressed: () =>
-                                              Navigator.pop(c, t.id),
-                                          child: Text(
-                                            '${t.title} · ${t.category}',
-                                          ),
-                                        ),
-                                    ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: exact
+                            ? Text('Already imported', style: K.small)
+                            : Wrap(
+                                spacing: 6,
+                                runSpacing: 2,
+                                children: [
+                                  if (possible)
+                                    TextButton(
+                                      onPressed: busy
+                                          ? null
+                                          : () async {
+                                              final chosen =
+                                                  await showDialog<String>(
+                                                    context: context,
+                                                    builder: (c) => SimpleDialog(
+                                                      title: const Text(
+                                                        'Match existing record',
+                                                      ),
+                                                      children: [
+                                                        for (final t
+                                                            in candidates)
+                                                          SimpleDialogOption(
+                                                            onPressed: () =>
+                                                                Navigator.pop(
+                                                                  c,
+                                                                  t.id,
+                                                                ),
+                                                            child: Text(
+                                                              '${t.title} · ${t.category}',
+                                                            ),
+                                                          ),
+                                                      ],
+                                                    ),
+                                                  );
+                                              final match = candidates
+                                                  .where((e) => e.id == chosen)
+                                                  .firstOrNull;
+                                              if (match != null &&
+                                                  context.mounted) {
+                                                app.matchImport(
+                                                  tx.id,
+                                                  match,
+                                                  widget.sms ? 'SMS' : source,
+                                                );
+                                              }
+                                            },
+                                      child: const Text(
+                                        'Match existing record',
+                                      ),
+                                    ),
+                                  if (corrections.isNotEmpty)
+                                    TextButton(
+                                      onPressed: busy
+                                          ? null
+                                          : () => _reviewCorrection(
+                                              app,
+                                              line,
+                                              selected,
+                                              corrections,
+                                            ),
+                                      child: const Text(
+                                        'Correct existing expense',
+                                      ),
+                                    ),
+                                  TextButton(
+                                    onPressed: busy
+                                        ? null
+                                        : () {
+                                            if (app.hasImportedRecord(tx.id)) {
+                                              return;
+                                            }
+                                            app.addTransaction(tx);
+                                          },
+                                    child: Text(
+                                      possible || corrections.isNotEmpty
+                                          ? 'Add separately'
+                                          : 'Approve',
+                                    ),
                                   ),
-                                );
-                                final match = candidates
-                                    .where((e) => e.id == chosen)
-                                    .firstOrNull;
-                                if (match != null && context.mounted) {
-                                  app.matchImport(
-                                    tx.id,
-                                    match,
-                                    widget.sms ? 'SMS' : source,
-                                  );
-                                }
-                              },
-                        trailing: exact
-                            ? const Text('Already imported')
-                            : TextButton(
-                                onPressed: () {
-                                  if (app.hasImportedRecord(tx.id)) return;
-                                  app.addTransaction(tx);
-                                },
-                                child: Text(
-                                  possible || corrections.isNotEmpty
-                                      ? 'Add separately'
-                                      : 'Approve',
-                                ),
+                                ],
                               ),
                       ),
-                      if (corrections.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                          child: TextButton(
-                            onPressed: () => _reviewCorrection(
-                              app,
-                              line,
-                              selected,
-                              corrections,
-                            ),
-                            child: const Text('Correct existing expense'),
-                          ),
-                        ),
                     ],
                   ),
                 );

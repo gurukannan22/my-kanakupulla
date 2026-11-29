@@ -174,6 +174,11 @@ Future<int?> amountDialog(
         }
 
         return AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 20,
+          ),
           title: Text(title),
           content: TextFormField(
             initialValue: value,
@@ -184,6 +189,7 @@ Future<int?> amountDialog(
             decoration: InputDecoration(
               labelText: label,
               errorText: error.isEmpty ? null : error,
+              errorMaxLines: 3,
             ),
           ),
           actions: [
@@ -191,10 +197,7 @@ Future<int?> amountDialog(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
-            FilledButton(
-              onPressed: submit,
-              child: const Text('Record'),
-            ),
+            FilledButton(onPressed: submit, child: const Text('Record')),
           ],
         );
       },
