@@ -1,0 +1,11 @@
+# Architecture and privacy boundaries
+
+The Flutter presentation uses a repository interface and an in-memory demonstration implementation. The domain represents signed integer paise and enforces zero-sum transactions with at least two postings. Transfers are modeled separately from income and expense. This is a starting invariant, not a complete accounting engine: account existence, currency, posting types, ownership, immutability, idempotency and audit revisions still require enforcement. Demo entries use placeholder counterpart accounts; do not use them as financial records.
+
+The workspace selector scopes demo lists. Personal records default to private; a shared demo workspace contains explicitly shared entries. Summary-only records are not exposed as transaction details. These UI checks are **not a security boundary**. No identity is established and no real access control exists.
+
+Before real data: use Firebase Authentication and Firestore if chosen after evaluating local-first requirements. Design owner and workspace membership, grants and revocation, per-record sharing and separately computed summary projections. Enforce authorization with tested Firestore security rules and trusted server-side operations; never rely on client filters. Avoid leaking private records through queries, aggregates, logs or notifications. Define encryption, backup, deletion, offline behavior, conflicts and threat model. Together totals must disclose exclusions and avoid duplicate ownership.
+
+Android SMS integration is not implemented and no SMS permission is requested. A future consent-based native bridge should process financial SMS on device, exclude OTPs and unrelated messages, keep raw messages local by default, expose a permission-denied path, and be evaluated against current platform and distribution policies. Firebase and SMS require configuration and device testing.
+
+Statement review is a static example. A future local importer should validate source and coverage, propose matches and corrections, preserve original evidence and append audit revisions, require explicit approval, and never silently delete unmatched records or overwrite notes, categories or sharing choices. Statement posted amounts may be authoritative only within verified coverage.
