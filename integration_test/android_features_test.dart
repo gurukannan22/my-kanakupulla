@@ -15,8 +15,8 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import 'package:integration_test/integration_test.dart';
 
 /// A single-page synthetic statement with a valid PDF cross-reference table.
-Uint8List fixturePdf() {
-  const content = 'BT /F1 12 Tf 30 700 Td (2026-11-03 Bus -12.50) Tj ET';
+Uint8List fixturePdf([String row = '2026-11-03 Bus -12.50']) {
+  final content = 'BT /F1 12 Tf 30 700 Td ($row) Tj ET';
   final objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -91,6 +91,14 @@ void main() {
     final text = await const MethodChannel('kanakupulla/pdf')
         .invokeMethod<String>('extract', fixturePdf());
     expect(parsePdfText(text!).single.signed, -1250);
+  });
+  testWidgets('Android rejects a PDF with a running balance', (tester) async {
+    final text = await const MethodChannel('kanakupulla/pdf').invokeMethod<String>(
+      'extract',
+      fixturePdf('2026-11-30 Coffee -499.00 9501.00'),
+    );
+    expect(text, contains('9501.00'));
+    expect(() => parsePdfText(text!), throwsFormatException);
   });
   testWidgets('keystore saves and reloads a personal book', (tester) async {
     const storage = FlutterSecureStorage();

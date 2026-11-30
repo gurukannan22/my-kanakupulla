@@ -92,7 +92,7 @@ flowchart TD
 | --- | --- | --- |
 | Personal book | Android offline mode, Google sign-in code, device storage, manual entries, accounts, transaction filters, labels, and refunds | End-to-end sign-in and device persistence on the intended phones; durable replacement before removing the device book |
 | SMS | On-device scan, review queue, and optional scan on app open. Recognized HDFC UPI debits and credits use the printed bank date and are grouped by masked account. Detected entries still need approval or matching | Automatically save eligible alerts without routine confirmation, assign them to the right account, and test permission and duplicate handling on both phones |
-| Statements | Preview supported files; link exact candidates; correct an existing same-day private SMS expense when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances and issuer layouts, and more Android coverage |
+| Statements | Preview supported files; link exact candidates, including each side of an existing transfer; correct a same-day private expense with SMS evidence when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances and issuer layouts, and more Android coverage |
 | Planning | Categories, reports, goals, budgets, bills, templates, and additional planning tools | Validate the routine on real devices with synthetic test data first |
 | Together | Opt-in pairing, shared expenses and splits, partial settlements, shared budgets and goals, and optional summaries | Two-device pairing, access and unlinking checks before relying on live sharing |
 | Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV export stay available; personal backup and sync controls are hidden | Verify on Android and decide the storage and security model before retiring device persistence |
@@ -125,10 +125,13 @@ archived account by deliberately selecting it during review.
 
 CSV and the first sheet of XLSX use the columns `Date`, `Description` and
 `Amount`. An optional `Transaction ID` column helps match repeat imports
-across overlapping files. Use `YYYY-MM-DD` and a negative amount for expenses. On Android,
-text PDFs are supported when each row contains a date, description, and
-signed amount. Scanned or password-protected statements currently need a
-different export. Receipt OCR is a separate feature.
+across overlapping files. If a previously imported ID comes back with a
+different amount, Statement Review flags it and does not add a second record.
+Use `YYYY-MM-DD` and a negative amount for expenses. On Android, text PDFs
+are supported only when each row has a date, description, and one clear
+transaction amount. If a PDF also contains a running balance, or is scanned
+or password-protected, use a CSV export with the supported columns instead.
+Receipt OCR is a separate feature.
 
 ```csv
 Date,Description,Amount
@@ -136,8 +139,8 @@ Date,Description,Amount
 ```
 
 Example with invented data: an SMS claims ₹640 and the statement posts ₹620.
-In **More → Statement review**, choose the matching account, select
-**Correct existing expense**, compare the two values, and confirm. The ledger
+In **More → Statement review**, choose the matching account before opening
+the file. Changing accounts clears the preview. Select **Correct existing expense**, compare the two values, and confirm. The ledger
 keeps one ₹620 expense. Importing the same row again does not create a
 duplicate. Use the statement's actual dates; credit card cycles do not always
 align with calendar months.

@@ -16,6 +16,7 @@ class StatementLine {
     this.hdfcLastFour,
     this.smsDeliveryKey,
     this.smsReceivedAt,
+    this.referenceFingerprint,
   });
   final String key, description;
   final DateTime date;
@@ -25,11 +26,16 @@ class StatementLine {
   // stored in the book. The signed amount and bank date scope repeated alerts.
   final String? hdfcLastFour, smsDeliveryKey;
   final DateTime? smsReceivedAt;
+  final String? referenceFingerprint;
 
-  // New statement identities retain the old matching signature at the end.
-  // It is evidence for an ambiguous overlap, not proof of duplication.
-  String? get overlapSignature =>
-      key.startsWith('statement-v2:') ? key.split(':').last : null;
+  bool get hasStatementReference => key.startsWith('statement-v2:reference:');
+
+  // This is evidence for an ambiguous overlap, not proof of duplication.
+  String? get overlapSignature => hasStatementReference
+      ? referenceFingerprint
+      : key.startsWith('statement-v2:file:')
+      ? key.split(':').last
+      : null;
   LedgerTransaction entry(
     String workspace,
     LedgerAccount account,
@@ -74,25 +80,59 @@ List<StatementLine> parseStatement(String extension, Uint8List bytes) {
 }
 
 List<StatementLine> parsePdfText(String text) {
-  List<List<dynamic>> rows;
-  final lines = text
-      .split(RegExp(r'[\r\n]+'))
-      .where((l) => l.trim().isNotEmpty);
-  rows = [
+  const unsupported = FormatException(
+    'This PDF does not have a single clear amount per transaction. '
+    'Use a CSV with Date, Description and signed Amount columns.',
+  );
+  final transaction = RegExp(
+    r'^(\d{4}-\d{2}-\d{2})\s+(.+?)\s+([+-]?[\d,]+(?:\.\d{1,2})?)$',
+  );
+  final amountLike = RegExp(
+    r'(?:^|\s)(?:[+−-][\d,.]+|\d[\d,]*\.\d+|\d{1,3}(?:,\d{2,3})+|'
+    r'(?:₹|INR|Rs\.?)\s*[+−-]?[\d,.]+|\([\d,.]+\)|\d[\d,.]*\s*(?:DR|CR))(?=\s|$)',
+    caseSensitive: false,
+  );
+  final endsInNumber = RegExp(r'(?:^|\s)\d+$');
+  final balanceColumn = RegExp(
+    r'\b(?:debit|credit|withdrawal|deposit|amount)\b.*\bbalance\b|'
+    r'\bbalance\b.*\b(?:debit|credit|withdrawal|deposit|amount)\b|'
+    r'^running\s+balance$',
+    caseSensitive: false,
+  );
+  final rows = <List<dynamic>>[
     ['date', 'description', 'amount'],
   ];
-  for (final line in lines) {
-    final m = RegExp(
-      r'^(\d{4}-\d{2}-\d{2})\s+(.+?)\s+([+-]?[\d,]+(?:\.\d{1,2})?)$',
-    ).firstMatch(line.trim());
+  for (final raw in text.split(RegExp(r'[\r\n]+'))) {
+    final line = raw.trim();
+    if (line.isEmpty) continue;
+    final m = transaction.firstMatch(line);
     if (m != null) {
-      rows.add([m[1], m[2], m[3]]);
-    } else if (RegExp(r'^\d').hasMatch(line.trim())) {
-      throw const FormatException('Unsupported PDF row. Use a CSV statement.');
+      final description = m[2]!;
+      // Extracted text has no reliable column positions. Refuse the whole
+      // preview rather than guess which monetary token was the transaction.
+      if (amountLike.hasMatch(description) ||
+          (!m[3]!.startsWith('+') &&
+              !m[3]!.startsWith('-') &&
+              endsInNumber.hasMatch(description))) {
+        throw unsupported;
+      }
+      rows.add([m[1], description, m[3]]);
+    } else if (RegExp(r'^\d').hasMatch(line) || balanceColumn.hasMatch(line)) {
+      throw unsupported;
     }
   }
   return _parseRows(rows);
 }
+
+String statementFingerprint(DateTime date, String title, int signed) =>
+    base64Url.encode(
+      utf8.encode(
+        jsonEncode([date.toIso8601String().substring(0, 10), title, signed]),
+      ),
+    );
+
+String statementOverlapDigest(String signature) =>
+    base64Url.encode(const DartSha256().hashSync(utf8.encode(signature)).bytes);
 
 List<StatementLine> _parseRows(List<List<dynamic>> rows) {
   if (rows.length < 2) {
@@ -136,9 +176,7 @@ List<StatementLine> _parseRows(List<List<dynamic>> rows) {
         (int.parse(m[2]!) * 100 + int.parse((m[3] ?? '').padRight(2, '0'))) *
         (m[1] == '-' ? -1 : 1);
     if (signed == 0) throw FormatException('Zero amount on row ${i + 2}.');
-    final fingerprint = base64Url.encode(
-      utf8.encode(jsonEncode([raw, title, signed])),
-    );
+    final fingerprint = statementFingerprint(date, title, signed);
     final rawReference = refIndex >= 0 && refIndex < row.length
         ? row[refIndex]?.toString().trim()
         : null;
@@ -164,7 +202,15 @@ List<StatementLine> _parseRows(List<List<dynamic>> rows) {
     final key = reference == null
         ? 'statement-v2:file:$statementHash:$number:$fingerprint'
         : 'statement-v2:reference:${hash(reference)}';
-    lines.add(StatementLine(key, date, title, signed));
+    lines.add(
+      StatementLine(
+        key,
+        date,
+        title,
+        signed,
+        referenceFingerprint: reference == null ? null : fingerprint,
+      ),
+    );
   }
   return lines;
 }

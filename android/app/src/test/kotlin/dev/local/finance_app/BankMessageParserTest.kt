@@ -41,6 +41,19 @@ class BankMessageParserTest {
         )
     }
 
+    @Test fun statusWordsInHdfcPayeeOrVpaDoNotDiscardCompletedTransactions() {
+        assertEquals(
+            BankMessageParser.Candidate("125.50", false, "1234", "25/11/26", "111122223333"),
+            BankMessageParser.parse(outgoing.replace("EXAMPLE SHOP", "Verification Services"), "JX-HDFCBK-T"),
+        )
+        assertEquals(
+            BankMessageParser.Candidate("575.25", true, "5678", "25-11-26", "222233334444"),
+            BankMessageParser.parse(incoming.replace("sample@upi", "failedstudio@upi"), "VM-HDFCBK-S"),
+        )
+        assertNull(BankMessageParser.parse("$outgoing\nPayment failed", "JX-HDFCBK-T"))
+        assertNull(BankMessageParser.parse("OTP 6412. INR 500 credited", "VM-HDFCBK-S"))
+    }
+
     @Test fun ignoresBalanceRemindersAndRejectsAmbiguousHdfcDebits() {
         assertNull(BankMessageParser.parse(outgoing, "unknown"))
         assertNull(BankMessageParser.parse(outgoing.replace("Ref ", "Failed Ref "), "JX-HDFCBK-T"))

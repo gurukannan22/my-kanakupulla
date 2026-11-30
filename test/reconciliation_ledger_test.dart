@@ -142,6 +142,206 @@ void main() {
     },
   );
 
+  test(
+    'both sides of one transfer reconcile independently after reopening',
+    () {
+      final app = _book();
+      final cash = app.accounts.single;
+      const bank = LedgerAccount(
+        id: 'bank-fixture',
+        name: 'Bank fixture',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+      );
+      app.addAccount(bank);
+      final debit = _read(
+        '2026-11-14,Transfer out,-25.00,ref',
+        withId: true,
+      ).single;
+      final credit = _read(
+        '2026-11-14,Transfer in,25.00,ref',
+        withId: true,
+      ).single;
+      final transfer = LedgerTransaction(
+        id: 'transfer-fixture',
+        workspaceId: 'me',
+        title: 'Move between accounts',
+        date: debit.date,
+        kind: TransactionKind.transfer,
+        postings: [Posting(cash.id, -2500), Posting(bank.id, 2500)],
+      );
+      app.addTransaction(transfer);
+      expect(
+        app.matchImportLine(debit, cash, transfer, 'cash.csv', sms: false),
+        isTrue,
+      );
+
+      final reopened = decodeBook(encodeBook(app), 'Fixture');
+      addTearDown(reopened.dispose);
+      final persisted = reopened.transactions.single;
+      expect(reopened.exactImportCandidates(credit, bank, sms: false), [
+        persisted,
+      ]);
+      expect(
+        reopened.matchImportLine(
+          credit,
+          bank,
+          persisted,
+          'bank.csv',
+          sms: false,
+        ),
+        isTrue,
+      );
+      expect(reopened.exactImportCandidates(debit, cash, sms: false), isEmpty);
+      expect(reopened.exactImportCandidates(credit, bank, sms: false), isEmpty);
+      expect(reopened.transactions.single.id, transfer.id);
+      expect(accountBalance(cash, reopened.transactions), -2500);
+      expect(accountBalance(bank, reopened.transactions), 2500);
+    },
+  );
+
+  test('amount correction keeps a manual expense already matched to SMS', () {
+    final app = _book();
+    final cash = app.accounts.single;
+    final row = _read('2026-11-14,Transit,-27.00,ref', withId: true).single;
+    final manual = LedgerTransaction(
+      id: 'manual-expense',
+      workspaceId: 'me',
+      title: 'Transit',
+      date: row.date,
+      category: 'Travel',
+      kind: TransactionKind.expense,
+      postings: [Posting(cash.id, -2500), const Posting('expense', 2500)],
+    );
+    app.addTransaction(manual);
+    final sms = StatementLine('sms-112', row.date, 'Debit', -2500);
+    expect(app.matchImportLine(sms, cash, manual, 'SMS', sms: true), isTrue);
+    final matched = app.transactions.single;
+    expect(app.statementCorrectionCandidates(row, cash), [matched]);
+    expect(
+      app.correctStatementExpense(row, cash, matched, 'statement.csv'),
+      isTrue,
+    );
+    expect(app.transactions.single.id, manual.id);
+    expect(app.transactions.single.amountPaise, 2700);
+    expect(app.transactions.single.category, 'Travel');
+    expect(app.smsRecorded(sms), isTrue);
+    expect(app.statementCorrectionCandidates(row, cash), isEmpty);
+    expect(app.addStatementLine(row, cash, 'renamed.csv'), isFalse);
+  });
+
+  test('reference and unreferenced exports warn in both directions', () {
+    final withId = _read('$_equal,ref', withId: true).single;
+    final anotherRef = _read('$_equal,other-ref', withId: true).single;
+    final withoutId = _read(_equal).single;
+
+    for (final (first, second) in [(withId, withoutId), (withoutId, withId)]) {
+      final app = _book();
+      final account = app.accounts.single;
+      // Use a different ledger description to prove that a matched reference
+      // retains its original statement fingerprint after reopening.
+      final manual = first
+          .entry('me', account, 'manual')
+          .revised(title: 'Unrelated ledger description');
+      final unrelated = LedgerTransaction(
+        id: 'manual-${first.key.hashCode}',
+        workspaceId: 'me',
+        title: manual.title,
+        date: manual.date,
+        kind: manual.kind,
+        postings: manual.postings,
+      );
+      app.addTransaction(unrelated);
+      expect(
+        app.matchImportLine(first, account, unrelated, 'first.csv', sms: false),
+        isTrue,
+      );
+      final reopened = decodeBook(encodeBook(app), 'Fixture');
+      addTearDown(reopened.dispose);
+      expect(reopened.hasStatementOverlap(second, account), isTrue);
+      if (first.hasStatementReference) {
+        expect(reopened.hasStatementOverlap(anotherRef, account), isFalse);
+      }
+    }
+
+    final legacy = _book();
+    final account = legacy.accounts.single;
+    legacy.addTransaction(withId.entry('me', account, 'old.csv'));
+    expect(legacy.hasStatementOverlap(withoutId, account), isTrue);
+  });
+
+  test('deleted import removes its reference evidence and may be re-added', () {
+    final app = _book();
+    final cash = app.accounts.single;
+    final old = _read(
+      '2026-11-14,Refund,25.00,income-ref',
+      withId: true,
+    ).single;
+    final changed = _read(
+      '2026-11-14,Refund,29.00,income-ref',
+      withId: true,
+    ).single;
+    final noId = _read('2026-11-14,Refund,25.00').single;
+    for (final legacy in [true, false]) {
+      if (legacy) {
+        app.addTransaction(old.entry('me', cash, 'old.csv'));
+      } else {
+        expect(app.addStatementLine(old, cash, 'old.csv'), isTrue);
+      }
+      expect(app.hasStatementReferenceConflict(changed, cash), isTrue);
+      expect(app.hasStatementOverlap(noId, cash), isTrue);
+      app.revise(app.transactions.single, null);
+      expect(app.matchedImports, isEmpty);
+      expect(app.hasStatementReferenceConflict(changed, cash), isFalse);
+      expect(app.hasStatementOverlap(noId, cash), isFalse);
+    }
+    expect(app.addStatementLine(changed, cash, 'new.csv'), isTrue);
+    expect(app.hasStatementReferenceConflict(changed, cash), isFalse);
+    expect(app.hasStatementOverlap(noId, cash), isFalse);
+    expect(app.transactions.single.amountPaise, 2900);
+  });
+
+  testWidgets('changed amount under the same bank ID blocks posting', (
+    tester,
+  ) async {
+    final app = _book();
+    final account = app.accounts.single;
+    final original = _read('$_equal,ref', withId: true).single;
+    final changed = _read('2026-11-14,Transit,-29.00,ref', withId: true).single;
+
+    expect(app.addStatementLine(original, account, 'first.csv'), isTrue);
+    // Manual edits should not change the immutable bank amount behind an ID.
+    final existing = app.transactions.single;
+    app.revise(existing, existing.revised(amount: 2900));
+    expect(app.hasStatementReferenceConflict(original, account), isFalse);
+    expect(app.hasStatementReferenceConflict(changed, account), isTrue);
+
+    final reopened = decodeBook(encodeBook(app), 'Fixture');
+    addTearDown(reopened.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppScope(
+          controller: reopened,
+          child: ImportReview(
+            loadStatement: () async =>
+                (lines: [changed], source: 'revised.csv'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Choose statement'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('imported with a different amount'),
+      findsOneWidget,
+    );
+    expect(find.text('Already imported'), findsNothing);
+    expect(find.text('Add as expense'), findsNothing);
+    expect(find.text('Add separately'), findsNothing);
+    expect(reopened.addStatementLine(changed, account, 'revised.csv'), isFalse);
+    expect(reopened.transactions, hasLength(1));
+  });
+
   testWidgets(
     'overlap displays a warning instead of silently suppressing a row',
     (tester) async {

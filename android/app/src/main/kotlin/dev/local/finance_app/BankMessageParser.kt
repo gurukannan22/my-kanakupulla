@@ -27,16 +27,20 @@ internal object BankMessageParser {
     )
 
     fun parse(body: String, sender: String? = null): Candidate? {
-        if (ignored.containsMatchIn(body)) return null
+        val message = body.trim()
         if (sender != null && hdfcSender.matches(sender.trim())) {
             for ((pattern, income) in listOf(hdfcSent to false, hdfcCredit to true)) {
-                val alert = pattern.find(body.trim()) ?: continue
+                val alert = pattern.find(message) ?: continue
+                // The strict template already identifies the payee/VPA.
+                // Those fields are not part of any trailing status message.
+                if (ignored.containsMatchIn(message.substring(alert.range.last + 1))) return null
                 val (amount, lastFour, date, reference) = alert.destructured
                 return Candidate(amount, income, lastFour, date, reference)
             }
             // Other HDFC formats retain generic review support, with no bank
             // routing metadata attached.
         }
+        if (ignored.containsMatchIn(message)) return null
         val forward = after.find(body)
         val backward = before.find(body)
         if (forward != null && backward != null) return null

@@ -19,12 +19,49 @@ class ImportReview extends StatefulWidget {
   State<ImportReview> createState() => _ImportReviewState();
 }
 
+class _StatementPreview {
+  _StatementPreview(
+    this.app,
+    this.accountId,
+    this.source,
+    List<StatementLine> lines,
+  ) : lines = List.unmodifiable(lines);
+
+  final AppController app;
+  final String accountId;
+  final String source;
+  final List<StatementLine> lines;
+}
+
 class _ImportReviewState extends State<ImportReview> {
   List<StatementLine> lines = [];
   String? account, error;
-  String source = '';
+  _StatementPreview? preview;
   bool busy = false;
+  LedgerAccount? _selectedAccount(AppController app) {
+    final accounts = app.repo.accountsFor('me');
+    return account == null
+        ? accounts.where((a) => !a.archived).firstOrNull
+        : accounts.where((a) => a.id == account).firstOrNull;
+  }
+
+  bool _canUsePreview(
+    AppController app,
+    String accountId,
+    _StatementPreview? token,
+  ) =>
+      mounted &&
+      !busy &&
+      token != null &&
+      identical(preview, token) &&
+      identical(AppScope.of(context), app) &&
+      _selectedAccount(app)?.id == accountId;
+
   Future<bool> read() async {
+    if (busy) return false;
+    final app = AppScope.of(context);
+    final selectedId = widget.sms ? null : _selectedAccount(app)?.id;
+    if (!widget.sms && selectedId == null) return false;
     setState(() {
       busy = true;
       error = null;
@@ -33,29 +70,42 @@ class _ImportReviewState extends State<ImportReview> {
     try {
       if (widget.sms) {
         lines = await readSmsCandidates(askPermission: true);
-        if (!mounted) return false;
-        final app = AppScope.of(context);
+        if (!mounted || !identical(AppScope.of(context), app)) return false;
         app.setSmsReview(app.autoSms, lines);
-        source = 'SMS';
       } else {
         final statement = await (widget.loadStatement ?? _pickStatement)();
         if (statement == null || !mounted) return false;
+        if (!identical(AppScope.of(context), app) ||
+            _selectedAccount(app)?.id != selectedId) {
+          preview = null;
+          return false;
+        }
         if (statement.lines.isEmpty) {
+          preview = null;
           error = 'No supported transactions found in this file.';
           return false;
         }
-        lines = statement.lines;
-        source = statement.source;
+        preview = _StatementPreview(
+          app,
+          selectedId!,
+          statement.source,
+          statement.lines,
+        );
       }
-      if (lines.isEmpty) error = 'No supported transactions found.';
+      if (widget.sms && lines.isEmpty) {
+        error = 'No supported transactions found.';
+      }
       return true;
     } on FormatException catch (e) {
+      if (!widget.sms) preview = null;
       error = e.message;
     } on PlatformException catch (e) {
+      if (!widget.sms) preview = null;
       error = e.code == 'denied'
           ? 'SMS access declined. Enter transactions manually or import a statement.'
           : 'This import is unavailable on this device.';
     } catch (_) {
+      if (!widget.sms) preview = null;
       error = 'Unable to read this file. Check the format and try again.';
     } finally {
       if (mounted) setState(() => busy = false);
@@ -93,8 +143,10 @@ class _ImportReviewState extends State<ImportReview> {
     StatementLine line,
     LedgerAccount account,
     List<LedgerTransaction> candidates,
+    String statementSource,
+    _StatementPreview previewToken,
   ) async {
-    final statementSource = source;
+    if (!_canUsePreview(app, account.id, previewToken)) return;
     final record = await showDialog<LedgerTransaction>(
       context: context,
       builder: (context) => SimpleDialog(
@@ -102,7 +154,9 @@ class _ImportReviewState extends State<ImportReview> {
         children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(24, 0, 24, 16),
-            child: Text('Choose the SMS expense for this statement row.'),
+            child: Text(
+              'Choose the expense linked to an SMS alert for this statement row.',
+            ),
           ),
           for (final candidate in candidates)
             SimpleDialogOption(
@@ -116,7 +170,11 @@ class _ImportReviewState extends State<ImportReview> {
         ],
       ),
     );
-    if (record == null || !mounted) return;
+    if (!mounted ||
+        record == null ||
+        !_canUsePreview(app, account.id, previewToken)) {
+      return;
+    }
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -141,7 +199,11 @@ class _ImportReviewState extends State<ImportReview> {
         ],
       ),
     );
-    if (approved != true || !mounted) return;
+    if (!mounted ||
+        approved != true ||
+        !_canUsePreview(app, account.id, previewToken)) {
+      return;
+    }
     final corrected = app.correctStatementExpense(
       line,
       account,
@@ -165,10 +227,20 @@ class _ImportReviewState extends State<ImportReview> {
     final accounts = widget.sms
         ? app.activeAccountsFor('me')
         : app.repo.accountsFor('me');
-    final selectedAccount = account == null
-        ? (widget.sms ? null : accounts.where((a) => !a.archived).firstOrNull)
-        : accounts.where((a) => a.id == account).firstOrNull;
-    final shown = widget.sms ? app.smsCandidates : lines;
+    final selectedAccount = widget.sms
+        ? accounts.where((a) => a.id == account).firstOrNull
+        : _selectedAccount(app);
+    final loaded = preview;
+    final current =
+        loaded != null &&
+            identical(loaded.app, app) &&
+            loaded.accountId == selectedAccount?.id
+        ? loaded
+        : null;
+    final source = current?.source ?? '';
+    final shown = widget.sms
+        ? app.smsCandidates
+        : current?.lines ?? const <StatementLine>[];
     return SubPage(
       eyebrow: 'Personal records',
       title: widget.sms ? 'Review bank messages' : 'Review a statement',
@@ -199,7 +271,15 @@ class _ImportReviewState extends State<ImportReview> {
                 ),
               ),
           ],
-          onChanged: busy ? null : (v) => setState(() => account = v),
+          onChanged: busy
+              ? null
+              : (v) => setState(() {
+                  if (!widget.sms && v != selectedAccount?.id) {
+                    preview = null;
+                    error = null;
+                  }
+                  account = v;
+                }),
         ),
         const SizedBox(height: 8),
         if (!widget.sms && selectedAccount == null)
@@ -236,7 +316,7 @@ class _ImportReviewState extends State<ImportReview> {
             liveRegion: true,
             child: Notice(error!, tone: K.noticeWarn),
           ),
-        if (!widget.sms && source.isNotEmpty) ...[
+        if (!widget.sms && current != null) ...[
           const SizedBox(height: 14),
           SectionTitle(
             'Statement preview',
@@ -307,6 +387,9 @@ class _ImportReviewState extends State<ImportReview> {
                   selected,
                   widget.sms ? 'SMS' : source,
                 );
+                final referenceConflict =
+                    !widget.sms &&
+                    app.hasStatementReferenceConflict(line, selected);
                 final exact = seenSms || app.hasImportedRecord(tx.id);
                 final corrections = widget.sms || exact
                     ? const <LedgerTransaction>[]
@@ -337,7 +420,12 @@ class _ImportReviewState extends State<ImportReview> {
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: exact
+                        child: referenceConflict
+                            ? Text(
+                                'Transaction ID already imported with a different amount. No changes made.',
+                                style: K.small,
+                              )
+                            : exact
                             ? Text('Already imported', style: K.small)
                             : Wrap(
                                 spacing: 6,
@@ -348,6 +436,14 @@ class _ImportReviewState extends State<ImportReview> {
                                       onPressed: busy
                                           ? null
                                           : () async {
+                                              if (!widget.sms &&
+                                                  !_canUsePreview(
+                                                    app,
+                                                    selected.id,
+                                                    current,
+                                                  )) {
+                                                return;
+                                              }
                                               final chosen =
                                                   await showDialog<String>(
                                                     context: context,
@@ -375,7 +471,13 @@ class _ImportReviewState extends State<ImportReview> {
                                                   .where((e) => e.id == chosen)
                                                   .firstOrNull;
                                               if (match != null &&
-                                                  context.mounted) {
+                                                  context.mounted &&
+                                                  (widget.sms ||
+                                                      _canUsePreview(
+                                                        app,
+                                                        selected.id,
+                                                        current,
+                                                      ))) {
                                                 final linked = app
                                                     .matchImportLine(
                                                       line,
@@ -411,6 +513,8 @@ class _ImportReviewState extends State<ImportReview> {
                                               line,
                                               selected,
                                               corrections,
+                                              source,
+                                              current!,
                                             ),
                                       child: const Text(
                                         'Correct existing expense',
@@ -420,6 +524,14 @@ class _ImportReviewState extends State<ImportReview> {
                                     onPressed: busy
                                         ? null
                                         : () async {
+                                            if (!widget.sms &&
+                                                !_canUsePreview(
+                                                  app,
+                                                  selected.id,
+                                                  current,
+                                                )) {
+                                              return;
+                                            }
                                             if (overlap) {
                                               final confirmed =
                                                   await showDialog<bool>(
@@ -464,10 +576,16 @@ class _ImportReviewState extends State<ImportReview> {
                                             }
                                             if (widget.sms) {
                                               app.addSmsLine(line, selected);
-                                            } else if (!app.hasImportedRecord(
-                                              tx.id,
+                                            } else if (_canUsePreview(
+                                              app,
+                                              selected.id,
+                                              current,
                                             )) {
-                                              app.addTransaction(tx);
+                                              app.addStatementLine(
+                                                line,
+                                                selected,
+                                                source,
+                                              );
                                             }
                                           },
                                     child: Text(
