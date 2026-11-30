@@ -33,15 +33,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Future<void> _openFilters() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final accounts = AppScope.of(context).accounts;
     var accountFilter = accounts.any((a) => a.id == account) ? account : null;
     var dates = range;
+    var review = _reviewOnly;
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (context) {
-        var review = _reviewOnly;
         return StatefulBuilder(
           builder: (context, setSheet) => SafeArea(
             child: SingleChildScrollView(
@@ -51,6 +52,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text('Filters', style: K.h2),
+                  const SizedBox(height: 14),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Account'),
@@ -81,7 +83,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     ),
                     trailing: IconButton(
                       tooltip: 'Clear dates',
-                      onPressed: () => setSheet(() => dates = null),
+                      onPressed: dates == null
+                          ? null
+                          : () => setSheet(() => dates = null),
                       icon: const Icon(Icons.clear),
                     ),
                     onTap: () async {
@@ -134,12 +138,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final q = _query.trim().toLowerCase();
+    final filteredAccount = app.accounts
+        .where((a) => a.id == account)
+        .firstOrNull;
     final list = app.transactions.where((t) {
       if (_kind != 'All' && recordTypeLabel(t) != _kind) return false;
       if (_reviewOnly && t.status != RecordStatus.needsReview) return false;
-      if (account != null &&
-          app.accounts.any((a) => a.id == account) &&
-          !t.postings.any((p) => p.accountId == account)) {
+      if (filteredAccount != null &&
+          !t.postings.any((p) => p.accountId == filteredAccount.id)) {
         return false;
       }
       final date = DateUtils.dateOnly(t.date);
@@ -181,15 +187,25 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             final search = TextField(
               controller: _search,
               onChanged: (v) => setState(() => _query = v),
-              decoration: const InputDecoration(
-                hintText: 'Search transactions',
-                prefixIcon: Icon(Icons.search_rounded, size: 20),
+              decoration: InputDecoration(
+                labelText: 'Search transactions',
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () => setState(() {
+                          _search.clear();
+                          _query = '';
+                        }),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
                 isDense: true,
               ),
             );
             final count =
                 (_reviewOnly ? 1 : 0) +
-                (account != null ? 1 : 0) +
+                (filteredAccount != null ? 1 : 0) +
                 (range != null ? 1 : 0);
             final filters = OutlinedButton.icon(
               onPressed: _openFilters,
@@ -219,14 +235,46 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             );
           },
         ),
+        if (filteredAccount != null || range != null || _reviewOnly) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              if (filteredAccount != null)
+                InputChip(
+                  label: Text(
+                    filteredAccount.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  deleteButtonTooltipMessage: 'Remove account filter',
+                  onDeleted: () => setState(() => account = null),
+                ),
+              if (range case final dates?)
+                InputChip(
+                  label: Text(
+                    '${dayMonth(dates.start)} – ${dayMonth(dates.end)}',
+                  ),
+                  deleteButtonTooltipMessage: 'Remove date filter',
+                  onDeleted: () => setState(() => range = null),
+                ),
+              if (_reviewOnly)
+                InputChip(
+                  label: const Text('Needs review'),
+                  deleteButtonTooltipMessage: 'Remove needs review filter',
+                  onDeleted: () => setState(() => _reviewOnly = false),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
           runSpacing: 4,
           children: [
             Text(
-              '${list.length} transaction${list.length == 1 ? '' : 's'} · '
-              '${range == null ? 'All dates' : '${dayMonth(range!.start)} – ${dayMonth(range!.end)}'}',
+              '${list.length} transaction${list.length == 1 ? '' : 's'}',
               style: K.label,
             ),
             Text('Amounts in INR', style: K.small),
@@ -253,7 +301,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                             context: context,
                             builder: (c) => AlertDialog(
                               title: const Text('Assign category'),
+                              scrollable: true,
                               content: TextField(
+                                decoration: const InputDecoration(
+                                  labelText: 'Category',
+                                ),
+                                textCapitalization:
+                                    TextCapitalization.sentences,
                                 onChanged: (s) => category = s.trim(),
                               ),
                               actions: [

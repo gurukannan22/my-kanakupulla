@@ -92,8 +92,10 @@ class HomeScreen extends StatelessWidget {
         const SizedBox(height: 12),
         _QuickPills(onSpending: () => onTab(1)),
         const SizedBox(height: 18),
-        if (!app.hiddenSections.contains('Net worth')) const NetWorthCard(),
-        const SizedBox(height: 14),
+        if (!app.hiddenSections.contains('Net worth')) ...[
+          const NetWorthCard(),
+          const SizedBox(height: 14),
+        ],
         if (!app.hiddenSections.contains('Monthly summary')) const MonthCard(),
         _UpcomingBillsCard(),
         if (review > 0) ...[
@@ -173,15 +175,7 @@ class HomeScreen extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    const Eyebrow('Latest activity'),
-                    Text(monthYear(app.month), style: K.small),
-                  ],
-                ),
+                child: const Eyebrow('Latest activity'),
               ),
               for (final t in tx.take(5)) TxRow(t),
               TextButton.icon(
@@ -196,15 +190,15 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 30),
-        if (!app.hiddenSections.contains('Spending breakdown'))
+        if (!app.hiddenSections.contains('Spending breakdown')) ...[
+          const SizedBox(height: 30),
           const SectionTitle(
             'Where it went',
             subtitle: 'Your share of this month’s spending.',
           ),
-        const SizedBox(height: 14),
-        if (!app.hiddenSections.contains('Spending breakdown'))
+          const SizedBox(height: 14),
           const SpendingCard(),
+        ],
         const SizedBox(height: 28),
         const DemoFooter(),
       ],
@@ -592,10 +586,11 @@ class SpendingCard extends StatelessWidget {
         ifAbsent: () => (shares[t] ?? 0),
       );
     }
+    final net = byCategory.values.fold<int>(0, (sum, amount) => sum + amount);
     final entries = byCategory.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final total = entries.fold<int>(0, (s, e) => s + e.value);
-    if (total == 0) {
+    final sliceTotal = entries.fold<int>(0, (sum, e) => sum + e.value);
+    if (byCategory.isEmpty) {
       return const EmptyState(
         title: 'Nothing spent yet',
         message: 'Expenses you add this month will show up here.',
@@ -606,7 +601,7 @@ class SpendingCard extends StatelessWidget {
         : [
             ...entries.take(4),
             MapEntry(
-              'Other',
+              'Other categories',
               entries.skip(4).fold<int>(0, (s, e) => s + e.value),
             ),
           ];
@@ -618,94 +613,140 @@ class SpendingCard extends StatelessWidget {
               t.date.year == prevMonth.year &&
               t.date.month == prevMonth.month,
         )
-        .fold<int>(0, (s, t) => s + (shares[t] ?? 0));
-    final deltaPct = prevTotal <= 0
+        .fold<int>(0, (sum, t) => sum + (shares[t] ?? 0));
+    final deltaPct = !app.showBalance || prevTotal <= 0
         ? null
-        : ((total - prevTotal) * 100 / prevTotal).round();
-    final colors = [for (final e in topEntries) categoryTone(e.key).fg];
-    return KCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (deltaPct != null) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        : ((net - prevTotal) * 100 / prevTotal).round();
+    const palette = [
+      Color(0xff3b6c54),
+      Color(0xff557a9a),
+      Color(0xffa67648),
+      Color(0xff80668f),
+      Color(0xff82934f),
+    ];
+    final colors = palette.take(topEntries.length).toList();
+
+    final legend = Column(
+      children: [
+        for (final (i, entry) in topEntries.indexed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('EXPENSES STRUCTURE', style: K.eyebrow),
-                Text(
-                  '${deltaPct >= 0 ? '+' : ''}$deltaPct% vs prior month',
-                  style: K.small.copyWith(
-                    color: deltaPct > 0 ? K.destructive : K.positive,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-          ],
-          Row(
-            children: [
-              Semantics(
-                label: 'Spending by category, total ${money(total)}',
-                child: SizedBox(
-                  width: 112,
-                  height: 112,
-                  child: CustomPaint(
-                    painter: _DonutPainter([
-                      for (final e in topEntries) e.value / total,
-                    ], colors),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('Total', style: K.small),
-                          Text(
-                            app.showBalance ? money(total) : '₹ ••••',
-                            style: K.title,
-                          ),
-                        ],
-                      ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: colors[i],
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 18),
-              Expanded(
-                child: Column(
-                  children: [
-                    for (final (i, e) in topEntries.indexed)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: colors[i],
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                e.key.isEmpty ? 'Other' : e.key,
-                                style: K.label.copyWith(color: K.text),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            Text(
-                              '${(e.value * 100 / total).round()}%',
-                              style: K.small,
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    entry.key.isEmpty ? 'Other' : entry.key,
+                    style: K.label.copyWith(color: K.text),
+                  ),
                 ),
+                const SizedBox(width: 10),
+                Text(
+                  '${(entry.value * 100 / sliceTotal).round()}%',
+                  style: K.small,
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+    final chart = ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: 104,
+        child: CustomPaint(
+          painter: _DonutPainter([
+            for (final entry in topEntries) entry.value / sliceTotal,
+          ], colors),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+    return KCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AdaptivePair(
+            primary: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Eyebrow('Net spending'),
+                const SizedBox(height: 4),
+                MoneyLabel(
+                  app.showBalance ? money(net, showPaise: true) : '₹ ••••',
+                  style: K.h2,
+                ),
+              ],
+            ),
+            secondary: deltaPct == null
+                ? const SizedBox.shrink()
+                : Text(
+                    '${deltaPct > 0
+                        ? '+'
+                        : deltaPct < 0
+                        ? '−'
+                        : ''}'
+                    '${deltaPct.abs()}% vs prior month',
+                    style: K.small.copyWith(
+                      color: deltaPct > 0
+                          ? K.destructive
+                          : deltaPct < 0
+                          ? K.positive
+                          : K.muted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 12),
+          if (topEntries.isEmpty)
+            Text(
+              net < 0
+                  ? 'Refunds exceeded spending this month.'
+                  : 'No net spending to chart this month.',
+              style: K.small,
+            )
+          else ...[
+            LayoutBuilder(
+              builder: (context, limits) {
+                if (limits.maxWidth < 300 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 19) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(child: chart),
+                      const SizedBox(height: 10),
+                      legend,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    chart,
+                    const SizedBox(width: 16),
+                    Expanded(child: legend),
+                  ],
+                );
+              },
+            ),
+            if (net != sliceTotal) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Refunds reduce the total. Only categories with net spending are charted.',
+                style: K.small,
               ),
             ],
-          ),
+          ],
         ],
       ),
     );
@@ -919,51 +960,46 @@ class _QuickPills extends StatelessWidget {
       onPressed: onTap,
     );
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          pill(
-            Icons.handshake_outlined,
-            'Debts',
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const DebtsScreen()),
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        pill(
+          Icons.handshake_outlined,
+          'Debts',
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const DebtsScreen()),
+          ),
+        ),
+        pill(Icons.pie_chart_outline, 'Spending', onSpending),
+        pill(
+          Icons.event_repeat_outlined,
+          'Planned',
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const PlannerScreen(PlanType.bill),
             ),
           ),
-          const SizedBox(width: 8),
-          pill(Icons.pie_chart_outline, 'Spending', onSpending),
-          const SizedBox(width: 8),
-          pill(
-            Icons.event_repeat_outlined,
-            'Planned',
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const PlannerScreen(PlanType.bill),
-              ),
-            ),
+        ),
+        pill(
+          Icons.account_balance_wallet_outlined,
+          'Budgets',
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const BudgetsScreen()),
           ),
-          const SizedBox(width: 8),
-          pill(
-            Icons.account_balance_wallet_outlined,
-            'Budgets',
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const BudgetsScreen()),
-            ),
+        ),
+        pill(
+          Icons.insights_outlined,
+          'Reports',
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const ReportsScreen()),
           ),
-          const SizedBox(width: 8),
-          pill(
-            Icons.insights_outlined,
-            'Reports',
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ReportsScreen()),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

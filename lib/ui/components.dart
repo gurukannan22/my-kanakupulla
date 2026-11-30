@@ -14,6 +14,7 @@ String signedAmount(LedgerTransaction t) {
   if (adjustment != null) {
     return money(adjustment, signed: true, showPaise: true);
   }
+  if (t.refundOf != null) return money(t.amountPaise, signed: true);
   return switch (t.kind) {
     TransactionKind.income => money(t.amountPaise, signed: true),
     TransactionKind.expense => money(t.postings.isEmpty ? 0 : -t.amountPaise),
@@ -31,6 +32,7 @@ class TxRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final shared = t.visibility == Visibility.shared;
     final review = t.status == RecordStatus.needsReview;
+    final refund = t.refundOf != null;
     final amount = AppScope.of(context).showBalance
         ? signedAmount(t)
         : '₹ ••••';
@@ -59,33 +61,37 @@ class TxRow extends StatelessWidget {
                     Text(
                       t.title,
                       style: K.bodyStrong,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 3),
-                    Row(
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 3,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Flexible(
-                          child: Text(
-                            '${t.category.isEmpty ? recordTypeLabel(t) : t.category} · ',
-                            style: K.small,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Icon(
-                          shared ? Icons.group_outlined : Icons.lock_outline,
-                          size: 11,
-                          color: K.faint,
-                        ),
-                        const SizedBox(width: 3),
-                        Flexible(
-                          child: Text(
-                            shared ? 'Shared' : 'Only you',
-                            style: K.small,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        if (t.category.isNotEmpty &&
+                            t.category.trim().toLowerCase() !=
+                                t.title.trim().toLowerCase())
+                          Text(t.category, style: K.small),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              shared
+                                  ? Icons.group_outlined
+                                  : Icons.lock_outline,
+                              size: 11,
+                              color: K.muted,
+                            ),
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                shared ? 'Shared' : 'Only you',
+                                style: K.small.copyWith(color: K.muted),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -98,14 +104,18 @@ class TxRow extends StatelessWidget {
                     MoneyLabel(
                       amount,
                       style: K.amount.copyWith(
-                        color: t.kind == TransactionKind.income
+                        color: refund || t.kind == TransactionKind.income
                             ? K.positive
                             : K.text,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      review ? 'Needs review' : recordTypeLabel(t),
+                      review
+                          ? 'Needs review'
+                          : refund
+                          ? 'Refund'
+                          : recordTypeLabel(t),
                       style: review
                           ? K.small.copyWith(color: K.badgeAmber.fg)
                           : K.small,
@@ -156,7 +166,9 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
                 signedAmount(t),
                 style: K.metric.copyWith(
                   fontSize: 30,
-                  color: t.kind == TransactionKind.income ? K.positive : K.text,
+                  color: t.refundOf != null || t.kind == TransactionKind.income
+                      ? K.positive
+                      : K.text,
                 ),
               ),
             ),

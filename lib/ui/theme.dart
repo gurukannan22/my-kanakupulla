@@ -16,7 +16,7 @@ abstract final class K {
   static const canvas = Color(0xfff7f8f5);
   static const surface = Color(0xffffffff);
   static const text = Color(0xff202a25);
-  static const muted = Color(0xff778078);
+  static const muted = Color(0xff616f64);
   static const faint = Color(0xff98a08f);
   static const green = Color(0xff245c43);
   static const button = Color(0xff285f45);
@@ -26,7 +26,7 @@ abstract final class K {
   static const sageBg = Color(0xffedf3e9);
   static const soft = Color(0xfff8f9f6);
   static const hover = Color(0xfff2f5ee);
-  static const eyebrowColor = Color(0xff7b8979);
+  static const eyebrowColor = Color(0xff5b6c5c);
   static const accentDot = Color(0xff78965c);
   static const destructive = Color(0xffa44742);
   static const netWorth = Color(0xff244f3c);
@@ -70,7 +70,7 @@ abstract final class K {
   static final title = _s(14, FontWeight(550));
   static final body = _s(14, FontWeight.w400, height: 1.45, color: muted);
   static final bodyStrong = _s(14, FontWeight.w500);
-  static final small = _s(11.5, FontWeight.w400, color: faint);
+  static final small = _s(11.5, FontWeight.w400, color: muted);
   static final label = _s(12, FontWeight.w500, color: muted);
   static final eyebrow = _s(
     10.5,
@@ -154,7 +154,7 @@ ThemeData buildTheme() {
       filled: true,
       fillColor: K.surface,
       labelStyle: K.label,
-      hintStyle: K.label.copyWith(color: K.faint),
+      hintStyle: K.label,
       border: field(K.border),
       enabledBorder: field(const Color(0xffdce3d8)),
       focusedBorder: field(K.green, 1.5),

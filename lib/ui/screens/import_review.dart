@@ -321,7 +321,8 @@ class _ImportReviewState extends State<ImportReview> {
           SectionTitle(
             'Statement preview',
             subtitle:
-                '$source · ${shown.length} row${shown.length == 1 ? '' : 's'}. Nothing is added until you approve or match it.',
+                '$source · ${shown.length} row${shown.length == 1 ? '' : 's'}'
+                '\nAccount: ${selectedAccount!.name}',
           ),
         ],
         if (widget.sms)

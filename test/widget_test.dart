@@ -1,4 +1,5 @@
 import 'package:finance_app/main.dart';
+import 'package:finance_app/ui/components.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:finance_app/ui/widgets.dart';
 import 'package:flutter/material.dart';
@@ -141,6 +142,9 @@ void main() {
   testWidgets('pairing opens Together; either person can leave', (
     tester,
   ) async {
+    final privateGroceries = find.byWidgetPredicate(
+      (widget) => widget is TxRow && widget.t.title == 'Groceries',
+    );
     await _start(tester);
     await _tab(tester, 'More');
     await _tapText(tester, 'Couple mode');
@@ -160,7 +164,7 @@ void main() {
     expect(find.textContaining('Together shows shared'), findsOneWidget);
     await _tab(tester, 'Activity');
     expect(find.text('Weekly groceries'), findsOneWidget);
-    expect(find.text('Groceries'), findsNothing);
+    expect(privateGroceries, findsNothing);
 
     await _tab(tester, 'More');
     await _tapText(tester, 'Couple mode');
@@ -173,7 +177,7 @@ void main() {
     await _tab(tester, 'Activity');
     expect(_workspaceSwitch, findsNothing);
     expect(find.text('Weekly groceries'), findsNothing);
-    expect(find.text('Groceries'), findsOneWidget);
+    expect(privateGroceries, findsOneWidget);
   });
 
   testWidgets('entering a partner code validates, then links', (tester) async {
