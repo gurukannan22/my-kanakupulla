@@ -22,7 +22,7 @@ abstract final class K {
   static const glassRim = Color(0xe6ffffff);
   static const text = Color(0xff131c18);
   static const muted = Color(0xff5a6860);
-  static const faint = Color(0xff8e9992);
+  static const faint = Color(0xff5e6c64);
   static const green = Color(0xff1c5f42);
   static const button = Color(0xff1d6445);
   static const positive = Color(0xff267349);
@@ -36,20 +36,20 @@ abstract final class K {
   static const destructive = Color(0xffb53d38);
   static const netWorth = Color(0xff194735);
   static const navActive = Color(0xff1d6445);
-  static const navInactive = Color(0xff86928b);
+  static const navInactive = Color(0xff5b6961);
 
   static const sage = Tone(Color(0xffeaf3ec), Color(0xff2d6245));
-  static const peach = Tone(Color(0xfffaf0e6), Color(0xffa86f44));
-  static const lilac = Tone(Color(0xfff2edf8), Color(0xff7e6399));
+  static const peach = Tone(Color(0xfffaf0e6), Color(0xff8a552f));
+  static const lilac = Tone(Color(0xfff2edf8), Color(0xff6b5085));
   static const blue = Tone(Color(0xffeaf1f8), Color(0xff4a7299));
-  static const sand = Tone(Color(0xfff6f0e1), Color(0xff997e42));
+  static const sand = Tone(Color(0xfff6f0e1), Color(0xff79602b));
 
   static const badgeGreen = Tone(Color(0xffe6f4ea), Color(0xff256442));
   static const badgeAmber = Tone(Color(0xfffcf1dc), Color(0xff8b5a27));
   static const badgeRed = Tone(Color(0xfffdeceb), Color(0xffa73e3e));
 
   static const notice = Tone(Color(0xffeaf2ec), Color(0xff42614d));
-  static const noticeWarn = Tone(Color(0xfffcf3e3), Color(0xff856338));
+  static const noticeWarn = Tone(Color(0xfffcf3e3), Color(0xff78552b));
 
   static const pad = 18.0;
   static const radius = 22.0;
@@ -78,7 +78,7 @@ abstract final class K {
   static final small = _s(11.5, FontWeight.w400, color: muted);
   static final label = _s(12, FontWeight.w500, color: muted);
   static final eyebrow = _s(
-    10.5,
+    11,
     FontWeight.w700,
     tracking: 1.6,
     color: eyebrowColor,
@@ -134,7 +134,7 @@ ThemeData buildTheme() {
       style: FilledButton.styleFrom(
         backgroundColor: K.button,
         foregroundColor: Colors.white,
-        minimumSize: const Size(0, 46),
+        minimumSize: const Size(0, 48),
         textStyle: buttonText,
         shape: buttonShape,
       ),
@@ -143,7 +143,7 @@ ThemeData buildTheme() {
       style: OutlinedButton.styleFrom(
         foregroundColor: K.text,
         backgroundColor: K.surface,
-        minimumSize: const Size(0, 46),
+        minimumSize: const Size(0, 48),
         side: const BorderSide(color: Color(0xffdce3d8)),
         textStyle: buttonText,
         shape: buttonShape,

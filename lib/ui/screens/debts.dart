@@ -92,6 +92,7 @@ class DebtsScreen extends StatelessWidget {
                     trailing: dueDate == null
                         ? const Icon(Icons.calendar_today_outlined, size: 18)
                         : IconButton(
+                            tooltip: 'Clear due date',
                             icon: const Icon(Icons.clear, size: 18),
                             onPressed: () => setState(() => dueDate = null),
                           ),

@@ -587,7 +587,10 @@ class _BottomNav extends StatelessWidget {
                                 ],
                               ),
                               child: InkWell(
-                                onTap: onAdd,
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  onAdd();
+                                },
                                 borderRadius: BorderRadius.circular(99),
                                 child: const SizedBox(
                                   width: 48,

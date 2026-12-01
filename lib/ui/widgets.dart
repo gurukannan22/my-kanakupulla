@@ -581,9 +581,14 @@ class Segmented<T> extends StatelessWidget {
                   selected: e.key == value,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => onChanged(e.key),
+                    onTap: () {
+                      if (e.key != value) HapticFeedback.selectionClick();
+                      onChanged(e.key);
+                    },
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
                       constraints: const BoxConstraints(minHeight: 48),
                       padding: const EdgeInsets.symmetric(
@@ -659,9 +664,14 @@ class ChipRow extends StatelessWidget {
               selected: o == selected,
               child: InkWell(
                 borderRadius: BorderRadius.circular(99),
-                onTap: () => onSelected(o),
+                onTap: () {
+                  if (o != selected) HapticFeedback.selectionClick();
+                  onSelected(o);
+                },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
                   curve: Curves.easeOut,
                   constraints: const BoxConstraints(minHeight: 48),
                   padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -849,7 +859,7 @@ class MenuRow extends StatelessWidget {
                   ? const SizedBox()
                   : const Icon(
                       Icons.chevron_right_rounded,
-                      color: Color(0xffa4ae9a),
+                      color: K.faint,
                     )),
         ],
       ),

@@ -2,6 +2,7 @@ import '../../domain/money.dart';
 export '../../domain/money.dart' show parseRupees;
 
 import 'package:flutter/material.dart' hide Split, Visibility;
+import 'package:flutter/services.dart';
 
 import '../../app_state.dart';
 import '../../domain/ledger.dart';
@@ -293,6 +294,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
         postings: postings,
       ),
     );
+    HapticFeedback.mediumImpact();
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
     messenger.showSnackBar(
@@ -385,6 +387,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
       body: Form(
         key: _form,
         child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
           children: [
             PageHeading(

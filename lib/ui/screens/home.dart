@@ -350,7 +350,7 @@ class NetWorthCard extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final labelWidth =
-                      MediaQuery.textScalerOf(context).scale(9.5) * 3.5;
+                      MediaQuery.textScalerOf(context).scale(11) * 3.5;
                   final labels =
                       constraints.maxWidth >= labelWidth * months.length
                       ? months
@@ -362,8 +362,8 @@ class NetWorthCard extends StatelessWidget {
                         Text(
                           label,
                           style: const TextStyle(
-                            fontSize: 9.5,
-                            letterSpacing: .8,
+                            fontSize: 11,
+                            letterSpacing: .6,
                             color: Color(0xffa3b89b),
                           ),
                         ),

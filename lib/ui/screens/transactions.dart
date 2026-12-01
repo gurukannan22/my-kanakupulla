@@ -224,6 +224,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       list.sort((a, b) => a.date.compareTo(b.date));
     }
     return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),

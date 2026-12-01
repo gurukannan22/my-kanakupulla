@@ -71,6 +71,7 @@ class _RecordEditorState extends State<RecordEditor> {
       body: Form(
         key: form,
         child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(20),
           children: [
             TextFormField(
