@@ -34,6 +34,8 @@ class LedgerAccount {
   final bool archived;
   final AccountKind kind;
   final Visibility visibility;
+  bool get isFinancialAccount =>
+      kind == AccountKind.asset || kind == AccountKind.liability;
 
   /// Signed opening balance: assets positive, liabilities negative.
   final int openingPaise;

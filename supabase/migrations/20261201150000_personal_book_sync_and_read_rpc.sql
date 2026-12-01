@@ -64,7 +64,7 @@ alter table public.personal_book_meta enable row level security;
 revoke all on public.personal_book_meta from public, anon, authenticated;
 grant select,
   insert(workspace_id, visible, lock_enabled, auto_sms, profile_name, hidden_sections, matched_imports),
-  update(visible, lock_enabled, auto_sms, profile_name, hidden_sections, matched_imports),
+  update(visible, lock_enabled, auto_sms, profile_name, hidden_sections, matched_imports, updated_at),
   delete on public.personal_book_meta to authenticated;
 
 create policy active_personal_meta_workspace on public.personal_book_meta

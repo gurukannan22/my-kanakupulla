@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../domain/account_credit.dart';
 import '../../domain/money.dart';
+import '../date_fields.dart';
 import '../theme.dart';
 
 /// An unsaved form draft; caller commits it only after successful validation.
@@ -61,21 +62,12 @@ class CardFields extends StatelessWidget {
         onChanged: (value) => draft.providerBank = value,
       ),
       const SizedBox(height: 12),
-      DropdownButtonFormField<int>(
-        initialValue: draft.billingDay ?? 0,
-        isExpanded: true,
-        menuMaxHeight: 320,
-        decoration: const InputDecoration(
-          labelText: 'Billing cycle day',
-          helperText: 'Day of the month your statement is issued',
-          helperMaxLines: 2,
-        ),
-        items: [
-          const DropdownMenuItem(value: 0, child: Text('Not set')),
-          for (var day = 1; day <= 31; day++)
-            DropdownMenuItem(value: day, child: Text(day.toString())),
-        ],
-        onChanged: (day) => draft.billingDay = day == 0 ? null : day,
+      BillingDayField(
+        value: draft.billingDay,
+        onSelected: (value) {
+          draft.billingDay = value;
+          onChanged();
+        },
       ),
       const SizedBox(height: 12),
       TextFormField(
@@ -147,53 +139,21 @@ class CardFields extends StatelessWidget {
             : null,
       ),
       const SizedBox(height: 8),
-      _dateField(
-        context,
+      CalendarDateField(
         label: 'Next payment due',
         value: draft.due,
-        onSelected: (value) => draft.due = value,
+        onSelected: (value) {
+          draft.due = value;
+          onChanged();
+        },
+        onClear: () {
+          draft.due = null;
+          onChanged();
+        },
+        clearTooltip: 'Clear payment due date',
       ),
     ],
   );
-
-  Widget _dateField(
-    BuildContext context, {
-    required String label,
-    required DateTime? value,
-    required ValueChanged<DateTime?> onSelected,
-  }) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(label),
-      subtitle: Text(
-        value == null
-            ? 'Not set'
-            : MaterialLocalizations.of(context).formatMediumDate(value),
-      ),
-      onTap: () async {
-        final date = value ?? DateTime.now();
-        final selected = await showDatePicker(
-          context: context,
-          initialDate: date,
-          firstDate: date.isBefore(DateTime(1900)) ? date : DateTime(1900),
-          lastDate: date.isAfter(DateTime(2200)) ? date : DateTime(2200),
-        );
-        if (selected == null || !context.mounted) return;
-        onSelected(selected);
-        onChanged();
-      },
-      trailing: value == null
-          ? const Icon(Icons.calendar_today_outlined)
-          : IconButton(
-              tooltip: 'Clear payment due date',
-              onPressed: () {
-                onSelected(null);
-                onChanged();
-              },
-              icon: const Icon(Icons.clear),
-            ),
-    );
-  }
 }
 
 class _IndianAmountFormatter extends TextInputFormatter {

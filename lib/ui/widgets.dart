@@ -1,80 +1,27 @@
-import 'dart:ui';
-
 import '../app_state.dart';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/ledger.dart';
 import 'theme.dart';
 
-/// Atmospheric Apple Liquid Glass canvas backdrop so translucent cards and bars
-/// subtly refract soft pearl, mint, and sky tones.
+/// A quiet grouped background. Content, rather than background gradients,
+/// provides the hierarchy; only floating navigation needs live glass.
 class LiquidBackdrop extends StatelessWidget {
   const LiquidBackdrop({super.key, required this.child});
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0xffeaf4ee),
-          Color(0xfff4f7f5),
-          Color(0xffeef3f7),
-        ],
-      ),
-    ),
-    child: Stack(
-      fit: StackFit.passthrough,
-      children: [
-        Positioned(
-          top: -80,
-          right: -60,
-          child: IgnorePointer(
-            child: Container(
-              width: 260,
-              height: 260,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xff9cd6b5).withValues(alpha: 0.24),
-                    const Color(0xff9cd6b5).withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          top: 220,
-          left: -90,
-          child: IgnorePointer(
-            child: Container(
-              width: 240,
-              height: 240,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xffa9c8e8).withValues(alpha: 0.20),
-                    const Color(0xffa9c8e8).withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        child,
-      ],
-    ),
-  );
+  Widget build(BuildContext context) => Material(color: K.canvas, child: child);
 }
 
-/// Instant Apple-style pointer-down press feedback (0.97 scale, reduced-motion safe).
+const _controlSpring = SpringDescription(mass: 1, stiffness: 500, damping: 39);
+const _controlTolerance = Tolerance(distance: .0005, velocity: .008);
+
+/// Press feedback uses a damped spring and never runs under Reduce Motion.
 class GlassPress extends StatefulWidget {
   const GlassPress({
     super.key,
@@ -90,42 +37,81 @@ class GlassPress extends StatefulWidget {
   State<GlassPress> createState() => _GlassPressState();
 }
 
-class _GlassPressState extends State<GlassPress> {
+class _GlassPressState extends State<GlassPress>
+    with SingleTickerProviderStateMixin {
+  late final _scale = AnimationController.unbounded(vsync: this, value: 1);
   bool _pressed = false;
 
-  void _setPressed(bool v) {
-    if (widget.onTap == null || _pressed == v) return;
-    setState(() => _pressed = v);
+  void _setPressed(bool value) {
+    if (widget.onTap == null || value == _pressed) return;
+    _pressed = value;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scale.value = 1;
+      return;
+    }
+    _scale.animateWith(
+      SpringSimulation(
+        _controlSpring,
+        _scale.value,
+        value ? .975 : 1,
+        _scale.velocity,
+        tolerance: _controlTolerance,
+      ),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _scale.value = 1;
+  }
+
+  @override
+  void dispose() {
+    _scale.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.onTap == null) return widget.child;
-    final reduced = MediaQuery.disableAnimationsOf(context);
+    final action = widget.onTap;
+    if (action == null) return widget.child;
     return Listener(
       onPointerDown: (_) => _setPressed(true),
       onPointerUp: (_) => _setPressed(false),
       onPointerCancel: (_) => _setPressed(false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () {
-          if (widget.haptic) HapticFeedback.selectionClick();
-          widget.onTap?.call();
-        },
-        child: AnimatedScale(
-          scale: _pressed && !reduced ? 0.97 : 1.0,
-          duration: reduced
-              ? Duration.zero
-              : const Duration(milliseconds: 100),
-          curve: Curves.easeOutCubic,
-          child: widget.child,
+      child: Semantics(
+        button: true,
+        child: FocusableActionDetector(
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                if (widget.haptic) HapticFeedback.selectionClick();
+                action();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapCancel: () => _setPressed(false),
+            onTap: () {
+              if (widget.haptic) HapticFeedback.selectionClick();
+              action();
+            },
+            child: ScaleTransition(
+              scale: _scale,
+              filterQuality: null,
+              child: widget.child,
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Shared frosted Liquid Glass AppBar with dark status icons and soft scroll-edge blur.
+/// Shared compact app bar with a quiet hairline separator.
 PreferredSizeWidget glassAppBar({
   Widget? title,
   List<Widget>? actions,
@@ -139,27 +125,15 @@ PreferredSizeWidget glassAppBar({
   title: title,
   actions: actions,
   bottom: bottom,
-  flexibleSpace: ClipRect(
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              K.canvas.withValues(alpha: 0.78),
-              K.canvas.withValues(alpha: 0.56),
-            ],
-          ),
-        ),
-      ),
+  flexibleSpace: const DecoratedBox(
+    decoration: BoxDecoration(
+      color: K.canvas,
+      border: Border(bottom: BorderSide(color: K.divider, width: .5)),
     ),
   ),
 );
 
-/// Apple Liquid Glass surface: frosted blur, luminous gradient tint, specular rim,
-/// high-contrast adaptation, and soft ambient lift.
+/// An opaque inset surface avoids one offscreen blur pass for every list row.
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     super.key,
@@ -168,89 +142,37 @@ class LiquidGlass extends StatelessWidget {
     this.color = K.surface,
     this.borderColor = K.border,
     this.radius = K.radius,
-    this.blur = 22,
     this.onTap,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color color, borderColor;
-  final double radius, blur;
+  final double radius;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final highContrast = MediaQuery.highContrastOf(context);
-    final isBaseSurface = color == K.surface;
-    final topTint = highContrast
-        ? color
-        : (isBaseSurface
-              ? Colors.white.withValues(alpha: 0.84)
-              : color.withValues(alpha: 0.88));
-    final bottomTint = highContrast
-        ? color
-        : (isBaseSurface
-              ? Colors.white.withValues(alpha: 0.68)
-              : color.withValues(alpha: 0.76));
-    final rimColor = highContrast
-        ? K.border
-        : (isBaseSurface
-              ? Colors.white.withValues(alpha: 0.92)
-              : borderColor.withValues(alpha: 0.9));
-    final surface = Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [topTint, bottomTint],
-          ),
-          border: Border.all(
-            color: rimColor,
-            width: highContrast ? 1.4 : 1.1,
-          ),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radius),
-          onTap: onTap,
-          child: Padding(padding: padding, child: child),
-        ),
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: BorderSide(
+        color: highContrast ? K.muted : borderColor,
+        width: highContrast ? 1.25 : .65,
       ),
     );
     return GlassPress(
       onTap: onTap,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x0b12241b),
-              blurRadius: 24,
-              offset: Offset(0, 8),
-            ),
-            BoxShadow(
-              color: Color(0x0612241b),
-              blurRadius: 4,
-              offset: Offset(0, 1),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: highContrast
-              ? surface
-              : BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                  child: surface,
-                ),
-        ),
+      child: Material(
+        color: color,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding, child: child),
       ),
     );
   }
 }
 
-/// Luminous Liquid Glass card surface.
+/// Grouped content card.
 class KCard extends StatelessWidget {
   const KCard({
     super.key,
@@ -438,13 +360,13 @@ class IconSquare extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [
-          tone.bg,
-          Color.lerp(tone.bg, Colors.white, 0.35) ?? tone.bg,
-        ],
+        colors: [tone.bg, Color.lerp(tone.bg, Colors.white, 0.35) ?? tone.bg],
       ),
       borderRadius: BorderRadius.circular(radius + 2),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.8), width: 0.9),
+      border: Border.all(
+        color: Colors.white.withValues(alpha: 0.8),
+        width: 0.9,
+      ),
     ),
     child: Icon(icon, size: size * .5, color: tone.fg),
   );
@@ -463,7 +385,10 @@ class KBadge extends StatelessWidget {
     decoration: BoxDecoration(
       color: tone.bg.withValues(alpha: 0.9),
       borderRadius: BorderRadius.circular(99),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.75), width: 0.8),
+      border: Border.all(
+        color: Colors.white.withValues(alpha: 0.75),
+        width: 0.8,
+      ),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -545,8 +470,8 @@ class Notice extends StatelessWidget {
   );
 }
 
-/// Segmented pill control (Figma workspace selector style).
-class Segmented<T> extends StatelessWidget {
+/// One sliding selection surface and accessible 48-point segments.
+class Segmented<T> extends StatefulWidget {
   const Segmented({
     super.key,
     required this.options,
@@ -558,85 +483,144 @@ class Segmented<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(99),
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: const Color(0xffe4ebe6).withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.75),
-            width: 1,
-          ),
+  State<Segmented<T>> createState() => _SegmentedState<T>();
+}
+
+class _SegmentedState<T> extends State<Segmented<T>>
+    with SingleTickerProviderStateMixin {
+  late final _position = AnimationController.unbounded(
+    vsync: this,
+    value: _target,
+  );
+  bool _reduced = false;
+
+  double get _target {
+    final count = widget.options.length;
+    if (count < 2) return 0;
+    final index = widget.options.keys.toList().indexOf(widget.value);
+    return index < 0 ? -1 : -1 + 2 * index / (count - 1);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MediaQuery.disableAnimationsOf(context);
+    if (_reduced) _position.value = _target;
+  }
+
+  @override
+  void didUpdateWidget(covariant Segmented<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value == widget.value &&
+        listEquals(
+          oldWidget.options.keys.toList(),
+          widget.options.keys.toList(),
+        )) {
+      return;
+    }
+    if (_reduced) {
+      _position.value = _target;
+    } else {
+      _position.animateWith(
+        SpringSimulation(
+          _controlSpring,
+          _position.value,
+          _target,
+          _position.velocity,
+          tolerance: _controlTolerance,
         ),
-        child: Row(
-          children: [
-            for (final e in options.entries)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: e.key == value,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      if (e.key != value) HapticFeedback.selectionClick();
-                      onChanged(e.key);
-                    },
-                    child: AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      constraints: const BoxConstraints(minHeight: 48),
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 6,
-                        horizontal: 6,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.options.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: K.hover,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _position,
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: K.surface,
+                    borderRadius: BorderRadius.all(Radius.circular(11)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x14141c18),
+                        blurRadius: 5,
+                        offset: Offset(0, 1),
                       ),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: e.key == value
-                            ? Colors.white.withValues(alpha: 0.94)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(99),
-                        border: e.key == value
-                            ? Border.all(
-                                color: Colors.white,
-                                width: 0.9,
-                              )
-                            : null,
-                        boxShadow: e.key == value
-                            ? const [
-                                BoxShadow(
-                                  color: Color(0x1413281d),
-                                  blurRadius: 8,
-                                  offset: Offset(0, 2),
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: Text(
-                        e.value,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: e.key == value
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: e.key == value ? K.green : K.muted,
+                    ],
+                  ),
+                ),
+                builder: (context, child) => Align(
+                  alignment: Alignment(_position.value.clamp(-1.0, 1.0), 0),
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / widget.options.length,
+                    heightFactor: 1,
+                    child: child,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              for (final entry in widget.options.entries)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: entry.key == widget.value,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(11),
+                        onTap: () {
+                          if (entry.key == widget.value) return;
+                          HapticFeedback.selectionClick();
+                          widget.onChanged(entry.key);
+                        },
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                            horizontal: 6,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            entry.value,
+                            textAlign: TextAlign.center,
+                            style: K.title.copyWith(
+                              color: entry.key == widget.value
+                                  ? K.text
+                                  : K.muted,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Horizontal Liquid Glass capsule filter chips.
@@ -800,10 +784,7 @@ class EmptyState extends StatelessWidget {
         Text(message, style: K.body, textAlign: TextAlign.center),
         if (actionLabel != null && onAction != null) ...[
           const SizedBox(height: 16),
-          FilledButton.tonal(
-            onPressed: onAction,
-            child: Text(actionLabel!),
-          ),
+          FilledButton.tonal(onPressed: onAction, child: Text(actionLabel!)),
         ],
       ],
     ),
@@ -844,7 +825,7 @@ class MenuRow extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(
         children: [
           IconSquare(icon, tone: tone, size: 34, radius: 9),
@@ -857,10 +838,7 @@ class MenuRow extends StatelessWidget {
           trailing ??
               (onTap == null
                   ? const SizedBox()
-                  : const Icon(
-                      Icons.chevron_right_rounded,
-                      color: K.faint,
-                    )),
+                  : const Icon(Icons.chevron_right_rounded, color: K.faint)),
         ],
       ),
     ),
@@ -886,7 +864,7 @@ class MenuGroup extends StatelessWidget {
         child: Column(
           children: [
             for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) const Divider(height: 1),
+              if (i > 0) const Divider(height: 1, indent: 63),
               children[i],
             ],
           ],

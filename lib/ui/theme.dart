@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/cupertino.dart' show CupertinoThemeData;
 import 'package:google_fonts/google_fonts.dart';
 
 import '../domain/money.dart';
 
-/// Tests switch this off so no font is fetched over the network.
-bool kUseGoogleFonts = true;
+/// Use platform fonts by default, avoiding a first-launch font download.
+bool kUseGoogleFonts = false;
 
 /// A soft background/foreground pair used for icon squares and tiles.
 class Tone {
@@ -13,10 +14,9 @@ class Tone {
   final Color bg, fg;
 }
 
-/// Design tokens for Kanakupulla's Apple Liquid Glass interface
-/// (luminous frosted surfaces, specular rims, pill controls, tabular figures).
+/// Design tokens: grouped neutrals, emerald accents, and tabular figures.
 abstract final class K {
-  static const canvas = Color(0xfff1f5f2);
+  static const canvas = Color(0xfff2f2f7);
   static const surface = Color(0xffffffff);
   static const glassFill = Color(0xc7ffffff);
   static const glassRim = Color(0xe6ffffff);
@@ -26,11 +26,11 @@ abstract final class K {
   static const green = Color(0xff1c5f42);
   static const button = Color(0xff1d6445);
   static const positive = Color(0xff267349);
-  static const border = Color(0xffe0e6e1);
-  static const divider = Color(0xffecf0ec);
+  static const border = Color(0xffdfdfe7);
+  static const divider = Color(0xffe6e6ec);
   static const sageBg = Color(0xffe9f2eb);
-  static const soft = Color(0xfff6f9f7);
-  static const hover = Color(0xffedf2ee);
+  static const soft = Color(0xfff8f8fa);
+  static const hover = Color(0xffe7e7ed);
   static const eyebrowColor = Color(0xff526558);
   static const accentDot = Color(0xff5c946b);
   static const destructive = Color(0xffb53d38);
@@ -52,7 +52,7 @@ abstract final class K {
   static const noticeWarn = Tone(Color(0xfffcf3e3), Color(0xff78552b));
 
   static const pad = 18.0;
-  static const radius = 22.0;
+  static const radius = 18.0;
 
   static TextStyle _s(
     double size,
@@ -69,13 +69,13 @@ abstract final class K {
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
-  static final h1 = _s(27, FontWeight.w700, height: 1.12, tracking: -.8);
-  static final h2 = _s(19, FontWeight.w600, height: 1.2, tracking: -.4);
+  static final h1 = _s(32, FontWeight.w700, height: 1.12, tracking: -.9);
+  static final h2 = _s(21, FontWeight.w700, height: 1.2, tracking: -.4);
   static final h3 = _s(15.5, FontWeight.w600, height: 1.25, tracking: -.2);
-  static final title = _s(14, FontWeight.w600, tracking: -.1);
+  static final title = _s(15, FontWeight.w600, tracking: -.1);
   static final body = _s(14, FontWeight.w400, height: 1.45, color: muted);
   static final bodyStrong = _s(14, FontWeight.w600);
-  static final small = _s(11.5, FontWeight.w400, color: muted);
+  static final small = _s(12, FontWeight.w400, color: muted);
   static final label = _s(12, FontWeight.w500, color: muted);
   static final eyebrow = _s(
     11,
@@ -109,13 +109,14 @@ ThemeData buildTheme() {
       error: K.destructive,
     ),
     scaffoldBackgroundColor: K.canvas,
+    cupertinoOverrideTheme: const CupertinoThemeData(primaryColor: K.button),
   );
   final buttonShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(99),
   );
   const buttonText = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
   OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(13),
     borderSide: BorderSide(color: c, width: w),
   );
   return base.copyWith(
@@ -178,7 +179,7 @@ ThemeData buildTheme() {
     ),
     dividerTheme: const DividerThemeData(color: K.divider, space: 1),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: K.surface.withValues(alpha: 0.92),
+      backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       dragHandleColor: const Color(0xffcfd8d1),
@@ -188,7 +189,7 @@ ThemeData buildTheme() {
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: K.surface.withValues(alpha: 0.95),
+      backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
     ),
@@ -198,6 +199,29 @@ ThemeData buildTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
   );
+}
+
+/// Touch lists get a short, native-style spring at their edges without a
+/// second Android stretch effect; accessibility keeps standard clamping.
+class FinanceScrollBehavior extends MaterialScrollBehavior {
+  const FinanceScrollBehavior();
+
+  bool _usesBounce(BuildContext context) =>
+      !MediaQuery.disableAnimationsOf(context) &&
+      (getPlatform(context) == TargetPlatform.android ||
+          getPlatform(context) == TargetPlatform.iOS);
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) => _usesBounce(context)
+      ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
+      : const ClampingScrollPhysics();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 }
 
 /// Formats signed paise in the Indian numbering system, e.g. ₹1,48,200.50.

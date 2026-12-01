@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../date_fields.dart';
 import '../../app_state.dart';
 import '../../domain/ledger.dart';
 import '../components.dart';
@@ -122,24 +123,21 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     onChanged: (value) =>
                         setSheet(() => oldestFirst = value ?? false),
                   ),
-                  ListTile(
-                    title: Text(
-                      dates == null
-                          ? 'All dates'
-                          : '${dayMonth(dates!.start)} – ${dayMonth(dates!.end)}',
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Clear dates',
-                      onPressed: dates == null
-                          ? null
-                          : () => setSheet(() => dates = null),
-                      icon: const Icon(Icons.clear),
-                    ),
-                    onTap: () async {
+                  const SizedBox(height: 14),
+                  PickerField(
+                    label: 'Date range',
+                    value: dates == null
+                        ? 'All dates'
+                        : '${dayMonth(dates!.start)} – ${dayMonth(dates!.end)}',
+                    clearTooltip: 'Clear dates',
+                    onClear: dates == null
+                        ? null
+                        : () => setSheet(() => dates = null),
+                    onOpen: () async {
                       final r = await showDateRangePicker(
                         context: context,
                         firstDate: DateTime(1900),
-                        lastDate: DateTime(2200),
+                        lastDate: DateTime(2200, 12, 31),
                         initialDateRange: dates,
                       );
                       if (r != null && context.mounted) {

@@ -73,9 +73,14 @@ class SupabaseDbService {
   @visibleForTesting
   Future<Map<String, dynamic>> buildPayload() async {
     final accounts = book.repo.accountsFor('me');
+    final internalIds = {
+      for (final account in accounts)
+        if (!account.isFinancialAccount) account.id: account.kind.name,
+    };
+    String postingAccountId(String id) => internalIds[id] ?? id;
     final txs = book.repo.transactionsFor('me');
     final accountRows = <Map<String, dynamic>>[
-      for (final a in accounts)
+      for (final a in accounts.where((a) => a.isFinancialAccount))
         {
           'id': await _uuidFor('acct', a.id),
           'local_id': a.id,
@@ -91,8 +96,12 @@ class SupabaseDbService {
     final usedVirtual = <String>{
       for (final t in txs)
         for (final p in t.postings)
-          if (const {'income', 'expense', 'equity'}.contains(p.accountId))
-            p.accountId,
+          if (const {
+            'income',
+            'expense',
+            'equity',
+          }.contains(postingAccountId(p.accountId)))
+            postingAccountId(p.accountId),
     };
     for (final v in usedVirtual) {
       accountRows.add({
@@ -128,7 +137,10 @@ class SupabaseDbService {
         'postings': [
           for (final p in t.postings)
             {
-              'account_id': await _uuidFor('acct', p.accountId),
+              'account_id': await _uuidFor(
+                'acct',
+                postingAccountId(p.accountId),
+              ),
               'amount_paise': p.amountPaise,
             },
         ],
@@ -227,6 +239,13 @@ class SupabaseDbService {
       'get_personal_book',
       params: {'p_workspace_id': space},
     );
+    if (!active || !restoreFromResponse(raw)) return false;
+    _lastSyncedDigest = jsonEncode(await buildPayload());
+    return true;
+  }
+
+  @visibleForTesting
+  bool restoreFromResponse(Object? raw) {
     if (raw is! Map) return false;
     final data = Map<String, dynamic>.from(raw);
     final accountsJson = List<Map<String, dynamic>>.from(
@@ -237,10 +256,30 @@ class SupabaseDbService {
     final metaJson = data['meta'] is Map
         ? Map<String, dynamic>.from(data['meta'] as Map)
         : null;
-    if (accountsJson.isEmpty && metaJson == null) return false;
+    // The server creates internal category accounts before the first sync.
+    // They are posting destinations, not Cash/Bank/Credit Card accounts.
+    final internalIds = {
+      for (final row in accountsJson)
+        if (const {'income', 'expense', 'equity'}.contains(row['kind']))
+          row['id'] as String: row['kind'] as String,
+    };
+    final realAccounts = accountsJson
+        .where((row) => !internalIds.containsKey(row['id']))
+        .toList();
+    if (realAccounts.isEmpty &&
+        metaJson == null &&
+        ![
+          'transactions',
+          'goals',
+          'budgets',
+          'planner_items',
+          'debts',
+        ].any((key) => (data[key] as List? ?? const []).isNotEmpty)) {
+      return false;
+    }
 
     final repo = DemoRepository.empty();
-    for (final a in accountsJson) {
+    for (final a in realAccounts) {
       repo.addAccount(
         LedgerAccount(
           id: a['id'] as String,
@@ -288,7 +327,7 @@ class SupabaseDbService {
           postings: [
             for (final p in postingsRaw)
               Posting(
-                p['account_id'] as String,
+                internalIds[p['account_id']] ?? p['account_id'] as String,
                 (p['amount_paise'] as num).toInt(),
               ),
           ],
@@ -384,7 +423,7 @@ class SupabaseDbService {
     );
 
     book.restorePersonal(restored);
-    _lastSyncedDigest = jsonEncode(await buildPayload());
+    restored.dispose();
     return true;
   }
 

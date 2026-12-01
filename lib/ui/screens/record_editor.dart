@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Visibility;
 
+import '../date_fields.dart';
 import '../../app_state.dart';
 import '../../domain/ledger.dart';
 import '../theme.dart';
@@ -110,23 +111,13 @@ class _RecordEditorState extends State<RecordEditor> {
                     : null;
               },
             ),
-            ListTile(
-              title: const Text('Date'),
-              subtitle: Text('${dayMonth(date)} ${date.year}'),
-              onTap: () async {
-                final d = await showDatePicker(
-                  context: context,
-                  initialDate: date,
-                  firstDate: date.isBefore(DateTime(1900))
-                      ? date
-                      : DateTime(1900),
-                  lastDate: date.isAfter(DateTime(2200))
-                      ? date
-                      : DateTime(2200),
-                );
-                if (d != null && mounted) setState(() => date = d);
-              },
+            const SizedBox(height: 14),
+            CalendarDateField(
+              label: 'Date',
+              value: date,
+              onSelected: (value) => setState(() => date = value),
             ),
+            const SizedBox(height: 14),
             FilledButton(
               onPressed: () {
                 if (!form.currentState!.validate()) return;

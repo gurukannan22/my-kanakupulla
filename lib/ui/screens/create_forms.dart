@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Visibility;
 
+import '../date_fields.dart';
 import '../../app_state.dart';
 import '../../domain/ledger.dart';
 import '../theme.dart';
@@ -59,18 +60,33 @@ class _FormPage extends StatelessWidget {
     ),
     body: Form(
       key: formKey,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PageHeading(eyebrow: eyebrow, title: title, subtitle: subtitle),
-            const SizedBox(height: 22),
-            ...children,
-            const SizedBox(height: 28),
-            FilledButton(onPressed: onSave, child: Text(saveLabel)),
-          ],
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PageHeading(
+                    eyebrow: eyebrow,
+                    title: title,
+                    subtitle: subtitle,
+                  ),
+                  const SizedBox(height: 22),
+                  ...children,
+                ],
+              ),
+            ),
+          ),
+          const Divider(),
+          SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+            child: FilledButton(onPressed: onSave, child: Text(saveLabel)),
+          ),
+        ],
       ),
     ),
   );
@@ -331,23 +347,13 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
               (v == null || v.trim().isEmpty) ? 'Give the goal a name' : null,
         ),
         const SizedBox(height: 14),
-        ListTile(
-          title: const Text('Target date'),
-          subtitle: Text(
-            targetDate == null
-                ? 'Optional'
-                : '${dayMonth(targetDate!)} ${targetDate!.year}',
-          ),
-          onTap: () async {
-            final d = await showDatePicker(
-              context: context,
-              initialDate: targetDate ?? DateTime.now(),
-              firstDate: DateTime(1900),
-              lastDate: DateTime(2200),
-            );
-            if (d != null && mounted) setState(() => targetDate = d);
-          },
+        CalendarDateField(
+          label: 'Target date',
+          value: targetDate,
+          onSelected: (value) => setState(() => targetDate = value),
+          onClear: () => setState(() => targetDate = null),
         ),
+        const SizedBox(height: 14),
         TextFormField(
           controller: _target,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),

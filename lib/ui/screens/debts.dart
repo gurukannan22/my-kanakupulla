@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../date_fields.dart';
 import '../../app_state.dart';
 import '../../domain/debt.dart';
 import '../../domain/money.dart';
@@ -81,30 +82,12 @@ class DebtsScreen extends StatelessWidget {
                       labelText: 'Description / Note',
                     ),
                   ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Due date'),
-                    subtitle: Text(
-                      dueDate == null
-                          ? 'Optional'
-                          : '${dueDate!.day}/${dueDate!.month}/${dueDate!.year}',
-                    ),
-                    trailing: dueDate == null
-                        ? const Icon(Icons.calendar_today_outlined, size: 18)
-                        : IconButton(
-                            tooltip: 'Clear due date',
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () => setState(() => dueDate = null),
-                          ),
-                    onTap: () async {
-                      final d = await showDatePicker(
-                        context: c,
-                        initialDate: dueDate ?? DateTime.now(),
-                        firstDate: DateTime(1900),
-                        lastDate: DateTime(2200),
-                      );
-                      if (d != null && c.mounted) setState(() => dueDate = d);
-                    },
+                  const SizedBox(height: 12),
+                  CalendarDateField(
+                    label: 'Due date',
+                    value: dueDate,
+                    onSelected: (value) => setState(() => dueDate = value),
+                    onClear: () => setState(() => dueDate = null),
                   ),
                   if (app.activeAccounts.isNotEmpty) ...[
                     const SizedBox(height: 8),

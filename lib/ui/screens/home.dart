@@ -78,141 +78,139 @@ class HomeScreen extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
         children: [
-        PageHeading(
-          eyebrow: 'A little clarity, every day',
-          title: '${_greeting()}, ${app.profileName}.',
-          subtitle: "Make room for what matters. We'll help with the numbers.",
-        ),
-        const SizedBox(height: 22),
-        if (app.local && (AuthScope.maybeOf(context)?.signedIn ?? false))
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              icon: const Icon(Icons.group_outlined),
-              label: const Text('Together'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const OnlineCoupleScreen()),
+          PageHeading(title: '${_greeting()}, ${app.profileName}'),
+          const SizedBox(height: 22),
+          if (app.local && (AuthScope.maybeOf(context)?.signedIn ?? false))
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                icon: const Icon(Icons.group_outlined),
+                label: const Text('Together'),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const OnlineCoupleScreen()),
+                ),
               ),
             ),
+          const WorkspaceSwitch(),
+          _WalletAccountsGrid(onRecords: () => onTab(1)),
+          const SizedBox(height: 12),
+          _QuickPills(onSpending: () => onTab(1)),
+          const SizedBox(height: 18),
+          if (!app.hiddenSections.contains('Net worth')) ...[
+            const NetWorthCard(),
+            const SizedBox(height: 14),
+          ],
+          if (!app.hiddenSections.contains('Monthly summary'))
+            const MonthCard(),
+          _UpcomingBillsCard(),
+          if (review > 0) ...[
+            const SizedBox(height: 14),
+            KCard(
+              color: const Color(0xffeef2e7),
+              borderColor: const Color(0xffe2e8d8),
+              radius: 11,
+              padding: const EdgeInsets.all(14),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const ReviewScreen())),
+              child: Row(
+                children: [
+                  const IconSquare(
+                    Icons.mark_email_unread_outlined,
+                    tone: Tone(Color(0xffe0e8d4), Color(0xff7a9265)),
+                    size: 36,
+                    radius: 9,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          review == 1
+                              ? '1 transaction needs a look'
+                              : '$review transactions need a look',
+                          style: K.title,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Detected from SMS. Nothing counts until you confirm.',
+                          style: K.small,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xffa4ae9a),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 30),
+          SectionTitle(
+            'A little closer to your goals',
+            subtitle: "For the life you're planning.",
+            action: 'All goals',
+            onAction: () => onTab(2),
           ),
-        const WorkspaceSwitch(),
-        _WalletAccountsGrid(onRecords: () => onTab(1)),
-        const SizedBox(height: 12),
-        _QuickPills(onSpending: () => onTab(1)),
-        const SizedBox(height: 18),
-        if (!app.hiddenSections.contains('Net worth')) ...[
-          const NetWorthCard(),
           const SizedBox(height: 14),
-        ],
-        if (!app.hiddenSections.contains('Monthly summary')) const MonthCard(),
-        _UpcomingBillsCard(),
-        if (review > 0) ...[
+          if (goals.isEmpty)
+            EmptyState(
+              title: 'A fresh start for your plans',
+              message: 'Create a goal to see your progress here.',
+              actionLabel: 'Create goal',
+              onAction: () => openAddGoal(context),
+            )
+          else
+            for (final (i, g) in goals.indexed) ...[
+              GoalCard(g, toneIndex: i),
+              const SizedBox(height: 10),
+            ],
+          const SizedBox(height: 22),
+          SectionTitle(
+            'Recent transactions',
+            subtitle: 'The everyday ins and outs.',
+            action: 'View all',
+            onAction: () => onTab(1),
+          ),
           const SizedBox(height: 14),
           KCard(
-            color: const Color(0xffeef2e7),
-            borderColor: const Color(0xffe2e8d8),
-            radius: 11,
-            padding: const EdgeInsets.all(14),
-            onTap: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const ReviewScreen())),
-            child: Row(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const IconSquare(
-                  Icons.mark_email_unread_outlined,
-                  tone: Tone(Color(0xffe0e8d4), Color(0xff7a9265)),
-                  size: 36,
-                  radius: 9,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                  child: const Eyebrow('Latest activity'),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        review == 1
-                            ? '1 transaction needs a look'
-                            : '$review transactions need a look',
-                        style: K.title,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Detected from SMS. Nothing counts until you confirm.',
-                        style: K.small,
-                      ),
-                    ],
+                for (final t in tx.take(5)) TxRow(t),
+                TextButton.icon(
+                  onPressed: onAdd,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add a transaction'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    shape: const RoundedRectangleBorder(),
                   ),
-                ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: Color(0xffa4ae9a),
                 ),
               ],
             ),
           ),
-        ],
-        const SizedBox(height: 30),
-        SectionTitle(
-          'A little closer to your goals',
-          subtitle: "For the life you're planning.",
-          action: 'All goals',
-          onAction: () => onTab(2),
-        ),
-        const SizedBox(height: 14),
-        if (goals.isEmpty)
-          EmptyState(
-            title: 'A fresh start for your plans',
-            message: 'Create a goal to see your progress here.',
-            actionLabel: 'Create goal',
-            onAction: () => openAddGoal(context),
-          )
-        else
-          for (final (i, g) in goals.indexed) ...[
-            GoalCard(g, toneIndex: i),
-            const SizedBox(height: 10),
+          if (!app.hiddenSections.contains('Spending breakdown')) ...[
+            const SizedBox(height: 30),
+            const SectionTitle(
+              'Where it went',
+              subtitle: 'Your share of this month’s spending.',
+            ),
+            const SizedBox(height: 14),
+            const SpendingCard(),
           ],
-        const SizedBox(height: 22),
-        SectionTitle(
-          'Recent transactions',
-          subtitle: 'The everyday ins and outs.',
-          action: 'View all',
-          onAction: () => onTab(1),
-        ),
-        const SizedBox(height: 14),
-        KCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                child: const Eyebrow('Latest activity'),
-              ),
-              for (final t in tx.take(5)) TxRow(t),
-              TextButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Add a transaction'),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                  shape: const RoundedRectangleBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (!app.hiddenSections.contains('Spending breakdown')) ...[
-          const SizedBox(height: 30),
-          const SectionTitle(
-            'Where it went',
-            subtitle: 'Your share of this month’s spending.',
-          ),
-          const SizedBox(height: 14),
-          const SpendingCard(),
+          const SizedBox(height: 28),
+          const DemoFooter(),
         ],
-        const SizedBox(height: 28),
-        const DemoFooter(),
-      ],
       ),
     );
   }
@@ -939,105 +937,111 @@ class _AccountTile extends StatelessWidget {
     child: SizedBox(
       width: width,
       child: DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: balance == null
-            ? null
-            : [
-                BoxShadow(
-                  color: background.withValues(alpha: 0.24),
-                  blurRadius: 14,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        shape: RoundedRectangleBorder(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: balance == null
-                ? Colors.white.withValues(alpha: 0.85)
-                : Colors.white.withValues(alpha: 0.34),
-            width: 1.0,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: balance == null ? Colors.white.withValues(alpha: 0.72) : null,
-            gradient: balance == null
-                ? null
-                : LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color.lerp(background, Colors.white, 0.16) ?? background,
-                      background,
-                    ],
+          boxShadow: balance == null
+              ? null
+              : [
+                  BoxShadow(
+                    color: background.withValues(alpha: 0.24),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
                   ),
+                ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: balance == null
+                  ? Colors.white.withValues(alpha: 0.85)
+                  : Colors.white.withValues(alpha: 0.34),
+              width: 1.0,
+            ),
           ),
-          child: InkWell(
-            onTap: onTap,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 74),
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: balance == null
-                            ? EdgeInsets.zero
-                            : const EdgeInsets.all(4),
-                        decoration: balance == null
-                            ? null
-                            : BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.22),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                        child: Icon(icon, size: 15, color: foreground),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: balance == null
+                  ? Colors.white.withValues(alpha: 0.72)
+                  : null,
+              gradient: balance == null
+                  ? null
+                  : LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color.lerp(background, Colors.white, 0.16) ??
+                            background,
+                        background,
+                      ],
+                    ),
+            ),
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 74),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 10,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: balance == null
+                              ? EdgeInsets.zero
+                              : const EdgeInsets.all(4),
+                          decoration: balance == null
+                              ? null
+                              : BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                          child: Icon(icon, size: 15, color: foreground),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: foreground,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (balance != null) ...[
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
                         child: Text(
-                          label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          balance!,
                           style: TextStyle(
                             color: foreground,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                     ],
-                  ),
-              if (balance != null) ...[
-                const SizedBox(height: 4),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    balance!,
-                    style: TextStyle(
-                      color: foreground,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  ],
                 ),
-              ],
-            ],
+              ),
+            ),
           ),
         ),
       ),
-      ),
-      ),
-    ),
     ),
   );
 }
@@ -1057,9 +1061,9 @@ class _QuickPills extends StatelessWidget {
       onPressed: onTap,
     );
 
-    final activeDebts = AppScope.of(
-      context,
-    ).debts.where((d) => !d.isClosed).length;
+    final activeDebts = AppScope.of(context).debts
+        .where((d) => !d.isClosed)
+        .length;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(

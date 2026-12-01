@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../date_fields.dart';
 import '../../app_state.dart';
 import '../../data/reminders.dart';
 import '../../domain/ledger.dart';
@@ -454,22 +455,17 @@ class _PlanEditorState extends State<PlanEditor> {
                   () => record = (v == null || v.isEmpty) ? null : v,
                 ),
               ),
-            if (type == PlanType.card)
-              ListTile(
-                title: const Text('Statement cycle starts'),
-                subtitle: Text(
-                  cycle == null ? 'Choose date' : calendarDate(cycle!),
-                ),
-                onTap: () async {
-                  final d = await showDatePicker(
-                    context: context,
-                    initialDate: cycle ?? date,
-                    firstDate: DateTime(1900),
-                    lastDate: DateTime(2200),
-                  );
-                  if (d != null && mounted) setState(() => cycle = d);
-                },
+            if (type == PlanType.card) ...[
+              const SizedBox(height: 14),
+              CalendarDateField(
+                label: 'Statement cycle starts',
+                value: cycle,
+                initialDate: date,
+                onSelected: (value) => setState(() => cycle = value),
+                onClear: () => setState(() => cycle = null),
               ),
+              const SizedBox(height: 14),
+            ],
             if (hasAmount)
               TextFormField(
                 controller: amount,
@@ -594,27 +590,19 @@ class _PlanEditorState extends State<PlanEditor> {
                 validator: (value) =>
                     value == null ? 'Choose a different active account' : null,
               ),
-            if (hasDate)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  type == PlanType.warranty
-                      ? 'Warranty expires'
-                      : type == PlanType.investment
-                      ? 'Valuation date'
-                      : 'Date',
-                ),
-                subtitle: Text(calendarDate(date)),
-                onTap: () async {
-                  final d = await showDatePicker(
-                    context: context,
-                    initialDate: date,
-                    firstDate: DateTime(1900),
-                    lastDate: DateTime(2200),
-                  );
-                  if (d != null && mounted) setState(() => date = d);
-                },
+            if (hasDate) ...[
+              const SizedBox(height: 14),
+              CalendarDateField(
+                label: type == PlanType.warranty
+                    ? 'Warranty expires'
+                    : type == PlanType.investment
+                    ? 'Valuation date'
+                    : 'Date',
+                value: date,
+                onSelected: (value) => setState(() => date = value),
               ),
+              const SizedBox(height: 14),
+            ],
             if (type == PlanType.bill)
               SwitchListTile(
                 title: const Text('Record automatically when due'),

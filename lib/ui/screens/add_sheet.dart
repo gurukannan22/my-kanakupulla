@@ -1,3 +1,4 @@
+import '../date_fields.dart';
 import '../../domain/money.dart';
 export '../../domain/money.dart' show parseRupees;
 
@@ -468,18 +469,11 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
                 decoration: const InputDecoration(labelText: 'Category'),
                 onChanged: (s) => _category = s,
               ),
-            ListTile(
-              title: const Text('Transaction date'),
-              subtitle: Text('${dayMonth(_date)} ${_date.year}'),
-              onTap: () async {
-                final d = await showDatePicker(
-                  context: context,
-                  initialDate: _date,
-                  firstDate: DateTime(1900),
-                  lastDate: DateTime(2200),
-                );
-                if (d != null && mounted) setState(() => _date = d);
-              },
+            const SizedBox(height: 14),
+            CalendarDateField(
+              label: 'Transaction date',
+              value: _date,
+              onSelected: (value) => setState(() => _date = value),
             ),
             if (shared && widget.entry != _Entry.income) ...[
               const SizedBox(height: 20),

@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -105,6 +106,7 @@ class _FinanceAppState extends State<FinanceApp> {
       controller: _controller,
       child: MaterialApp(
         title: 'Kanakupulla',
+        scrollBehavior: const FinanceScrollBehavior(),
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         home: widget.auth == null
@@ -117,6 +119,31 @@ class _FinanceAppState extends State<FinanceApp> {
   }
 }
 
+// Critically damped: quick acceleration without elastic overshoot at screen edges.
+const _shellSpringTime = Duration(milliseconds: 190);
+final _shellSpring = SpringDescription.withDampingRatio(
+  mass: 1,
+  stiffness: 2800,
+);
+SpringSimulation _newShellSpring() => SpringSimulation(
+  _shellSpring,
+  0,
+  1,
+  0,
+  tolerance: const Tolerance(distance: .001, velocity: .05),
+  snapToEnd: true,
+);
+
+class _ShellSpringCurve extends Curve {
+  const _ShellSpringCurve();
+
+  static final SpringSimulation _simulation = _newShellSpring();
+
+  @override
+  double transformInternal(double t) =>
+      _simulation.x(t * _shellSpringTime.inMilliseconds / 1000);
+}
+
 class Shell extends StatefulWidget {
   const Shell({super.key});
   @override
@@ -125,27 +152,49 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   int _tab = 0;
+  bool _reducedMotion = false;
+  final _visited = <int>{0};
+  late final _tabMotion = AnimationController(vsync: this, value: 1);
+  Animation<Offset> _tabOffset = const AlwaysStoppedAnimation(Offset.zero);
 
-  late final _tabMotion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 160),
-    value: 1,
-  );
-  late final _tabFade = _tabMotion
-      .drive(CurveTween(curve: Curves.easeOut))
-      .drive(Tween(begin: .76, end: 1.0));
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reducedMotion) _tabMotion.value = 1;
+  }
 
   void _go(int i) {
     if (_tab == i) return;
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _tab = i);
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final towardEnd = i > _tab;
+    final isLtr = Directionality.of(context) == TextDirection.ltr;
+    setState(() {
+      _tab = i;
+      _visited.add(i);
+      _tabOffset = _reducedMotion
+          ? const AlwaysStoppedAnimation(Offset.zero)
+          : _tabMotion.drive(
+              Tween(
+                begin: Offset(towardEnd == isLtr ? .022 : -.022, 0),
+                end: Offset.zero,
+              ),
+            );
+    });
+    if (_reducedMotion) {
       _tabMotion.value = 1;
     } else {
-      _tabMotion.forward(from: 0);
+      _tabMotion.animateWith(_newShellSpring());
     }
   }
+
+  Widget _bodyFor(int index) => switch (index) {
+    0 => HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
+    1 => TransactionsScreen(onAdd: () => showAddSheet(context)),
+    2 => const GoalsScreen(),
+    _ => const MoreScreen(),
+  };
 
   @override
   void dispose() {
@@ -173,39 +222,40 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
             titleSpacing: 12,
             title: const Brand(),
             actions: [
-            IconButton(
-              tooltip: app.showBalance ? 'Hide balances' : 'Show balances',
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                app.toggleBalance();
-              },
-              icon: Icon(
-                app.showBalance
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                color: K.muted,
+              IconButton(
+                tooltip: app.showBalance ? 'Hide balances' : 'Show balances',
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  app.toggleBalance();
+                },
+                icon: Icon(
+                  app.showBalance
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  color: K.muted,
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: 16, left: 2),
-              child: Semantics(
-                button: true,
-                label: 'Profile and more',
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => _go(3),
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: Center(
-                      child: CircleAvatar(
-                        radius: 16,
-                        backgroundColor: K.sage.bg,
-                        child: Text(
-                          initial,
-                          style: TextStyle(
-                            color: K.sage.fg,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
+              Padding(
+                padding: const EdgeInsets.only(right: 16, left: 2),
+                child: Semantics(
+                  button: true,
+                  label: 'Profile and more',
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => _go(3),
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Center(
+                        child: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: K.sage.bg,
+                          child: Text(
+                            initial,
+                            style: TextStyle(
+                              color: K.sage.fg,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ),
@@ -213,54 +263,66 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-        body: Stack(
-          children: [
-            SafeArea(
-              top: false,
-              child: FadeTransition(
-                opacity: _tabFade,
-                child: IndexedStack(
-                  index: _tab,
-                  children: [
-                    HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
-                    TransactionsScreen(onAdd: () => showAddSheet(context)),
-                    const GoalsScreen(),
-                    const MoreScreen(),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 44,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        K.canvas.withValues(alpha: 0),
-                        K.canvas.withValues(alpha: 0.72),
+            ],
+          ),
+          body: Stack(
+            children: [
+              SafeArea(
+                top: false,
+                child: ClipRect(
+                  child: SlideTransition(
+                    key: const ValueKey('shell-tab-slide'),
+                    position: _reducedMotion
+                        ? const AlwaysStoppedAnimation(Offset.zero)
+                        : _tabOffset,
+                    child: IndexedStack(
+                      index: _tab,
+                      sizing: StackFit.expand,
+                      children: [
+                        for (var i = 0; i < 4; i++)
+                          if (_visited.contains(i))
+                            TickerMode(
+                              enabled: _tab == i,
+                              child: ExcludeFocus(
+                                excluding: _tab != i,
+                                child: RepaintBoundary(child: _bodyFor(i)),
+                              ),
+                            )
+                          else
+                            const SizedBox.shrink(),
                       ],
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 44,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          K.canvas.withValues(alpha: 0),
+                          K.canvas.withValues(alpha: 0.72),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          bottomNavigationBar: _BottomNav(
+            index: _tab,
+            onTap: _go,
+            onAdd: () => showAddSheet(context),
+          ),
         ),
-        bottomNavigationBar: _BottomNav(
-          index: _tab,
-          onTap: _go,
-          onAdd: () => showAddSheet(context),
-        ),
-      ),
       ),
     );
   }
@@ -310,13 +372,10 @@ class _AppDrawer extends StatelessWidget {
     }
 
     return Drawer(
-      backgroundColor: Colors.white.withValues(alpha: 0.86),
+      backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
       semanticLabel: 'Navigation menu',
-      child: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: SafeArea(
+      child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
           children: [
@@ -451,8 +510,6 @@ class _AppDrawer extends StatelessWidget {
             ),
           ],
         ),
-        ),
-        ),
       ),
     );
   }
@@ -478,6 +535,9 @@ class _BottomNav extends StatelessWidget {
   Widget _item(BuildContext context, int i) {
     final (icon, active, label) = _items[i];
     final selected = i == index;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : _shellSpringTime;
     return Expanded(
       child: Semantics(
         selected: selected,
@@ -492,10 +552,8 @@ class _BottomNav extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
-                curve: Curves.easeOut,
+                duration: duration,
+                curve: const _ShellSpringCurve(),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 4,
@@ -506,10 +564,15 @@ class _BottomNav extends StatelessWidget {
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(99),
                 ),
-                child: Icon(
-                  selected ? active : icon,
-                  size: 22,
-                  color: selected ? K.navActive : K.navInactive,
+                child: AnimatedScale(
+                  scale: selected && duration != Duration.zero ? 1.10 : 1,
+                  duration: duration,
+                  curve: const _ShellSpringCurve(),
+                  child: Icon(
+                    selected ? active : icon,
+                    size: 22,
+                    color: selected ? K.navActive : K.navInactive,
+                  ),
                 ),
               ),
               const SizedBox(height: 3),
@@ -554,7 +617,10 @@ class _BottomNav extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(32),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+            enabled:
+                !MediaQuery.highContrastOf(context) &&
+                !MediaQuery.disableAnimationsOf(context),
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
             child: Container(
               height:
                   66 +
@@ -567,8 +633,8 @@ class _BottomNav extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.white.withValues(alpha: 0.72),
-                    Colors.white.withValues(alpha: 0.56),
+                    Colors.white.withValues(alpha: .91),
+                    Colors.white.withValues(alpha: .82),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(32),
@@ -599,7 +665,10 @@ class _BottomNav extends StatelessWidget {
                                 gradient: const LinearGradient(
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
-                                  colors: [Color(0xff2b7a57), Color(0xff185239)],
+                                  colors: [
+                                    Color(0xff2b7a57),
+                                    Color(0xff185239),
+                                  ],
                                 ),
                                 borderRadius: BorderRadius.circular(99),
                                 border: Border.all(

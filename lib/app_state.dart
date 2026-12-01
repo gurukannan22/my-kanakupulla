@@ -32,6 +32,7 @@ class AppController extends ChangeNotifier {
     _durableRevision++;
     notifyListeners();
   }
+
   final List<Map<String, dynamic>> history = [];
   void audit(String space, String action, LedgerTransaction t) {
     history.add({
@@ -902,9 +903,12 @@ class AppController extends ChangeNotifier {
   bool get together => workspace == 'together';
 
   List<LedgerTransaction> get transactions => repo.transactionsFor(workspace);
-  List<LedgerAccount> get accounts => repo.accountsFor(workspace);
-  List<LedgerAccount> activeAccountsFor(String space) =>
-      repo.accountsFor(space).where((a) => !a.archived).toList();
+  List<LedgerAccount> get accounts =>
+      repo.accountsFor(workspace).where((a) => a.isFinancialAccount).toList();
+  List<LedgerAccount> activeAccountsFor(String space) => repo
+      .accountsFor(space)
+      .where((a) => a.isFinancialAccount && !a.archived)
+      .toList();
   List<LedgerAccount> get activeAccounts => activeAccountsFor(workspace);
   List<Goal> get goals => repo.goalsFor(workspace);
 

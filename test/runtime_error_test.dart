@@ -171,8 +171,9 @@ void main() {
     );
     app.addTransaction(record);
     await _page(tester, app, RecordEditor(record));
-    await tester.ensureVisible(find.text('Date'));
-    await tester.tap(find.text('Date'));
+    final calendarButton = find.byIcon(Icons.calendar_today_outlined);
+    await tester.ensureVisible(calendarButton);
+    await tester.tap(calendarButton);
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
