@@ -492,15 +492,15 @@ class _BottomNav extends StatelessWidget {
                   onTap: onAdd,
                   excludeSemantics: true,
                   child: Material(
-                    color: const Color(0xff2d6147),
-                    elevation: 3,
-                    shadowColor: const Color(0x552d6147),
-                    borderRadius: BorderRadius.circular(14),
+                    color: const Color(0xff23573f),
+                    elevation: 4,
+                    shadowColor: const Color(0x6623573f),
+                    borderRadius: BorderRadius.circular(16),
                     child: InkWell(
                       onTap: onAdd,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                       child: const SizedBox(
-                        width: 48,
+                        width: 50,
                         height: 48,
                         child: Icon(Icons.add_rounded, color: Colors.white),
                       ),

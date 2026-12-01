@@ -49,7 +49,7 @@ abstract final class K {
   static const noticeWarn = Tone(Color(0xfffbf2e3), Color(0xff856338));
 
   static const pad = 18.0;
-  static const radius = 14.0;
+  static const radius = 20.0;
 
   static TextStyle _s(
     double size,
@@ -66,8 +66,8 @@ abstract final class K {
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
-  static final h1 = _s(27, FontWeight.w600, height: 1.15, tracking: -.6);
-  static final h2 = _s(19, FontWeight.w600, height: 1.2, tracking: -.3);
+  static final h1 = _s(28, FontWeight.w600, height: 1.12, tracking: -.8);
+  static final h2 = _s(19, FontWeight.w600, height: 1.2, tracking: -.4);
   static final h3 = _s(15.5, FontWeight.w600, height: 1.25);
   static final title = _s(14, FontWeight(550));
   static final body = _s(14, FontWeight.w400, height: 1.45, color: muted);
@@ -108,11 +108,11 @@ ThemeData buildTheme() {
     scaffoldBackgroundColor: K.canvas,
   );
   final buttonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(9),
+    borderRadius: BorderRadius.circular(14),
   );
   const buttonText = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
   OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(9),
+    borderRadius: BorderRadius.circular(14),
     borderSide: BorderSide(color: c, width: w),
   );
   return base.copyWith(
@@ -180,18 +180,18 @@ ThemeData buildTheme() {
       dragHandleColor: Color(0xffd5ddcd),
       dragHandleSize: Size(32, 4),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: K.text,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
   );
 }

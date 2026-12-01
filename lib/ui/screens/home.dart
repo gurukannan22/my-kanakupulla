@@ -254,10 +254,21 @@ class NetWorthCard extends StatelessWidget {
     ];
     final hidden = !app.showBalance;
     return Container(
-      padding: const EdgeInsets.fromLTRB(22, 20, 22, 14),
+      padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
       decoration: BoxDecoration(
-        color: K.netWorth,
-        borderRadius: BorderRadius.circular(15),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xff1b4332), K.netWorth, Color(0xff2d6a4f)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x281b4332),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -897,42 +908,67 @@ class _AccountTile extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: width,
     child: Material(
-      color: background,
+      color: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(16),
         side: balance == null
             ? const BorderSide(color: K.border)
             : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 68),
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, size: 16, color: foreground),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: foreground,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+      child: Ink(
+        decoration: BoxDecoration(
+          color: balance == null ? background : null,
+          gradient: balance == null
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    background,
+                    Color.lerp(background, Colors.black, 0.16) ?? background,
+                  ],
+                ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 70),
+            padding: const EdgeInsets.all(11),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: balance == null
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.all(4),
+                      decoration: balance == null
+                          ? null
+                          : BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                      child: Icon(icon, size: 15, color: foreground),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: foreground,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
               if (balance != null) ...[
                 const SizedBox(height: 4),
                 FittedBox(
@@ -951,6 +987,7 @@ class _AccountTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     ),
   );
