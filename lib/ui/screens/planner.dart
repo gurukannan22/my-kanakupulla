@@ -219,7 +219,9 @@ class PlannerScreen extends StatelessWidget {
                             item.amount +
                             (type == PlanType.loan ? item.basis : 0),
                       );
-                      if (p != null) app.repay(item, p, from, to);
+                      if (p != null && context.mounted) {
+                        app.repay(item, p, from, to);
+                      }
                     },
                     child: const Text('Record repayment'),
                   ),
@@ -352,7 +354,10 @@ class _PlanEditorState extends State<PlanEditor> {
       setState(() {
         _photo = base64Encode(bytes);
         _photoBytes = bytes;
-        note.text = result.text;
+        final existingNote = note.text.trim();
+        note.text = existingNote.isEmpty
+            ? result.text
+            : '$existingNote\n${result.text}';
       });
     } catch (_) {
       if (mounted) {
@@ -427,7 +432,9 @@ class _PlanEditorState extends State<PlanEditor> {
                       ),
                     ),
                 ],
-                onChanged: (v) => record = v,
+                onChanged: (v) => setState(
+                  () => record = (v == null || v.isEmpty) ? null : v,
+                ),
               ),
             if (type == PlanType.card)
               ListTile(
@@ -442,7 +449,7 @@ class _PlanEditorState extends State<PlanEditor> {
                     firstDate: DateTime(1900),
                     lastDate: DateTime(2200),
                   );
-                  if (d != null) setState(() => cycle = d);
+                  if (d != null && mounted) setState(() => cycle = d);
                 },
               ),
             if (hasAmount)
@@ -466,7 +473,9 @@ class _PlanEditorState extends State<PlanEditor> {
             if (hasBasis)
               TextFormField(
                 controller: basis,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: InputDecoration(
                   labelText: type == PlanType.investment
                       ? 'Total contributed (₹)'
@@ -585,7 +594,7 @@ class _PlanEditorState extends State<PlanEditor> {
                     firstDate: DateTime(1900),
                     lastDate: DateTime(2200),
                   );
-                  if (d != null) setState(() => date = d);
+                  if (d != null && mounted) setState(() => date = d);
                 },
               ),
             if (type == PlanType.bill)

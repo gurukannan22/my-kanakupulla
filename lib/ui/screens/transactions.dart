@@ -386,33 +386,50 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                             ? null
                             : () async {
                                 var category = '';
+                                String? categoryError;
                                 final v = await showDialog<String>(
                                   context: context,
-                                  builder: (c) => AlertDialog(
-                                    title: const Text('Assign category'),
-                                    scrollable: true,
-                                    content: TextField(
-                                      decoration: const InputDecoration(
-                                        labelText: 'Category',
-                                      ),
-                                      textCapitalization:
-                                          TextCapitalization.sentences,
-                                      onChanged: (s) => category = s.trim(),
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () => Navigator.pop(c),
-                                        child: const Text('Cancel'),
-                                      ),
-                                      FilledButton(
-                                        onPressed: () {
-                                          if (category.isNotEmpty) {
-                                            Navigator.pop(c, category);
+                                  builder: (c) => StatefulBuilder(
+                                    builder: (c, setDialog) => AlertDialog(
+                                      title: const Text('Assign category'),
+                                      scrollable: true,
+                                      content: TextField(
+                                        autofocus: true,
+                                        decoration: InputDecoration(
+                                          labelText: 'Category',
+                                          errorText: categoryError,
+                                        ),
+                                        textCapitalization:
+                                            TextCapitalization.sentences,
+                                        onChanged: (s) {
+                                          category = s.trim();
+                                          if (categoryError != null) {
+                                            setDialog(
+                                              () => categoryError = null,
+                                            );
                                           }
                                         },
-                                        child: const Text('Apply'),
                                       ),
-                                    ],
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(c),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () {
+                                            if (category.isEmpty) {
+                                              setDialog(
+                                                () => categoryError =
+                                                    'Enter a category',
+                                              );
+                                              return;
+                                            }
+                                            Navigator.pop(c, category);
+                                          },
+                                          child: const Text('Apply'),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 );
                                 if (v == null || !mounted) return;

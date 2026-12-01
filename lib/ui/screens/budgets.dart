@@ -19,10 +19,10 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final app = AppScope.of(context);
     final month = DateTime(app.month.year, app.month.month + offset);
     return SubPage(
-      eyebrow: 'Monthly budgets',
+      eyebrow: 'Budgets',
       title: 'Make space for your plans.',
       subtitle:
-          'Limits for ${app.together ? 'Together' : 'your personal space'} · ${month.month}/${month.year}',
+          'Spending limits for ${app.together ? 'Together' : 'your personal space'} · ${monthYear(month)}',
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -199,6 +199,7 @@ class _BudgetEditorState extends State<BudgetEditor> {
             ],
             onChanged: (v) => setState(() => period = v ?? 1),
           ),
+          const SizedBox(height: 14),
           const SizedBox(height: 14),
           TextFormField(
             controller: limit,

@@ -94,6 +94,7 @@ class _ImportReviewState extends State<ImportReview> {
       }
       if (widget.sms && lines.isEmpty) {
         error = 'No supported transactions found.';
+        return false;
       }
       return true;
     } on FormatException catch (e) {

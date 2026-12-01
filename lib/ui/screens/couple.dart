@@ -309,10 +309,20 @@ class _Linked extends StatelessWidget {
         KCard(
           child: Row(
             children: [
-              const _Avatar('A', K.sage),
+              _Avatar(
+                app.profileName.trim().isNotEmpty
+                    ? app.profileName.trim()[0].toUpperCase()
+                    : '?',
+                K.sage,
+              ),
               Transform.translate(
                 offset: const Offset(-8, 0),
-                child: _Avatar(link.partnerName![0], K.lilac),
+                child: _Avatar(
+                  (link.partnerName ?? '').trim().isNotEmpty
+                      ? link.partnerName!.trim()[0].toUpperCase()
+                      : 'P',
+                  K.lilac,
+                ),
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -406,7 +416,7 @@ class SharedExpensesScreen extends StatelessWidget {
       net > 0 ? 'Payment from $partner' : 'Payment to $partner',
       maximum: net.abs(),
     );
-    if (amount != null) app.settleUp(amount);
+    if (amount != null && context.mounted) app.settleUp(amount);
   }
 
   @override

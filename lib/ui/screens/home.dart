@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../app_state.dart';
+import '../../data/personal_sync.dart';
 import '../../domain/ledger.dart';
 import '../../domain/planner.dart';
 import '../components.dart';
@@ -66,9 +67,17 @@ class HomeScreen extends StatelessWidget {
     final tx = app.transactions;
     final goals = app.goals.where((g) => !g.completed).take(2).toList();
     final review = app.together ? 0 : app.pendingReviewCount;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-      children: [
+    return RefreshIndicator(
+      onRefresh: () async {
+        app.recordDueBills(DateTime.now());
+        final sync = SyncScope.of(context);
+        if (sync != null && sync.enabled && !sync.busy) {
+          await sync.sync();
+        }
+      },
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        children: [
         PageHeading(
           eyebrow: 'A little clarity, every day',
           title: '${_greeting()}, ${app.profileName}.',
@@ -202,6 +211,7 @@ class HomeScreen extends StatelessWidget {
         const SizedBox(height: 28),
         const DemoFooter(),
       ],
+      ),
     );
   }
 }
@@ -960,13 +970,16 @@ class _QuickPills extends StatelessWidget {
       onPressed: onTap,
     );
 
+    final activeDebts = AppScope.of(
+      context,
+    ).debts.where((d) => !d.isClosed).length;
     return Wrap(
       spacing: 8,
       runSpacing: 4,
       children: [
         pill(
           Icons.handshake_outlined,
-          'Debts',
+          activeDebts > 0 ? 'Debts ($activeDebts)' : 'Debts',
           () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const DebtsScreen()),

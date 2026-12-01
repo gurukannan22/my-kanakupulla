@@ -164,7 +164,7 @@ class AccountGroup extends StatelessWidget {
                     onTap: () async {
                       final nav = Navigator.of(context);
                       await auth.signOut();
-                      nav.popUntil((r) => r.isFirst);
+                      if (nav.mounted) nav.popUntil((r) => r.isFirst);
                     },
                   ),
                 ]

@@ -10,6 +10,7 @@ import 'budgets.dart';
 import 'create_forms.dart';
 import 'review.dart';
 import 'account_detail.dart';
+import 'debts.dart';
 import 'planner.dart';
 import 'data_controls.dart';
 import 'online_couple.dart';
@@ -159,6 +160,12 @@ class MoreScreen extends StatelessWidget {
         MenuGroup(
           title: 'Planning tools',
           children: [
+            MenuRow(
+              icon: Icons.handshake_outlined,
+              title: 'Debts',
+              subtitle: 'Track what you lent and borrowed',
+              onTap: () => _push(context, const DebtsScreen()),
+            ),
             MenuRow(
               icon: Icons.bar_chart,
               title: 'Reports',
