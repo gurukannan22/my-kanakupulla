@@ -371,7 +371,7 @@ class GoalCard extends StatelessWidget {
             },
       color: bg,
       borderColor: border,
-      radius: 12,
+      radius: 22,
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

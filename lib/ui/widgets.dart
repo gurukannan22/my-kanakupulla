@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import '../app_state.dart';
 
 import 'package:flutter/material.dart';
@@ -5,7 +7,149 @@ import 'package:flutter/material.dart';
 import '../domain/ledger.dart';
 import 'theme.dart';
 
-/// White, hairline-bordered card (radius 14, no shadow).
+/// Atmospheric Apple Liquid Glass canvas backdrop so translucent cards and bars
+/// subtly refract soft pearl, mint, and sky tones.
+class LiquidBackdrop extends StatelessWidget {
+  const LiquidBackdrop({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0xffeaf4ee),
+          Color(0xfff4f7f5),
+          Color(0xffeef3f7),
+        ],
+      ),
+    ),
+    child: Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned(
+          top: -80,
+          right: -60,
+          child: IgnorePointer(
+            child: Container(
+              width: 260,
+              height: 260,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    const Color(0xff9cd6b5).withValues(alpha: 0.24),
+                    const Color(0xff9cd6b5).withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 220,
+          left: -90,
+          child: IgnorePointer(
+            child: Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    const Color(0xffa9c8e8).withValues(alpha: 0.20),
+                    const Color(0xffa9c8e8).withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    ),
+  );
+}
+
+/// Apple Liquid Glass surface: frosted blur, luminous gradient tint, specular rim,
+/// and soft ambient lift.
+class LiquidGlass extends StatelessWidget {
+  const LiquidGlass({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(K.pad),
+    this.color = K.surface,
+    this.borderColor = K.border,
+    this.radius = K.radius,
+    this.blur = 22,
+    this.onTap,
+  });
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color color, borderColor;
+  final double radius, blur;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isBaseSurface = color == K.surface;
+    final topTint = isBaseSurface
+        ? Colors.white.withValues(alpha: 0.84)
+        : color.withValues(alpha: 0.88);
+    final bottomTint = isBaseSurface
+        ? Colors.white.withValues(alpha: 0.68)
+        : color.withValues(alpha: 0.76);
+    final rimColor = isBaseSurface
+        ? Colors.white.withValues(alpha: 0.92)
+        : borderColor.withValues(alpha: 0.9);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0b12241b),
+            blurRadius: 24,
+            offset: Offset(0, 8),
+          ),
+          BoxShadow(
+            color: Color(0x0612241b),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: Material(
+            color: Colors.transparent,
+            child: Ink(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(radius),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [topTint, bottomTint],
+                ),
+                border: Border.all(color: rimColor, width: 1.1),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(radius),
+                onTap: onTap,
+                child: Padding(padding: padding, child: child),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Luminous Liquid Glass card surface.
 class KCard extends StatelessWidget {
   const KCard({
     super.key,
@@ -23,29 +167,13 @@ class KCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(radius),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x081A2E22),
-          blurRadius: 18,
-          offset: Offset(0, 6),
-        ),
-      ],
-    ),
-    child: Material(
-      color: color,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(color: borderColor),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
-      ),
-    ),
+  Widget build(BuildContext context) => LiquidGlass(
+    padding: padding,
+    color: color,
+    borderColor: borderColor,
+    radius: radius,
+    onTap: onTap,
+    child: child,
   );
 }
 
@@ -206,14 +334,22 @@ class IconSquare extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: tone.bg,
-      borderRadius: BorderRadius.circular(radius),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          tone.bg,
+          Color.lerp(tone.bg, Colors.white, 0.35) ?? tone.bg,
+        ],
+      ),
+      borderRadius: BorderRadius.circular(radius + 2),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.8), width: 0.9),
     ),
     child: Icon(icon, size: size * .5, color: tone.fg),
   );
 }
 
-/// Small rounded status badge.
+/// Small pill-shaped Liquid Glass status badge.
 class KBadge extends StatelessWidget {
   const KBadge(this.text, {super.key, this.tone = K.badgeGreen, this.icon});
   final String text;
@@ -222,10 +358,11 @@ class KBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
     decoration: BoxDecoration(
-      color: tone.bg,
-      borderRadius: BorderRadius.circular(5),
+      color: tone.bg.withValues(alpha: 0.9),
+      borderRadius: BorderRadius.circular(99),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.75), width: 0.8),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -320,67 +457,83 @@ class Segmented<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(4),
-    decoration: BoxDecoration(
-      color: const Color(0xffecefe8),
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Row(
-      children: [
-        for (final e in options.entries)
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: e.key == value,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(e.key),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                  constraints: const BoxConstraints(minHeight: 48),
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 6,
-                    horizontal: 5,
-                  ),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: e.key == value ? K.surface : Colors.transparent,
-                    borderRadius: BorderRadius.circular(7),
-                    boxShadow: e.key == value
-                        ? const [
-                            BoxShadow(
-                              color: Color(0x10273c24),
-                              blurRadius: 3,
-                              offset: Offset(0, 1),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Text(
-                    e.value,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: e.key == value
-                          ? const FontWeight(650)
-                          : FontWeight.w500,
-                      color: e.key == value
-                          ? const Color(0xff355e40)
-                          : const Color(0xff8b9386),
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(99),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: const Color(0xffe4ebe6).withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.75),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            for (final e in options.entries)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: e.key == value,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(e.key),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      constraints: const BoxConstraints(minHeight: 44),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 6,
+                        horizontal: 6,
+                      ),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: e.key == value
+                            ? Colors.white.withValues(alpha: 0.94)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(99),
+                        border: e.key == value
+                            ? Border.all(
+                                color: Colors.white,
+                                width: 0.9,
+                              )
+                            : null,
+                        boxShadow: e.key == value
+                            ? const [
+                                BoxShadow(
+                                  color: Color(0x1413281d),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 2),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Text(
+                        e.value,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: e.key == value
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: e.key == value ? K.green : K.muted,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-      ],
+          ],
+        ),
+      ),
     ),
   );
 }
 
-/// Horizontal filter chips.
+/// Horizontal Liquid Glass capsule filter chips.
 class ChipRow extends StatelessWidget {
   const ChipRow({
     super.key,
@@ -399,33 +552,48 @@ class ChipRow extends StatelessWidget {
       children: [
         for (final o in options)
           Padding(
-            padding: const EdgeInsets.only(right: 4),
+            padding: const EdgeInsets.only(right: 6),
             child: Semantics(
               button: true,
               selected: o == selected,
               child: InkWell(
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(99),
                 onTap: () => onSelected(o),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 15),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: o == selected
-                        ? const Color(0xffedf2e8)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(7),
+                        ? Colors.white.withValues(alpha: 0.92)
+                        : Colors.white.withValues(alpha: 0.42),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                      color: o == selected
+                          ? Colors.white
+                          : Colors.white.withValues(alpha: 0.55),
+                      width: 1,
+                    ),
+                    boxShadow: o == selected
+                        ? const [
+                            BoxShadow(
+                              color: Color(0x1013281d),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ]
+                        : null,
                   ),
                   child: Text(
                     o,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: o == selected
-                          ? const FontWeight(550)
-                          : FontWeight.w400,
-                      color: o == selected
-                          ? const Color(0xff41623c)
-                          : const Color(0xff8a9380),
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: o == selected ? K.green : K.muted,
                     ),
                   ),
                 ),
@@ -636,18 +804,28 @@ class SubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(),
-    body: SafeArea(
-      top: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
-        children: [
-          PageHeading(eyebrow: eyebrow, title: title, subtitle: subtitle),
-          const SizedBox(height: 24),
-          ...children,
-          const SizedBox(height: 28),
-          const DemoFooter(),
-        ],
+    appBar: AppBar(
+      backgroundColor: Colors.transparent,
+      flexibleSpace: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(color: K.canvas.withValues(alpha: 0.65)),
+        ),
+      ),
+    ),
+    body: LiquidBackdrop(
+      child: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+          children: [
+            PageHeading(eyebrow: eyebrow, title: title, subtitle: subtitle),
+            const SizedBox(height: 24),
+            ...children,
+            const SizedBox(height: 28),
+            const DemoFooter(),
+          ],
+        ),
       ),
     ),
   );

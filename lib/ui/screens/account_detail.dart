@@ -12,29 +12,27 @@ import '../../domain/money.dart';
 import 'card_fields.dart';
 
 const walletTileColors = [
-  Color(0xFFE89D3C),
-  Color(0xFF5B9E96),
-  Color(0xFF57B5D1),
-  Color(0xFF9E2B57),
-  Color(0xFF6C4F42),
-  Color(0xFF2A64B8),
-  Color(0xFF8B42BA),
-  Color(0xFF3485D6),
-  Color(0xFF6A2C91),
-  Color(0xFF487E3C),
-  Color(0xFF3B7D8C),
-  Color(0xFFDE782B),
-  Color(0xFF8D949E),
+  Color(0xFFD9822B),
+  Color(0xFF1F8A70),
+  Color(0xFF1D70B8),
+  Color(0xFFB83B5E),
+  Color(0xFF53488D),
+  Color(0xFF1E56A0),
+  Color(0xFF7B3FA0),
+  Color(0xFF0E7C86),
+  Color(0xFF2D6A4F),
+  Color(0xFFC85A32),
+  Color(0xFF475569),
 ];
 
 Color accountTileColor(LedgerAccount account, int index) {
   if (account.colorValue != null) return Color(account.colorValue!);
   return switch (account.icon) {
-    'cash' => const Color(0xFFE89D3C),
-    'card' => const Color(0xFF2A64B8),
-    'invest' => const Color(0xFF487E3C),
-    'gold' => const Color(0xFFDE782B),
-    'loan' => const Color(0xFF9E2B57),
+    'cash' => const Color(0xFFD9822B),
+    'card' => const Color(0xFF433878),
+    'invest' => const Color(0xFF2D6A4F),
+    'gold' => const Color(0xFFCA7A22),
+    'loan' => const Color(0xFFB83B5E),
     _ => walletTileColors[index % walletTileColors.length],
   };
 }
@@ -448,17 +446,20 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         ? money(monthMovement, showPaise: true, signed: true)
         : '${monthPercent > 0 ? '+' : ''}${monthPercent.toStringAsFixed(0)}%';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Account Detail'),
-        actions: [
-          IconButton(
-            tooltip: 'Edit account',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: () => _editAccountDetails(context, app, account),
-          ),
-        ],
-      ),
+    return LiquidBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          title: const Text('Account Detail'),
+          actions: [
+            IconButton(
+              tooltip: 'Edit account',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => _editAccountDetails(context, app, account),
+            ),
+          ],
+        ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(K.pad, 8, K.pad, 80),
         children: [
@@ -689,6 +690,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
               ),
             ),
         ],
+      ),
       ),
     );
   }

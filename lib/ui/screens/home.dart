@@ -76,7 +76,7 @@ class HomeScreen extends StatelessWidget {
         }
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
         children: [
         PageHeading(
           eyebrow: 'A little clarity, every day',
@@ -259,14 +259,18 @@ class NetWorthCard extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xff1b4332), K.netWorth, Color(0xff2d6a4f)],
+          colors: [Color(0xff143b2c), K.netWorth, Color(0xff28674c)],
         ),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.24),
+          width: 1.1,
+        ),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x281b4332),
-            blurRadius: 24,
-            offset: Offset(0, 10),
+            color: Color(0x30143b2c),
+            blurRadius: 28,
+            offset: Offset(0, 12),
           ),
         ],
       ),
@@ -839,44 +843,63 @@ class _WalletAccountsGrid extends StatelessWidget {
                 .clamp(1, 3);
             final tileWidth =
                 (constraints.maxWidth - gap * (columns - 1)) / columns;
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [
-                for (final (i, account) in accounts.indexed)
-                  _AccountTile(
-                    width: tileWidth,
-                    icon: accountIcon(account.icon),
-                    label: account.name,
-                    background: Color.alphaBlend(
-                      Colors.black.withValues(alpha: .42),
-                      accountTileColor(account, i),
-                    ),
-                    foreground: Colors.white,
-                    balance: app.showBalance
-                        ? money(accountBalance(account, app.transactions))
-                        : '₹ ••••',
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AccountDetailScreen(
-                          accountId: account.id,
-                          workspaceId: workspaceId,
-                        ),
+            final tiles = <Widget>[
+              for (final (i, account) in accounts.indexed)
+                _AccountTile(
+                  width: tileWidth,
+                  icon: accountIcon(account.icon),
+                  label: account.name,
+                  background: Color.alphaBlend(
+                    Colors.black.withValues(alpha: .22),
+                    accountTileColor(account, i),
+                  ),
+                  foreground: Colors.white,
+                  balance: app.showBalance
+                      ? money(accountBalance(account, app.transactions))
+                      : '₹ ••••',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AccountDetailScreen(
+                        accountId: account.id,
+                        workspaceId: workspaceId,
                       ),
                     ),
                   ),
-                _AccountTile(
-                  width: tileWidth,
-                  icon: Icons.add,
-                  label: 'Add account',
-                  background: K.surface,
-                  foreground: K.green,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const AddAccountScreen()),
-                  ),
                 ),
+              _AccountTile(
+                width: tileWidth,
+                icon: Icons.add,
+                label: 'Add account',
+                background: K.surface,
+                foreground: K.green,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AddAccountScreen()),
+                ),
+              ),
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var r = 0; r < tiles.length; r += columns) ...[
+                  if (r > 0) const SizedBox(height: gap),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (
+                          var c = 0;
+                          c < columns && r + c < tiles.length;
+                          c++
+                        ) ...[
+                          if (c > 0) const SizedBox(width: gap),
+                          tiles[r + c],
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ],
             );
           },
@@ -907,68 +930,84 @@ class _AccountTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    child: Material(
-      color: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: balance == null
-            ? const BorderSide(color: K.border)
-            : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: BoxDecoration(
-          color: balance == null ? background : null,
-          gradient: balance == null
-              ? null
-              : LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    background,
-                    Color.lerp(background, Colors.black, 0.16) ?? background,
-                  ],
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: balance == null
+            ? null
+            : [
+                BoxShadow(
+                  color: background.withValues(alpha: 0.24),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
                 ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: balance == null
+                ? Colors.white.withValues(alpha: 0.85)
+                : Colors.white.withValues(alpha: 0.34),
+            width: 1.0,
+          ),
         ),
-        child: InkWell(
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 70),
-            padding: const EdgeInsets.all(11),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: balance == null
-                          ? EdgeInsets.zero
-                          : const EdgeInsets.all(4),
-                      decoration: balance == null
-                          ? null
-                          : BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                      child: Icon(icon, size: 15, color: foreground),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: foreground,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: balance == null ? Colors.white.withValues(alpha: 0.72) : null,
+            gradient: balance == null
+                ? null
+                : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.lerp(background, Colors.white, 0.16) ?? background,
+                      background,
+                    ],
+                  ),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 74),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: balance == null
+                            ? EdgeInsets.zero
+                            : const EdgeInsets.all(4),
+                        decoration: balance == null
+                            ? null
+                            : BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.22),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                        child: Icon(icon, size: 15, color: foreground),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: foreground,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
               if (balance != null) ...[
                 const SizedBox(height: 4),
                 FittedBox(
@@ -989,6 +1028,7 @@ class _AccountTile extends StatelessWidget {
         ),
       ),
       ),
+      ),
     ),
   );
 }
@@ -1002,54 +1042,60 @@ class _QuickPills extends StatelessWidget {
     Widget pill(IconData icon, String label, VoidCallback onTap) => ActionChip(
       avatar: Icon(icon, size: 16, color: K.green),
       label: Text(label),
-      backgroundColor: K.surface,
-      side: const BorderSide(color: K.border),
+      backgroundColor: Colors.white.withValues(alpha: 0.8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+      side: BorderSide(color: Colors.white.withValues(alpha: 0.9), width: 1),
       onPressed: onTap,
     );
 
     final activeDebts = AppScope.of(
       context,
     ).debts.where((d) => !d.isClosed).length;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        pill(
-          Icons.handshake_outlined,
-          activeDebts > 0 ? 'Debts ($activeDebts)' : 'Debts',
-          () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const DebtsScreen()),
-          ),
-        ),
-        pill(Icons.pie_chart_outline, 'Spending', onSpending),
-        pill(
-          Icons.event_repeat_outlined,
-          'Planned',
-          () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const PlannerScreen(PlanType.bill),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          pill(
+            Icons.handshake_outlined,
+            activeDebts > 0 ? 'Debts ($activeDebts)' : 'Debts',
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const DebtsScreen()),
             ),
           ),
-        ),
-        pill(
-          Icons.account_balance_wallet_outlined,
-          'Budgets',
-          () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const BudgetsScreen()),
+          const SizedBox(width: 8),
+          pill(Icons.pie_chart_outline, 'Spending', onSpending),
+          const SizedBox(width: 8),
+          pill(
+            Icons.event_repeat_outlined,
+            'Planned',
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const PlannerScreen(PlanType.bill),
+              ),
+            ),
           ),
-        ),
-        pill(
-          Icons.insights_outlined,
-          'Reports',
-          () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const ReportsScreen()),
+          const SizedBox(width: 8),
+          pill(
+            Icons.account_balance_wallet_outlined,
+            'Budgets',
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const BudgetsScreen()),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: 8),
+          pill(
+            Icons.insights_outlined,
+            'Reports',
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ReportsScreen()),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

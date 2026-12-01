@@ -1,4 +1,7 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_state.dart';
@@ -160,13 +163,23 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _tab != 0) _go(0);
       },
-      child: Scaffold(
-        drawer: _AppDrawer(tab: _tab, onTab: _go),
-        appBar: AppBar(
-          backgroundColor: K.canvas,
-          surfaceTintColor: Colors.transparent,
-          titleSpacing: 12,
-          title: const Brand(),
+      child: LiquidBackdrop(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          extendBody: true,
+          drawer: _AppDrawer(tab: _tab, onTab: _go),
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            systemOverlayStyle: SystemUiOverlayStyle.dark,
+            flexibleSpace: ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                child: Container(color: K.canvas.withValues(alpha: 0.55)),
+              ),
+            ),
+            titleSpacing: 12,
+            title: const Brand(),
           actions: [
             IconButton(
               tooltip: app.showBalance ? 'Hide balances' : 'Show balances',
@@ -229,6 +242,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
           onAdd: () => showAddSheet(context),
         ),
       ),
+      ),
     );
   }
 }
@@ -276,10 +290,13 @@ class _AppDrawer extends StatelessWidget {
     }
 
     return Drawer(
-      backgroundColor: K.surface,
+      backgroundColor: Colors.white.withValues(alpha: 0.86),
       surfaceTintColor: Colors.transparent,
       semanticLabel: 'Navigation menu',
-      child: SafeArea(
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
           children: [
@@ -387,6 +404,8 @@ class _AppDrawer extends StatelessWidget {
             ),
           ],
         ),
+        ),
+        ),
       ),
     );
   }
@@ -470,48 +489,104 @@ class _BottomNav extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: K.surface,
-      border: Border(top: BorderSide(color: K.border)),
-    ),
-    child: SafeArea(
-      top: false,
-      child: SizedBox(
-        height:
-            66 + (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0, 22),
-        child: Row(
-          children: [
-            _item(context, 0),
-            _item(context, 1),
-            Expanded(
-              child: Center(
-                child: Semantics(
-                  button: true,
-                  label: 'Add transaction',
-                  onTap: onAdd,
-                  excludeSemantics: true,
-                  child: Material(
-                    color: const Color(0xff23573f),
-                    elevation: 4,
-                    shadowColor: const Color(0x6623573f),
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      onTap: onAdd,
-                      borderRadius: BorderRadius.circular(16),
-                      child: const SizedBox(
-                        width: 50,
-                        height: 48,
-                        child: Icon(Icons.add_rounded, color: Colors.white),
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(32),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x1813281d),
+              blurRadius: 24,
+              offset: Offset(0, 10),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(32),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+            child: Container(
+              height:
+                  66 +
+                  (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(
+                    0,
+                    22,
+                  ),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.72),
+                    Colors.white.withValues(alpha: 0.56),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(32),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  width: 1.2,
+                ),
+              ),
+              child: Row(
+                children: [
+                  _item(context, 0),
+                  _item(context, 1),
+                  Expanded(
+                    child: Center(
+                      child: Semantics(
+                        button: true,
+                        label: 'Add transaction',
+                        onTap: onAdd,
+                        excludeSemantics: true,
+                        child: Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(99),
+                          child: Ink(
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xff2b7a57), Color(0xff185239)],
+                              ),
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.35),
+                                width: 1,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x4d1d6445),
+                                  blurRadius: 12,
+                                  offset: Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: InkWell(
+                              onTap: onAdd,
+                              borderRadius: BorderRadius.circular(99),
+                              child: const SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Icon(
+                                  Icons.add_rounded,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  _item(context, 2),
+                  _item(context, 3),
+                ],
               ),
             ),
-            _item(context, 2),
-            _item(context, 3),
-          ],
+          ),
         ),
       ),
     ),

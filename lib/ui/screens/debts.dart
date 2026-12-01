@@ -310,49 +310,56 @@ class DebtsScreen extends StatelessWidget {
 
     return DefaultTabController(
       length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Debts'),
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: 'Active'),
-              Tab(text: 'Closed'),
+      child: LiquidBackdrop(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            title: const Text('Debts'),
+            bottom: const TabBar(
+              tabs: [
+                Tab(text: 'Active'),
+                Tab(text: 'Closed'),
+              ],
+            ),
+          ),
+          floatingActionButton: FloatingActionButton(
+            backgroundColor: K.green,
+            foregroundColor: Colors.white,
+            shape: const CircleBorder(),
+            onPressed: () => _addDebt(context, app),
+            child: const Icon(Icons.add),
+          ),
+          body: TabBarView(
+            children: [
+              _DebtList(
+                debts: active,
+                emptyTitle: 'Track what you lent and borrowed',
+                emptyBody: 'Manage all your debts here. Tap the plus button to add the first one.',
+                onRepay: (d) => _repayDebt(context, app, d),
+                onForgive: app.forgiveDebt,
+                onDelete: (d) async {
+                  if (await confirmRemoval(context) && context.mounted) {
+                    app.deleteDebt(d);
+                  }
+                },
+                showBalance: app.showBalance,
+              ),
+              _DebtList(
+                debts: closed,
+                emptyTitle: 'No closed debts yet',
+                emptyBody: 'Repaid or forgiven debts will appear here.',
+                onRepay: null,
+                onForgive: null,
+                onDelete: (d) async {
+                  if (await confirmRemoval(context) && context.mounted) {
+                    app.deleteDebt(d);
+                  }
+                },
+                showBalance: app.showBalance,
+              ),
             ],
           ),
-        ),
-        floatingActionButton: FloatingActionButton(
-          onPressed: () => _addDebt(context, app),
-          child: const Icon(Icons.add),
-        ),
-        body: TabBarView(
-          children: [
-            _DebtList(
-              debts: active,
-              emptyTitle: 'Track what you lent and borrowed',
-              emptyBody: 'Manage all your debts here. Tap the plus button to add the first one.',
-              onRepay: (d) => _repayDebt(context, app, d),
-              onForgive: app.forgiveDebt,
-              onDelete: (d) async {
-                if (await confirmRemoval(context) && context.mounted) {
-                  app.deleteDebt(d);
-                }
-              },
-              showBalance: app.showBalance,
-            ),
-            _DebtList(
-              debts: closed,
-              emptyTitle: 'No closed debts yet',
-              emptyBody: 'Repaid or forgiven debts will appear here.',
-              onRepay: null,
-              onForgive: null,
-              onDelete: (d) async {
-                if (await confirmRemoval(context) && context.mounted) {
-                  app.deleteDebt(d);
-                }
-              },
-              showBalance: app.showBalance,
-            ),
-          ],
         ),
       ),
     );

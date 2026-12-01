@@ -38,7 +38,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
     final allocated = all.fold<int>(0, (s, g) => s + g.savedPaise);
     final active = all.where((g) => !g.completed).length;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
       children: [
         const PageHeading(
           title: 'Big plans. Little steps.',
@@ -110,8 +110,8 @@ class DottedNewGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) => KCard(
     color: K.soft,
-    borderColor: const Color(0xffd7dfd0),
-    radius: 12,
+    borderColor: Colors.white.withValues(alpha: 0.85),
+    radius: 22,
     onTap: onTap,
     child: Row(
       children: [

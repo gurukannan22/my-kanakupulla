@@ -72,10 +72,12 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+  Widget build(BuildContext context) => LiquidBackdrop(
+    child: Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
         children: [
           Align(
             alignment: Alignment.centerLeft,
@@ -119,6 +121,7 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
         ],
       ),
+    ),
     ),
   );
 }

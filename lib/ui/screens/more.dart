@@ -28,7 +28,7 @@ class MoreScreen extends StatelessWidget {
     final app = AppScope.of(context);
     final link = app.link;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
       children: [
         const PageHeading(
           title: 'A home for everything else.',
