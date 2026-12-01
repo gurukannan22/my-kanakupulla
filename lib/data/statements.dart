@@ -134,13 +134,42 @@ String statementFingerprint(DateTime date, String title, int signed) =>
 String statementOverlapDigest(String signature) =>
     base64Url.encode(const DartSha256().hashSync(utf8.encode(signature)).bytes);
 
+const _activityCsvColumns = [
+  'Date',
+  'Description',
+  'Amount',
+  'Category',
+  'Type',
+  'Account',
+];
+
 List<StatementLine> _parseRows(List<List<dynamic>> rows) {
-  if (rows.length < 2) {
+  if (rows.isEmpty) {
     throw const FormatException('No supported statement rows found.');
   }
   final headers = rows.first
-      .map((v) => v.toString().trim().toLowerCase())
+      .map(
+        (v) => v
+            .toString()
+            .replaceFirst(RegExp(r'^\uFEFF'), '')
+            .trim()
+            .toLowerCase(),
+      )
       .toList();
+  // A report describes ledger records, not signed movements for one bank
+  // account. In particular, an exported transfer has only one amount here.
+  if (headers.length == _activityCsvColumns.length &&
+      headers.toSet().containsAll(
+        _activityCsvColumns.map((h) => h.toLowerCase()),
+      )) {
+    throw const FormatException(
+      'This is an Activity export, not a bank statement. '
+      'Choose a statement from your bank or card provider.',
+    );
+  }
+  if (rows.length < 2) {
+    throw const FormatException('No supported statement rows found.');
+  }
   final cols = [
     for (final name in ['date', 'description', 'amount']) headers.indexOf(name),
   ];
@@ -218,7 +247,7 @@ List<StatementLine> _parseRows(List<List<dynamic>> rows) {
 String ledgerCsv(Iterable<LedgerTransaction> tx) {
   String safe(String s) => RegExp(r'^[\s]*[=+@\-]').hasMatch(s) ? "'$s" : s;
   return table.csv.encode([
-    ['Date', 'Description', 'Amount', 'Category', 'Type', 'Account'],
+    _activityCsvColumns,
     for (final t in tx)
       [
         t.date.toIso8601String().substring(0, 10),

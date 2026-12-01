@@ -154,7 +154,7 @@ class _DataControlsState extends State<DataControls> {
         ListTile(
           title: const Text('Export activity as CSV'),
           subtitle: const Text(
-            'Readable spreadsheet for the current workspace',
+            'Spreadsheet for this workspace. Use bank statements for imports.',
           ),
           onTap: busy
               ? null

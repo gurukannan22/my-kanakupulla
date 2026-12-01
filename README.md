@@ -131,7 +131,9 @@ Use `YYYY-MM-DD` and a negative amount for expenses. On Android, text PDFs
 are supported only when each row has a date, description, and one clear
 transaction amount. If a PDF also contains a running balance, or is scanned
 or password-protected, use a CSV export with the supported columns instead.
-Receipt OCR is a separate feature.
+Receipt OCR is a separate feature. **Export activity as CSV** creates a
+readable report, not a backup or bank statement. Statement Review does not
+accept that report as a bank import.
 
 ```csv
 Date,Description,Amount
