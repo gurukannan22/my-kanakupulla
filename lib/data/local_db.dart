@@ -8,6 +8,7 @@ import '../domain/account_credit.dart';
 import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
+import '../domain/money.dart';
 import '../domain/planner.dart';
 import 'demo_repository.dart';
 
@@ -24,7 +25,7 @@ class LocalDatabase {
     );
     final db = await openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
@@ -32,6 +33,17 @@ class LocalDatabase {
         if (oldVersion < 3) {
           await db.execute(
             'ALTER TABLE accounts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
+          );
+        }
+        if (oldVersion < 4) {
+          await db.execute(
+            'ALTER TABLE transactions ADD COLUMN foreign_currency TEXT',
+          );
+          await db.execute(
+            'ALTER TABLE transactions ADD COLUMN foreign_minor INTEGER',
+          );
+          await db.execute(
+            "ALTER TABLE planner_items ADD COLUMN destination_account TEXT NOT NULL DEFAULT ''",
           );
         }
       },
@@ -52,7 +64,8 @@ class LocalDatabase {
           'CREATE TABLE transactions ('
           'id TEXT PRIMARY KEY, title TEXT NOT NULL, date TEXT NOT NULL, '
           'kind TEXT NOT NULL, refund_of TEXT, labels TEXT NOT NULL, '
-          'category TEXT NOT NULL, account_label TEXT NOT NULL, status TEXT NOT NULL)',
+          'category TEXT NOT NULL, account_label TEXT NOT NULL, status TEXT NOT NULL, '
+          'foreign_currency TEXT, foreign_minor INTEGER)',
         );
         await db.execute(
           'CREATE TABLE postings ('
@@ -78,7 +91,8 @@ class LocalDatabase {
           'account TEXT NOT NULL, interval INTEGER NOT NULL, '
           'anchor_day INTEGER NOT NULL, done INTEGER NOT NULL, '
           'auto_post INTEGER NOT NULL, basis INTEGER NOT NULL, '
-          'attachment TEXT, record_id TEXT, cycle_start TEXT)',
+          'attachment TEXT, record_id TEXT, cycle_start TEXT, '
+          "destination_account TEXT NOT NULL DEFAULT '')",
         );
         await db.execute(
           'CREATE TABLE debts ('
@@ -178,6 +192,10 @@ class LocalDatabase {
           date: DateTime.parse(t['date'] as String),
           kind: TransactionKind.values.byName(t['kind'] as String),
           refundOf: t['refund_of'] as String?,
+          foreignAmount: ForeignAmount.restore(
+            t['foreign_currency'],
+            t['foreign_minor'],
+          ),
           labels: List<String>.from(jsonDecode(t['labels'] as String) as List),
           category: t['category'] as String,
           accountLabel: t['account_label'] as String,
@@ -226,6 +244,7 @@ class LocalDatabase {
           date: DateTime.tryParse((i['date'] ?? '') as String),
           note: i['note'] as String,
           account: i['account'] as String,
+          destinationAccount: i['destination_account'] as String,
           interval: (i['interval'] as num).toInt(),
           anchorDay: (i['anchor_day'] as num).toInt(),
           done: (i['done'] as num).toInt() == 1,
@@ -327,6 +346,8 @@ class LocalDatabase {
           'date': t.date.toIso8601String(),
           'kind': t.kind.name,
           'refund_of': t.refundOf,
+          'foreign_currency': t.foreignAmount?.currency.code,
+          'foreign_minor': t.foreignAmount?.minorUnits,
           'labels': jsonEncode(t.labels),
           'category': t.category,
           'account_label': t.accountLabel,
@@ -372,6 +393,7 @@ class LocalDatabase {
           'date': i.date?.toIso8601String(),
           'note': i.note,
           'account': i.account,
+          'destination_account': i.destinationAccount,
           'interval': i.interval,
           'anchor_day': i.anchorDay,
           'done': i.done ? 1 : 0,

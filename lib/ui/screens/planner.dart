@@ -69,6 +69,7 @@ class PlannerScreen extends StatelessWidget {
                         'Cycle from ${calendarDate(item.cycleStart!)}',
                       if (item.date != null)
                         '${type == PlanType.card ? 'Due ' : ''}${calendarDate(item.date!)}',
+                      if (item.isTransfer) 'Transfer',
                       if (item.amount != 0) planAmount(item.amount),
                       if (type == PlanType.investment)
                         'Gain / loss ${planAmount(item.amount - item.basis)}',
@@ -240,14 +241,20 @@ class PlannerScreen extends StatelessWidget {
                         SnackBar(
                           content: Text(
                             ok
-                                ? 'Expense recorded'
-                                : 'Check the payment account',
+                                ? (item.isTransfer
+                                      ? 'Transfer recorded'
+                                      : 'Expense recorded')
+                                : 'Check the payment accounts',
                           ),
                         ),
                       );
                     },
                     child: Text(
-                      type == PlanType.bill ? 'Record payment' : 'Use template',
+                      item.isTransfer
+                          ? 'Record transfer'
+                          : type == PlanType.bill
+                          ? 'Record payment'
+                          : 'Use template',
                     ),
                   ),
               ],
@@ -289,6 +296,8 @@ class _PlanEditorState extends State<PlanEditor> {
   late bool autoPost = widget.existing?.autoPost ?? false;
   late int interval = widget.existing?.interval ?? 0;
   String? account, record;
+  late String destinationAccount = widget.existing?.destinationAccount ?? '';
+  late bool transfer = widget.existing?.isTransfer ?? false;
   String? _photo;
   Uint8List? _photoBytes;
   DateTime? cycle;
@@ -502,11 +511,23 @@ class _PlanEditorState extends State<PlanEditor> {
                 ],
                 onChanged: (v) => account = v,
               ),
+            if (type == PlanType.bill && !app.together)
+              DropdownButtonFormField<bool>(
+                initialValue: transfer,
+                decoration: const InputDecoration(labelText: 'Plan type'),
+                items: const [
+                  DropdownMenuItem(value: false, child: Text('Expense')),
+                  DropdownMenuItem(value: true, child: Text('Transfer')),
+                ],
+                onChanged: (value) => setState(() => transfer = value ?? false),
+              ),
             if (payment)
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: selected?.id,
-                decoration: const InputDecoration(labelText: 'Payment account'),
+                decoration: InputDecoration(
+                  labelText: transfer ? 'From account' : 'Payment account',
+                ),
                 items: [
                   for (final a in app.activeAccounts)
                     DropdownMenuItem(
@@ -521,6 +542,29 @@ class _PlanEditorState extends State<PlanEditor> {
                 onChanged: (v) => setState(() => account = v),
                 validator: (v) =>
                     selected == null ? 'Choose an active account' : null,
+              ),
+            if (transfer)
+              DropdownButtonFormField<String>(
+                key: ValueKey(selected?.id),
+                isExpanded: true,
+                initialValue:
+                    app.activeAccounts.any(
+                      (a) => a.id == destinationAccount && a.id != selected?.id,
+                    )
+                    ? destinationAccount
+                    : null,
+                decoration: const InputDecoration(labelText: 'To account'),
+                items: [
+                  for (final a in app.activeAccounts)
+                    if (a.id != selected?.id)
+                      DropdownMenuItem(
+                        value: a.id,
+                        child: Text(a.name, overflow: TextOverflow.ellipsis),
+                      ),
+                ],
+                onChanged: (value) => destinationAccount = value ?? '',
+                validator: (value) =>
+                    value == null ? 'Choose a different active account' : null,
               ),
             if (hasDate)
               ListTile(
@@ -601,7 +645,7 @@ class _PlanEditorState extends State<PlanEditor> {
               controller: note,
               maxLines: type == PlanType.receipt ? 6 : 2,
               decoration: InputDecoration(
-                labelText: type == PlanType.rule || payment
+                labelText: type == PlanType.rule || (payment && !transfer)
                     ? 'Category'
                     : type == PlanType.receipt
                     ? 'Review receipt text'
@@ -655,6 +699,9 @@ class _PlanEditorState extends State<PlanEditor> {
                           account: type == PlanType.investment
                               ? (account ?? '')
                               : (selected?.id ?? ''),
+                          destinationAccount: transfer
+                              ? destinationAccount
+                              : '',
                           done: old?.done ?? false,
                           attachment: _photo,
                           recordId: record,

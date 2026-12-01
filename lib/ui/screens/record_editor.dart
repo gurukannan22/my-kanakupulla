@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Visibility;
 
 import '../../app_state.dart';
 import '../../domain/ledger.dart';
@@ -6,8 +6,36 @@ import '../theme.dart';
 import 'add_sheet.dart' show parseRupees;
 import 'planner.dart' show confirmRemoval;
 
+bool canCloneRecord(LedgerTransaction record, AppController app) {
+  if (record.workspaceId != 'me' ||
+      record.visibility != Visibility.private ||
+      record.status != RecordStatus.verified ||
+      record.refundOf != null ||
+      record.balanceAdjustmentPaise != null ||
+      record.postings.length != 2) {
+    return false;
+  }
+  final accounts = app.activeAccountsFor('me').map((a) => a.id).toSet();
+  return switch (record.kind) {
+    TransactionKind.transfer => record.postings.every(
+      (posting) => accounts.contains(posting.accountId),
+    ),
+    TransactionKind.expense =>
+      record.postings.any((posting) => posting.accountId == 'expense') &&
+          record.postings.any(
+            (posting) => accounts.contains(posting.accountId),
+          ),
+    TransactionKind.income =>
+      record.postings.any((posting) => posting.accountId == 'income') &&
+          record.postings.any(
+            (posting) => accounts.contains(posting.accountId),
+          ),
+  };
+}
+
 class RecordEditor extends StatefulWidget {
-  const RecordEditor(this.record, {super.key});
+  const RecordEditor(this.record, {super.key, this.copy = false});
+  final bool copy;
   final LedgerTransaction record;
   @override
   State<RecordEditor> createState() => _RecordEditorState();
@@ -21,7 +49,7 @@ class _RecordEditorState extends State<RecordEditor> {
     text:
         '${t.amountPaise ~/ 100}.${(t.amountPaise % 100).toString().padLeft(2, '0')}',
   );
-  late DateTime date = t.date;
+  late DateTime date = widget.copy ? DateTime.now() : t.date;
   late final labels = TextEditingController(text: t.labels.join(", "));
   final form = GlobalKey<FormState>();
   @override
@@ -37,7 +65,9 @@ class _RecordEditorState extends State<RecordEditor> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit transaction')),
+      appBar: AppBar(
+        title: Text(widget.copy ? 'Duplicate transaction' : 'Edit transaction'),
+      ),
       body: Form(
         key: form,
         child: ListView(
@@ -59,6 +89,12 @@ class _RecordEditorState extends State<RecordEditor> {
               controller: category,
               decoration: const InputDecoration(labelText: 'Category'),
             ),
+            if (t.foreignAmount case final original?)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Original currency amount'),
+                subtitle: Text(original.display),
+              ),
             TextFormField(
               controller: amount,
               enabled: t.postings.length == 2,
@@ -94,24 +130,43 @@ class _RecordEditorState extends State<RecordEditor> {
               onPressed: () {
                 if (!form.currentState!.validate()) return;
                 try {
-                  app.revise(
-                    t,
-                    t.revised(
-                      title: title.text.trim(),
-                      category: category.text.trim(),
-                      labels: labels.text
-                          .split(",")
-                          .map((s) => s.trim())
-                          .where((s) => s.isNotEmpty)
-                          .toSet()
-                          .toList(),
-                      amount: t.postings.length == 2
-                          ? parseRupees(amount.text)
-                          : null,
-                      date: date,
-                      status: RecordStatus.verified,
-                    ),
+                  final edited = t.revised(
+                    title: title.text.trim(),
+                    category: category.text.trim(),
+                    labels: labels.text
+                        .split(',')
+                        .map((s) => s.trim())
+                        .where((s) => s.isNotEmpty)
+                        .toSet()
+                        .toList(),
+                    amount: t.postings.length == 2
+                        ? parseRupees(amount.text)
+                        : null,
+                    date: date,
+                    status: RecordStatus.verified,
                   );
+                  if (widget.copy) {
+                    if (!canCloneRecord(t, app)) {
+                      throw StateError('The original accounts must be active.');
+                    }
+                    app.addTransaction(
+                      LedgerTransaction(
+                        id: 'u${DateTime.now().microsecondsSinceEpoch}',
+                        workspaceId: edited.workspaceId,
+                        title: edited.title,
+                        date: edited.date,
+                        kind: edited.kind,
+                        postings: edited.postings,
+                        category: edited.category,
+                        accountLabel: edited.accountLabel,
+                        status: edited.status,
+                        labels: edited.labels,
+                        foreignAmount: edited.foreignAmount,
+                      ),
+                    );
+                  } else {
+                    app.revise(t, edited);
+                  }
                 } on StateError catch (e) {
                   ScaffoldMessenger.of(context)
                       .showSnackBar(SnackBar(content: Text(e.message)));
@@ -119,23 +174,24 @@ class _RecordEditorState extends State<RecordEditor> {
                 }
                 Navigator.pop(context);
               },
-              child: const Text('Save transaction'),
+              child: Text(widget.copy ? 'Save copy' : 'Save transaction'),
             ),
-            TextButton(
-              onPressed: () async {
-                if (await confirmRemoval(context) && context.mounted) {
-                  try {
-                    app.revise(t, null);
-                  } on StateError catch (e) {
-                    ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text(e.message)));
-                    return;
+            if (!widget.copy)
+              TextButton(
+                onPressed: () async {
+                  if (await confirmRemoval(context) && context.mounted) {
+                    try {
+                      app.revise(t, null);
+                    } on StateError catch (e) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(e.message)));
+                      return;
+                    }
+                    Navigator.pop(context);
                   }
-                  Navigator.pop(context);
-                }
-              },
-              child: const Text('Delete transaction'),
-            ),
+                },
+                child: const Text('Delete transaction'),
+              ),
           ],
         ),
       ),

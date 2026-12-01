@@ -5,6 +5,7 @@ import '../domain/account_credit.dart';
 import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
+import '../domain/money.dart';
 import '../domain/planner.dart';
 import 'demo_repository.dart';
 
@@ -15,6 +16,10 @@ Map<String, dynamic> encodeEntry(LedgerTransaction t) => {
   'kind': t.kind.name,
   'refund': t.refundOf,
   'labels': t.labels,
+  if (t.foreignAmount case final amount?) ...{
+    'foreignCurrency': amount.currency.code,
+    'foreignMinor': amount.minorUnits,
+  },
   'category': t.category,
   'account': t.accountLabel,
   'status': t.status.name,
@@ -118,6 +123,10 @@ AppController decodeBook(String? raw, String name) {
         date: DateTime.parse(t['date']),
         kind: TransactionKind.values.byName(t['kind']),
         refundOf: t['refund'],
+        foreignAmount: ForeignAmount.restore(
+          t['foreignCurrency'],
+          t['foreignMinor'],
+        ),
         labels: List<String>.from(t['labels'] ?? []),
         category: t['category'],
         accountLabel: t['account'],

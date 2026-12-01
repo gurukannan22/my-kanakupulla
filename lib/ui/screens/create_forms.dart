@@ -194,7 +194,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         TextFormField(
           controller: _name,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Account name'),
+          decoration: InputDecoration(
+            labelText: _type == 'card' ? 'Card name' : 'Account name',
+          ),
           validator: (v) => (v == null || v.trim().isEmpty)
               ? 'Give the account a name'
               : null,

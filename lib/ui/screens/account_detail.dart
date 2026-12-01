@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../app_state.dart';
@@ -263,8 +265,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                   TextFormField(
                     initialValue: newName,
                     onChanged: (value) => newName = value,
-                    decoration: const InputDecoration(
-                      labelText: 'Account name',
+                    decoration: InputDecoration(
+                      labelText: icon == 'card' ? 'Card name' : 'Account name',
                     ),
                     validator: (s) =>
                         (s ?? '').trim().isEmpty ? 'Enter a name' : null,
@@ -405,14 +407,18 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     final balance = accountBalance(account, transactions);
     final now = DateTime.now();
     final shown = txs.where((t) => _range.includes(t.date, now)).toList();
-    final netMovement = shown
-        .expand((t) => t.postings)
+    int movement(LedgerTransaction transaction) => transaction.postings
         .where((p) => p.accountId == account.id)
         .fold<int>(0, (sum, p) => sum + p.amountPaise);
+    final netMovement = shown.fold<int>(0, (sum, t) => sum + movement(t));
     final card = account.kind == AccountKind.liability && account.icon == 'card'
         ? account.cardDetails ?? const CardDetails()
         : null;
+    final lastPayment = card == null
+        ? null
+        : latestCardPayment(account, accounts, txs, asOf: now);
     final available = card?.availablePaise(balance);
+    final limit = card?.limitPaise;
     final availableFirst =
         card?.showAvailableFirst == true && available != null;
     final mainLabel = card == null
@@ -479,7 +485,10 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(account.name, style: K.h3),
-                          Text(accountTypeLabel(account), style: K.label),
+                          Text(
+                            card?.providerBank ?? accountTypeLabel(account),
+                            style: K.label,
+                          ),
                         ],
                       ),
                     ),
@@ -541,6 +550,22 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       'Low available credit',
                       style: K.body.copyWith(color: K.destructive),
                     ),
+                  if (card.billingDay case final day?)
+                    Text('Billing cycle day: $day', style: K.label),
+                  if (lastPayment case final payment?) ...[
+                    Text(
+                      'Last bill paid: ${MaterialLocalizations.of(context).formatMediumDate(payment.date.toLocal())}',
+                      style: K.label,
+                    ),
+                    Text(
+                      'Last bill paid amount: ${app.showBalance ? money(payment.amountPaise, showPaise: true) : '₹ ••••'}',
+                      style: K.label,
+                    ),
+                  ] else
+                    Text(
+                      'No bank-to-card payments recorded yet.',
+                      style: K.label,
+                    ),
                   if (card.paymentDue case final date?)
                     Text(
                       'Payment due: ${MaterialLocalizations.of(context).formatMediumDate(date)}',
@@ -566,7 +591,14 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          SectionTitle('Last records', subtitle: '${shown.length} entries'),
+          if (card != null &&
+              limit != null &&
+              limit > 0 &&
+              app.showBalance) ...[
+            _CreditUsage(owed: card.owedPaise(balance), limit: limit),
+            const SizedBox(height: 16),
+          ],
+          const SectionTitle('Balance history'),
           ChipRow(
             options: [
               for (final range in AccountRecordRange.values) range.label,
@@ -579,6 +611,43 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             }),
           ),
           const SizedBox(height: 8),
+          if (!app.showBalance)
+            KCard(child: Text('Balances are hidden.', style: K.body))
+          else if (shown.isEmpty)
+            KCard(
+              child: Text(
+                'No balance activity in this date range.',
+                style: K.body,
+              ),
+            )
+          else
+            Builder(
+              builder: (context) {
+                final first = shown.last.date.toLocal();
+                final start = _range == AccountRecordRange.all
+                    ? DateTime(first.year, first.month, first.day)
+                    : _range.startDate(now);
+                final last = shown.first.date.toLocal();
+                final endDay = last.isAfter(now) ? last : now;
+                final end = DateTime(endDay.year, endDay.month, endDay.day + 1);
+                var runningBalance = accountBalance(
+                  account,
+                  txs.where((t) => t.date.isBefore(start)),
+                );
+                final points = [(start, runningBalance)];
+                for (final transaction in shown.reversed) {
+                  runningBalance += movement(transaction);
+                  points.add((transaction.date, runningBalance));
+                }
+                points.add((end, runningBalance));
+                return _BalanceHistory(points: points);
+              },
+            ),
+          const SizedBox(height: 16),
+          SectionTitle(
+            'Last records',
+            subtitle: shown.length == 1 ? '1 entry' : '${shown.length} entries',
+          ),
           if (shown.isNotEmpty && app.showBalance)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -609,6 +678,145 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
       ),
     );
   }
+}
+
+class _CreditUsage extends StatelessWidget {
+  const _CreditUsage({required this.owed, required this.limit});
+
+  final int owed, limit;
+
+  @override
+  Widget build(BuildContext context) {
+    final usage = owed / limit;
+    final percent = '${(usage * 100).toStringAsFixed(1)}%';
+    return KCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Credit limit usage', style: K.h3),
+          const SizedBox(height: 6),
+          Text(
+            '${money(owed, showPaise: true)} used of ${money(limit, showPaise: true)}',
+            style: K.body,
+          ),
+          const SizedBox(height: 12),
+          LinearProgressIndicator(
+            value: usage.clamp(0.0, 1.0),
+            minHeight: 10,
+            borderRadius: BorderRadius.circular(8),
+            backgroundColor: K.sage.bg,
+            color: owed > limit ? K.destructive : K.navActive,
+            semanticsLabel: 'Credit limit used',
+            semanticsValue: percent,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            owed > limit ? '$percent used · Over limit' : '$percent used',
+            style: K.label,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BalanceHistory extends StatelessWidget {
+  const _BalanceHistory({required this.points});
+
+  final List<(DateTime, int)> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = MaterialLocalizations.of(context);
+    final start = points.first;
+    final end = points.last;
+    return KCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Ledger balance', style: K.label),
+          Text(money(end.$2, showPaise: true), style: K.h3),
+          const SizedBox(height: 10),
+          Semantics(
+            image: true,
+            label:
+                'Balance history from ${money(start.$2, showPaise: true)} to ${money(end.$2, showPaise: true)}',
+            child: SizedBox(
+              width: double.infinity,
+              height: 112,
+              child: CustomPaint(painter: _BalanceHistoryPainter(points)),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              Text(
+                '${dates.formatShortDate(start.$1)} · ${money(start.$2, showPaise: true)}',
+                style: K.small,
+              ),
+              Text(
+                dates.formatShortDate(
+                  DateTime(end.$1.year, end.$1.month, end.$1.day - 1),
+                ),
+                style: K.small,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BalanceHistoryPainter extends CustomPainter {
+  const _BalanceHistoryPainter(this.points);
+
+  final List<(DateTime, int)> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final low = points.map((point) => point.$2).reduce(math.min);
+    final high = points.map((point) => point.$2).reduce(math.max);
+    final start = points.first.$1;
+    final duration = points.last.$1.difference(start).inMicroseconds;
+    final grid = Paint()..color = K.border;
+    for (final fraction in [.1, .5, .9]) {
+      final y = size.height * fraction;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+    double yFor(int amount) =>
+        size.height *
+        (high == low ? .5 : .9 - .8 * (amount - low) / (high - low));
+
+    var y = yFor(points.first.$2);
+    final line = Path()..moveTo(0, y);
+    for (final (date, amount) in points.skip(1)) {
+      final x = size.width * date.difference(start).inMicroseconds / duration;
+      line.lineTo(x, y);
+      y = yFor(amount);
+      line.lineTo(x, y);
+    }
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = K.navActive
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(
+      Offset(size.width - 3, y),
+      3,
+      Paint()..color = K.navActive,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BalanceHistoryPainter oldDelegate) =>
+      oldDelegate.points != points;
 }
 
 class _AdjustOption extends StatelessWidget {

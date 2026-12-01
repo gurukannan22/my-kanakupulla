@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../domain/money.dart';
+
 /// Tests switch this off so no font is fetched over the network.
 bool kUseGoogleFonts = true;
 
@@ -198,20 +200,12 @@ ThemeData buildTheme() {
 String money(int paise, {bool showPaise = false, bool signed = false}) {
   final negative = paise < 0;
   final digits = (paise.abs() ~/ 100).toString();
-  final last = digits.length > 3 ? digits.substring(digits.length - 3) : digits;
-  var prefix = digits.length > 3 ? digits.substring(0, digits.length - 3) : '';
-  final groups = <String>[];
-  while (prefix.length > 2) {
-    groups.insert(0, prefix.substring(prefix.length - 2));
-    prefix = prefix.substring(0, prefix.length - 2);
-  }
-  if (prefix.isNotEmpty) groups.insert(0, prefix);
   final fraction = paise.abs() % 100;
   final sign = negative ? '−' : (signed && paise > 0 ? '+' : '');
   final paiseText = showPaise || fraction != 0
       ? '.${fraction.toString().padLeft(2, '0')}'
       : '';
-  return '$sign₹${groups.isEmpty ? '' : '${groups.join(',')},'}$last$paiseText';
+  return '$sign₹${groupIndianDigits(digits)}$paiseText';
 }
 
 const _months = [

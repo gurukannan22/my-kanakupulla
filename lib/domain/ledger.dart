@@ -1,4 +1,5 @@
 import 'account_credit.dart';
+import 'money.dart';
 
 /// Values are signed integer paise; postings in a transaction must sum to zero.
 enum AccountKind { asset, liability, income, expense, equity }
@@ -68,6 +69,7 @@ class LedgerTransaction {
     this.visibility = Visibility.private,
     this.split,
     this.refundOf,
+    this.foreignAmount,
     List<String> labels = const [],
   }) : postings = List.unmodifiable(postings),
        labels = List.unmodifiable(labels) {
@@ -88,6 +90,7 @@ class LedgerTransaction {
   final Visibility visibility;
   final Split? split;
   final String? refundOf;
+  final ForeignAmount? foreignAmount;
   final List<String> labels;
 
   /// The signed change to the actual account, not its balancing equity leg.
@@ -124,6 +127,7 @@ class LedgerTransaction {
       visibility: visibility,
       split: split,
       refundOf: refundOf,
+      foreignAmount: foreignAmount,
       labels: labels ?? this.labels,
       postings: amount == null
           ? postings
@@ -277,6 +281,41 @@ int netWorth(Iterable<LedgerAccount> accounts, Iterable<LedgerTransaction> tx) {
     }
   }
   return total;
+}
+
+/// Latest posted transfer from a bank account into this credit card.
+({DateTime date, int amountPaise})? latestCardPayment(
+  LedgerAccount card,
+  Iterable<LedgerAccount> accounts,
+  Iterable<LedgerTransaction> transactions, {
+  required DateTime asOf,
+}) {
+  final bankIds = {
+    for (final account in accounts)
+      if (account.kind == AccountKind.asset && account.icon == 'bank')
+        account.id,
+  };
+  ({DateTime date, int amountPaise})? latest;
+  for (final transaction in transactions) {
+    if (transaction.kind != TransactionKind.transfer ||
+        transaction.date.isAfter(asOf) ||
+        (latest != null && !transaction.date.isAfter(latest.date))) {
+      continue;
+    }
+    var bankDebit = 0;
+    var cardCredit = 0;
+    for (final posting in transaction.postings) {
+      if (posting.accountId == card.id) cardCredit += posting.amountPaise;
+      if (bankIds.contains(posting.accountId)) bankDebit -= posting.amountPaise;
+    }
+    if (bankDebit > 0 && cardCredit > 0) {
+      latest = (
+        date: transaction.date,
+        amountPaise: cardCredit < bankDebit ? cardCredit : bankDebit,
+      );
+    }
+  }
+  return latest;
 }
 
 /// One account's balance: its opening balance plus every posting to it.

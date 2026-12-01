@@ -163,7 +163,7 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
             const SizedBox(height: 6),
             Center(
               child: MoneyLabel(
-                signedAmount(t),
+                AppScope.of(context).showBalance ? signedAmount(t) : '₹ ••••',
                 style: K.metric.copyWith(
                   fontSize: 30,
                   color: t.refundOf != null || t.kind == TransactionKind.income
@@ -200,6 +200,15 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Column(
                 children: [
+                  if (t.foreignAmount case final amount?) ...[
+                    DetailRow(
+                      'Original amount',
+                      AppScope.of(context).showBalance
+                          ? amount.display
+                          : '••••',
+                    ),
+                    const Divider(),
+                  ],
                   DetailRow('Date', '${dayMonth(t.date)} ${t.date.year}'),
                   const Divider(),
                   DetailRow(
@@ -287,6 +296,20 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
               },
               child: const Text('Edit transaction'),
             ),
+            if (canCloneRecord(t, AppScope.of(context)))
+              TextButton.icon(
+                onPressed: () {
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  nav.push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => RecordEditor(t, copy: true),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.copy_outlined, size: 18),
+                label: const Text('Duplicate transaction'),
+              ),
             OutlinedButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Close'),

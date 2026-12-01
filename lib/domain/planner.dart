@@ -20,19 +20,22 @@ class PlannerItem {
     this.date,
     this.note = '',
     this.account = '',
+    this.destinationAccount = '',
     this.interval = 0,
     this.anchorDay = 0,
-    this.done = false,this.autoPost=false,
+    this.done = false,
+    this.autoPost = false,
     this.attachment,
     this.recordId,
     this.cycleStart,
     this.basis = 0,
   });
-  final String id, workspace, title, note, account;
+  final String id, workspace, title, note, account, destinationAccount;
+  bool get isTransfer => type == PlanType.bill && destinationAccount.isNotEmpty;
   final PlanType type;
   final int amount, interval, anchorDay, basis;
   final DateTime? date;
-  final bool done,autoPost;
+  final bool done, autoPost;
   final String? attachment, recordId;
   final DateTime? cycleStart;
   PlannerItem advance() {
@@ -49,6 +52,7 @@ class PlannerItem {
       date: next,
       note: note,
       account: account,
+      destinationAccount: destinationAccount,
       interval: interval,
       anchorDay: repeats ? effectiveAnchor : anchorDay,
       done: repeats ? false : !done,
@@ -69,9 +73,11 @@ class PlannerItem {
     'date': date?.toIso8601String(),
     'note': note,
     'account': account,
+    if (destinationAccount.isNotEmpty) 'destinationAccount': destinationAccount,
     'interval': interval,
     'anchor': anchorDay,
-    'done': done,'autoPost':autoPost,
+    'done': done,
+    'autoPost': autoPost,
     'basis': basis,
     'attachment': attachment,
     'recordId': recordId,
@@ -89,6 +95,7 @@ class PlannerItem {
     date: DateTime.tryParse((j['date'] ?? '').toString()),
     note: (j['note'] ?? '').toString(),
     account: (j['account'] ?? '').toString(),
+    destinationAccount: (j['destinationAccount'] ?? '').toString(),
     interval: (j['interval'] as num?)?.toInt() ?? 0,
     anchorDay: (j['anchor'] as num?)?.toInt() ?? 0,
     done: j['done'] == true,

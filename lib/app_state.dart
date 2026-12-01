@@ -1013,10 +1013,10 @@ class AppController extends ChangeNotifier {
   }
 
   bool _recordPlanInSpace(PlannerItem item, String space) {
-    final spaceItems = _items.where((i) => i.workspace == space).toList();
-    if (!spaceItems.any((i) => i.id == item.id) ||
-        item.done ||
-        item.amount <= 0) {
+    final current = _items
+        .where((i) => i.workspace == space && i.id == item.id)
+        .firstOrNull;
+    if (!identical(current, item) || item.done || item.amount <= 0) {
       return false;
     }
     final spaceAccounts = activeAccountsFor(space);
@@ -1024,6 +1024,17 @@ class AppController extends ChangeNotifier {
         .where((a) => a.id == item.account)
         .firstOrNull;
     if (account == null) return false;
+    final destination = item.isTransfer
+        ? spaceAccounts
+              .where((a) => a.id == item.destinationAccount)
+              .firstOrNull
+        : null;
+    if (item.isTransfer &&
+        (space != 'me' ||
+            destination == null ||
+            destination.id == account.id)) {
+      return false;
+    }
     final bill = item.type == PlanType.bill;
     if (!bill && item.type != PlanType.template) return false;
     if (bill && item.date == null) return false;
@@ -1044,17 +1055,31 @@ class AppController extends ChangeNotifier {
       workspaceId: space,
       title: item.title,
       date: date,
-      kind: TransactionKind.expense,
-      category: item.note.isEmpty ? 'Other' : item.note,
-      accountLabel: account.name,
+      kind: destination == null
+          ? TransactionKind.expense
+          : TransactionKind.transfer,
+      category: destination == null
+          ? (item.note.isEmpty ? 'Other' : item.note)
+          : 'Transfer',
+      accountLabel: destination == null
+          ? account.name
+          : '${account.name} → ${destination.name}',
       status: RecordStatus.verified,
       postings: [
         Posting(account.id, -item.amount),
-        Posting('expense', item.amount),
+        Posting(destination?.id ?? 'expense', item.amount),
       ],
     );
     repo.addTransaction(record);
-    audit(space, bill ? 'Bill recorded' : 'Template used', record);
+    audit(
+      space,
+      destination != null
+          ? 'Transfer recorded'
+          : bill
+          ? 'Bill recorded'
+          : 'Template used',
+      record,
+    );
     if (bill) {
       final next = item.advance();
       _items.removeWhere((i) => i.workspace == space && i.id == item.id);

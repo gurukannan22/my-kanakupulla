@@ -120,10 +120,34 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   int _tab = 0;
 
-  void _go(int i) => setState(() => _tab = i);
+  late final _tabMotion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 160),
+    value: 1,
+  );
+  late final _tabFade = _tabMotion
+      .drive(CurveTween(curve: Curves.easeOut))
+      .drive(Tween(begin: .76, end: 1.0));
+
+  void _go(int i) {
+    if (_tab == i) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _tab = i);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _tabMotion.value = 1;
+    } else {
+      _tabMotion.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabMotion.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -137,7 +161,7 @@ class _ShellState extends State<Shell> {
         if (!didPop && _tab != 0) _go(0);
       },
       child: Scaffold(
-        drawer: _AppDrawer(onTab: _go),
+        drawer: _AppDrawer(tab: _tab, onTab: _go),
         appBar: AppBar(
           backgroundColor: K.canvas,
           surfaceTintColor: Colors.transparent,
@@ -186,14 +210,17 @@ class _ShellState extends State<Shell> {
         ),
         body: SafeArea(
           top: false,
-          child: IndexedStack(
-            index: _tab,
-            children: [
-              HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
-              TransactionsScreen(onAdd: () => showAddSheet(context)),
-              const GoalsScreen(),
-              const MoreScreen(),
-            ],
+          child: FadeTransition(
+            opacity: _tabFade,
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
+                TransactionsScreen(onAdd: () => showAddSheet(context)),
+                const GoalsScreen(),
+                const MoreScreen(),
+              ],
+            ),
           ),
         ),
         bottomNavigationBar: _BottomNav(
@@ -207,93 +234,156 @@ class _ShellState extends State<Shell> {
 }
 
 class _AppDrawer extends StatelessWidget {
-  const _AppDrawer({required this.onTab});
+  const _AppDrawer({required this.tab, required this.onTab});
+  final int tab;
   final ValueChanged<int> onTab;
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final name = AppScope.of(context).profileName.trim();
+
     void openScreen(Widget screen) {
+      final navigator = Navigator.of(context);
+      navigator.pop();
+      navigator.push(MaterialPageRoute<void>(builder: (_) => screen));
+    }
+
+    void selectTab(int index) {
       Navigator.pop(context);
-      Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+      onTab(index);
+    }
+
+    Widget destination(
+      IconData icon,
+      String label,
+      VoidCallback onTap, {
+      bool selected = false,
+    }) {
+      return ListTile(
+        leading: Icon(icon, size: 22),
+        title: Text(label),
+        titleTextStyle: K.h3,
+        minTileHeight: 48,
+        horizontalTitleGap: 14,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        iconColor: K.muted,
+        selectedColor: K.navActive,
+        selectedTileColor: K.sage.bg,
+        selected: selected,
+        onTap: onTap,
+      );
     }
 
     return Drawer(
+      backgroundColor: K.surface,
+      surfaceTintColor: Colors.transparent,
+      semanticLabel: 'Navigation menu',
       child: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
           children: [
-            ListTile(
-              leading: CircleAvatar(
-                backgroundColor: K.sage.bg,
-                child: Text(
-                  app.profileName.trim().isNotEmpty
-                      ? app.profileName.trim()[0].toUpperCase()
-                      : '?',
-                  style: TextStyle(
-                    color: K.sage.fg,
-                    fontWeight: FontWeight.w700,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 0, 12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: K.sage.bg,
+                    foregroundColor: K.sage.fg,
+                    child: Text(
+                      name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name.isEmpty ? 'My Wallet' : name,
+                          style: K.h3,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (name.isNotEmpty) Text('My Wallet', style: K.label),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close navigation menu',
+                    icon: const Icon(Icons.close_rounded, color: K.muted),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
               ),
-              title: Text(app.profileName, style: K.h3),
-              subtitle: const Text('My Wallet · Self-secured'),
             ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.home_outlined),
-              title: const Text('Home'),
-              onTap: () {
-                Navigator.pop(context);
-                onTab(0);
-              },
+            const Divider(
+              color: K.border,
+              height: 16,
+              indent: 12,
+              endIndent: 12,
             ),
-            ListTile(
-              leading: const Icon(Icons.account_balance_outlined),
-              title: const Text('Accounts'),
-              onTap: () => openScreen(const AccountsScreen()),
+            destination(
+              Icons.home_outlined,
+              'Home',
+              () => selectTab(0),
+              selected: tab == 0,
             ),
-            ListTile(
-              leading: const Icon(Icons.receipt_long_outlined),
-              title: const Text('Records'),
-              onTap: () {
-                Navigator.pop(context);
-                onTab(1);
-              },
+            destination(
+              Icons.receipt_long_outlined,
+              'Activity',
+              () => selectTab(1),
+              selected: tab == 1,
             ),
-            ListTile(
-              leading: const Icon(Icons.event_repeat_outlined),
-              title: const Text('Planned payments'),
-              onTap: () => openScreen(const PlannerScreen(PlanType.bill)),
+            destination(
+              Icons.account_balance_outlined,
+              'Accounts',
+              () => openScreen(const AccountsScreen()),
             ),
-            ListTile(
-              leading: const Icon(Icons.account_balance_wallet_outlined),
-              title: const Text('Budgets'),
-              onTap: () => openScreen(const BudgetsScreen()),
+            const Divider(
+              color: K.border,
+              height: 16,
+              indent: 12,
+              endIndent: 12,
             ),
-            ListTile(
-              leading: const Icon(Icons.handshake_outlined),
-              title: const Text('Debts'),
-              onTap: () => openScreen(const DebtsScreen()),
+            destination(
+              Icons.event_repeat_outlined,
+              'Planned payments',
+              () => openScreen(const PlannerScreen(PlanType.bill)),
             ),
-            ListTile(
-              leading: const Icon(Icons.flag_outlined),
-              title: const Text('Goals'),
-              onTap: () {
-                Navigator.pop(context);
-                onTab(2);
-              },
+            destination(
+              Icons.account_balance_wallet_outlined,
+              'Budgets',
+              () => openScreen(const BudgetsScreen()),
             ),
-            ListTile(
-              leading: const Icon(Icons.insights_outlined),
-              title: const Text('Reports'),
-              onTap: () => openScreen(const ReportsScreen()),
+            destination(
+              Icons.flag_outlined,
+              'Goals',
+              () => selectTab(2),
+              selected: tab == 2,
             ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.shield_outlined),
-              title: const Text('Data & Privacy'),
-              onTap: () => openScreen(const DataControls()),
+            destination(
+              Icons.handshake_outlined,
+              'Debts',
+              () => openScreen(const DebtsScreen()),
+            ),
+            destination(
+              Icons.insights_outlined,
+              'Reports',
+              () => openScreen(const ReportsScreen()),
+            ),
+            const Divider(
+              color: K.border,
+              height: 16,
+              indent: 12,
+              endIndent: 12,
+            ),
+            destination(
+              Icons.shield_outlined,
+              'Data & Privacy',
+              () => openScreen(const DataControls()),
             ),
           ],
         ),
@@ -319,7 +409,7 @@ class _BottomNav extends StatelessWidget {
     (Icons.grid_view_outlined, Icons.grid_view_rounded, 'More'),
   ];
 
-  Widget _item(int i) {
+  Widget _item(BuildContext context, int i) {
     final (icon, active, label) = _items[i];
     final selected = i == index;
     return Expanded(
@@ -336,7 +426,9 @@ class _BottomNav extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
                 curve: Curves.easeOut,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -390,8 +482,8 @@ class _BottomNav extends StatelessWidget {
             66 + (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0, 22),
         child: Row(
           children: [
-            _item(0),
-            _item(1),
+            _item(context, 0),
+            _item(context, 1),
             Expanded(
               child: Center(
                 child: Semantics(
@@ -417,8 +509,8 @@ class _BottomNav extends StatelessWidget {
                 ),
               ),
             ),
-            _item(2),
-            _item(3),
+            _item(context, 2),
+            _item(context, 3),
           ],
         ),
       ),

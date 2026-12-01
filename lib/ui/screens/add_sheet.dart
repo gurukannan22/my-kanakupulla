@@ -174,6 +174,8 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
   final _form = GlobalKey<FormState>();
   final _title = TextEditingController();
   final _amount = TextEditingController();
+  final _foreignAmount = TextEditingController();
+  ForeignCurrency? _currency;
   bool _paidByMe = true;
   String? _from;
   String? _to;
@@ -196,6 +198,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
   void dispose() {
     _title.dispose();
     _amount.dispose();
+    _foreignAmount.dispose();
     super.dispose();
   }
 
@@ -268,6 +271,9 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
         title: _title.text.trim(),
         date: _date,
         kind: kind,
+        foreignAmount: !shared && _currency != null
+            ? ForeignAmount.parse(_currency!, _foreignAmount.text)
+            : null,
         category: _category.trim().isNotEmpty
             ? _category.trim()
             : switch (kind) {
@@ -398,13 +404,55 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
                   : null,
             ),
             const SizedBox(height: 14),
+            if (!shared && widget.entry != _Entry.transfer) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _currency?.code ?? 'INR',
+                decoration: const InputDecoration(labelText: 'Currency'),
+                items: [
+                  const DropdownMenuItem(value: 'INR', child: Text('INR')),
+                  for (final currency in ForeignCurrency.values)
+                    DropdownMenuItem(
+                      value: currency.code,
+                      child: Text(currency.code),
+                    ),
+                ],
+                onChanged: (code) => setState(() {
+                  _currency = ForeignCurrency.values
+                      .where((c) => c.code == code)
+                      .firstOrNull;
+                }),
+              ),
+              const SizedBox(height: 14),
+              if (_currency case final currency?) ...[
+                TextFormField(
+                  controller: _foreignAmount,
+                  keyboardType: TextInputType.numberWithOptions(
+                    decimal: currency.digits != 0,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Original amount (${currency.code})',
+                  ),
+                  validator: (value) =>
+                      ForeignAmount.parse(currency, value ?? '') == null
+                      ? 'Enter a valid ${currency.code} amount'
+                      : null,
+                ),
+                const SizedBox(height: 14),
+              ],
+            ],
             TextFormField(
               controller: _amount,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Amount',
+              decoration: InputDecoration(
+                labelText: !shared && _currency != null
+                    ? 'Statement amount (INR)'
+                    : 'Amount',
+                helperText: !shared && _currency != null
+                    ? 'Enter the amount posted by your bank in INR'
+                    : null,
+                helperMaxLines: 2,
                 prefixText: '₹ ',
               ),
               validator: (v) => parseRupees(v ?? '') == null
