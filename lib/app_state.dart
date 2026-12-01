@@ -22,6 +22,16 @@ class AppController extends ChangeNotifier {
 
   LedgerRepository _repo;
   LedgerRepository get repo => _repo;
+  int _durableRevision = 0;
+
+  /// Monotonically incremented only when persisted book state changes, allowing
+  /// persistence layers to skip redundant serialization and DB writes.
+  int get durableRevision => _durableRevision;
+
+  void _notifyDurable() {
+    _durableRevision++;
+    notifyListeners();
+  }
   final List<Map<String, dynamic>> history = [];
   void audit(String space, String action, LedgerTransaction t) {
     history.add({
@@ -325,7 +335,7 @@ class AppController extends ChangeNotifier {
     if (record.status != RecordStatus.verified) {
       revise(record, record.revised(status: RecordStatus.verified));
     } else {
-      notifyListeners();
+      _notifyDurable();
     }
     return true;
   }
@@ -448,20 +458,27 @@ class AppController extends ChangeNotifier {
           ?.value;
 
   void setSmsReview(bool enabled, List<StatementLine> candidates) {
+    var durableChanged = autoSms != enabled;
     autoSms = enabled;
     // Upgrade old matches before grouping. The older Android row might be
     // behind a duplicate delivered later in the inbox.
     for (final line in candidates) {
       if (line.smsDeliveryKey == null) continue;
       final existing = _recordForSmsKey(line.key);
-      if (existing != null) _rememberSmsDelivery(line, existing);
+      if (existing != null && _rememberSmsDelivery(line, existing)) {
+        durableChanged = true;
+      }
     }
     final seen = <String>{};
     smsCandidates = [
       for (final line in candidates)
         if (seen.add(line.smsDeliveryKey ?? line.key)) line,
     ];
-    notifyListeners();
+    if (durableChanged) {
+      _notifyDurable();
+    } else {
+      notifyListeners();
+    }
   }
 
   bool smsRecorded(StatementLine line) =>
@@ -478,12 +495,46 @@ class AppController extends ChangeNotifier {
     } else {
       hiddenSections.remove(name);
     }
-    notifyListeners();
+    _notifyDurable();
   }
 
   void setLock(bool value) {
     lockEnabled = value;
-    notifyListeners();
+    _notifyDurable();
+  }
+
+  /// Populates cached state from the database in O(n) without triggering per-row
+  /// listener notifications during initial load.
+  void hydrateFromDb({
+    required bool visible,
+    required bool lock,
+    required bool smsEnabled,
+    required Set<String> hidden,
+    required Iterable<Budget> loadedBudgets,
+    required Iterable<PlannerItem> loadedItems,
+    required Iterable<Debt> loadedDebts,
+    required Map<String, String> loadedMatched,
+    required Iterable<Map<String, dynamic>> loadedHistory,
+  }) {
+    showBalance = visible;
+    lockEnabled = lock;
+    autoSms = smsEnabled;
+    hiddenSections = {...hidden};
+    _budgets
+      ..clear()
+      ..addAll(loadedBudgets);
+    _items
+      ..clear()
+      ..addAll(loadedItems);
+    _debts
+      ..clear()
+      ..addAll(loadedDebts);
+    matchedImports
+      ..clear()
+      ..addAll(loadedMatched);
+    history
+      ..clear()
+      ..addAll(loadedHistory);
   }
 
   void restorePersonal(AppController restored) {
@@ -507,8 +558,9 @@ class AppController extends ChangeNotifier {
       ..clear()
       ..addAll(restored.history);
     showBalance = restored.showBalance;
+    autoSms = restored.autoSms;
     hiddenSections = {...restored.hiddenSections};
-    notifyListeners();
+    _notifyDurable();
   }
 
   final DemoPairingService pairing;
@@ -526,12 +578,12 @@ class AppController extends ChangeNotifier {
           existing.workspaceId == budget.workspaceId,
     );
     _budgets.add(budget);
-    notifyListeners();
+    _notifyDurable();
   }
 
   void deleteBudget(String id) {
     _budgets.removeWhere((b) => b.id == id && b.workspaceId == workspace);
-    notifyListeners();
+    _notifyDurable();
   }
 
   /// Illustrative profile name for the demo.
@@ -587,7 +639,7 @@ class AppController extends ChangeNotifier {
         return;
       }
     }
-    notifyListeners();
+    _notifyDurable();
   }
 
   bool repayDebt(Debt debt, int amountPaise, {String? accountId}) {
@@ -633,7 +685,7 @@ class AppController extends ChangeNotifier {
       );
       return true;
     }
-    notifyListeners();
+    _notifyDurable();
     return true;
   }
 
@@ -646,19 +698,19 @@ class AppController extends ChangeNotifier {
       status: DebtStatus.forgiven,
       closedDate: DateTime.now(),
     );
-    notifyListeners();
+    _notifyDurable();
   }
 
   void deleteDebt(Debt debt) {
     _debts.removeWhere(
       (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
     );
-    notifyListeners();
+    _notifyDurable();
   }
 
   void saveItem(PlannerItem item) {
     _storeItem(item);
-    notifyListeners();
+    _notifyDurable();
   }
 
   void _storeItem(PlannerItem item) {
@@ -669,7 +721,7 @@ class AppController extends ChangeNotifier {
 
   void removeItem(String id) {
     _items.removeWhere((i) => i.workspace == workspace && i.id == id);
-    notifyListeners();
+    _notifyDurable();
   }
 
   void revise(LedgerTransaction old, LedgerTransaction? replacement) {
@@ -703,7 +755,7 @@ class AppController extends ChangeNotifier {
     }
     repo.removeTransaction(old.workspaceId, old.id);
     if (replacement != null) repo.addTransaction(replacement);
-    notifyListeners();
+    _notifyDurable();
   }
 
   void editAccount(
@@ -736,7 +788,7 @@ class AppController extends ChangeNotifier {
         archived: archived ?? current.archived,
       ),
     );
-    notifyListeners();
+    _notifyDurable();
   }
 
   /// Applies the exact change previewed on Account Detail. If the ledger or
@@ -824,7 +876,7 @@ class AppController extends ChangeNotifier {
     );
     repo.addTransaction(refundTx);
     audit(t.workspaceId, 'Refund', refundTx);
-    notifyListeners();
+    _notifyDurable();
   }
 
   void contribute(Goal goal, int amount) {
@@ -841,7 +893,7 @@ class AppController extends ChangeNotifier {
         icon: goal.icon,
       ),
     );
-    notifyListeners();
+    _notifyDurable();
   }
 
   CoupleLink get link => pairing.link;
@@ -886,7 +938,7 @@ class AppController extends ChangeNotifier {
 
   void toggleBalance() {
     showBalance = !showBalance;
-    notifyListeners();
+    _notifyDurable();
   }
 
   bool applyValuation(PlannerItem item) {
@@ -1003,12 +1055,12 @@ class AppController extends ChangeNotifier {
         }
       }
     }
-    if (changed) notifyListeners();
+    if (changed) _notifyDurable();
   }
 
   bool recordPlan(PlannerItem item) {
     final recorded = _recordPlanInSpace(item, workspace);
-    if (recorded) notifyListeners();
+    if (recorded) _notifyDurable();
     return recorded;
   }
 
@@ -1103,19 +1155,19 @@ class AppController extends ChangeNotifier {
     }
     audit(t.workspaceId, 'Added', t);
     repo.addTransaction(t);
-    notifyListeners();
+    _notifyDurable();
   }
 
   void addAccount(LedgerAccount a) {
     if (a.visibility == Visibility.shared && !linked) return;
     repo.addAccount(a);
-    notifyListeners();
+    _notifyDurable();
   }
 
   void addGoal(Goal g) {
     if (g.workspaceId == 'together' && !linked) return;
     repo.addGoal(g);
-    notifyListeners();
+    _notifyDurable();
   }
 
   void settleUp([int? amount]) {

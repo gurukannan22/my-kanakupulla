@@ -276,6 +276,7 @@ class _AppDrawer extends StatelessWidget {
     final name = AppScope.of(context).profileName.trim();
 
     void openScreen(Widget screen) {
+      HapticFeedback.selectionClick();
       final navigator = Navigator.of(context);
       navigator.pop();
       navigator.push(MaterialPageRoute<void>(builder: (_) => screen));
@@ -415,6 +416,33 @@ class _AppDrawer extends StatelessWidget {
               height: 16,
               indent: 12,
               endIndent: 12,
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(14, 6, 14, 4),
+              child: Eyebrow('Planning tools'),
+            ),
+            for (final e in planLabels.entries.where(
+              (e) => e.key != PlanType.bill,
+            ))
+              destination(
+                planIcons[e.key]!,
+                e.value,
+                () => openScreen(PlannerScreen(e.key)),
+              ),
+            const Divider(
+              color: K.border,
+              height: 16,
+              indent: 12,
+              endIndent: 12,
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(14, 6, 14, 4),
+              child: Eyebrow('Preferences'),
+            ),
+            destination(
+              Icons.settings_outlined,
+              'Settings & privacy',
+              () => openScreen(const SettingsScreen()),
             ),
             destination(
               Icons.shield_outlined,

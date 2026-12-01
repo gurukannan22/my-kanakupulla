@@ -8,6 +8,30 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'record_editor.dart';
 
+class _OnlineCoupleCache {
+  _OnlineCoupleCache({
+    required this.userId,
+    required this.space,
+    required this.partner,
+    required this.code,
+    required this.summaries,
+    required this.transactions,
+    required this.budgets,
+    required this.goals,
+    required this.accounts,
+    required this.settlements,
+  });
+
+  final String userId;
+  final String? space, partner, code;
+  final List<Map<String, dynamic>> summaries,
+      transactions,
+      budgets,
+      goals,
+      accounts,
+      settlements;
+}
+
 class OnlineCoupleScreen extends StatefulWidget {
   const OnlineCoupleScreen({super.key});
   @override
@@ -15,6 +39,8 @@ class OnlineCoupleScreen extends StatefulWidget {
 }
 
 class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
+  static _OnlineCoupleCache? _cache;
+
   final db = Supabase.instance.client;
   bool busy = true;
   String? error, space, partner, code;
@@ -27,7 +53,22 @@ class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
   @override
   void initState() {
     super.initState();
-    run(() async {});
+    final uid = db.auth.currentUser?.id;
+    final cached = _cache;
+    if (uid != null && cached != null && cached.userId == uid) {
+      space = cached.space;
+      partner = cached.partner;
+      code = cached.code;
+      summaries = cached.summaries;
+      transactions = cached.transactions;
+      budgets = cached.budgets;
+      goals = cached.goals;
+      accounts = cached.accounts;
+      settlements = cached.settlements;
+      busy = false;
+    } else {
+      run(() async {}, forceRefresh: true);
+    }
   }
 
   Future<void> refresh() async {
@@ -39,6 +80,8 @@ class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
     space = w?['id'];
     code = null;
     partner = null;
+    summaries = [];
+    budgets = [];
     transactions = [];
     settlements = [];
     goals = [];
@@ -52,6 +95,7 @@ class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
           DateTime.parse(row['expires_at']).isAfter(DateTime.now())) {
         code = row['code'];
       }
+      _saveCache();
       return;
     }
     final link = await db
@@ -62,23 +106,65 @@ class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
     partner = link['user_a'] == db.auth.currentUser!.id
         ? link['user_b']
         : link['user_a'];
-    accounts = await db
-        .from('accounts')
-        .select('id,name,kind')
-        .eq('workspace_id', space!)
-        .eq('visibility', 'shared');
-    goals = await db.from('goals').select().eq('workspace_id', space!);
-    summaries = await db
-        .from('shared_month_totals')
-        .select()
-        .eq('workspace_id', space!)
-        .order('month_start', ascending: false);
-    budgets = await db
-        .from('shared_budgets')
-        .select()
-        .eq('workspace_id', space!);
-    transactions = await pages((offset,end)=>db.from('transactions').select('id,title,occurred_on,owner_id,paid_by,owner_share_bps,postings(amount_paise)').eq('workspace_id',space!).eq('visibility','shared').eq('kind','expense').order('occurred_on',ascending:false).order('id').range(offset,end));
-    settlements = await pages((offset,end)=>db.from('settlements').select('id,payer_id,amount_paise').eq('workspace_id',space!).order('id').range(offset,end));
+    final results = await Future.wait<List<Map<String, dynamic>>>([
+      db
+          .from('accounts')
+          .select('id,name,kind')
+          .eq('workspace_id', space!)
+          .eq('visibility', 'shared'),
+      db.from('goals').select().eq('workspace_id', space!),
+      db
+          .from('shared_month_totals')
+          .select()
+          .eq('workspace_id', space!)
+          .order('month_start', ascending: false),
+      db.from('shared_budgets').select().eq('workspace_id', space!),
+      pages(
+        (offset, end) => db
+            .from('transactions')
+            .select(
+              'id,title,occurred_on,owner_id,paid_by,owner_share_bps,postings(amount_paise)',
+            )
+            .eq('workspace_id', space!)
+            .eq('visibility', 'shared')
+            .eq('kind', 'expense')
+            .order('occurred_on', ascending: false)
+            .order('id')
+            .range(offset, end),
+      ),
+      pages(
+        (offset, end) => db
+            .from('settlements')
+            .select('id,payer_id,amount_paise')
+            .eq('workspace_id', space!)
+            .order('id')
+            .range(offset, end),
+      ),
+    ]);
+    accounts = results[0];
+    goals = results[1];
+    summaries = results[2];
+    budgets = results[3];
+    transactions = results[4];
+    settlements = results[5];
+    _saveCache();
+  }
+
+  void _saveCache() {
+    final uid = db.auth.currentUser?.id;
+    if (uid == null) return;
+    _cache = _OnlineCoupleCache(
+      userId: uid,
+      space: space,
+      partner: partner,
+      code: code,
+      summaries: List.unmodifiable(summaries),
+      transactions: List.unmodifiable(transactions),
+      budgets: List.unmodifiable(budgets),
+      goals: List.unmodifiable(goals),
+      accounts: List.unmodifiable(accounts),
+      settlements: List.unmodifiable(settlements),
+    );
   }
 
   Future<List<Map<String,dynamic>>> pages(Future<List<Map<String,dynamic>>> Function(int,int) fetch) async{
@@ -87,14 +173,18 @@ class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
     return result;
   }
 
-  Future<void> run(Future<void> Function() action) async {
+  Future<void> run(
+    Future<void> Function() action, {
+    bool forceRefresh = false,
+  }) async {
     setState(() {
       busy = true;
       error = null;
     });
     try {
       await action();
-      if (mounted) await refresh();
+      _cache = null;
+      if (mounted || forceRefresh) await refresh();
     } catch (_) {
       error = 'Could not update the shared space. Refresh to check the latest records.';
     } finally {

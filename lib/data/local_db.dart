@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -13,9 +14,20 @@ import '../domain/planner.dart';
 import 'demo_repository.dart';
 
 /// Normalized on-device SQLite database for a user's personal book.
+///
+/// All durable data is stored in SQLite and cached in memory via
+/// [AppController]. Reads are consolidated into a single transaction snapshot on
+/// startup, and writes track per-slice snapshots so unchanged tables are skipped.
 class LocalDatabase {
   LocalDatabase._(this._db);
   final Database _db;
+
+  /// Per-table encoded snapshots from the last load or commit so unchanged
+  /// slices require zero SQLite deletes/inserts.
+  final Map<String, String> _sliceSnapshots = {};
+
+  @visibleForTesting
+  LocalDatabase.withDatabase(this._db);
 
   static Future<LocalDatabase> open(String owner) async {
     final safeOwner = owner.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
@@ -25,7 +37,7 @@ class LocalDatabase {
     );
     final db = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
@@ -44,6 +56,14 @@ class LocalDatabase {
           );
           await db.execute(
             "ALTER TABLE planner_items ADD COLUMN destination_account TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        if (oldVersion < 5) {
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS postings_tx_idx ON postings(transaction_id)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS transactions_date_idx ON transactions(date)',
           );
         }
       },
@@ -72,6 +92,12 @@ class LocalDatabase {
           'id INTEGER PRIMARY KEY AUTOINCREMENT, '
           'transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE, '
           'account_id TEXT NOT NULL, amount_paise INTEGER NOT NULL)',
+        );
+        await db.execute(
+          'CREATE INDEX postings_tx_idx ON postings(transaction_id)',
+        );
+        await db.execute(
+          'CREATE INDEX transactions_date_idx ON transactions(date)',
         );
         await db.execute(
           'CREATE TABLE goals ('
@@ -115,16 +141,54 @@ class LocalDatabase {
   }
 
   Future<bool> hasData() async {
-    final rows = await _db.rawQuery('SELECT COUNT(*) AS c FROM accounts');
-    final meta = await _db.rawQuery('SELECT COUNT(*) AS c FROM app_meta');
-    return (Sqflite.firstIntValue(rows) ?? 0) > 0 ||
-        (Sqflite.firstIntValue(meta) ?? 0) > 0;
+    final rows = await _db.rawQuery(
+      'SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COUNT(*) FROM app_meta) AS c',
+    );
+    return (Sqflite.firstIntValue(rows) ?? 0) > 0;
   }
 
-  Future<AppController> loadBook(String name) async {
+  /// Reads the entire book in a single SQLite transaction snapshot so startup
+  /// performs one atomic read pass without duplicate `hasData()` queries.
+  Future<({AppController app, bool wasEmpty})> loadBookWithStatus(
+    String name,
+  ) async {
+    late final List<Map<String, Object?>> metaRows;
+    late final List<Map<String, Object?>> accountRows;
+    late final List<Map<String, Object?>> postingRows;
+    late final List<Map<String, Object?>> txRows;
+    late final List<Map<String, Object?>> goalRows;
+    late final List<Map<String, Object?>> budgetRows;
+    late final List<Map<String, Object?>> itemRows;
+    late final List<Map<String, Object?>> debtRows;
+    late final List<Map<String, Object?>> matchedRows;
+    late final List<Map<String, Object?>> auditRows;
+
+    await _db.transaction((txn) async {
+      metaRows = await txn.query('app_meta');
+      accountRows = await txn.query('accounts');
+      if (metaRows.isEmpty && accountRows.isEmpty) {
+        postingRows = const [];
+        txRows = const [];
+        goalRows = const [];
+        budgetRows = const [];
+        itemRows = const [];
+        debtRows = const [];
+        matchedRows = const [];
+        auditRows = const [];
+        return;
+      }
+      postingRows = await txn.query('postings');
+      txRows = await txn.query('transactions');
+      goalRows = await txn.query('goals');
+      budgetRows = await txn.query('budgets');
+      itemRows = await txn.query('planner_items');
+      debtRows = await txn.query('debts');
+      matchedRows = await txn.query('matched_imports');
+      auditRows = await txn.query('audit_history', orderBy: 'id ASC');
+    });
+
     final repo = DemoRepository.empty();
-    final app = AppController(repo: repo, profileName: name, local: true);
-    if (!await hasData()) {
+    if (metaRows.isEmpty && accountRows.isEmpty) {
       repo.addAccount(
         const LedgerAccount(
           id: 'cash',
@@ -134,23 +198,30 @@ class LocalDatabase {
           icon: 'cash',
         ),
       );
-      return app;
+      final app = AppController(repo: repo, profileName: name, local: true);
+      return (app: app, wasEmpty: true);
     }
 
-    final metaRows = await _db.query('app_meta');
     final meta = {
       for (final r in metaRows) r['key'] as String: r['value'] as String,
     };
-    app.showBalance = meta['visible'] != 'false';
-    app.lockEnabled = meta['lock'] == 'true';
-    app.autoSms = meta['autoSms'] == 'true';
-    if (meta['hidden'] != null) {
-      app.hiddenSections = Set<String>.from(
-        jsonDecode(meta['hidden']!) as List,
-      );
-    }
+    final savedName = (meta['profile_name'] ?? '').trim();
+    final effectiveName =
+        (name.trim().isNotEmpty && name.trim() != 'there') || savedName.isEmpty
+        ? name
+        : savedName;
 
-    for (final a in await _db.query('accounts')) {
+    final app = AppController(
+      repo: repo,
+      profileName: effectiveName,
+      local: true,
+    );
+
+    final hidden = meta['hidden'] != null
+        ? Set<String>.from(jsonDecode(meta['hidden']!) as List)
+        : <String>{};
+
+    for (final a in accountRows) {
       repo.addAccount(
         LedgerAccount(
           id: a['id'] as String,
@@ -168,7 +239,6 @@ class LocalDatabase {
       );
     }
 
-    final postingRows = await _db.query('postings');
     final postingsByTx = <String, List<Posting>>{};
     for (final pRow in postingRows) {
       final txId = pRow['transaction_id'] as String;
@@ -180,7 +250,7 @@ class LocalDatabase {
       );
     }
 
-    for (final t in await _db.query('transactions')) {
+    for (final t in txRows) {
       final id = t['id'] as String;
       final postings = postingsByTx[id];
       if (postings == null || postings.length < 2) continue;
@@ -205,7 +275,7 @@ class LocalDatabase {
       );
     }
 
-    for (final g in await _db.query('goals')) {
+    for (final g in goalRows) {
       repo.addGoal(
         Goal(
           id: g['id'] as String,
@@ -220,112 +290,92 @@ class LocalDatabase {
       );
     }
 
-    for (final b in await _db.query('budgets')) {
-      app.saveBudget(
-        Budget(
-          id: b['id'] as String,
-          workspaceId: 'me',
-          title: b['title'] as String,
-          limitPaise: (b['limit_paise'] as num).toInt(),
-          periodMonths: (b['period_months'] as num).toInt(),
-          category: b['category'] as String?,
-        ),
-      );
-    }
+    app.hydrateFromDb(
+      visible: meta['visible'] != 'false',
+      lock: meta['lock'] == 'true',
+      smsEnabled: meta['autoSms'] == 'true',
+      hidden: hidden,
+      loadedBudgets: [
+        for (final b in budgetRows)
+          Budget(
+            id: b['id'] as String,
+            workspaceId: 'me',
+            title: b['title'] as String,
+            limitPaise: (b['limit_paise'] as num).toInt(),
+            periodMonths: (b['period_months'] as num).toInt(),
+            category: b['category'] as String?,
+          ),
+      ],
+      loadedItems: [
+        for (final i in itemRows)
+          PlannerItem(
+            id: i['id'] as String,
+            workspace: 'me',
+            type: PlanType.values.byName(i['type'] as String),
+            title: i['title'] as String,
+            amount: (i['amount'] as num).toInt(),
+            date: DateTime.tryParse((i['date'] ?? '') as String),
+            note: i['note'] as String,
+            account: i['account'] as String,
+            destinationAccount: i['destination_account'] as String,
+            interval: (i['interval'] as num).toInt(),
+            anchorDay: (i['anchor_day'] as num).toInt(),
+            done: (i['done'] as num).toInt() == 1,
+            autoPost: (i['auto_post'] as num).toInt() == 1,
+            basis: (i['basis'] as num).toInt(),
+            attachment: i['attachment'] as String?,
+            recordId: i['record_id'] as String?,
+            cycleStart: DateTime.tryParse((i['cycle_start'] ?? '') as String),
+          ),
+      ],
+      loadedDebts: [
+        for (final d in debtRows)
+          Debt(
+            id: d['id'] as String,
+            workspaceId: 'me',
+            kind: DebtKind.values.byName(d['kind'] as String),
+            person: d['person'] as String,
+            amountPaise: (d['amount_paise'] as num).toInt(),
+            repaidPaise: (d['repaid_paise'] as num).toInt(),
+            date: DateTime.parse(d['date'] as String),
+            dueDate: DateTime.tryParse((d['due_date'] ?? '') as String),
+            closedDate: DateTime.tryParse((d['closed_date'] ?? '') as String),
+            note: d['note'] as String,
+            accountId: d['account_id'] as String?,
+            status: DebtStatus.values.byName(d['status'] as String),
+          ),
+      ],
+      loadedMatched: {
+        for (final m in matchedRows)
+          m['key'] as String: m['transaction_id'] as String,
+      },
+      loadedHistory: [
+        for (final h in auditRows)
+          Map<String, dynamic>.from(jsonDecode(h['payload'] as String) as Map),
+      ],
+    );
 
-    for (final i in await _db.query('planner_items')) {
-      app.saveItem(
-        PlannerItem(
-          id: i['id'] as String,
-          workspace: 'me',
-          type: PlanType.values.byName(i['type'] as String),
-          title: i['title'] as String,
-          amount: (i['amount'] as num).toInt(),
-          date: DateTime.tryParse((i['date'] ?? '') as String),
-          note: i['note'] as String,
-          account: i['account'] as String,
-          destinationAccount: i['destination_account'] as String,
-          interval: (i['interval'] as num).toInt(),
-          anchorDay: (i['anchor_day'] as num).toInt(),
-          done: (i['done'] as num).toInt() == 1,
-          autoPost: (i['auto_post'] as num).toInt() == 1,
-          basis: (i['basis'] as num).toInt(),
-          attachment: i['attachment'] as String?,
-          recordId: i['record_id'] as String?,
-          cycleStart: DateTime.tryParse((i['cycle_start'] ?? '') as String),
-        ),
-      );
-    }
-
-    for (final d in await _db.query('debts')) {
-      app.addDebt(
-        Debt(
-          id: d['id'] as String,
-          workspaceId: 'me',
-          kind: DebtKind.values.byName(d['kind'] as String),
-          person: d['person'] as String,
-          amountPaise: (d['amount_paise'] as num).toInt(),
-          repaidPaise: (d['repaid_paise'] as num).toInt(),
-          date: DateTime.parse(d['date'] as String),
-          dueDate: DateTime.tryParse((d['due_date'] ?? '') as String),
-          closedDate: DateTime.tryParse((d['closed_date'] ?? '') as String),
-          note: d['note'] as String,
-          accountId: d['account_id'] as String?,
-          status: DebtStatus.values.byName(d['status'] as String),
-        ),
-      );
-    }
-
-    for (final m in await _db.query('matched_imports')) {
-      app.matchedImports[m['key'] as String] = m['transaction_id'] as String;
-    }
-
-    for (final h in await _db.query('audit_history', orderBy: 'id ASC')) {
-      app.history.add(
-        Map<String, dynamic>.from(jsonDecode(h['payload'] as String) as Map),
-      );
-    }
-
-    return app;
+    _recordSnapshots(_buildSlices(app));
+    return (app: app, wasEmpty: false);
   }
 
-  Future<void> saveBook(AppController app) async {
-    await _db.transaction((txn) async {
-      final batch = txn.batch();
-      for (final table in const [
-        'app_meta',
-        'postings',
-        'transactions',
-        'accounts',
-        'goals',
-        'budgets',
-        'planner_items',
-        'debts',
-        'matched_imports',
-        'audit_history',
-      ]) {
-        batch.delete(table);
-      }
+  Future<AppController> loadBook(String name) async =>
+      (await loadBookWithStatus(name)).app;
 
-      batch.insert('app_meta', {
-        'key': 'visible',
-        'value': app.showBalance.toString(),
-      });
-      batch.insert('app_meta', {
-        'key': 'lock',
-        'value': app.lockEnabled.toString(),
-      });
-      batch.insert('app_meta', {
-        'key': 'autoSms',
-        'value': app.autoSms.toString(),
-      });
-      batch.insert('app_meta', {
-        'key': 'hidden',
-        'value': jsonEncode(app.hiddenSections.toList()),
-      });
+  Map<String, ({String digest, List<Map<String, Object?>> rows})> _buildSlices(
+    AppController app,
+  ) {
+    final metaRows = <Map<String, Object?>>[
+      {'key': 'visible', 'value': app.showBalance.toString()},
+      {'key': 'lock', 'value': app.lockEnabled.toString()},
+      {'key': 'autoSms', 'value': app.autoSms.toString()},
+      {'key': 'profile_name', 'value': app.profileName},
+      {'key': 'hidden', 'value': jsonEncode(app.hiddenSections.toList()..sort())},
+    ];
 
-      for (final a in app.repo.accountsFor('me')) {
-        batch.insert('accounts', {
+    final accountRows = <Map<String, Object?>>[
+      for (final a in app.repo.accountsFor('me'))
+        {
           'id': a.id,
           'name': a.name,
           'kind': a.kind.name,
@@ -336,34 +386,37 @@ class LocalDatabase {
           'card_details': a.cardDetails == null
               ? null
               : jsonEncode(a.cardDetails!.toJson()),
+        },
+    ];
+
+    final txRows = <Map<String, Object?>>[];
+    final postingRows = <Map<String, Object?>>[];
+    for (final t in app.repo.transactionsFor('me')) {
+      txRows.add({
+        'id': t.id,
+        'title': t.title,
+        'date': t.date.toIso8601String(),
+        'kind': t.kind.name,
+        'refund_of': t.refundOf,
+        'foreign_currency': t.foreignAmount?.currency.code,
+        'foreign_minor': t.foreignAmount?.minorUnits,
+        'labels': jsonEncode(t.labels),
+        'category': t.category,
+        'account_label': t.accountLabel,
+        'status': t.status.name,
+      });
+      for (final posting in t.postings) {
+        postingRows.add({
+          'transaction_id': t.id,
+          'account_id': posting.accountId,
+          'amount_paise': posting.amountPaise,
         });
       }
+    }
 
-      for (final t in app.repo.transactionsFor('me')) {
-        batch.insert('transactions', {
-          'id': t.id,
-          'title': t.title,
-          'date': t.date.toIso8601String(),
-          'kind': t.kind.name,
-          'refund_of': t.refundOf,
-          'foreign_currency': t.foreignAmount?.currency.code,
-          'foreign_minor': t.foreignAmount?.minorUnits,
-          'labels': jsonEncode(t.labels),
-          'category': t.category,
-          'account_label': t.accountLabel,
-          'status': t.status.name,
-        });
-        for (final posting in t.postings) {
-          batch.insert('postings', {
-            'transaction_id': t.id,
-            'account_id': posting.accountId,
-            'amount_paise': posting.amountPaise,
-          });
-        }
-      }
-
-      for (final g in app.repo.goalsFor('me')) {
-        batch.insert('goals', {
+    final goalRows = <Map<String, Object?>>[
+      for (final g in app.repo.goalsFor('me'))
+        {
           'id': g.id,
           'title': g.title,
           'saved_paise': g.savedPaise,
@@ -371,21 +424,23 @@ class LocalDatabase {
           'target_date': g.targetDate?.toIso8601String(),
           'detail': g.detail,
           'icon': g.icon,
-        });
-      }
+        },
+    ];
 
-      for (final b in app.budgetsFor('me')) {
-        batch.insert('budgets', {
+    final budgetRows = <Map<String, Object?>>[
+      for (final b in app.budgetsFor('me'))
+        {
           'id': b.id,
           'title': b.title,
           'limit_paise': b.limitPaise,
           'period_months': b.periodMonths,
           'category': b.category,
-        });
-      }
+        },
+    ];
 
-      for (final i in app.itemsFor('me')) {
-        batch.insert('planner_items', {
+    final itemRows = <Map<String, Object?>>[
+      for (final i in app.itemsFor('me'))
+        {
           'id': i.id,
           'type': i.type.name,
           'title': i.title,
@@ -402,11 +457,12 @@ class LocalDatabase {
           'attachment': i.attachment,
           'record_id': i.recordId,
           'cycle_start': i.cycleStart?.toIso8601String(),
-        });
-      }
+        },
+    ];
 
-      for (final d in app.debtsFor('me')) {
-        batch.insert('debts', {
+    final debtRows = <Map<String, Object?>>[
+      for (final d in app.debtsFor('me'))
+        {
           'id': d.id,
           'kind': d.kind.name,
           'person': d.person,
@@ -418,22 +474,83 @@ class LocalDatabase {
           'note': d.note,
           'account_id': d.accountId,
           'status': d.status.name,
-        });
-      }
+        },
+    ];
 
-      for (final entry in app.matchedImports.entries) {
-        batch.insert('matched_imports', {
-          'key': entry.key,
-          'transaction_id': entry.value,
-        });
-      }
+    final matchedRows = <Map<String, Object?>>[
+      for (final entry in app.matchedImports.entries)
+        {'key': entry.key, 'transaction_id': entry.value},
+    ];
 
-      for (final h in app.history.where((e) => e['workspace'] == 'me')) {
-        batch.insert('audit_history', {'payload': jsonEncode(h)});
-      }
+    final auditRows = <Map<String, Object?>>[
+      for (final h in app.history.where((e) => e['workspace'] == 'me'))
+        {'payload': jsonEncode(h)},
+    ];
 
+    final txCombinedDigest = jsonEncode([txRows, postingRows]);
+    return {
+      'app_meta': (digest: jsonEncode(metaRows), rows: metaRows),
+      'accounts': (digest: jsonEncode(accountRows), rows: accountRows),
+      'transactions': (digest: txCombinedDigest, rows: txRows),
+      'postings': (digest: txCombinedDigest, rows: postingRows),
+      'goals': (digest: jsonEncode(goalRows), rows: goalRows),
+      'budgets': (digest: jsonEncode(budgetRows), rows: budgetRows),
+      'planner_items': (digest: jsonEncode(itemRows), rows: itemRows),
+      'debts': (digest: jsonEncode(debtRows), rows: debtRows),
+      'matched_imports': (digest: jsonEncode(matchedRows), rows: matchedRows),
+      'audit_history': (digest: jsonEncode(auditRows), rows: auditRows),
+    };
+  }
+
+  void _recordSnapshots(
+    Map<String, ({String digest, List<Map<String, Object?>> rows})> slices,
+  ) {
+    for (final entry in slices.entries) {
+      _sliceSnapshots[entry.key] = entry.value.digest;
+    }
+  }
+
+  /// Persists only modified tables into SQLite and skips unchanged slices.
+  /// Returns the list of table names actually written (helpful for diagnostics
+  /// and tests).
+  Future<List<String>> saveBook(AppController app) async {
+    final slices = _buildSlices(app);
+    final dirtyTables = <String>[];
+    for (final table in const [
+      'app_meta',
+      'accounts',
+      'transactions',
+      'postings',
+      'goals',
+      'budgets',
+      'planner_items',
+      'debts',
+      'matched_imports',
+      'audit_history',
+    ]) {
+      if (_sliceSnapshots[table] != slices[table]!.digest) {
+        dirtyTables.add(table);
+      }
+    }
+    if (dirtyTables.isEmpty) return const [];
+
+    await _db.transaction((txn) async {
+      final batch = txn.batch();
+      // Delete children before parents if transactions & postings both update.
+      if (dirtyTables.contains('postings')) batch.delete('postings');
+      for (final table in dirtyTables) {
+        if (table == 'postings') continue;
+        batch.delete(table);
+      }
+      for (final table in dirtyTables) {
+        for (final row in slices[table]!.rows) {
+          batch.insert(table, row);
+        }
+      }
       await batch.commit(noResult: true);
     });
+    _recordSnapshots(slices);
+    return dirtyTables;
   }
 
   Future<void> close() => _db.close();

@@ -1,27 +1,54 @@
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_state.dart';
+import '../domain/account_credit.dart';
+import '../domain/budget.dart';
+import '../domain/debt.dart';
 import '../domain/ledger.dart';
+import '../domain/money.dart';
+import '../domain/planner.dart';
+import 'demo_repository.dart';
 
-/// Persists the authenticated user's personal book into normalized
-/// Supabase Postgres tables (`accounts`, `transactions`, `postings`,
+/// Persists and retrieves the authenticated user's personal book in Supabase
+/// Postgres (`personal_book_meta`, `accounts`, `transactions`, `postings`,
 /// `goals`, `budgets`, `planner_items`, `debts`).
+///
+/// Uses single-call atomic RPCs (`sync_personal_book` / `get_personal_book`)
+/// and tracks an in-memory payload digest so unchanged books trigger zero
+/// Postgres reads or writes.
 class SupabaseDbService {
-  SupabaseDbService(this.owner, this.book);
+  SupabaseDbService(this.owner, this.book, {this.client});
+
   final String owner;
   final AppController book;
-  String? _workspaceId;
+  final SupabaseClient? client;
 
-  SupabaseClient get _db => Supabase.instance.client;
-  bool get active => _db.auth.currentUser?.id == owner;
+  String? _workspaceId;
+  String? _lastSyncedDigest;
+
+  SupabaseClient? get _db {
+    if (client != null) return client;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool get active {
+    final db = _db;
+    return db != null && db.auth.currentUser?.id == owner;
+  }
 
   Future<String?> _personalWorkspaceId() async {
     if (_workspaceId != null) return _workspaceId;
-    if (!active) return null;
-    final row = await _db
+    final db = _db;
+    if (db == null || !active) return null;
+    final row = await db
         .from('workspaces')
         .select('id')
         .eq('kind', 'personal')
@@ -42,25 +69,25 @@ class SupabaseDbService {
     return '${s.substring(0, 8)}-${s.substring(8, 12)}-${s.substring(12, 16)}-${s.substring(16, 20)}-${s.substring(20, 32)}';
   }
 
-  Future<void> pushBook() async {
-    final space = await _personalWorkspaceId();
-    if (space == null || !active) return;
-
+  /// Builds the canonical Postgres sync payload for testing or atomic RPC push.
+  @visibleForTesting
+  Future<Map<String, dynamic>> buildPayload() async {
     final accounts = book.repo.accountsFor('me');
+    final txs = book.repo.transactionsFor('me');
     final accountRows = <Map<String, dynamic>>[
       for (final a in accounts)
         {
           'id': await _uuidFor('acct', a.id),
-          'workspace_id': space,
+          'local_id': a.id,
           'name': a.name,
           'kind': a.kind.name,
-          'visibility': 'private',
           'opening_paise': a.openingPaise,
           'icon': a.icon,
           'color_value': a.colorValue,
+          'card_details': a.cardDetails?.toJson(),
+          'archived': a.archived,
         },
     ];
-    final txs = book.repo.transactionsFor('me');
     final usedVirtual = <String>{
       for (final t in txs)
         for (final p in t.postings)
@@ -70,66 +97,60 @@ class SupabaseDbService {
     for (final v in usedVirtual) {
       accountRows.add({
         'id': await _uuidFor('acct', v),
-        'workspace_id': space,
+        'local_id': v,
         'name': v[0].toUpperCase() + v.substring(1),
         'kind': v == 'equity' ? 'equity' : v,
-        'visibility': 'private',
         'opening_paise': 0,
         'icon': v == 'equity' ? 'bank' : v,
+        'archived': false,
       });
     }
-    if (accountRows.isNotEmpty) {
-      await _db.from('accounts').upsert(accountRows);
+
+    final txRows = <Map<String, dynamic>>[];
+    for (final t in txs) {
+      txRows.add({
+        'id': await _uuidFor('tx', t.id),
+        'local_id': t.id,
+        'title': t.title,
+        'occurred_on': t.date.toIso8601String().split('T').first,
+        'kind': t.kind.name,
+        'category': t.category,
+        'account_label': t.accountLabel,
+        'status': t.status == RecordStatus.needsReview
+            ? 'needs_review'
+            : t.status.name,
+        'refund_of': t.refundOf == null
+            ? null
+            : await _uuidFor('tx', t.refundOf!),
+        'labels': t.labels,
+        'foreign_currency': t.foreignAmount?.currency.code,
+        'foreign_minor': t.foreignAmount?.minorUnits,
+        'postings': [
+          for (final p in t.postings)
+            {
+              'account_id': await _uuidFor('acct', p.accountId),
+              'amount_paise': p.amountPaise,
+            },
+        ],
+      });
     }
 
-    if (txs.isNotEmpty) {
-      await _db.from('transactions').upsert([
-        for (final t in txs)
-          {
-            'id': await _uuidFor('tx', t.id),
-            'workspace_id': space,
-            'title': t.title,
-            'occurred_on': t.date.toIso8601String().split('T').first,
-            'kind': t.kind.name,
-            'category': t.category,
-            'account_label': t.accountLabel,
-            'status': t.status == RecordStatus.needsReview
-                ? 'needs_review'
-                : t.status.name,
-            'visibility': 'private',
-            'refund_of': t.refundOf == null
-                ? null
-                : await _uuidFor('tx', t.refundOf!),
-            'labels': t.labels,
-          },
-      ]);
-      for (final t in txs) {
-        final txUuid = await _uuidFor('tx', t.id);
-        final existing = await _db
-            .from('postings')
-            .select('id')
-            .eq('transaction_id', txUuid)
-            .limit(1);
-        if ((existing as List).isEmpty) {
-          await _db.from('postings').insert([
-            for (final p in t.postings)
-              {
-                'transaction_id': txUuid,
-                'account_id': await _uuidFor('acct', p.accountId),
-                'amount_paise': p.amountPaise,
-              },
-          ]);
-        }
-      }
-    }
-
-    final goals = book.repo.goalsFor('me');
-    if (goals.isNotEmpty) {
-      await _db.from('goals').upsert([
-        for (final g in goals)
+    return {
+      'meta': {
+        'visible': book.showBalance,
+        'lock_enabled': book.lockEnabled,
+        'auto_sms': book.autoSms,
+        'profile_name': book.profileName,
+        'hidden_sections': book.hiddenSections.toList()..sort(),
+        'matched_imports': book.matchedImports,
+      },
+      'accounts': accountRows,
+      'transactions': txRows,
+      'goals': [
+        for (final g in book.repo.goalsFor('me'))
           {
             'id': await _uuidFor('goal', g.id),
-            'workspace_id': space,
+            'local_id': g.id,
             'title': g.title,
             'saved_paise': g.savedPaise,
             'target_paise': g.targetPaise,
@@ -137,31 +158,23 @@ class SupabaseDbService {
             'detail': g.detail,
             'icon': g.icon,
           },
-      ]);
-    }
-
-    final budgets = book.budgetsFor('me');
-    if (budgets.isNotEmpty) {
-      await _db.from('budgets').upsert([
-        for (final b in budgets)
+      ],
+      'budgets': [
+        for (final b in book.budgetsFor('me'))
           {
             'id': await _uuidFor('budget', b.id),
-            'workspace_id': space,
+            'local_id': b.id,
             'title': b.title,
             'limit_paise': b.limitPaise,
             'period_months': b.periodMonths,
             'category': b.category,
           },
-      ]);
-    }
-
-    final items = book.itemsFor('me');
-    if (items.isNotEmpty) {
-      await _db.from('planner_items').upsert([
-        for (final i in items)
+      ],
+      'planner_items': [
+        for (final i in book.itemsFor('me'))
           {
             'id': await _uuidFor('plan', i.id),
-            'workspace_id': space,
+            'local_id': i.id,
             'type': i.type.name,
             'title': i.title,
             'amount_paise': i.amount,
@@ -170,6 +183,7 @@ class SupabaseDbService {
             'account_id': i.account.isEmpty
                 ? null
                 : await _uuidFor('acct', i.account),
+            'destination_account': i.destinationAccount,
             'interval_months': i.interval,
             'anchor_day': i.anchorDay,
             'done': i.done,
@@ -178,16 +192,12 @@ class SupabaseDbService {
             'attachment': i.attachment,
             'cycle_start': i.cycleStart?.toIso8601String().split('T').first,
           },
-      ]);
-    }
-
-    final debts = book.debtsFor('me');
-    if (debts.isNotEmpty) {
-      await _db.from('debts').upsert([
-        for (final d in debts)
+      ],
+      'debts': [
+        for (final d in book.debtsFor('me'))
           {
             'id': await _uuidFor('debt', d.id),
-            'workspace_id': space,
+            'local_id': d.id,
             'kind': d.kind.name,
             'person': d.person,
             'amount_paise': d.amountPaise,
@@ -201,7 +211,199 @@ class SupabaseDbService {
                 : await _uuidFor('acct', d.accountId!),
             'status': d.status.name,
           },
-      ]);
+      ],
+    };
+  }
+
+  /// Retrieves the user's personal book from Supabase Postgres in a single
+  /// round-trip RPC call and populates [book]. Returns true if cloud data
+  /// existed and was loaded into [book].
+  Future<bool> pullBook() async {
+    final db = _db;
+    final space = await _personalWorkspaceId();
+    if (db == null || space == null || !active) return false;
+
+    final raw = await db.rpc(
+      'get_personal_book',
+      params: {'p_workspace_id': space},
+    );
+    if (raw is! Map) return false;
+    final data = Map<String, dynamic>.from(raw);
+    final accountsJson = List<Map<String, dynamic>>.from(
+      (data['accounts'] as List? ?? const []).map(
+        (e) => Map<String, dynamic>.from(e as Map),
+      ),
+    );
+    final metaJson = data['meta'] is Map
+        ? Map<String, dynamic>.from(data['meta'] as Map)
+        : null;
+    if (accountsJson.isEmpty && metaJson == null) return false;
+
+    final repo = DemoRepository.empty();
+    for (final a in accountsJson) {
+      repo.addAccount(
+        LedgerAccount(
+          id: a['id'] as String,
+          name: a['name'] as String,
+          kind: AccountKind.values.byName(a['kind'] as String),
+          ownerId: 'me',
+          openingPaise: (a['opening_paise'] as num?)?.toInt() ?? 0,
+          icon: (a['icon'] as String?) ?? 'bank',
+          colorValue: (a['color_value'] as num?)?.toInt(),
+          cardDetails: CardDetails.fromJson(a['card_details']),
+          archived: a['archived'] == true,
+        ),
+      );
     }
+
+    final txList = List<Map<String, dynamic>>.from(
+      (data['transactions'] as List? ?? const []).map(
+        (e) => Map<String, dynamic>.from(e as Map),
+      ),
+    );
+    for (final t in txList) {
+      final postingsRaw = (t['postings'] as List? ?? const [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      if (postingsRaw.length < 2) continue;
+      final statusName = t['status'] == 'needs_review'
+          ? RecordStatus.needsReview
+          : RecordStatus.values.byName(t['status'] as String);
+      repo.addTransaction(
+        LedgerTransaction(
+          id: t['id'] as String,
+          workspaceId: 'me',
+          title: t['title'] as String,
+          date: DateTime.parse(t['occurred_on'] as String),
+          kind: TransactionKind.values.byName(t['kind'] as String),
+          refundOf: t['refund_of'] as String?,
+          foreignAmount: ForeignAmount.restore(
+            t['foreign_currency'],
+            t['foreign_minor'],
+          ),
+          labels: List<String>.from(t['labels'] as List? ?? const []),
+          category: (t['category'] as String?) ?? '',
+          accountLabel: (t['account_label'] as String?) ?? '',
+          status: statusName,
+          postings: [
+            for (final p in postingsRaw)
+              Posting(
+                p['account_id'] as String,
+                (p['amount_paise'] as num).toInt(),
+              ),
+          ],
+        ),
+      );
+    }
+
+    for (final g in (data['goals'] as List? ?? const [])) {
+      final gm = Map<String, dynamic>.from(g as Map);
+      repo.addGoal(
+        Goal(
+          id: gm['id'] as String,
+          workspaceId: 'me',
+          title: gm['title'] as String,
+          savedPaise: (gm['saved_paise'] as num).toInt(),
+          targetPaise: (gm['target_paise'] as num).toInt(),
+          targetDate: DateTime.tryParse((gm['target_date'] ?? '') as String),
+          detail: (gm['detail'] as String?) ?? '',
+          icon: (gm['icon'] as String?) ?? 'flag',
+        ),
+      );
+    }
+
+    final restored = AppController(
+      repo: repo,
+      profileName: book.profileName,
+      local: true,
+    );
+    final hidden = metaJson?['hidden_sections'] is List
+        ? Set<String>.from(metaJson!['hidden_sections'] as List)
+        : <String>{};
+    final matched = metaJson?['matched_imports'] is Map
+        ? Map<String, String>.from(metaJson!['matched_imports'] as Map)
+        : <String, String>{};
+
+    restored.hydrateFromDb(
+      visible: metaJson?['visible'] != false,
+      lock: book.lockEnabled,
+      smsEnabled: metaJson?['auto_sms'] == true,
+      hidden: hidden,
+      loadedBudgets: [
+        for (final b in (data['budgets'] as List? ?? const []))
+          Budget(
+            id: (b as Map)['id'] as String,
+            workspaceId: 'me',
+            title: b['title'] as String,
+            limitPaise: (b['limit_paise'] as num).toInt(),
+            periodMonths: (b['period_months'] as num).toInt(),
+            category: b['category'] as String?,
+          ),
+      ],
+      loadedItems: [
+        for (final i in (data['planner_items'] as List? ?? const []))
+          PlannerItem(
+            id: (i as Map)['id'] as String,
+            workspace: 'me',
+            type: PlanType.values.byName(i['type'] as String),
+            title: i['title'] as String,
+            amount: (i['amount_paise'] as num).toInt(),
+            date: DateTime.tryParse((i['due_date'] ?? '') as String),
+            note: (i['note'] as String?) ?? '',
+            account: (i['account_id'] as String?) ?? '',
+            destinationAccount: (i['destination_account'] as String?) ?? '',
+            interval: (i['interval_months'] as num).toInt(),
+            anchorDay: (i['anchor_day'] as num).toInt(),
+            done: i['done'] == true,
+            autoPost: i['auto_post'] == true,
+            basis: (i['basis_paise'] as num).toInt(),
+            attachment: i['attachment'] as String?,
+            recordId: i['record_id'] as String?,
+            cycleStart: DateTime.tryParse((i['cycle_start'] ?? '') as String),
+          ),
+      ],
+      loadedDebts: [
+        for (final d in (data['debts'] as List? ?? const []))
+          Debt(
+            id: (d as Map)['id'] as String,
+            workspaceId: 'me',
+            kind: DebtKind.values.byName(d['kind'] as String),
+            person: d['person'] as String,
+            amountPaise: (d['amount_paise'] as num).toInt(),
+            repaidPaise: (d['repaid_paise'] as num).toInt(),
+            date: DateTime.parse(d['occurred_on'] as String),
+            dueDate: DateTime.tryParse((d['due_date'] ?? '') as String),
+            closedDate: DateTime.tryParse((d['closed_on'] ?? '') as String),
+            note: (d['note'] as String?) ?? '',
+            accountId: d['account_id'] as String?,
+            status: DebtStatus.values.byName(d['status'] as String),
+          ),
+      ],
+      loadedMatched: matched,
+      loadedHistory: const [],
+    );
+
+    book.restorePersonal(restored);
+    _lastSyncedDigest = jsonEncode(await buildPayload());
+    return true;
+  }
+
+  /// Persists the personal book to Supabase Postgres in a single atomic RPC
+  /// call. Skips Postgres completely when the payload digest is unchanged.
+  Future<bool> pushBook() async {
+    final db = _db;
+    final space = await _personalWorkspaceId();
+    if (db == null || space == null || !active) return false;
+
+    final payload = await buildPayload();
+    final digest = jsonEncode(payload);
+    if (digest == _lastSyncedDigest) return false;
+
+    await db.rpc(
+      'sync_personal_book',
+      params: {'p_workspace_id': space, 'p_payload': payload},
+    );
+    _lastSyncedDigest = digest;
+    return true;
   }
 }

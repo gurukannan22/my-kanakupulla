@@ -67,7 +67,7 @@ class MoreScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: Color(0xffa4ae9a)),
+              const Icon(Icons.chevron_right_rounded, color: K.faint),
             ],
           ),
         ),
@@ -175,9 +175,9 @@ class MoreScreen extends StatelessWidget {
             for (final e in planLabels.entries.where(
               (e) => e.key != PlanType.bill,
             ))
-              ListTile(
-                title: Text(e.value),
-                trailing: const Icon(Icons.chevron_right),
+              MenuRow(
+                icon: planIcons[e.key]!,
+                title: e.value,
                 onTap: () => _push(context, PlannerScreen(e.key)),
               ),
           ],
@@ -335,7 +335,9 @@ class SettingsScreen extends StatelessWidget {
           ),
         const SizedBox(height: 22),
         if (app.local)
-          const Notice('Your personal records are saved on this device.')
+          const Notice(
+            'All records are stored in the database and cached in memory.',
+          )
         else
           const Notice(
             'Your data is kept in memory on this device for now and resets '

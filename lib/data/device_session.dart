@@ -8,6 +8,7 @@ import '../app_state.dart';
 import 'local_book.dart';
 import 'local_db.dart';
 import 'sms_review.dart';
+import 'supabase_db.dart';
 
 /// Serialize saves across session changes so a returning user loads the latest write.
 class DeviceSession extends StatefulWidget {
@@ -17,9 +18,11 @@ class DeviceSession extends StatefulWidget {
     required this.name,
     required this.builder,
     this.enableSync = true,
+    this.openDb,
   });
   final String owner, name;
   final bool enableSync;
+  final Future<LocalDatabase> Function(String owner)? openDb;
   final Widget Function(AppController) builder;
   @override
   State<DeviceSession> createState() => _DeviceSessionState();
@@ -87,9 +90,11 @@ class _DeviceSessionState extends State<DeviceSession>
   static const storage = FlutterSecureStorage();
   static Future<void> pending = Future.value();
   LocalDatabase? localDb;
+  SupabaseDbService? cloudDb;
   AppController? book;
   bool failed = false, writeFailed = false;
   bool _saveQueued = false, _saveRequested = false;
+  int _lastSavedRevision = -1;
   String? _lastSavedBook;
   bool? _lastSavedAutoSms;
   String get storageKey => 'kanakupulla.private.v1.${widget.owner}';
@@ -105,46 +110,63 @@ class _DeviceSessionState extends State<DeviceSession>
     try {
       await pending;
       try {
-        db = await LocalDatabase.open(widget.owner);
+        final opener = widget.openDb ?? LocalDatabase.open;
+        db = await opener(widget.owner);
       } catch (_) {
-        // Fallback when sqflite platform channel is not mounted (e.g. pure unit tests).
+        // Fallback when sqflite platform channel is not mounted (e.g. unit tests).
       }
 
-      AppController loaded;
+      late AppController loaded;
+      SupabaseDbService? cloud;
       if (db != null) {
-        if (!await db.hasData()) {
+        final result = await db.loadBookWithStatus(widget.name);
+        loaded = result.app;
+        if (widget.enableSync && widget.owner != 'offline') {
+          cloud = SupabaseDbService(widget.owner, loaded);
+        }
+        if (result.wasEmpty) {
+          // One-time migration of legacy pre-SQLite records, then store in DB only.
           final legacy = await storage.read(key: storageKey);
           final auto = await storage.read(key: '$storageKey.autoSms');
           if (legacy != null) {
             loaded = decodeBook(legacy, widget.name);
             loaded.autoSms = auto == 'yes';
+            if (widget.enableSync && widget.owner != 'offline') {
+              cloud = SupabaseDbService(widget.owner, loaded);
+            }
             await db.saveBook(loaded);
             await storage.delete(key: storageKey);
             await storage.delete(key: '$storageKey.autoSms');
           } else {
-            loaded = await db.loadBook(widget.name);
+            if (cloud != null && cloud.active) {
+              try {
+                await cloud.pullBook();
+              } catch (_) {
+                // Offline or backend unavailable: fall back to initial local DB book.
+              }
+            }
+            // Persist the pulled cloud book or initial local book so SQLite holds all data.
+            await db.saveBook(loaded);
           }
-        } else {
-          loaded = await db.loadBook(widget.name);
         }
       } else {
         final data = await storage.read(key: storageKey);
         final auto = await storage.read(key: '$storageKey.autoSms');
         loaded = decodeBook(data, widget.name);
         loaded.autoSms = auto == 'yes';
+        _lastSavedBook = encodeBook(loaded);
+        _lastSavedAutoSms = loaded.autoSms;
       }
 
       if (!mounted) {
         await db?.close();
         return;
       }
-      _lastSavedBook = encodeBook(loaded);
-      _lastSavedAutoSms = loaded.autoSms;
+      _lastSavedRevision = loaded.durableRevision;
       localDb = db;
+      cloudDb = cloud;
       book = loaded..addListener(save);
       locked = book!.lockEnabled;
-      // Keep existing books on the device until there is a reviewed migration.
-      // Signing in does not start a personal cloud upload or restore.
       if (!locked) {
         unawaited(scanIfEnabled());
         book!.recordDueBills(DateTime.now());
@@ -164,30 +186,38 @@ class _DeviceSessionState extends State<DeviceSession>
 
   void save() {
     final current = book;
-    if (current == null) return;
+    if (current == null || current.durableRevision == _lastSavedRevision) {
+      return;
+    }
     _saveRequested = true;
     if (_saveQueued) return;
     _saveQueued = true;
-    final db = localDb, key = storageKey;
+    final db = localDb, key = storageKey, cloud = cloudDb;
     pending = pending.then((_) async {
       try {
         do {
           _saveRequested = false;
-          final raw = encodeBook(current), auto = current.autoSms;
-          // View changes and SMS scans can notify without changing the book.
-          // Coalesce queued writes and skip unchanged durable snapshots.
-          if (raw == _lastSavedBook && auto == _lastSavedAutoSms) continue;
+          final targetRevision = current.durableRevision;
+          if (targetRevision == _lastSavedRevision) continue;
           if (db != null) {
             await db.saveBook(current);
+            _lastSavedRevision = targetRevision;
+            if (cloud != null && cloud.active) {
+              unawaited(cloud.pushBook().catchError((_) => false));
+            }
           } else {
-            await storage.write(key: key, value: raw);
-            await storage.write(
-              key: '$key.autoSms',
-              value: auto ? 'yes' : 'no',
-            );
+            final raw = encodeBook(current), auto = current.autoSms;
+            if (raw != _lastSavedBook || auto != _lastSavedAutoSms) {
+              await storage.write(key: key, value: raw);
+              await storage.write(
+                key: '$key.autoSms',
+                value: auto ? 'yes' : 'no',
+              );
+              _lastSavedBook = raw;
+              _lastSavedAutoSms = auto;
+            }
+            _lastSavedRevision = targetRevision;
           }
-          _lastSavedBook = raw;
-          _lastSavedAutoSms = auto;
         } while (_saveRequested);
         if (mounted && writeFailed) setState(() => writeFailed = false);
       } catch (_) {

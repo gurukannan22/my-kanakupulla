@@ -7,8 +7,10 @@ import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/screens/account_detail.dart';
 import 'package:finance_app/ui/screens/debts.dart';
+import 'package:finance_app/ui/screens/planner.dart';
 import 'package:finance_app/ui/theme.dart';
 
 void main() {
@@ -213,5 +215,40 @@ void main() {
     expect(find.text('Adjust balance'), findsOneWidget);
     expect(find.text('Record balance adjustment'), findsOneWidget);
     expect(find.text('Change opening balance'), findsOneWidget);
+  });
+
+  testWidgets('Navigation menu drawer includes all Planning tools and Settings', (
+    tester,
+  ) async {
+    final app = AppController(repo: DemoRepository.empty(), local: true);
+    addTearDown(app.dispose);
+    await tester.pumpWidget(FinanceApp(controller: app));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+
+    final drawerScroll = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    );
+    for (final e in planLabels.entries.where((e) => e.key != PlanType.bill)) {
+      await tester.scrollUntilVisible(
+        find.text(e.value),
+        160,
+        scrollable: drawerScroll,
+      );
+      expect(find.text(e.value), findsOneWidget);
+    }
+    await tester.scrollUntilVisible(
+      find.text('Settings & privacy'),
+      160,
+      scrollable: drawerScroll,
+    );
+    expect(find.text('Settings & privacy'), findsOneWidget);
+
+    await tester.tap(find.text('Settings & privacy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your privacy, your rules.'), findsOneWidget);
   });
 }
