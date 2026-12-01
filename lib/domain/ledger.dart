@@ -234,10 +234,41 @@ class Goal {
     required this.detail,
     this.icon = 'flag',
     this.targetDate,
+    this.paused = false,
+    this.reachedDate,
   }) : assert(targetPaise > 0);
   final String id, workspaceId, title, detail, icon;
   final int savedPaise, targetPaise;
-  final DateTime? targetDate;
+  final DateTime? targetDate, reachedDate;
+  final bool paused;
+  bool get active => !paused && !completed;
+
+  Goal withProgress({int? saved, bool? paused, DateTime? reachedDate}) => Goal(
+    id: id,
+    workspaceId: workspaceId,
+    title: title,
+    savedPaise: saved ?? savedPaise,
+    targetPaise: targetPaise,
+    detail: detail,
+    icon: icon,
+    targetDate: targetDate,
+    paused: paused ?? this.paused,
+    reachedDate: reachedDate ?? this.reachedDate,
+  );
+
+  int? weeklyTargetPaise(DateTime today) {
+    if (!active || targetDate == null) return null;
+    final date = targetDate!;
+    final days = DateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+    ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+    if (days < 0) return null;
+    final weeks = days == 0 ? 1 : (days + 6) ~/ 7;
+    return (remainingPaise + weeks - 1) ~/ weeks;
+  }
+
   double get progress =>
       targetPaise <= 0 ? 0 : (savedPaise / targetPaise).clamp(0, 1).toDouble();
   bool get completed => targetPaise > 0 && savedPaise >= targetPaise;

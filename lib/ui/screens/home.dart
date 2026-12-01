@@ -5,14 +5,16 @@ import 'package:flutter/material.dart';
 import '../../app_state.dart';
 import '../../data/personal_sync.dart';
 import '../../domain/ledger.dart';
+import '../../domain/budget.dart';
 import '../../domain/planner.dart';
 import '../components.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'account_detail.dart';
 import 'budgets.dart';
-import 'create_forms.dart';
 import 'debts.dart';
+import 'create_forms.dart';
+import 'more.dart' show AccountsScreen;
 import 'online_couple.dart';
 import 'planner.dart';
 import 'review.dart';
@@ -47,25 +49,23 @@ class WorkspaceSwitch extends StatelessWidget {
   }
 }
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onTab, required this.onAdd});
   final ValueChanged<int> onTab;
   final VoidCallback onAdd;
 
-  String _greeting() {
-    final h = DateTime.now().hour;
-    return h < 12
-        ? 'Good morning'
-        : h < 17
-        ? 'Good afternoon'
-        : 'Good evening';
-  }
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool _planning = false;
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final tx = app.transactions;
-    final goals = app.goals.where((g) => !g.completed).take(2).toList();
+    final goals = app.goals.where((g) => g.active).take(2).toList();
     final review = app.together ? 0 : app.pendingReviewCount;
     return RefreshIndicator(
       onRefresh: () async {
@@ -76,10 +76,13 @@ class HomeScreen extends StatelessWidget {
         }
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 92),
         children: [
-          PageHeading(title: '${_greeting()}, ${app.profileName}'),
-          const SizedBox(height: 22),
+          PageHeading(
+            title: 'Overview',
+            subtitle: app.together ? 'Together' : null,
+          ),
+          const SizedBox(height: 14),
           if (app.local && (AuthScope.maybeOf(context)?.signedIn ?? false))
             Align(
               alignment: Alignment.centerRight,
@@ -93,120 +96,187 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           const WorkspaceSwitch(),
-          _WalletAccountsGrid(onRecords: () => onTab(1)),
-          const SizedBox(height: 12),
-          _QuickPills(onSpending: () => onTab(1)),
+          Segmented<bool>(
+            options: const {false: 'Accounts', true: 'Budgets & goals'},
+            value: _planning,
+            onChanged: (value) => setState(() => _planning = value),
+          ),
           const SizedBox(height: 18),
-          if (!app.hiddenSections.contains('Net worth')) ...[
-            const NetWorthCard(),
-            const SizedBox(height: 14),
-          ],
-          if (!app.hiddenSections.contains('Monthly summary'))
-            const MonthCard(),
-          _UpcomingBillsCard(),
-          if (review > 0) ...[
-            const SizedBox(height: 14),
-            KCard(
-              color: const Color(0xffeef2e7),
-              borderColor: const Color(0xffe2e8d8),
-              radius: 11,
-              padding: const EdgeInsets.all(14),
-              onTap: () => Navigator.of(
-                context,
-              ).push(MaterialPageRoute(builder: (_) => const ReviewScreen())),
-              child: Row(
-                children: [
-                  const IconSquare(
-                    Icons.mark_email_unread_outlined,
-                    tone: Tone(Color(0xffe0e8d4), Color(0xff7a9265)),
-                    size: 36,
-                    radius: 9,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          review == 1
-                              ? '1 transaction needs a look'
-                              : '$review transactions need a look',
-                          style: K.title,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Detected from SMS. Nothing counts until you confirm.',
-                          style: K.small,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Color(0xffa4ae9a),
-                  ),
-                ],
+          if (_planning) ...[
+            SectionTitle(
+              'Spending limits',
+              action: 'Open budgets',
+              onAction: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const BudgetsScreen()),
               ),
             ),
-          ],
-          const SizedBox(height: 30),
-          SectionTitle(
-            'A little closer to your goals',
-            subtitle: "For the life you're planning.",
-            action: 'All goals',
-            onAction: () => onTab(2),
-          ),
-          const SizedBox(height: 14),
-          if (goals.isEmpty)
-            EmptyState(
-              title: 'A fresh start for your plans',
-              message: 'Create a goal to see your progress here.',
-              actionLabel: 'Create goal',
-              onAction: () => openAddGoal(context),
-            )
-          else
-            for (final (i, g) in goals.indexed) ...[
-              GoalCard(g, toneIndex: i),
-              const SizedBox(height: 10),
-            ],
-          const SizedBox(height: 22),
-          SectionTitle(
-            'Recent transactions',
-            subtitle: 'The everyday ins and outs.',
-            action: 'View all',
-            onAction: () => onTab(1),
-          ),
-          const SizedBox(height: 14),
-          KCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                  child: const Eyebrow('Latest activity'),
+            const SizedBox(height: 8),
+            if (app.budgets.isEmpty)
+              KCard(
+                child: Text(
+                  'Set a limit for a category or your overall spending.',
+                  style: K.body,
                 ),
-                for (final t in tx.take(5)) TxRow(t),
-                TextButton.icon(
-                  onPressed: onAdd,
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Add a transaction'),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50),
-                    shape: const RoundedRectangleBorder(),
+              )
+            else
+              KCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (final (i, budget) in app.budgets.take(3).indexed) ...[
+                      if (i > 0) const Divider(),
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: AdaptivePair(
+                          primary: Text(budget.title, style: K.bodyStrong),
+                          secondary: Text(
+                            app.showBalance
+                                ? '${money(budgetSpent(budget, tx, app.month))} of ${money(budget.limitPaise)}'
+                                : 'Amounts hidden',
+                            style: K.label,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            const SizedBox(height: 20),
+            SectionTitle(
+              'Savings goals',
+              action: 'All goals',
+              onAction: () => widget.onTab(2),
+            ),
+            const SizedBox(height: 8),
+            if (goals.isEmpty)
+              EmptyState(
+                title: 'No active goals',
+                message: 'Set a target and track your progress.',
+                actionLabel: 'Create goal',
+                onAction: () => openAddGoal(context),
+              )
+            else
+              for (final (i, goal) in goals.indexed) ...[
+                GoalCard(goal, toneIndex: i),
+                const SizedBox(height: 10),
+              ],
+          ] else ...[
+            const _WalletAccountsGrid(),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                ActionChip(
+                  avatar: const Icon(Icons.receipt_long_outlined, size: 18),
+                  label: const Text('Transactions'),
+                  onPressed: () => widget.onTab(1),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.handshake_outlined, size: 18),
+                  label: const Text('Debts'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DebtsScreen(),
+                    ),
+                  ),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.shopping_bag_outlined, size: 18),
+                  label: const Text('Shopping list'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PlannerScreen(PlanType.shopping),
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-          if (!app.hiddenSections.contains('Spending breakdown')) ...[
-            const SizedBox(height: 30),
-            const SectionTitle(
-              'Where it went',
-              subtitle: 'Your share of this month’s spending.',
+            if (review > 0) ...[
+              const SizedBox(height: 14),
+              KCard(
+                color: const Color(0xffeef2e7),
+                borderColor: const Color(0xffe2e8d8),
+                radius: 11,
+                padding: const EdgeInsets.all(14),
+                onTap: () => Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const ReviewScreen())),
+                child: Row(
+                  children: [
+                    const IconSquare(
+                      Icons.mark_email_unread_outlined,
+                      tone: Tone(Color(0xffe0e8d4), Color(0xff7a9265)),
+                      size: 36,
+                      radius: 9,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            review == 1
+                                ? '1 transaction needs a look'
+                                : '$review transactions need a look',
+                            style: K.title,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Detected from SMS. Nothing counts until you confirm.',
+                            style: K.small,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Color(0xffa4ae9a),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 22),
+            SectionTitle(
+              'Recent transactions',
+              action: 'View all',
+              onAction: () => widget.onTab(1),
             ),
             const SizedBox(height: 14),
-            const SpendingCard(),
+            KCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final t in tx.take(5)) TxRow(t),
+                  TextButton.icon(
+                    onPressed: widget.onAdd,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add a transaction'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      shape: const RoundedRectangleBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (!app.hiddenSections.contains('Spending breakdown')) ...[
+              const SizedBox(height: 22),
+              const SectionTitle('Spending breakdown', subtitle: 'This month'),
+              const SizedBox(height: 8),
+              const SpendingCard(),
+            ],
+            if (!app.hiddenSections.contains('Net worth')) ...[
+              const SizedBox(height: 16),
+              const NetWorthCard(),
+            ],
+            if (!app.hiddenSections.contains('Monthly summary')) ...[
+              const SizedBox(height: 16),
+              const MonthCard(),
+            ],
+            _UpcomingBillsCard(),
           ],
           const SizedBox(height: 28),
           const DemoFooter(),
@@ -819,22 +889,25 @@ class _DonutPainter extends CustomPainter {
 }
 
 class _WalletAccountsGrid extends StatelessWidget {
-  const _WalletAccountsGrid({required this.onRecords});
-  final VoidCallback onRecords;
+  const _WalletAccountsGrid();
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final accounts = app.activeAccounts;
+    final transactions = app.transactions;
     final workspaceId = app.workspace;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (MediaQuery.textScalerOf(context).scale(14) > 19) ...[
-          const SectionTitle('My Accounts'),
-          TextButton(onPressed: onRecords, child: const Text('Records')),
-        ] else
-          SectionTitle('My Accounts', action: 'Records', onAction: onRecords),
+        SectionTitle(
+          'Your accounts',
+          action: 'View accounts',
+          onAction: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const AccountsScreen()),
+          ),
+        ),
         const SizedBox(height: 8),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -858,7 +931,7 @@ class _WalletAccountsGrid extends StatelessWidget {
                   ),
                   foreground: Colors.white,
                   balance: app.showBalance
-                      ? money(accountBalance(account, app.transactions))
+                      ? money(accountBalance(account, transactions))
                       : '₹ ••••',
                   onTap: () => Navigator.push(
                     context,
@@ -931,186 +1004,36 @@ class _AccountTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GlassPress(
-    haptic: true,
-    onTap: onTap,
-    child: SizedBox(
-      width: width,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: balance == null
-              ? null
-              : [
-                  BoxShadow(
-                    color: background.withValues(alpha: 0.24),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(
-              color: balance == null
-                  ? Colors.white.withValues(alpha: 0.85)
-                  : Colors.white.withValues(alpha: 0.34),
-              width: 1.0,
-            ),
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: KCard(
+      padding: const EdgeInsets.all(12),
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IconSquare(
+            icon,
+            size: 28,
+            radius: 8,
+            tone: balance == null ? K.sage : Tone(background, foreground),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Ink(
-            decoration: BoxDecoration(
-              color: balance == null
-                  ? Colors.white.withValues(alpha: 0.72)
-                  : null,
-              gradient: balance == null
-                  ? null
-                  : LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color.lerp(background, Colors.white, 0.16) ??
-                            background,
-                        background,
-                      ],
-                    ),
-            ),
-            child: InkWell(
-              onTap: onTap,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 74),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 10,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: balance == null
-                              ? EdgeInsets.zero
-                              : const EdgeInsets.all(4),
-                          decoration: balance == null
-                              ? null
-                              : BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.22),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                          child: Icon(icon, size: 15, color: foreground),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: foreground,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (balance != null) ...[
-                      const SizedBox(height: 4),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          balance!,
-                          style: TextStyle(
-                            color: foreground,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: K.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
-        ),
+          if (balance case final amount?) ...[
+            const SizedBox(height: 4),
+            MoneyLabel(amount, style: K.amount),
+          ],
+        ],
       ),
     ),
   );
-}
-
-class _QuickPills extends StatelessWidget {
-  const _QuickPills({required this.onSpending});
-  final VoidCallback onSpending;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget pill(IconData icon, String label, VoidCallback onTap) => ActionChip(
-      avatar: Icon(icon, size: 16, color: K.green),
-      label: Text(label),
-      backgroundColor: Colors.white.withValues(alpha: 0.8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
-      side: BorderSide(color: Colors.white.withValues(alpha: 0.9), width: 1),
-      onPressed: onTap,
-    );
-
-    final activeDebts = AppScope.of(context).debts
-        .where((d) => !d.isClosed)
-        .length;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          pill(
-            Icons.handshake_outlined,
-            activeDebts > 0 ? 'Debts ($activeDebts)' : 'Debts',
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const DebtsScreen()),
-            ),
-          ),
-          const SizedBox(width: 8),
-          pill(Icons.pie_chart_outline, 'Spending', onSpending),
-          const SizedBox(width: 8),
-          pill(
-            Icons.event_repeat_outlined,
-            'Planned',
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const PlannerScreen(PlanType.bill),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          pill(
-            Icons.account_balance_wallet_outlined,
-            'Budgets',
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const BudgetsScreen()),
-            ),
-          ),
-          const SizedBox(width: 8),
-          pill(
-            Icons.insights_outlined,
-            'Reports',
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ReportsScreen()),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _UpcomingBillsCard extends StatelessWidget {

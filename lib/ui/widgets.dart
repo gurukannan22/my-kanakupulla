@@ -118,7 +118,7 @@ PreferredSizeWidget glassAppBar({
   PreferredSizeWidget? bottom,
   double titleSpacing = NavigationToolbar.kMiddleSpacing,
 }) => AppBar(
-  backgroundColor: Colors.transparent,
+  backgroundColor: K.canvas,
   surfaceTintColor: Colors.transparent,
   systemOverlayStyle: SystemUiOverlayStyle.dark,
   titleSpacing: titleSpacing,
@@ -190,13 +190,54 @@ class KCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => LiquidGlass(
-    padding: padding,
+  Widget build(BuildContext context) => Material(
     color: color,
-    borderColor: borderColor,
-    radius: radius,
-    onTap: onTap,
-    child: child,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: BorderSide(color: borderColor),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
+}
+
+/// A calendar action styled and aligned like the surrounding form fields.
+class DateField extends StatelessWidget {
+  const DateField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+    this.placeholder = 'Select date',
+  });
+  final String label, placeholder;
+  final DateTime? value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: InputDecorator(
+        isEmpty: false,
+        decoration: InputDecoration(
+          labelText: label,
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          suffixIcon: const Icon(Icons.calendar_today_outlined, size: 19),
+        ),
+        child: Text(
+          value == null
+              ? placeholder
+              : MaterialLocalizations.of(context).formatMediumDate(value!),
+          style: value == null ? K.body : Theme.of(context).textTheme.bodyLarge,
+        ),
+      ),
+    ),
   );
 }
 

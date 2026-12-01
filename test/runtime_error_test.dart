@@ -212,19 +212,23 @@ void main() {
     addTearDown(app.dispose);
     await tester.pumpWidget(FinanceApp(controller: app));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('More').last);
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('More')),
+    );
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
 
     final routes = <(String, String)>[
-      ('Accounts', 'All the places your money lives.'),
-      ('Budgets', 'Make space for your plans.'),
+      ('Accounts', 'Accounts'),
+      ('Budgets', 'Personal spending limits'),
       ('Bills & subscriptions', 'Bills & subscriptions'),
       ('SMS review', 'Review bank messages'),
-      ('Statement review', 'Review a statement'),
+      ('Import bank statement', 'Review a statement'),
       ('Reports', 'Monthly cash flow'),
       for (final e in planLabels.entries.where((e) => e.key != PlanType.bill))
         (e.value, e.value),
-      ('Settings & privacy', 'Your privacy, your rules.'),
     ];
     final vertical = find.byWidgetPredicate(
       (w) => w is Scrollable && w.axisDirection == AxisDirection.down,

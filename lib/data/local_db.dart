@@ -37,7 +37,7 @@ class LocalDatabase {
     );
     final db = await openDatabase(
       dbPath,
-      version: 5,
+      version: 6,
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
@@ -65,6 +65,12 @@ class LocalDatabase {
           await db.execute(
             'CREATE INDEX IF NOT EXISTS transactions_date_idx ON transactions(date)',
           );
+        }
+        if (oldVersion < 6) {
+          await db.execute(
+            'ALTER TABLE goals ADD COLUMN paused INTEGER NOT NULL DEFAULT 0',
+          );
+          await db.execute('ALTER TABLE goals ADD COLUMN reached_at TEXT');
         }
       },
       onConfigure: (db) async {
@@ -103,7 +109,7 @@ class LocalDatabase {
           'CREATE TABLE goals ('
           'id TEXT PRIMARY KEY, title TEXT NOT NULL, saved_paise INTEGER NOT NULL, '
           'target_paise INTEGER NOT NULL, target_date TEXT, '
-          'detail TEXT NOT NULL, icon TEXT NOT NULL)',
+          'detail TEXT NOT NULL, icon TEXT NOT NULL, paused INTEGER NOT NULL DEFAULT 0, reached_at TEXT)',
         );
         await db.execute(
           'CREATE TABLE budgets ('
@@ -283,6 +289,9 @@ class LocalDatabase {
           title: g['title'] as String,
           savedPaise: (g['saved_paise'] as num).toInt(),
           targetPaise: (g['target_paise'] as num).toInt(),
+          paused: g['paused'] == 1,
+          reachedDate: DateTime.tryParse((g['reached_at'] ?? '') as String)
+              ?.toLocal(),
           targetDate: DateTime.tryParse((g['target_date'] ?? '') as String),
           detail: g['detail'] as String,
           icon: g['icon'] as String,
@@ -370,7 +379,10 @@ class LocalDatabase {
       {'key': 'lock', 'value': app.lockEnabled.toString()},
       {'key': 'autoSms', 'value': app.autoSms.toString()},
       {'key': 'profile_name', 'value': app.profileName},
-      {'key': 'hidden', 'value': jsonEncode(app.hiddenSections.toList()..sort())},
+      {
+        'key': 'hidden',
+        'value': jsonEncode(app.hiddenSections.toList()..sort()),
+      },
     ];
 
     final accountRows = <Map<String, Object?>>[
@@ -419,6 +431,8 @@ class LocalDatabase {
         {
           'id': g.id,
           'title': g.title,
+          'paused': g.paused ? 1 : 0,
+          'reached_at': g.reachedDate?.toUtc().toIso8601String(),
           'saved_paise': g.savedPaise,
           'target_paise': g.targetPaise,
           'target_date': g.targetDate?.toIso8601String(),

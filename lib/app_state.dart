@@ -881,19 +881,22 @@ class AppController extends ChangeNotifier {
   }
 
   void contribute(Goal goal, int amount) {
-    if (amount <= 0 || !allGoals.contains(goal)) return;
+    if (!goal.active || amount <= 0 || !allGoals.contains(goal)) return;
+    final saved = goal.savedPaise + amount;
     repo.updateGoal(
-      Goal(
-        id: goal.id,
-        workspaceId: goal.workspaceId,
-        title: goal.title,
-        savedPaise: goal.savedPaise + amount,
-        targetPaise: goal.targetPaise,
-        detail: goal.detail,
-        targetDate: goal.targetDate,
-        icon: goal.icon,
+      goal.withProgress(
+        saved: saved,
+        reachedDate: saved >= goal.targetPaise ? DateTime.now() : null,
       ),
     );
+    _notifyDurable();
+  }
+
+  void setGoalPaused(Goal goal, bool paused) {
+    if (goal.completed || goal.paused == paused || !allGoals.contains(goal)) {
+      return;
+    }
+    repo.updateGoal(goal.withProgress(paused: paused));
     _notifyDurable();
   }
 
@@ -1180,7 +1183,11 @@ class AppController extends ChangeNotifier {
 
   void addGoal(Goal g) {
     if (g.workspaceId == 'together' && !linked) return;
-    repo.addGoal(g);
+    repo.addGoal(
+      g.completed && g.reachedDate == null
+          ? g.withProgress(reachedDate: DateTime.now())
+          : g,
+    );
     _notifyDurable();
   }
 

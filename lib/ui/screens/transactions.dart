@@ -536,7 +536,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           ),
         ),
         const SliverPadding(
-          padding: EdgeInsets.fromLTRB(20, 28, 20, 108),
+          padding: EdgeInsets.fromLTRB(20, 28, 20, 92),
           sliver: SliverToBoxAdapter(child: DemoFooter()),
         ),
       ],

@@ -18,8 +18,6 @@ class Tone {
 abstract final class K {
   static const canvas = Color(0xfff2f2f7);
   static const surface = Color(0xffffffff);
-  static const glassFill = Color(0xc7ffffff);
-  static const glassRim = Color(0xe6ffffff);
   static const text = Color(0xff131c18);
   static const muted = Color(0xff5a6860);
   static const faint = Color(0xff5e6c64);

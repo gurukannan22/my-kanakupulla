@@ -7,9 +7,12 @@ import 'package:flutter/services.dart';
 
 import '../../app_state.dart';
 import '../../domain/ledger.dart';
+import '../../domain/amount_calculator.dart';
+import '../../domain/planner.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'create_forms.dart';
+import 'planner.dart';
 
 enum _Entry { expense, income, transfer, shared }
 
@@ -52,9 +55,6 @@ class _AddSheet extends StatelessWidget {
       if (app.linked)
         (_Entry.shared, Icons.handshake_outlined, 'Shared expense', K.lilac),
     ];
-    final stack =
-        MediaQuery.sizeOf(context).width < 350 ||
-        MediaQuery.textScalerOf(context).scale(14) > 19;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
@@ -62,66 +62,55 @@ class _AddSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Make a little update', style: K.h2),
+            Text('Add transaction', style: K.h2),
             const SizedBox(height: 4),
-            Text(
-              'Current workspace: ${app.together ? 'Together' : 'Personal'}'
-              '${app.linked ? ' · Sharing is always your choice' : ''}',
-              style: K.small,
-            ),
-            const SizedBox(height: 18),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = 10.0;
-                final width = stack
-                    ? constraints.maxWidth
-                    : (constraints.maxWidth - gap) / 2;
-                Widget tile(
-                  IconData icon,
-                  String label,
-                  Tone tone,
-                  VoidCallback action,
-                ) => SizedBox(
-                  width: width,
-                  child: _Tile(
-                    icon: icon,
-                    label: label,
-                    tone: tone,
-                    onTap: action,
-                  ),
-                );
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final (entry, icon, label, tone) in tiles)
-                      tile(icon, label, tone, () => _open(context, entry)),
-                    tile(
-                      Icons.account_balance_outlined,
-                      'Account',
-                      K.sand,
-                      () => _then(context, openAddAccount),
-                    ),
-                    tile(
-                      Icons.flag_outlined,
-                      'Goal',
-                      K.sage,
-                      () => _then(context, openAddGoal),
+            Text(app.together ? 'Together' : 'Personal', style: K.label),
+            const SizedBox(height: 16),
+            KCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (final (i, (entry, icon, label, tone))
+                      in tiles.indexed) ...[
+                    if (i > 0) const Divider(),
+                    ListTile(
+                      leading: IconSquare(icon, tone: tone, size: 36),
+                      title: Text(label, style: K.bodyStrong),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                      ),
+                      onTap: () => _open(context, entry),
                     ),
                   ],
-                );
-              },
+                ],
+              ),
             ),
-            const SizedBox(height: 14),
-            Row(
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
               children: [
-                const Icon(Icons.lock_outline, size: 15, color: K.muted),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'New personal records are private by default.',
-                    style: K.small,
+                TextButton.icon(
+                  icon: const Icon(Icons.copy_outlined, size: 18),
+                  label: const Text('Templates'),
+                  onPressed: () => _then(
+                    context,
+                    (context) => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PlannerScreen(PlanType.template),
+                      ),
+                    ),
                   ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.account_balance_outlined, size: 18),
+                  label: const Text('Add account'),
+                  onPressed: () => _then(context, openAddAccount),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.flag_outlined, size: 18),
+                  label: const Text('Create goal'),
+                  onPressed: () => _then(context, openAddGoal),
                 ),
               ],
             ),
@@ -130,39 +119,6 @@ class _AddSheet extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.icon,
-    required this.label,
-    required this.tone,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final Tone tone;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => KCard(
-    onTap: onTap,
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-    radius: 12,
-    child: Row(
-      children: [
-        IconSquare(icon, tone: tone, size: 34, radius: 9),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            label,
-            style: K.bodyStrong,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class _EntryFormScreen extends StatefulWidget {
@@ -175,9 +131,13 @@ class _EntryFormScreen extends StatefulWidget {
 class _EntryFormScreenState extends State<_EntryFormScreen> {
   final _form = GlobalKey<FormState>();
   final _title = TextEditingController();
-  final _amount = TextEditingController();
+  final _calculator = AmountCalculator();
+  bool _details = false;
   final _foreignAmount = TextEditingController();
   ForeignCurrency? _currency;
+  bool _showCurrency = false;
+  late _Entry _entry = widget.entry;
+  String _labels = '';
   bool _paidByMe = true;
   String? _from;
   String? _to;
@@ -199,12 +159,11 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
   @override
   void dispose() {
     _title.dispose();
-    _amount.dispose();
     _foreignAmount.dispose();
     super.dispose();
   }
 
-  String get _heading => switch (widget.entry) {
+  String get _heading => switch (_entry) {
     _Entry.expense => 'New expense',
     _Entry.income => 'New income',
     _Entry.transfer => 'New transfer',
@@ -212,13 +171,30 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
   };
 
   void _save() {
-    if (!_form.currentState!.validate()) return;
+    var resolved = false;
+    setState(() => resolved = _calculator.finish());
+    final paise = _calculator.amountPaise;
+    if (!resolved || paise == null) {
+      _toggleDetails(false);
+      if (resolved) {
+        setState(() => _calculator.error = 'Enter an amount greater than zero');
+      }
+      return;
+    }
+    final invalid = _form.currentState!.validateGranularly().firstOrNull;
+    if (invalid != null) {
+      _toggleDetails(true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && invalid.mounted) {
+          Scrollable.ensureVisible(invalid.context, alignment: .2);
+        }
+      });
+      return;
+    }
     final app = AppScope.of(context);
-    final paise = parseRupees(_amount.text)!;
     final shared =
-        widget.entry == _Entry.shared ||
-        (app.together && widget.entry != _Entry.transfer);
-    final kind = switch (widget.entry) {
+        _entry == _Entry.shared || (app.together && _entry != _Entry.transfer);
+    final kind = switch (_entry) {
       _Entry.income => TransactionKind.income,
       _Entry.transfer => TransactionKind.transfer,
       _ => TransactionKind.expense,
@@ -270,13 +246,24 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
       LedgerTransaction(
         id: 'u${DateTime.now().microsecondsSinceEpoch}',
         workspaceId: shared ? 'together' : 'me',
-        title: _title.text.trim(),
+        title: _title.text.trim().isNotEmpty
+            ? _title.text.trim()
+            : _category.trim().isNotEmpty && kind != TransactionKind.transfer
+            ? _category.trim()
+            : kindLabel(kind),
         date: _date,
         kind: kind,
-        foreignAmount: !shared && _currency != null
+        labels: _labels
+            .split(',')
+            .map((label) => label.trim())
+            .where((label) => label.isNotEmpty)
+            .toSet()
+            .toList(),
+        foreignAmount: !shared && _entry != _Entry.transfer && _currency != null
             ? ForeignAmount.parse(_currency!, _foreignAmount.text)
             : null,
-        category: _category.trim().isNotEmpty
+        category:
+            kind != TransactionKind.transfer && _category.trim().isNotEmpty
             ? _category.trim()
             : switch (kind) {
                 TransactionKind.income => 'Income',
@@ -296,6 +283,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
       ),
     );
     HapticFeedback.mediumImpact();
+    FocusManager.instance.primaryFocus?.unfocus();
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
     messenger.showSnackBar(
@@ -309,7 +297,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
 
   List<Widget> _accountFields(AppController app, bool shared) {
     final list = _accounts(app, shared);
-    final transfer = widget.entry == _Entry.transfer;
+    final transfer = _entry == _Entry.transfer;
     final from = _pick(_from, list);
     final to = _pick(_to, list, not: from);
     DropdownButtonFormField<String> field(
@@ -345,7 +333,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
       const SizedBox(height: 14),
       if (!transfer)
         field(
-          widget.entry == _Entry.income ? 'Received into' : 'Paid from',
+          _entry == _Entry.income ? 'Received into' : 'Paid from',
           from,
           (v) => _from = v,
         )
@@ -368,131 +356,369 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
     ];
   }
 
+  void _toggleDetails(bool show) {
+    if (_details == show) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _details = show);
+  }
+
+  Widget _amountPanel(AppController app, bool shared) {
+    final options = {
+      _Entry.expense: 'Expense',
+      _Entry.income: 'Income',
+      if (!app.together) _Entry.transfer: 'Transfer',
+    };
+    final raw = _calculator.input;
+    final parts = raw.split('.');
+    final amount = raw.isEmpty
+        ? '0'
+        : '${parts.first.startsWith('-') ? '−' : ''}'
+              '${groupIndianDigits(parts.first.replaceFirst('-', ''))}'
+              '${parts.length == 2 ? '.${parts.last}' : ''}';
+    final sign = raw.startsWith('-')
+        ? ''
+        : switch (_entry) {
+            _Entry.expense || _Entry.shared => '−',
+            _Entry.income => '+',
+            _Entry.transfer => '',
+          };
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+      children: [
+        if (_entry != _Entry.shared)
+          Segmented<_Entry>(
+            options: options,
+            value: _entry,
+            onChanged: (entry) => setState(() {
+              if (_entry == entry) return;
+              _entry = entry;
+              _category = '';
+              _currency = null;
+              _showCurrency = false;
+              _foreignAmount.clear();
+            }),
+          ),
+        const SizedBox(height: 12),
+        KCard(
+          color: K.sage.bg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _calculator.pending == null
+                              ? 'Amount · INR'
+                              : 'Amount · ${_calculator.pending}',
+                          style: K.label,
+                        ),
+                        const SizedBox(height: 6),
+                        FittedBox(
+                          alignment: Alignment.centerLeft,
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '$sign₹$amount',
+                            style: K.h1.copyWith(fontSize: 44),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: 'More transaction details',
+                    child: Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      child: IconButton(
+                        icon: const Icon(Icons.chevron_left_rounded),
+                        onPressed: () => _toggleDetails(true),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_calculator.error case final error?) ...[
+                const SizedBox(height: 6),
+                Text(error, style: K.label.copyWith(color: K.destructive)),
+              ],
+              ..._accountFields(app, shared),
+              if (_entry != _Entry.transfer) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: ValueKey('category-$_entry'),
+                  initialValue: _category,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Category (optional)',
+                  ),
+                  onChanged: (value) => _category = value,
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (final row in const [
+          ['7', '8', '9', '÷'],
+          ['4', '5', '6', '×'],
+          ['1', '2', '3', '−'],
+          ['.', '0', '⌫', '+'],
+          ['AC', '='],
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                for (final (index, key) in row.indexed) ...[
+                  if (index > 0) const SizedBox(width: 6),
+                  Expanded(child: _key(key)),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _key(String key) {
+    final primary = key == '=';
+    final label = switch (key) {
+      '⌫' => 'Delete digit',
+      'AC' => 'Clear calculator',
+      '=' => 'Calculate',
+      _ => key,
+    };
+    void press() {
+      HapticFeedback.selectionClick();
+      setState(() => _calculator.press(key));
+    }
+
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: press,
+      excludeSemantics: true,
+      child: Material(
+        color: primary ? K.button : K.surface,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: press,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Center(
+              child: Text(
+                key,
+                style: K.h2.copyWith(color: primary ? Colors.white : K.text),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final shared =
-        widget.entry == _Entry.shared ||
-        (app.together && widget.entry != _Entry.transfer);
+        _entry == _Entry.shared || (app.together && _entry != _Entry.transfer);
     final partner = app.link.partnerName ?? 'Partner';
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: K.canvas,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close_rounded),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: Form(
-        key: _form,
-        child: ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-          children: [
-            PageHeading(
-              eyebrow: shared ? 'Together' : 'Personal',
-              title: '$_heading.',
-              subtitle: shared
-                  ? 'Visible to you and $partner.'
-                  : 'Private to you. Nothing is shared.',
+    return PopScope(
+      canPop: !_details,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _details) _toggleDetails(false);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_details ? 'Transaction details' : _heading),
+          leading: IconButton(
+            tooltip: _details ? 'Back to calculator' : 'Close',
+            icon: Icon(
+              _details ? Icons.arrow_back_rounded : Icons.close_rounded,
             ),
-            const SizedBox(height: 22),
-            TextFormField(
-              controller: _title,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Description'),
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'Add a short description'
-                  : null,
-            ),
-            const SizedBox(height: 14),
-            if (!shared && widget.entry != _Entry.transfer) ...[
-              DropdownButtonFormField<String>(
-                initialValue: _currency?.code ?? 'INR',
-                decoration: const InputDecoration(labelText: 'Currency'),
-                items: [
-                  const DropdownMenuItem(value: 'INR', child: Text('INR')),
-                  for (final currency in ForeignCurrency.values)
-                    DropdownMenuItem(
-                      value: currency.code,
-                      child: Text(currency.code),
-                    ),
-                ],
-                onChanged: (code) => setState(() {
-                  _currency = ForeignCurrency.values
-                      .where((c) => c.code == code)
-                      .firstOrNull;
-                }),
-              ),
-              const SizedBox(height: 14),
-              if (_currency case final currency?) ...[
-                TextFormField(
-                  controller: _foreignAmount,
-                  keyboardType: TextInputType.numberWithOptions(
-                    decimal: currency.digits != 0,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'Original amount (${currency.code})',
-                  ),
-                  validator: (value) =>
-                      ForeignAmount.parse(currency, value ?? '') == null
-                      ? 'Enter a valid ${currency.code} amount'
-                      : null,
-                ),
-                const SizedBox(height: 14),
-              ],
-            ],
-            TextFormField(
-              controller: _amount,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: !shared && _currency != null
-                    ? 'Statement amount (INR)'
-                    : 'Amount',
-                helperText: !shared && _currency != null
-                    ? 'Enter the amount posted by your bank in INR'
-                    : null,
-                helperMaxLines: 2,
-                prefixText: '₹ ',
-              ),
-              validator: (v) => parseRupees(v ?? '') == null
-                  ? 'Enter an amount like 250 or 99.50'
-                  : null,
-            ),
-            ..._accountFields(app, shared),
-            if (widget.entry != _Entry.transfer)
-              TextFormField(
-                decoration: const InputDecoration(labelText: 'Category'),
-                onChanged: (s) => _category = s,
-              ),
-            const SizedBox(height: 14),
-            CalendarDateField(
-              label: 'Transaction date',
-              value: _date,
-              onSelected: (value) => setState(() => _date = value),
-            ),
-            if (shared && widget.entry != _Entry.income) ...[
-              const SizedBox(height: 20),
-              Text('Paid by', style: K.label),
-              const SizedBox(height: 8),
-              Segmented<bool>(
-                options: {true: 'You', false: partner},
-                value: _paidByMe,
-                onChanged: (v) => setState(() => _paidByMe = v),
-              ),
-              const SizedBox(height: 10),
-              Text('Split 50 / 50', style: K.small),
-            ],
-            const SizedBox(height: 28),
-            FilledButton(
+            onPressed: () {
+              if (_details) {
+                _toggleDetails(false);
+              } else {
+                Navigator.pop(context);
+              }
+            },
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Save transaction',
               onPressed: _save,
-              child: const Text('Save transaction'),
+              icon: const Icon(Icons.check_rounded),
             ),
           ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: IndexedStack(
+            index: _details ? 1 : 0,
+            sizing: StackFit.expand,
+            children: [
+              _amountPanel(app, shared),
+              Form(
+                key: _form,
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_calculator.amountPaise case final amount?) ...[
+                        Text(money(amount, showPaise: true), style: K.metric),
+                        const SizedBox(height: 8),
+                      ],
+                      Text(
+                        shared
+                            ? 'Together · Visible to you and $partner'
+                            : 'Personal · Private to you',
+                        style: K.label,
+                      ),
+                      const SizedBox(height: 16),
+                      if (_showCurrency &&
+                          !shared &&
+                          _entry != _Entry.transfer) ...[
+                        DropdownButtonFormField<String>(
+                          initialValue: _currency?.code ?? 'INR',
+                          decoration: const InputDecoration(
+                            labelText: 'Currency',
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: 'INR',
+                              child: Text('INR'),
+                            ),
+                            for (final currency in ForeignCurrency.values)
+                              DropdownMenuItem(
+                                value: currency.code,
+                                child: Text(currency.code),
+                              ),
+                          ],
+                          onChanged: (code) => setState(() {
+                            _currency = ForeignCurrency.values
+                                .where((c) => c.code == code)
+                                .firstOrNull;
+                          }),
+                        ),
+                        const SizedBox(height: 14),
+                        if (_currency case final currency?) ...[
+                          TextFormField(
+                            controller: _foreignAmount,
+                            keyboardType: TextInputType.numberWithOptions(
+                              decimal: currency.digits != 0,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Original amount (${currency.code})',
+                            ),
+                            validator: (value) =>
+                                ForeignAmount.parse(currency, value ?? '') ==
+                                    null
+                                ? 'Enter a valid ${currency.code} amount'
+                                : null,
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                      ],
+                      TextFormField(
+                        controller: _title,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'Description (optional)',
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      if (!_showCurrency &&
+                          !shared &&
+                          _entry != _Entry.transfer)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () =>
+                                setState(() => _showCurrency = true),
+                            child: const Text('Use another currency'),
+                          ),
+                        ),
+                      const SizedBox(height: 14),
+                      CalendarDateField(
+                        label: 'Transaction date',
+                        value: _date,
+                        onSelected: (d) => setState(
+                          () => _date = DateTime(
+                            d.year,
+                            d.month,
+                            d.day,
+                            _date.hour,
+                            _date.minute,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        decoration: const InputDecoration(
+                          labelText: 'Labels',
+                          hintText: 'Separate labels with commas',
+                        ),
+                        onChanged: (value) => _labels = value,
+                      ),
+                      const SizedBox(height: 8),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Time'),
+                        subtitle: Text(
+                          TimeOfDay.fromDateTime(_date).format(context),
+                        ),
+                        trailing: const Icon(Icons.schedule_outlined),
+                        onTap: () async {
+                          final time = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay.fromDateTime(_date),
+                          );
+                          if (time == null || !mounted) return;
+                          setState(
+                            () => _date = DateTime(
+                              _date.year,
+                              _date.month,
+                              _date.day,
+                              time.hour,
+                              time.minute,
+                            ),
+                          );
+                        },
+                      ),
+                      if (shared && _entry != _Entry.income) ...[
+                        const SizedBox(height: 20),
+                        Text('Paid by', style: K.label),
+                        const SizedBox(height: 8),
+                        Segmented<bool>(
+                          options: {true: 'You', false: partner},
+                          value: _paidByMe,
+                          onChanged: (v) => setState(() => _paidByMe = v),
+                        ),
+                        const SizedBox(height: 10),
+                        Text('Split 50 / 50', style: K.small),
+                      ],
+
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: _save,
+                        child: const Text('Save transaction'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -28,13 +28,10 @@ class MoreScreen extends StatelessWidget {
     final app = AppScope.of(context);
     final link = app.link;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 92),
       children: [
-        const PageHeading(
-          title: 'A home for everything else.',
-          subtitle: 'Your plans, preferences and peace of mind.',
-        ),
-        const SizedBox(height: 22),
+        const PageHeading(title: 'More'),
+        const SizedBox(height: 16),
         KCard(
           onTap: () => _push(context, const SettingsScreen()),
           child: Row(
@@ -58,12 +55,7 @@ class MoreScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(app.profileName, style: K.h3),
-                    Text(
-                      app.local
-                          ? 'Private records on this device'
-                          : 'Your personal space · Illustrative profile',
-                      style: K.small,
-                    ),
+                    Text('Settings & privacy', style: K.small),
                   ],
                 ),
               ),
@@ -78,7 +70,6 @@ class MoreScreen extends StatelessWidget {
             MenuRow(
               icon: Icons.account_balance_outlined,
               title: 'Accounts',
-              subtitle: 'All the places your money lives',
               onTap: () => _push(context, const AccountsScreen()),
             ),
             MenuRow(
@@ -91,7 +82,7 @@ class MoreScreen extends StatelessWidget {
               icon: Icons.event_repeat_outlined,
               tone: K.blue,
               title: 'Bills & subscriptions',
-              subtitle: 'What comes round every month',
+              subtitle: 'Recurring bills and transfers',
               onTap: () => _push(context, const PlannerScreen(PlanType.bill)),
             ),
           ],
@@ -112,8 +103,8 @@ class MoreScreen extends StatelessWidget {
             MenuRow(
               icon: Icons.description_outlined,
               tone: K.peach,
-              title: 'Statement review',
-              subtitle: 'Check lines before they count',
+              title: 'Import bank statement',
+              subtitle: 'Review transactions before adding them',
               onTap: () => _push(context, const StatementReviewScreen()),
             ),
           ],
@@ -182,26 +173,7 @@ class MoreScreen extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 22),
-        MenuGroup(
-          title: 'Preferences',
-          children: [
-            MenuRow(
-              icon: Icons.shield_outlined,
-              tone: K.blue,
-              title: 'Settings & privacy',
-              subtitle: 'Balances, sharing and data',
-              onTap: () => _push(context, const SettingsScreen()),
-            ),
-          ],
-        ),
-        const SizedBox(height: 28),
-        Text(
-          'Made for your money. On your terms.',
-          style: K.label,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 24),
         const DemoFooter(),
       ],
     );
@@ -230,8 +202,7 @@ class AccountsScreen extends StatelessWidget {
         ),
     ];
     return SubPage(
-      eyebrow: 'Accounts',
-      title: 'All the places your money lives.',
+      title: 'Accounts',
       children: [
         for (final (name, workspaceId, accounts, tx) in groups)
           for (final archived in [false, true])

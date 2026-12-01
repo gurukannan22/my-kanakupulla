@@ -13,123 +13,75 @@ class GoalsScreen extends StatefulWidget {
 }
 
 class _GoalsScreenState extends State<GoalsScreen> {
-  String _filter = 'All goals';
+  _GoalStatus _filter = _GoalStatus.active;
+  String _workspace = 'All';
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final all = app.allGoals;
-    final options = [
-      'All goals',
-      'In progress',
-      'Completed',
-      if (app.linked) ...['Personal', 'Shared'],
-    ];
-    final filter = options.contains(_filter) ? _filter : 'All goals';
-    final shown = all.where((g) {
-      return switch (filter) {
-        'In progress' => !g.completed,
-        'Completed' => g.completed,
-        'Personal' => g.workspaceId == 'me',
-        'Shared' => g.workspaceId == 'together',
-        _ => true,
+    final workspace = app.linked ? _workspace : 'All';
+    final shown = app.allGoals.where((goal) {
+      if (workspace == 'Personal' && goal.workspaceId != 'me') return false;
+      if (workspace == 'Shared' && goal.workspaceId != 'together') return false;
+      return switch (_filter) {
+        _GoalStatus.active => goal.active,
+        _GoalStatus.paused => goal.paused && !goal.completed,
+        _GoalStatus.reached => goal.completed,
       };
     }).toList();
-    final allocated = all.fold<int>(0, (s, g) => s + g.savedPaise);
-    final active = all.where((g) => !g.completed).length;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 108),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 92),
       children: [
-        const PageHeading(
-          title: 'Big plans. Little steps.',
-          subtitle: 'A place for the things that matter to you.',
-        ),
-        const SizedBox(height: 22),
-        KCard(
-          child: AdaptivePair(
-            primary: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Total allocated to goals', style: K.label),
-                const SizedBox(height: 6),
-                MoneyLabel(
-                  app.showBalance ? money(allocated) : '₹ ••••',
-                  style: K.metric,
-                ),
-                const SizedBox(height: 4),
-                Text('Plans, not additional assets', style: K.small),
-              ],
-            ),
-            secondary: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const IconSquare(Icons.eco_outlined, size: 30, radius: 8),
-                const SizedBox(height: 8),
-                Text('In progress', style: K.small),
-                Text(
-                  '$active thoughtful plan${active == 1 ? '' : 's'}',
-                  style: K.title,
-                ),
-              ],
-            ),
-          ),
+        Text('Savings goals', style: K.h1),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: () => openAddGoal(context),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Add goal'),
         ),
         const SizedBox(height: 18),
-        ChipRow(
-          options: options,
-          selected: filter,
-          onSelected: (v) => setState(() => _filter = v),
+        Segmented<_GoalStatus>(
+          options: const {
+            _GoalStatus.active: 'Active',
+            _GoalStatus.paused: 'Paused',
+            _GoalStatus.reached: 'Reached',
+          },
+          value: _filter,
+          onChanged: (value) => setState(() => _filter = value),
         ),
+        if (app.linked) ...[
+          const SizedBox(height: 8),
+          ChipRow(
+            options: const ['All', 'Personal', 'Shared'],
+            selected: workspace,
+            onSelected: (value) => setState(() => _workspace = value),
+          ),
+        ],
         const SizedBox(height: 14),
         if (shown.isEmpty)
           EmptyState(
-            title: filter == 'Completed'
-                ? 'Good things take their own time.'
-                : 'A fresh start for your plans',
-            message: filter == 'Completed'
-                ? 'Finished goals will rest here.'
-                : 'No goals to show in this view.',
-            actionLabel: filter == 'Completed' ? null : 'Create goal',
-            onAction: filter == 'Completed' ? null : () => openAddGoal(context),
+            title: 'No ${_filter.name} goals',
+            message: switch (_filter) {
+              _GoalStatus.active =>
+                'Set a target to start tracking your savings.',
+              _GoalStatus.paused => 'Goals you pause will appear here.',
+              _GoalStatus.reached =>
+                'Goals appear here when you save the full amount.',
+            },
+            icon: switch (_filter) {
+              _GoalStatus.active => Icons.flag_outlined,
+              _GoalStatus.paused => Icons.pause_circle_outline,
+              _GoalStatus.reached => Icons.check_circle_outline,
+            },
           )
         else
-          for (final (i, g) in shown.indexed) ...[
-            GoalCard(g, toneIndex: i),
+          for (final (i, goal) in shown.indexed) ...[
+            GoalCard(goal, toneIndex: i),
             const SizedBox(height: 10),
           ],
-        const SizedBox(height: 4),
-        DottedNewGoal(onTap: () => openAddGoal(context)),
-        const SizedBox(height: 28),
-        const DemoFooter(),
       ],
     );
   }
 }
 
-class DottedNewGoal extends StatelessWidget {
-  const DottedNewGoal({super.key, required this.onTap});
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => KCard(
-    color: K.soft,
-    borderColor: Colors.white.withValues(alpha: 0.85),
-    radius: 22,
-    onTap: onTap,
-    child: Row(
-      children: [
-        const IconSquare(Icons.add_rounded, size: 40, radius: 9),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text("What's your next little big thing?", style: K.title),
-              const SizedBox(height: 2),
-              Text('Create a goal, just for you or together.', style: K.small),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
+enum _GoalStatus { active, paused, reached }

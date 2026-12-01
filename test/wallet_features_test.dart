@@ -10,6 +10,7 @@ import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/screens/account_detail.dart';
 import 'package:finance_app/ui/screens/debts.dart';
+import 'package:finance_app/ui/screens/more.dart';
 import 'package:finance_app/ui/screens/planner.dart';
 import 'package:finance_app/ui/theme.dart';
 
@@ -57,21 +58,24 @@ void main() {
     expect(netSharedBalance(shared, const []), 3000);
   });
 
-  test('PlannerItem.advance preserves month-end anchor when anchorDay == 0', () {
-    final jan31 = PlannerItem(
-      id: 'b1',
-      workspace: 'me',
-      type: PlanType.bill,
-      title: 'Rent',
-      amount: 100000,
-      date: DateTime(2026, 1, 31),
-      interval: 1,
-    );
-    final feb = jan31.advance();
-    expect(feb.date, DateTime(2026, 2, 28));
-    final mar = feb.advance();
-    expect(mar.date, DateTime(2026, 3, 31));
-  });
+  test(
+    'PlannerItem.advance preserves month-end anchor when anchorDay == 0',
+    () {
+      final jan31 = PlannerItem(
+        id: 'b1',
+        workspace: 'me',
+        type: PlanType.bill,
+        title: 'Rent',
+        amount: 100000,
+        date: DateTime(2026, 1, 31),
+        interval: 1,
+      );
+      final feb = jan31.advance();
+      expect(feb.date, DateTime(2026, 2, 28));
+      final mar = feb.advance();
+      expect(mar.date, DateTime(2026, 3, 31));
+    },
+  );
 
   test('record and opening balance adjustments reach the target', () {
     final repo = DemoRepository.empty()
@@ -191,7 +195,9 @@ void main() {
     expect(find.text('Repaid'), findsOneWidget);
   });
 
-  testWidgets('AccountDetailScreen opens balance adjustment modal', (tester) async {
+  testWidgets('AccountDetailScreen opens balance adjustment modal', (
+    tester,
+  ) async {
     final repo = DemoRepository.empty()
       ..addAccount(
         const LedgerAccount(
@@ -206,7 +212,9 @@ void main() {
     await tester.pumpWidget(
       AppScope(
         controller: app,
-        child: const MaterialApp(home: AccountDetailScreen(accountId: 'kotak', workspaceId: 'me')),
+        child: const MaterialApp(
+          home: AccountDetailScreen(accountId: 'kotak', workspaceId: 'me'),
+        ),
       ),
     );
     expect(find.text('Kotak Mahindra Bank'), findsOneWidget);
@@ -217,9 +225,7 @@ void main() {
     expect(find.text('Change opening balance'), findsOneWidget);
   });
 
-  testWidgets('Navigation menu drawer includes all Planning tools and Settings', (
-    tester,
-  ) async {
+  testWidgets('More includes all Planning tools and Settings', (tester) async {
     final app = AppController(repo: DemoRepository.empty(), local: true);
     addTearDown(app.dispose);
     await tester.pumpWidget(FinanceApp(controller: app));
@@ -227,27 +233,25 @@ void main() {
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('More')),
+    );
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
 
-    final drawerScroll = find.descendant(
-      of: find.byType(Drawer),
+    final moreScroll = find.descendant(
+      of: find.byType(MoreScreen),
       matching: find.byType(Scrollable),
     );
     for (final e in planLabels.entries.where((e) => e.key != PlanType.bill)) {
       await tester.scrollUntilVisible(
         find.text(e.value),
         160,
-        scrollable: drawerScroll,
+        scrollable: moreScroll,
       );
       expect(find.text(e.value), findsOneWidget);
     }
-    await tester.scrollUntilVisible(
-      find.text('Settings & privacy'),
-      160,
-      scrollable: drawerScroll,
-    );
-    expect(find.text('Settings & privacy'), findsOneWidget);
-
-    await tester.tap(find.text('Settings & privacy'));
+    await tester.tap(find.byTooltip('Settings and privacy'));
     await tester.pumpAndSettle();
     expect(find.text('Your privacy, your rules.'), findsOneWidget);
   });

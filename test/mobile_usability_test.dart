@@ -106,7 +106,7 @@ void main() {
     try {
       expect(
         tester
-            .getSemantics(find.bySemanticsLabel('Add transaction'))
+            .getSemantics(find.byTooltip('Add transaction'))
             .getSemanticsData()
             .hasAction(ui.SemanticsAction.tap),
         isTrue,
@@ -130,7 +130,12 @@ void main() {
     tester,
   ) async {
     await _screen(tester, FinanceApp(controller: _fixture()));
-    await _tap(tester, find.text('More').last);
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('More')),
+    );
+    await tester.pumpAndSettle();
     final accounts = find.text('Accounts');
     await _tap(tester, accounts);
     await _tap(tester, find.text('Long synthetic household savings account'));
@@ -150,12 +155,17 @@ void main() {
     tester,
   ) async {
     await _screen(tester, FinanceApp(controller: _fixture()));
-    await _tap(tester, find.text('Activity').last);
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('Activity')),
+    );
+    await tester.pumpAndSettle();
     final add = find.text('Add a transaction');
     await _reveal(tester, add);
     await _capture(tester, 'activity-empty-320-200');
     await _tap(tester, add);
-    expect(find.text('Make a little update'), findsOneWidget);
+    expect(find.text('Add transaction'), findsOneWidget);
   });
 
   testWidgets(
@@ -207,14 +217,19 @@ void main() {
     await _screen(tester, FinanceApp(controller: _fixture(), auth: FakeAuth()));
     await _capture(tester, 'onboarding-320-200');
     await _tap(tester, find.text('Continue without an account'));
-    expect(find.textContaining('Good'), findsWidgets);
+    expect(find.text('Overview'), findsWidgets);
   });
 
   testWidgets(
     'Together code dialog stays usable with the keyboard and large text',
     (tester) async {
       await _screen(tester, const FinanceApp());
-      await _tap(tester, find.text('More').last);
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: find.byType(Drawer), matching: find.text('More')),
+      );
+      await tester.pumpAndSettle();
       await _tap(tester, find.text('Couple mode'));
       await _tap(tester, find.text("Enter partner's code"));
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);

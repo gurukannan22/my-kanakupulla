@@ -43,7 +43,12 @@ Future<void> _openAccount(WidgetTester tester, AppController app) async {
   addTearDown(app.dispose);
   await tester.pumpWidget(FinanceApp(controller: app));
   await tester.pumpAndSettle();
-  await _tap(tester, find.text('More').last);
+  await tester.tap(find.byTooltip('Open navigation menu'));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.descendant(of: find.byType(Drawer), matching: find.text('More')),
+  );
+  await tester.pumpAndSettle();
   final accounts = find.text('Accounts').first;
   if (accounts.evaluate().isEmpty) {
     await tester.scrollUntilVisible(accounts, 220);

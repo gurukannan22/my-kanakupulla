@@ -84,6 +84,35 @@ void main() {
     expect(ForeignAmount.parse(ForeignCurrency.jpy, '100.10'), isNull);
   });
 
+  test('goal pause and reached date survive a book restore', () {
+    final app = decodeBook(null, 'A');
+    final goal = Goal(
+      id: 'goal',
+      workspaceId: 'me',
+      title: 'Emergency fund',
+      savedPaise: 250,
+      targetPaise: 1001,
+      targetDate: DateTime(2026, 12, 9),
+      detail: '',
+    );
+    app.addGoal(goal);
+    expect(goal.weeklyTargetPaise(DateTime(2026, 12, 1)), 376);
+    app.setGoalPaused(goal, true);
+
+    final restored = decodeBook(encodeBook(app), 'A');
+    final paused = restored.goals.single;
+    expect(paused.paused, isTrue);
+    expect(paused.weeklyTargetPaise(DateTime(2026, 12, 1)), isNull);
+    restored.contribute(paused, 100);
+    expect(restored.goals.single.savedPaise, 250);
+
+    restored.setGoalPaused(paused, false);
+    restored.contribute(restored.goals.single, 751);
+    final reached = decodeBook(encodeBook(restored), 'A').goals.single;
+    expect(reached.completed, isTrue);
+    expect(reached.reachedDate, isNotNull);
+  });
+
   test('sync detects concurrent edits before uploading', () {
     expect(
       syncAction(localChanged: true, remoteChanged: true),

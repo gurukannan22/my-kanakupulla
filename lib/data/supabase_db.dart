@@ -164,6 +164,8 @@ class SupabaseDbService {
             'id': await _uuidFor('goal', g.id),
             'local_id': g.id,
             'title': g.title,
+            'paused': g.paused,
+            'reached_at': g.reachedDate?.toUtc().toIso8601String(),
             'saved_paise': g.savedPaise,
             'target_paise': g.targetPaise,
             'target_date': g.targetDate?.toIso8601String().split('T').first,
@@ -344,6 +346,9 @@ class SupabaseDbService {
           title: gm['title'] as String,
           savedPaise: (gm['saved_paise'] as num).toInt(),
           targetPaise: (gm['target_paise'] as num).toInt(),
+          paused: gm['paused'] == true,
+          reachedDate: DateTime.tryParse((gm['reached_at'] ?? '') as String)
+              ?.toLocal(),
           targetDate: DateTime.tryParse((gm['target_date'] ?? '') as String),
           detail: (gm['detail'] as String?) ?? '',
           icon: (gm['icon'] as String?) ?? 'flag',

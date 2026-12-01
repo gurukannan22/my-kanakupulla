@@ -81,12 +81,14 @@ class _RecordEditorState extends State<RecordEditor> {
               validator: (s) =>
                   (s ?? '').trim().isEmpty ? 'Enter a description' : null,
             ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: labels,
               decoration: const InputDecoration(
                 labelText: "Labels, separated by commas",
               ),
             ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: category,
               decoration: const InputDecoration(labelText: 'Category'),
@@ -97,6 +99,7 @@ class _RecordEditorState extends State<RecordEditor> {
                 title: const Text('Original currency amount'),
                 subtitle: Text(original.display),
               ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: amount,
               enabled: t.postings.length == 2,

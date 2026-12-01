@@ -327,119 +327,183 @@ class GoalCard extends StatelessWidget {
   final Goal goal;
   final int toneIndex;
 
-  static const _themes = [
-    (
-      Color(0xfff1f5eb),
-      Color(0xffe3e8dc),
-      Tone(Color(0xffdfe9d2), Color(0xff6a8655)),
-      Color(0xffe0e7d7),
-      Color(0xff789662),
-    ),
-    (
-      Color(0xfffaf0e8),
-      Color(0xffede3d9),
-      Tone(Color(0xfff3ddca), Color(0xffb28b63)),
-      Color(0xffecdfcf),
-      Color(0xffc3a27e),
-    ),
-    (
-      Color(0xfff2eef7),
-      Color(0xffe5dfeb),
-      Tone(Color(0xffe6def1), Color(0xff9680ab)),
-      Color(0xffe3daee),
-      Color(0xffa18bb5),
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
-    final (bg, border, symbol, track, fill) = _themes[toneIndex % 3];
-    final shared = goal.workspaceId == 'together';
+    final app = AppScope.of(context);
+    final tone = [K.sage, K.blue, K.lilac][toneIndex % 3];
+    final date = goal.completed ? goal.reachedDate : goal.targetDate;
+    final status = goal.completed ? 'Reached' : 'Target';
     return KCard(
-      onTap: goal.completed
-          ? null
-          : () async {
-              final app = AppScope.of(context);
-              final amount = await amountDialog(
-                context,
-                'Contribute to ${goal.title}',
-                maximum: goal.remainingPaise,
-              );
-              if (amount != null && context.mounted) {
-                app.contribute(goal, amount);
-              }
-            },
-      color: bg,
-      borderColor: border,
-      radius: 22,
-      padding: const EdgeInsets.all(18),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              _GoalDetail(id: goal.id, workspace: goal.workspaceId, tone: tone),
+        ),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              IconSquare(
-                goalIcon(goal.icon),
-                tone: symbol,
-                size: 40,
-                radius: 9,
-              ),
-              const Spacer(),
-              Flexible(
-                child: KBadge(
-                  shared ? 'Together' : 'Personal',
-                  icon: shared ? Icons.group_outlined : Icons.lock_outline,
-                  tone: Tone(K.surface.withValues(alpha: .7), symbol.fg),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            goal.title,
-            style: K.h3.copyWith(fontWeight: const FontWeight(550)),
-          ),
-          const SizedBox(height: 4),
-          if (goal.targetDate != null)
-            Text(
-              'Target ${dayMonth(goal.targetDate!)} ${goal.targetDate!.year}',
-              style: K.small,
-            ),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: money(goal.savedPaise), style: K.bodyStrong),
-                TextSpan(text: ' of ${money(goal.targetPaise)}'),
-              ],
-            ),
-            style: K.label,
-          ),
-          const SizedBox(height: 14),
-          KProgress(goal.progress, track: track, fill: fill),
-          const SizedBox(height: 10),
-          Row(
-            children: [
+              IconSquare(goalIcon(goal.icon), tone: tone, size: 40, radius: 12),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  goal.completed
-                      ? 'Target reached'
-                      : '${(goal.progress * 100).floor()}% of the way there',
-                  style: K.small.copyWith(color: symbol.fg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(goal.title, style: K.h3),
+                    if (date != null)
+                      Text(
+                        '$status ${MaterialLocalizations.of(context).formatMediumDate(date)}',
+                        style: K.label,
+                      )
+                    else if (goal.completed)
+                      Text('Target reached', style: K.label),
+                    if (goal.workspaceId == 'together')
+                      Text('Together', style: K.label),
+                  ],
                 ),
               ),
-              Flexible(
-                child: Text(
-                  goal.detail,
-                  style: K.small,
-                  textAlign: TextAlign.right,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+              const Icon(Icons.chevron_right_rounded, color: K.muted),
             ],
+          ),
+          const SizedBox(height: 14),
+          if (app.showBalance && !goal.completed) ...[
+            KProgress(goal.progress, track: K.hover, fill: tone.fg),
+            const SizedBox(height: 10),
+          ],
+          AdaptivePair(
+            primary: Text(
+              app.showBalance
+                  ? '${money(goal.savedPaise)} saved'
+                  : 'Amounts hidden',
+              style: K.bodyStrong,
+            ),
+            secondary: app.showBalance
+                ? Text('${money(goal.targetPaise)} target', style: K.label)
+                : const SizedBox.shrink(),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _GoalDetail extends StatelessWidget {
+  const _GoalDetail({
+    required this.id,
+    required this.workspace,
+    required this.tone,
+  });
+
+  final String id, workspace;
+  final Tone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final goal = app.allGoals
+        .where((goal) => goal.id == id && goal.workspaceId == workspace)
+        .firstOrNull;
+    if (goal == null) {
+      return const SubPage(
+        title: 'Goal',
+        children: [Text('This goal is unavailable.')],
+      );
+    }
+    final weekly = goal.weeklyTargetPaise(DateTime.now());
+    final dates = MaterialLocalizations.of(context);
+    final percent = '${(goal.progress * 100).floor()}%';
+    return SubPage(
+      title: goal.title,
+      eyebrow: goal.completed
+          ? 'Reached'
+          : goal.paused
+          ? 'Paused'
+          : 'Active',
+      children: [
+        KCard(
+          child: Column(
+            children: [
+              if (app.showBalance)
+                SizedBox.square(
+                  dimension: 150,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: goal.progress),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 320),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, value, _) =>
+                            CircularProgressIndicator(
+                              value: value,
+                              strokeWidth: 9,
+                              strokeCap: StrokeCap.round,
+                              color: tone.fg,
+                              backgroundColor: K.hover,
+                              semanticsLabel: 'Goal progress',
+                              semanticsValue: percent,
+                            ),
+                      ),
+                      Center(child: Text(percent, style: K.h1)),
+                    ],
+                  ),
+                )
+              else
+                const Text('Amounts hidden'),
+              const SizedBox(height: 16),
+              if (app.showBalance) ...[
+                DetailRow('Saved', money(goal.savedPaise, showPaise: true)),
+                DetailRow('Target', money(goal.targetPaise, showPaise: true)),
+                if (!goal.completed)
+                  DetailRow(
+                    'Remaining',
+                    money(goal.remainingPaise, showPaise: true),
+                  ),
+                if (weekly != null)
+                  DetailRow(
+                    'Weekly savings target',
+                    money(weekly, showPaise: true),
+                  ),
+              ],
+              if (goal.targetDate case final date?)
+                DetailRow('Target date', dates.formatMediumDate(date)),
+              if (goal.reachedDate case final date?)
+                DetailRow('Reached on', dates.formatMediumDate(date)),
+              if (goal.detail.isNotEmpty) DetailRow('Notes', goal.detail),
+            ],
+          ),
+        ),
+        if (!goal.completed) ...[
+          const SizedBox(height: 16),
+          if (goal.active)
+            FilledButton.icon(
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add savings'),
+              onPressed: () async {
+                final amount = await amountDialog(
+                  context,
+                  'Add savings',
+                  maximum: goal.remainingPaise,
+                );
+                if (amount != null && context.mounted) {
+                  app.contribute(goal, amount);
+                }
+              },
+            ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => app.setGoalPaused(goal, !goal.paused),
+            icon: Icon(
+              goal.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+            ),
+            label: Text(goal.paused ? 'Resume goal' : 'Pause goal'),
+          ),
+        ],
+      ],
     );
   }
 }

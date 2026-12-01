@@ -15,7 +15,11 @@ Future<void> _start(WidgetTester tester) async {
 }
 
 Future<void> _tab(WidgetTester tester, String label) async {
-  await tester.tap(find.text(label).last);
+  await tester.tap(find.byTooltip('Open navigation menu'));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.descendant(of: find.byType(Drawer), matching: find.text(label)),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -46,7 +50,7 @@ void main() {
     tester,
   ) async {
     await _start(tester);
-    expect(find.textContaining('Good'), findsWidgets);
+    expect(find.text('Overview'), findsWidgets);
     expect(_workspaceSwitch, findsNothing);
     await _tab(tester, 'Activity');
     expect(_workspaceSwitch, findsNothing);
@@ -55,18 +59,22 @@ void main() {
 
   testWidgets('adding an expense shows it in activity', (tester) async {
     await _start(tester);
-    await tester.tap(find.bySemanticsLabel('Add transaction'));
+    await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
-    expect(find.text('Make a little update'), findsOneWidget);
+    expect(find.text('Add transaction'), findsOneWidget);
     expect(find.text('Shared expense'), findsNothing);
     await tester.tap(find.text('Expense'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save transaction'));
+    await tester.tap(find.byTooltip('Save transaction'));
     await tester.pumpAndSettle();
-    expect(find.text('Add a short description'), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField).at(0), 'Tea');
-    await tester.enterText(find.byType(TextFormField).at(1), '42.50');
-    await tester.tap(find.text('Save transaction'));
+    expect(find.text('Enter an amount greater than zero'), findsOneWidget);
+    for (final key in ['4', '0', '+', '2', '.', '5', '=']) {
+      await _tapText(tester, key);
+    }
+    await tester.tap(find.byTooltip('More transaction details'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Tea');
+    await tester.tap(find.byTooltip('Save transaction'));
     await tester.pumpAndSettle();
     await _tab(tester, 'Activity');
     expect(find.text('Tea'), findsOneWidget);
@@ -75,9 +83,9 @@ void main() {
 
   testWidgets('add an account, then spend from it', (tester) async {
     await _start(tester);
-    await tester.tap(find.bySemanticsLabel('Add transaction'));
+    await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Account'));
+    await tester.tap(find.text('Add account').hitTestable().last);
     await tester.pumpAndSettle();
     expect(find.text('Add an account.'), findsOneWidget);
     await tester.tap(find.text('Cash'));
@@ -88,17 +96,21 @@ void main() {
     expect(find.text('Wallet added.'), findsOneWidget);
 
     // Spend ₹250 from the new account.
-    await tester.tap(find.bySemanticsLabel('Add transaction'));
+    await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Expense'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), 'Snacks');
-    await tester.enterText(find.byType(TextFormField).at(1), '250');
+    for (final key in ['2', '5', '0']) {
+      await _tapText(tester, key);
+    }
     await tester.tap(find.text('Salary account'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Wallet').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save transaction'));
+    await tester.tap(find.byTooltip('More transaction details'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Snacks');
+    await tester.tap(find.byTooltip('Save transaction'));
     await tester.pumpAndSettle();
 
     await _tab(tester, 'More');
@@ -111,7 +123,7 @@ void main() {
   testWidgets('create a goal from the Goals tab', (tester) async {
     await _start(tester);
     await _tab(tester, 'Goals');
-    await _tapText(tester, "What's your next little big thing?");
+    await _tapText(tester, "Add goal");
     await tester.tap(find.text('Create goal'));
     await tester.pumpAndSettle();
     expect(find.text('Give the goal a name'), findsOneWidget);
@@ -198,7 +210,7 @@ void main() {
   testWidgets('goal filters', (tester) async {
     await _start(tester);
     await _tab(tester, 'Goals');
-    expect(find.text('Big plans. Little steps.'), findsOneWidget);
+    expect(find.text('Savings goals'), findsOneWidget);
     // Personal goal badges may be visible; the workspace filter is link-only.
     expect(
       find.descendant(
@@ -207,7 +219,7 @@ void main() {
       ),
       findsNothing,
     );
-    await _tapText(tester, 'Completed');
+    await _tapText(tester, 'Reached');
     expect(find.text('New laptop'), findsOneWidget);
     expect(find.text('Emergency fund'), findsNothing);
   });
@@ -215,7 +227,7 @@ void main() {
   testWidgets('statement review is clearly a preview', (tester) async {
     await _start(tester);
     await _tab(tester, 'More');
-    await _tapText(tester, 'Statement review');
+    await _tapText(tester, 'Import bank statement');
     expect(find.text('Preview only'), findsOneWidget);
     expect(find.text('₹2,399'), findsOneWidget);
   });
