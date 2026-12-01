@@ -313,8 +313,7 @@ class DebtsScreen extends StatelessWidget {
       child: LiquidBackdrop(
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
+          appBar: glassAppBar(
             title: const Text('Debts'),
             bottom: const TabBar(
               tabs: [

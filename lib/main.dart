@@ -137,6 +137,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
 
   void _go(int i) {
     if (_tab == i) return;
+    HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _tab = i);
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -168,22 +169,16 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
           backgroundColor: Colors.transparent,
           extendBody: true,
           drawer: _AppDrawer(tab: _tab, onTab: _go),
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            systemOverlayStyle: SystemUiOverlayStyle.dark,
-            flexibleSpace: ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                child: Container(color: K.canvas.withValues(alpha: 0.55)),
-              ),
-            ),
+          appBar: glassAppBar(
             titleSpacing: 12,
             title: const Brand(),
-          actions: [
+            actions: [
             IconButton(
               tooltip: app.showBalance ? 'Hide balances' : 'Show balances',
-              onPressed: app.toggleBalance,
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                app.toggleBalance();
+              },
               icon: Icon(
                 app.showBalance
                     ? Icons.visibility_outlined
@@ -221,20 +216,44 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
             ),
           ],
         ),
-        body: SafeArea(
-          top: false,
-          child: FadeTransition(
-            opacity: _tabFade,
-            child: IndexedStack(
-              index: _tab,
-              children: [
-                HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
-                TransactionsScreen(onAdd: () => showAddSheet(context)),
-                const GoalsScreen(),
-                const MoreScreen(),
-              ],
+        body: Stack(
+          children: [
+            SafeArea(
+              top: false,
+              child: FadeTransition(
+                opacity: _tabFade,
+                child: IndexedStack(
+                  index: _tab,
+                  children: [
+                    HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
+                    TransactionsScreen(onAdd: () => showAddSheet(context)),
+                    const GoalsScreen(),
+                    const MoreScreen(),
+                  ],
+                ),
+              ),
             ),
-          ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 44,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        K.canvas.withValues(alpha: 0),
+                        K.canvas.withValues(alpha: 0.72),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         bottomNavigationBar: _BottomNav(
           index: _tab,
@@ -536,43 +555,47 @@ class _BottomNav extends StatelessWidget {
                   _item(context, 1),
                   Expanded(
                     child: Center(
-                      child: Semantics(
-                        button: true,
-                        label: 'Add transaction',
+                      child: GlassPress(
+                        haptic: true,
                         onTap: onAdd,
-                        excludeSemantics: true,
-                        child: Material(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(99),
-                          child: Ink(
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [Color(0xff2b7a57), Color(0xff185239)],
-                              ),
-                              borderRadius: BorderRadius.circular(99),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.35),
-                                width: 1,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x4d1d6445),
-                                  blurRadius: 12,
-                                  offset: Offset(0, 4),
+                        child: Semantics(
+                          button: true,
+                          label: 'Add transaction',
+                          onTap: onAdd,
+                          excludeSemantics: true,
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(99),
+                            child: Ink(
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [Color(0xff2b7a57), Color(0xff185239)],
                                 ),
-                              ],
-                            ),
-                            child: InkWell(
-                              onTap: onAdd,
-                              borderRadius: BorderRadius.circular(99),
-                              child: const SizedBox(
-                                width: 48,
-                                height: 48,
-                                child: Icon(
-                                  Icons.add_rounded,
-                                  color: Colors.white,
+                                borderRadius: BorderRadius.circular(99),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.35),
+                                  width: 1,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x4d1d6445),
+                                    blurRadius: 12,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: InkWell(
+                                onTap: onAdd,
+                                borderRadius: BorderRadius.circular(99),
+                                child: const SizedBox(
+                                  width: 48,
+                                  height: 48,
+                                  child: Icon(
+                                    Icons.add_rounded,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ),

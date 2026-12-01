@@ -52,12 +52,17 @@ class PlannerScreen extends StatelessWidget {
             'Outstanding next payments · ${planAmount(items.where((i) => !i.done).fold(0, (s, i) => s + i.amount))}',
           ),
         if (items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text('No entries yet.', style: K.small),
+          EmptyState(
+            title: 'No entries yet',
+            message:
+                'Add your first item in ${planLabels[type]!.toLowerCase()} to track it here.',
+            icon: Icons.event_note_outlined,
+            actionLabel: 'Add entry',
+            onAction: () => edit(),
           ),
         for (final item in items)
-          Card(
+          KCard(
+            padding: EdgeInsets.zero,
             child: Column(
               children: [
                 ListTile(
@@ -262,11 +267,12 @@ class PlannerScreen extends StatelessWidget {
               ],
             ),
           ),
-        FilledButton.icon(
-          onPressed: () => edit(),
-          icon: const Icon(Icons.add),
-          label: const Text('Add entry'),
-        ),
+        if (items.isNotEmpty)
+          FilledButton.icon(
+            onPressed: () => edit(),
+            icon: const Icon(Icons.add),
+            label: const Text('Add entry'),
+          ),
       ],
     );
   }

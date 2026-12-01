@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../auth/auth_service.dart';
@@ -66,7 +67,7 @@ class _SignInScreenState extends State<SignInScreen> {
       _error = e is GoogleNotConfigured
           ? e.toString()
           : 'Could not sign in with Google. Please try again.';
-      debugPrint('Google sign-in failed (${e.runtimeType}).');
+      if (kDebugMode) debugPrint('Google sign-in failed (${e.runtimeType}).');
     }
     if (mounted) setState(() => _busy = false);
   }

@@ -3,6 +3,7 @@ import 'dart:ui';
 import '../app_state.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../domain/ledger.dart';
 import 'theme.dart';
@@ -73,8 +74,92 @@ class LiquidBackdrop extends StatelessWidget {
   );
 }
 
+/// Instant Apple-style pointer-down press feedback (0.97 scale, reduced-motion safe).
+class GlassPress extends StatefulWidget {
+  const GlassPress({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.haptic = false,
+  });
+  final Widget child;
+  final VoidCallback? onTap;
+  final bool haptic;
+
+  @override
+  State<GlassPress> createState() => _GlassPressState();
+}
+
+class _GlassPressState extends State<GlassPress> {
+  bool _pressed = false;
+
+  void _setPressed(bool v) {
+    if (widget.onTap == null || _pressed == v) return;
+    setState(() => _pressed = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onTap == null) return widget.child;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return Listener(
+      onPointerDown: (_) => _setPressed(true),
+      onPointerUp: (_) => _setPressed(false),
+      onPointerCancel: (_) => _setPressed(false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () {
+          if (widget.haptic) HapticFeedback.selectionClick();
+          widget.onTap?.call();
+        },
+        child: AnimatedScale(
+          scale: _pressed && !reduced ? 0.97 : 1.0,
+          duration: reduced
+              ? Duration.zero
+              : const Duration(milliseconds: 100),
+          curve: Curves.easeOutCubic,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared frosted Liquid Glass AppBar with dark status icons and soft scroll-edge blur.
+PreferredSizeWidget glassAppBar({
+  Widget? title,
+  List<Widget>? actions,
+  PreferredSizeWidget? bottom,
+  double titleSpacing = NavigationToolbar.kMiddleSpacing,
+}) => AppBar(
+  backgroundColor: Colors.transparent,
+  surfaceTintColor: Colors.transparent,
+  systemOverlayStyle: SystemUiOverlayStyle.dark,
+  titleSpacing: titleSpacing,
+  title: title,
+  actions: actions,
+  bottom: bottom,
+  flexibleSpace: ClipRect(
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              K.canvas.withValues(alpha: 0.78),
+              K.canvas.withValues(alpha: 0.56),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
 /// Apple Liquid Glass surface: frosted blur, luminous gradient tint, specular rim,
-/// and soft ambient lift.
+/// high-contrast adaptation, and soft ambient lift.
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     super.key,
@@ -94,55 +179,71 @@ class LiquidGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final highContrast = MediaQuery.highContrastOf(context);
     final isBaseSurface = color == K.surface;
-    final topTint = isBaseSurface
-        ? Colors.white.withValues(alpha: 0.84)
-        : color.withValues(alpha: 0.88);
-    final bottomTint = isBaseSurface
-        ? Colors.white.withValues(alpha: 0.68)
-        : color.withValues(alpha: 0.76);
-    final rimColor = isBaseSurface
-        ? Colors.white.withValues(alpha: 0.92)
-        : borderColor.withValues(alpha: 0.9);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0b12241b),
-            blurRadius: 24,
-            offset: Offset(0, 8),
+    final topTint = highContrast
+        ? color
+        : (isBaseSurface
+              ? Colors.white.withValues(alpha: 0.84)
+              : color.withValues(alpha: 0.88));
+    final bottomTint = highContrast
+        ? color
+        : (isBaseSurface
+              ? Colors.white.withValues(alpha: 0.68)
+              : color.withValues(alpha: 0.76));
+    final rimColor = highContrast
+        ? K.border
+        : (isBaseSurface
+              ? Colors.white.withValues(alpha: 0.92)
+              : borderColor.withValues(alpha: 0.9));
+    final surface = Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [topTint, bottomTint],
           ),
-          BoxShadow(
-            color: Color(0x0612241b),
-            blurRadius: 4,
-            offset: Offset(0, 1),
+          border: Border.all(
+            color: rimColor,
+            width: highContrast ? 1.4 : 1.1,
           ),
-        ],
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
+        ),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: Material(
-            color: Colors.transparent,
-            child: Ink(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(radius),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [topTint, bottomTint],
-                ),
-                border: Border.all(color: rimColor, width: 1.1),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(radius),
-                onTap: onTap,
-                child: Padding(padding: padding, child: child),
-              ),
+    );
+    return GlassPress(
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0b12241b),
+              blurRadius: 24,
+              offset: Offset(0, 8),
             ),
-          ),
+            BoxShadow(
+              color: Color(0x0612241b),
+              blurRadius: 4,
+              offset: Offset(0, 1),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          child: highContrast
+              ? surface
+              : BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                  child: surface,
+                ),
         ),
       ),
     );
@@ -484,7 +585,7 @@ class Segmented<T> extends StatelessWidget {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
-                      constraints: const BoxConstraints(minHeight: 44),
+                      constraints: const BoxConstraints(minHeight: 48),
                       padding: const EdgeInsets.symmetric(
                         vertical: 6,
                         horizontal: 6,
@@ -562,7 +663,7 @@ class ChipRow extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOut,
-                  constraints: const BoxConstraints(minHeight: 44),
+                  constraints: const BoxConstraints(minHeight: 48),
                   padding: const EdgeInsets.symmetric(horizontal: 15),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
@@ -669,13 +770,17 @@ class EmptyState extends StatelessWidget {
     required this.title,
     required this.message,
     this.icon = Icons.spa_outlined,
+    this.actionLabel,
+    this.onAction,
   });
   final String title, message;
   final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) => KCard(
-    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
     child: Column(
       children: [
         IconSquare(icon, size: 44, radius: 12),
@@ -683,6 +788,13 @@ class EmptyState extends StatelessWidget {
         Text(title, style: K.h3, textAlign: TextAlign.center),
         const SizedBox(height: 6),
         Text(message, style: K.body, textAlign: TextAlign.center),
+        if (actionLabel != null && onAction != null) ...[
+          const SizedBox(height: 16),
+          FilledButton.tonal(
+            onPressed: onAction,
+            child: Text(actionLabel!),
+          ),
+        ],
       ],
     ),
   );
@@ -804,15 +916,7 @@ class SubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      backgroundColor: Colors.transparent,
-      flexibleSpace: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(color: K.canvas.withValues(alpha: 0.65)),
-        ),
-      ),
-    ),
+    appBar: glassAppBar(),
     body: LiquidBackdrop(
       child: SafeArea(
         top: false,

@@ -160,9 +160,11 @@ class HomeScreen extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         if (goals.isEmpty)
-          const EmptyState(
+          EmptyState(
             title: 'A fresh start for your plans',
             message: 'Create a goal to see your progress here.',
+            actionLabel: 'Create goal',
+            onAction: () => openAddGoal(context),
           )
         else
           for (final (i, g) in goals.indexed) ...[
@@ -298,7 +300,6 @@ class NetWorthCard extends StatelessWidget {
               IconButton(
                 onPressed: app.toggleBalance,
                 tooltip: hidden ? 'Show balances' : 'Hide balances',
-                visualDensity: VisualDensity.compact,
                 icon: Icon(
                   hidden
                       ? Icons.visibility_off_outlined
@@ -335,10 +336,12 @@ class NetWorthCard extends StatelessWidget {
           const SizedBox(height: 14),
           if (!hidden)
             ExcludeSemantics(
-              child: SizedBox(
-                height: 64,
-                width: double.infinity,
-                child: CustomPaint(painter: _SparklinePainter(trend)),
+              child: RepaintBoundary(
+                child: SizedBox(
+                  height: 64,
+                  width: double.infinity,
+                  child: CustomPaint(painter: _SparklinePainter(trend)),
+                ),
               ),
             ),
           const SizedBox(height: 6),
@@ -688,13 +691,15 @@ class SpendingCard extends StatelessWidget {
       ],
     );
     final chart = ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: 104,
-        child: CustomPaint(
-          painter: _DonutPainter([
-            for (final entry in topEntries) entry.value / sliceTotal,
-          ], colors),
-          child: const SizedBox.expand(),
+      child: RepaintBoundary(
+        child: SizedBox.square(
+          dimension: 104,
+          child: CustomPaint(
+            painter: _DonutPainter([
+              for (final entry in topEntries) entry.value / sliceTotal,
+            ], colors),
+            child: const SizedBox.expand(),
+          ),
         ),
       ),
     );
@@ -928,9 +933,12 @@ class _AccountTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: width,
-    child: DecoratedBox(
+  Widget build(BuildContext context) => GlassPress(
+    haptic: true,
+    onTap: onTap,
+    child: SizedBox(
+      width: width,
+      child: DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         boxShadow: balance == null
@@ -1029,6 +1037,7 @@ class _AccountTile extends StatelessWidget {
       ),
       ),
       ),
+    ),
     ),
   );
 }

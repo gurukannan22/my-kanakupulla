@@ -449,8 +449,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     return LiquidBackdrop(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
+        appBar: glassAppBar(
           title: const Text('Account Detail'),
           actions: [
             IconButton(
@@ -460,9 +459,17 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             ),
           ],
         ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(K.pad, 8, K.pad, 80),
-        children: [
+        body: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                K.pad,
+                8,
+                K.pad,
+                shown.isEmpty ? 80 : 0,
+              ),
+              sliver: SliverList.list(
+                children: [
           KCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -473,8 +480,24 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(12),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color.alphaBlend(
+                              Colors.black.withValues(alpha: .18),
+                              color,
+                            ),
+                            Color.alphaBlend(
+                              Colors.black.withValues(alpha: .28),
+                              color,
+                            ),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.35),
+                        ),
                       ),
                       child: Icon(
                         accountIcon(account.icon),
@@ -671,22 +694,50 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                 style: K.label,
               ),
             ),
-          if (shown.isEmpty)
-            KCard(
-              child: Text(
-                txs.isEmpty
-                    ? 'No records for this account yet.'
-                    : 'No records in this date range.',
-              ),
-            )
-          else
-            KCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  for (var i = 0; i < shown.length; i++)
-                    TxRow(shown[i], showDivider: i > 0),
-                ],
+                if (shown.isEmpty)
+                  KCard(
+                    child: Text(
+                      txs.isEmpty
+                          ? 'No records for this account yet.'
+                          : 'No records in this date range.',
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (shown.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(K.pad, 0, K.pad, 80),
+              sliver: SliverList.builder(
+                itemCount: shown.length,
+                itemBuilder: (context, i) {
+                  final isFirst = i == 0;
+                  final isLast = i == shown.length - 1;
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.vertical(
+                        top: isFirst
+                            ? const Radius.circular(K.radius)
+                            : Radius.zero,
+                        bottom: isLast
+                            ? const Radius.circular(K.radius)
+                            : Radius.zero,
+                      ),
+                      border: Border(
+                        left: const BorderSide(color: K.border),
+                        right: const BorderSide(color: K.border),
+                        top: isFirst
+                            ? const BorderSide(color: K.border)
+                            : BorderSide.none,
+                        bottom: isLast
+                            ? const BorderSide(color: K.border)
+                            : BorderSide.none,
+                      ),
+                    ),
+                    child: TxRow(shown[i], showDivider: i > 0),
+                  );
+                },
               ),
             ),
         ],
@@ -757,10 +808,12 @@ class _BalanceHistory extends StatelessWidget {
             image: true,
             label:
                 'Balance history from ${money(start.$2, showPaise: true)} to ${money(end.$2, showPaise: true)}',
-            child: SizedBox(
-              width: double.infinity,
-              height: 112,
-              child: CustomPaint(painter: _BalanceHistoryPainter(points)),
+            child: RepaintBoundary(
+              child: SizedBox(
+                width: double.infinity,
+                height: 112,
+                child: CustomPaint(painter: _BalanceHistoryPainter(points)),
+              ),
             ),
           ),
           const SizedBox(height: 6),

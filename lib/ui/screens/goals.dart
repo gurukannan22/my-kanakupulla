@@ -89,6 +89,8 @@ class _GoalsScreenState extends State<GoalsScreen> {
             message: filter == 'Completed'
                 ? 'Finished goals will rest here.'
                 : 'No goals to show in this view.',
+            actionLabel: filter == 'Completed' ? null : 'Create goal',
+            onAction: filter == 'Completed' ? null : () => openAddGoal(context),
           )
         else
           for (final (i, g) in shown.indexed) ...[
