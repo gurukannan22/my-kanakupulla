@@ -104,6 +104,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ],
                   const SizedBox(height: 12),
                   DropdownButtonFormField<bool>(
+                    isExpanded: true,
                     initialValue: oldestFirst,
                     decoration: const InputDecoration(
                       labelText: 'Sort by date',

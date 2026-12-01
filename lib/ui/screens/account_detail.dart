@@ -431,21 +431,22 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         : availableFirst
         ? available
         : card.owedPaise(balance);
-    final cutoff = now.subtract(const Duration(days: 30));
-    final recentDelta = txs
-        .where((t) => !t.date.isBefore(cutoff))
-        .fold<int>(
-          0,
-          (sum, t) =>
-              sum +
-              t.postings
-                  .where((p) => p.accountId == account.id)
-                  .fold<int>(0, (s, p) => s + p.amountPaise),
-        );
-    final priorBalance = balance - recentDelta;
-    final pct = priorBalance == 0
-        ? (recentDelta == 0 ? 0.0 : (recentDelta > 0 ? 100.0 : -100.0))
-        : (recentDelta / priorBalance.abs()) * 100;
+    final monthStart = AccountRecordRange.month.startDate(now);
+    final nextDay = DateTime(now.year, now.month, now.day + 1);
+    final hasFutureRecords = txs.any((t) => !t.date.isBefore(nextDay));
+    final monthStartBalance = accountBalance(
+      account,
+      txs.where((t) => t.date.isBefore(monthStart)),
+    );
+    final monthMovement = txs
+        .where((t) => AccountRecordRange.month.includes(t.date, now))
+        .fold<int>(0, (sum, t) => sum + movement(t));
+    final monthPercent = monthStartBalance == 0
+        ? null
+        : (monthMovement / monthStartBalance.abs()) * 100;
+    final movementLabel = monthPercent == null
+        ? money(monthMovement, showPaise: true, signed: true)
+        : '${monthPercent > 0 ? '+' : ''}${monthPercent.toStringAsFixed(0)}%';
 
     return Scaffold(
       appBar: AppBar(
@@ -572,21 +573,34 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       style: K.label,
                     ),
                 ],
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text('Last 30 days', style: K.label),
+                if (app.showBalance) ...[
+                  if (hasFutureRecords) ...[
+                    const SizedBox(height: 8),
                     Text(
-                      '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(0)}%',
-                      style: K.h3.copyWith(
-                        color: pct >= 0 ? K.positive : K.destructive,
-                      ),
+                      'Ledger balance includes future-dated records.',
+                      style: K.small,
                     ),
                   ],
-                ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('Last 30 days', style: K.label),
+                      Text(
+                        movementLabel,
+                        style: K.h3.copyWith(
+                          color: monthMovement < 0
+                              ? K.destructive
+                              : monthMovement > 0
+                              ? K.positive
+                              : K.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

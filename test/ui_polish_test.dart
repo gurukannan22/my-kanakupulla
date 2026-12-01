@@ -31,6 +31,11 @@ LedgerTransaction _expense(
   postings: [Posting('cash', -amount), Posting('expense', amount)],
 );
 
+DateTime _dashboardDay(int monthOffset, int day) {
+  final today = DateTime.now();
+  return DateTime(today.year, today.month + monthOffset, day);
+}
+
 AppController _fixture() {
   final app = decodeBook(null, 'Fixture');
   addTearDown(app.dispose);
@@ -95,7 +100,7 @@ void main() {
       ImportReview(
         loadStatement: () async => (
           source: 'synthetic-november-2026-household-statement.csv',
-          lines: [StatementLine('row', DateTime(2026, 11, 10), _title, -2200)],
+          lines: [StatementLine('row', _dashboardDay(0, 10), _title, -2200)],
         ),
       ),
     );
@@ -113,15 +118,15 @@ void main() {
       final sem = tester.ensureSemantics();
       try {
         app.addTransaction(
-          _expense('prior', DateTime(2026, 10, 10), 100000, 'Travel'),
+          _expense('prior', _dashboardDay(-1, 10), 100000, 'Travel'),
         );
         app.addTransaction(
-          _expense('current', DateTime(2026, 11, 10), 100000, _category),
+          _expense('current', _dashboardDay(0, 10), 100000, _category),
         );
         app.addTransaction(
           _expense(
             'refund',
-            DateTime(2026, 11, 12),
+            _dashboardDay(0, 12),
             -60000,
             'Travel',
             refundOf: 'prior',
@@ -159,12 +164,12 @@ void main() {
   ) async {
     final app = _fixture();
     app.addTransaction(
-      _expense('prior', DateTime(2026, 10, 10), 100000, 'Travel'),
+      _expense('prior', _dashboardDay(-1, 10), 100000, 'Travel'),
     );
     app.addTransaction(
       _expense(
         'refund',
-        DateTime(2026, 11, 12),
+        _dashboardDay(0, 12),
         -60000,
         'Travel',
         refundOf: 'prior',

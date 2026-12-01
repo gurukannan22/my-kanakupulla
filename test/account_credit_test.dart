@@ -271,6 +271,84 @@ void main() {
   );
 
   testWidgets(
+    '30-day trend excludes future and older records and respects Hide balances',
+    (tester) async {
+      final now = DateTime.now();
+      DateTime day(int offset, [int hour = 0]) =>
+          DateTime(now.year, now.month, now.day + offset, hour);
+      final app = decodeBook(null, 'Fixture');
+      app.addAccount(
+        const LedgerAccount(
+          id: 'trend-bank',
+          name: 'Trend fixture',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+          openingPaise: 90000,
+        ),
+      );
+      void post(String id, int amount, DateTime date) {
+        final kind = amount < 0
+            ? TransactionKind.expense
+            : TransactionKind.income;
+        app.addTransaction(
+          LedgerTransaction(
+            id: id,
+            title: id,
+            workspaceId: 'me',
+            kind: kind,
+            date: date,
+            postings: [
+              Posting('trend-bank', amount),
+              Posting(kind.name, -amount),
+            ],
+          ),
+        );
+      }
+
+      post('Before this window', 10000, day(-30, 23));
+      post('In-window debit', -35000, day(-29));
+      post('Later today credit', 10000, day(0, 23));
+      post('Future credit', 75000, day(1));
+      await show(
+        tester,
+        app,
+        const AccountDetailScreen(accountId: 'trend-bank', workspaceId: 'me'),
+      );
+      tester.view.physicalSize = const Size(320, 760);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(find.text('-25%'), findsOneWidget);
+      expect(
+        find.text('Ledger balance includes future-dated records.'),
+        findsOneWidget,
+      );
+      final list = find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .first;
+      final filter = find.text('30D');
+      await tester.scrollUntilVisible(filter, 150, scrollable: list);
+      await tap(tester, filter);
+      final net = find.text('Net account movement: −₹250.00');
+      await tester.scrollUntilVisible(net, 150, scrollable: list);
+      expect(net, findsOneWidget);
+      expect(find.text('Future credit'), findsNothing);
+      expect(find.text('Before this window'), findsNothing);
+      app.toggleBalance();
+      await tester.pumpAndSettle();
+      final summary = find.text('Trend fixture');
+      if (summary.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(summary, -160, scrollable: list);
+      }
+      expect(find.text('Last 30 days'), findsNothing);
+      expect(find.text('-25%'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'creating a card stores INR limit and preserves private defaults',
     (tester) async {
       final app = decodeBook(null, 'Fixture');

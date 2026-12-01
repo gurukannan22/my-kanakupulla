@@ -513,6 +513,7 @@ class _PlanEditorState extends State<PlanEditor> {
               ),
             if (type == PlanType.bill && !app.together)
               DropdownButtonFormField<bool>(
+                isExpanded: true,
                 initialValue: transfer,
                 decoration: const InputDecoration(labelText: 'Plan type'),
                 items: const [

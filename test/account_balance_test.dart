@@ -64,7 +64,7 @@ void main() {
   ) async {
     final app = _book();
     await _openAccount(tester, app);
-    expect(find.text('₹22.22'), findsOneWidget);
+    expect(find.widgetWithText(FittedBox, '₹22.22'), findsOneWidget);
     await _choose(tester, 'Record balance adjustment');
     expect(find.text('No change to save.'), findsOneWidget);
     expect(
@@ -81,7 +81,7 @@ void main() {
     final before = DateTime.now();
     await _tap(tester, find.text('Record adjustment'));
 
-    expect(find.text('₹122.22'), findsOneWidget);
+    expect(find.widgetWithText(FittedBox, '₹122.22'), findsOneWidget);
     expect(find.text('Balance adjustment'), findsOneWidget);
     expect(find.text('+₹100.00'), findsOneWidget);
     final restored = decodeBook(encodeBook(app), 'Restored fixture');
@@ -118,7 +118,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField), '0.00');
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Update opening balance'));
-    expect(find.text('₹0.00'), findsOneWidget);
+    expect(find.widgetWithText(FittedBox, '₹0.00'), findsOneWidget);
     final restored = decodeBook(encodeBook(app), 'Restored fixture');
     addTearDown(restored.dispose);
     final account = restored.repo
@@ -147,7 +147,7 @@ void main() {
     await _tap(tester, find.text('Negative (−)'));
     expect(find.text('Entry today: −₹32.77'), findsOneWidget);
     await _tap(tester, find.text('Record adjustment'));
-    expect(find.text('−₹10.55'), findsOneWidget);
+    expect(find.widgetWithText(FittedBox, '−₹10.55'), findsOneWidget);
     expect(find.text('−₹32.77'), findsOneWidget);
     expect(
       summarize(app.repo.transactionsFor('me'), DateTime.now()).expensePaise,
