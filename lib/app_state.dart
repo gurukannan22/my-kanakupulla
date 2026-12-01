@@ -981,24 +981,30 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
-  void repay(PlannerItem item, int payment, String from, String to) {
+  List<LedgerAccount> repaymentDestinations(PlanType type) => activeAccounts
+      .where(
+        (a) =>
+            a.kind == AccountKind.liability &&
+            (type != PlanType.card || a.icon == 'card'),
+      )
+      .toList();
+
+  bool repay(PlannerItem item, int payment, String from, String to) {
     if (!items.contains(item) ||
         item.done ||
         ![PlanType.loan, PlanType.card].contains(item.type)) {
-      return;
+      return false;
     }
     if (!activeAccounts.any(
           (a) => a.id == from && a.kind == AccountKind.asset,
         ) ||
-        !activeAccounts.any(
-          (a) => a.id == to && a.kind == AccountKind.liability,
-        )) {
-      return;
+        !repaymentDestinations(item.type).any((a) => a.id == to)) {
+      return false;
     }
     final interestDue = item.type == PlanType.loan && item.basis > 0
         ? item.basis
         : 0;
-    if (payment <= 0 || payment > item.amount + interestDue) return;
+    if (payment <= 0 || payment > item.amount + interestDue) return false;
     final interest = payment.clamp(0, interestDue),
         principal = payment - interest;
     final id = DateTime.now().microsecondsSinceEpoch;
@@ -1029,6 +1035,7 @@ class AppController extends ChangeNotifier {
         'done': payment == item.amount + interestDue,
       }),
     );
+    return true;
   }
 
   void recordDueBills(DateTime today) {

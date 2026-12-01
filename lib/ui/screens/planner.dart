@@ -152,84 +152,110 @@ class PlannerScreen extends StatelessWidget {
                     !item.done)
                   TextButton(
                     onPressed: () async {
-                      final liabilities = app.activeAccounts
-                          .where((a) => a.kind == AccountKind.liability)
-                          .toList();
+                      final card = type == PlanType.card;
+                      final liabilities = app.repaymentDestinations(type);
                       final assets = app.activeAccounts
                           .where((a) => a.kind == AccountKind.asset)
                           .toList();
                       if (liabilities.isEmpty || assets.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
+                          SnackBar(
                             content: Text(
-                              'Add a liability and payment account in Accounts first.',
+                              card
+                                  ? 'Add a credit card and a payment account in Accounts first.'
+                                  : 'Add a liability and payment account in Accounts first.',
                             ),
                           ),
                         );
                         return;
                       }
-                      String from = assets.first.id, to = liabilities.first.id;
+                      String? from = !card || assets.length == 1
+                          ? assets.first.id
+                          : null;
+                      // A card statement was not bound to an account when
+                      // created. Never guess a card from the list order.
+                      String? to = card ? null : liabilities.first.id;
                       final ok = await showDialog<bool>(
                         context: context,
-                        builder: (ctx) => AlertDialog(
-                          scrollable: true,
-                          title: const Text('Record repayment'),
-                          content: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              DropdownButtonFormField(
-                                isExpanded: true,
-                                initialValue: from,
-                                decoration: const InputDecoration(
-                                  labelText: 'Pay from',
-                                ),
-                                items: [
-                                  for (final a in assets)
-                                    DropdownMenuItem(
-                                      value: a.id,
-                                      child: Text(
-                                        a.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
+                        builder: (ctx) => StatefulBuilder(
+                          builder: (_, update) => AlertDialog(
+                            scrollable: true,
+                            title: const Text('Record repayment'),
+                            content: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (card) ...[
+                                  const Text(
+                                    'This creates a new transfer. If the payment is already in Activity, don’t record it again.',
+                                  ),
+                                  const SizedBox(height: 12),
                                 ],
-                                onChanged: (v) => from = v!,
+                                DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  initialValue: from,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Pay from',
+                                  ),
+                                  items: [
+                                    for (final a in assets)
+                                      DropdownMenuItem(
+                                        value: a.id,
+                                        child: Text(
+                                          a.name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: (v) => update(() => from = v),
+                                ),
+                                const SizedBox(height: 12),
+                                DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  initialValue: to,
+                                  decoration: InputDecoration(
+                                    labelText: card
+                                        ? 'Credit card'
+                                        : 'Credit to',
+                                  ),
+                                  items: [
+                                    for (final a in liabilities)
+                                      DropdownMenuItem(
+                                        value: a.id,
+                                        child: Text(
+                                          a.name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: (v) => update(() => to = v),
+                                ),
+                              ],
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('Cancel'),
                               ),
-                              DropdownButtonFormField(
-                                isExpanded: true,
-                                initialValue: to,
-                                decoration: const InputDecoration(
-                                  labelText: 'Credit to',
-                                ),
-                                items: [
-                                  for (final a in liabilities)
-                                    DropdownMenuItem(
-                                      value: a.id,
-                                      child: Text(
-                                        a.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                ],
-                                onChanged: (v) => to = v!,
+                              FilledButton(
+                                onPressed: from == null || to == null
+                                    ? null
+                                    : () => Navigator.pop(ctx, true),
+                                child: const Text('Continue'),
                               ),
                             ],
                           ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx),
-                              child: const Text('Cancel'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text('Continue'),
-                            ),
-                          ],
                         ),
                       );
-                      if (ok != true || !context.mounted) return;
+                      final source = from, destination = to;
+                      if (ok != true ||
+                          !context.mounted ||
+                          source == null ||
+                          destination == null) {
+                        return;
+                      }
                       final p = await amountDialog(
                         context,
                         'Payment amount',
@@ -238,7 +264,19 @@ class PlannerScreen extends StatelessWidget {
                             (type == PlanType.loan ? item.basis : 0),
                       );
                       if (p != null && context.mounted) {
-                        app.repay(item, p, from, to);
+                        final recorded = app.repay(
+                          item,
+                          p,
+                          source,
+                          destination,
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              recorded ? 'Repayment recorded' : 'No repayment was recorded. Check the statement and payment accounts.',
+                            ),
+                          ),
+                        );
                       }
                     },
                     child: const Text('Record repayment'),
