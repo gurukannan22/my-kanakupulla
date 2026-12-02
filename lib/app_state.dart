@@ -900,6 +900,14 @@ class AppController extends ChangeNotifier {
     _notifyDurable();
   }
 
+  void markGoalReached(Goal goal) {
+    if (goal.completed || !allGoals.contains(goal)) return;
+    repo.updateGoal(
+      goal.withProgress(paused: false, reachedDate: DateTime.now()),
+    );
+    _notifyDurable();
+  }
+
   CoupleLink get link => pairing.link;
   bool get linked => link.isLinked;
   String get workspace => linked ? _workspace : 'me';

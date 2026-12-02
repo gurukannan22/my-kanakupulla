@@ -79,50 +79,44 @@ class _SignInScreenState extends State<SignInScreen> {
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Image.asset(
-              'assets/brand/logo.png',
-              width: 72,
-              height: 72,
-              semanticLabel: 'Kanakupulla',
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Image.asset(
+                'assets/brand/logo.png',
+                width: 72,
+                height: 72,
+                semanticLabel: 'Kanakupulla',
+              ),
             ),
-          ),
-          const SizedBox(height: 40),
-          const PageHeading(
-            eyebrow: 'Welcome',
-            title: 'Your money, your space.',
-            subtitle: 'Sign in to open your private book on this device.',
-          ),
-          const SizedBox(height: 32),
-          FilledButton.icon(
-            onPressed: _busy ? null : _google,
-            icon: _busy
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.login_rounded),
-            label: const Text('Continue with Google'),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 14),
-            Notice(_error!, tone: K.noticeWarn),
+            const SizedBox(height: 40),
+            const PageHeading(
+              eyebrow: 'Welcome',
+              title: 'Sign in to Kanakupulla',
+            ),
+            const SizedBox(height: 32),
+            FilledButton.icon(
+              onPressed: _busy ? null : _google,
+              icon: _busy
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.login_rounded),
+              label: const Text('Continue with Google'),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 14),
+              Notice(_error!, tone: K.noticeWarn),
+            ],
+            const SizedBox(height: 12),
+            TextButton(
+              onPressed: _busy ? null : widget.onSkip,
+              child: const Text('Continue without an account'),
+            ),
           ],
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: _busy ? null : widget.onSkip,
-            child: const Text('Continue without an account'),
-          ),
-          Text(
-            'Without an account, records stay on this device only.',
-            style: K.small,
-            textAlign: TextAlign.center,
-          ),
-        ],
+        ),
       ),
-    ),
     ),
   );
 }
@@ -176,7 +170,6 @@ class AccountGroup extends StatelessWidget {
                   MenuRow(
                     icon: Icons.login_rounded,
                     title: 'Sign in with Google',
-                    subtitle: 'Not signed in · Records stay on this device',
                     onTap: () async {
                       final messenger = ScaffoldMessenger.of(context);
                       try {

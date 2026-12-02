@@ -23,7 +23,7 @@ class ReviewScreen extends StatelessWidget {
             context,
             MaterialPageRoute(builder: (_) => const ImportReview(sms: true)),
           ),
-          child: const Text("Review messages on device"),
+          child: const Text("Review bank messages"),
         ),
         if (items.isEmpty)
           const EmptyState(
@@ -40,11 +40,6 @@ class ReviewScreen extends StatelessWidget {
               ],
             ),
           ),
-        const SizedBox(height: 14),
-        const Notice(
-          'Messages are read on this device only. Nothing is uploaded.',
-          icon: Icons.lock_outline,
-        ),
       ],
     );
   }

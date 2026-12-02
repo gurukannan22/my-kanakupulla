@@ -1,4 +1,6 @@
 import 'package:finance_app/main.dart';
+import 'package:finance_app/app_state.dart';
+import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/components.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:finance_app/ui/widgets.dart';
@@ -50,41 +52,124 @@ void main() {
     tester,
   ) async {
     await _start(tester);
-    expect(find.text('Overview'), findsWidgets);
+    expect(find.text('Budgets & goals'), findsWidgets);
     expect(_workspaceSwitch, findsNothing);
     await _tab(tester, 'Activity');
     expect(_workspaceSwitch, findsNothing);
     expect(find.text('Weekly groceries'), findsNothing);
   });
 
-  testWidgets('adding an expense shows it in activity', (tester) async {
+  testWidgets(
+    'expense entry supports save, edit, cancelled delete and delete',
+    (tester) async {
+      await _start(tester);
+      await tester.tap(find.byTooltip('Add transaction'));
+      await tester.pumpAndSettle();
+      expect(find.text('Transfer'), findsOneWidget);
+      expect(find.text('Templates'), findsOneWidget);
+      await _tapText(tester, 'New record');
+      expect(find.text('New expense'), findsOneWidget);
+      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter an amount greater than zero'), findsOneWidget);
+      for (final key in ['4', '0', '+', '2', '.', '5', '=']) {
+        await _tapText(tester, key);
+      }
+      await tester.tap(find.byTooltip('More transaction details'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Tea');
+      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.pumpAndSettle();
+      await _tab(tester, 'Activity');
+      expect(find.text('Tea'), findsOneWidget);
+      expect(find.text('−₹42.50'), findsOneWidget);
+
+      await _tapText(tester, 'Tea');
+      await _tapText(tester, 'Edit transaction');
+      await tester.enterText(find.byType(TextFormField).first, 'Tea and toast');
+      await _tapText(tester, 'Save transaction');
+      expect(find.text('Tea and toast'), findsOneWidget);
+
+      await _tapText(tester, 'Tea and toast');
+      await _tapText(tester, 'Edit transaction');
+      await _tapText(tester, 'Delete transaction');
+      await _tapText(tester, 'Cancel');
+      expect(find.text('Edit transaction'), findsOneWidget);
+      await _tapText(tester, 'Delete transaction');
+      await _tapText(tester, 'Delete');
+      expect(find.text('Tea and toast'), findsNothing);
+    },
+  );
+
+  testWidgets('a calculator template loads a draft before saving', (
+    tester,
+  ) async {
     await _start(tester);
+    final app = AppScope.of(tester.element(find.byType(Scaffold).first));
+    final before = app.transactions.length;
+    final account = app.activeAccounts.first;
+    app.saveItem(
+      PlannerItem(
+        id: 'template-test',
+        title: 'Template test expense',
+        workspace: 'me',
+        type: PlanType.template,
+        account: account.id,
+        amount: 4300,
+        note: 'Food',
+      ),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
-    expect(find.text('Add transaction'), findsOneWidget);
-    expect(find.text('Shared expense'), findsNothing);
-    await tester.tap(find.text('Expense'));
-    await tester.pumpAndSettle();
+    await _tapText(tester, 'New record');
+    await _tapText(tester, 'Templates');
+    await _tapText(tester, 'Template test expense');
+    expect(find.text('−₹43.00'), findsOneWidget);
+    expect(app.transactions.length, before);
     await tester.tap(find.byTooltip('Save transaction'));
     await tester.pumpAndSettle();
-    expect(find.text('Enter an amount greater than zero'), findsOneWidget);
-    for (final key in ['4', '0', '+', '2', '.', '5', '=']) {
-      await _tapText(tester, key);
-    }
-    await tester.tap(find.byTooltip('More transaction details'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'Tea');
-    await tester.tap(find.byTooltip('Save transaction'));
-    await tester.pumpAndSettle();
-    await _tab(tester, 'Activity');
-    expect(find.text('Tea'), findsOneWidget);
-    expect(find.text('−₹42.50'), findsOneWidget);
+    expect(app.transactions.length, before + 1);
+    expect(
+      app.transactions.any((record) => record.title == 'Template test expense'),
+      isTrue,
+    );
   });
+
+  testWidgets(
+    'calculator currency is optional and uses INR for ledger postings',
+    (tester) async {
+      await _start(tester);
+      final app = AppScope.of(tester.element(find.byType(Scaffold).first));
+      await tester.tap(find.byTooltip('Add transaction'));
+      await tester.pumpAndSettle();
+      await _tapText(tester, 'New record');
+      await _tapText(tester, 'Choose currency');
+      await _tapText(tester, 'INR');
+      await _tapText(tester, 'USD');
+      await _tapText(tester, 'Apply currency');
+      expect(find.text('Enter a valid amount'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).last, '2.50');
+      await _tapText(tester, 'Apply currency');
+      expect(find.text('USD 2.50'), findsOneWidget);
+      await _tapText(tester, 'USD 2.50');
+      await _tapText(tester, 'Cancel');
+      expect(find.text('USD 2.50'), findsOneWidget);
+      for (final key in ['2', '1', '0']) {
+        await _tapText(tester, key);
+      }
+      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.pumpAndSettle();
+      expect(app.transactions.first.amountPaise, 21000);
+      expect(app.transactions.first.foreignAmount?.display, 'USD 2.50');
+    },
+  );
 
   testWidgets('add an account, then spend from it', (tester) async {
     await _start(tester);
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
+    await _tapText(tester, 'More add options');
     await tester.tap(find.text('Add account').hitTestable().last);
     await tester.pumpAndSettle();
     expect(find.text('Add an account.'), findsOneWidget);
@@ -98,8 +183,7 @@ void main() {
     // Spend ₹250 from the new account.
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Expense'));
-    await tester.pumpAndSettle();
+    await _tapText(tester, 'New record');
     for (final key in ['2', '5', '0']) {
       await _tapText(tester, key);
     }

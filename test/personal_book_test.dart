@@ -113,6 +113,25 @@ void main() {
     expect(reached.reachedDate, isNotNull);
   });
 
+  test('marking a goal reached preserves partial savings after restore', () {
+    final app = decodeBook(null, 'A');
+    const goal = Goal(
+      id: 'early-goal',
+      workspaceId: 'me',
+      title: 'Holiday',
+      savedPaise: 8900,
+      targetPaise: 10000,
+      detail: '',
+    );
+    app.addGoal(goal);
+    app.markGoalReached(goal);
+    final restored = decodeBook(encodeBook(app), 'A');
+    expect(restored.goals.single.completed, isTrue);
+    expect(restored.goals.single.paused, isFalse);
+    expect(restored.goals.single.savedPaise, 8900);
+    expect(restored.goals.single.reachedDate, isNotNull);
+  });
+
   test('sync detects concurrent edits before uploading', () {
     expect(
       syncAction(localChanged: true, remoteChanged: true),

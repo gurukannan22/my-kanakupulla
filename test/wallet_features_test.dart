@@ -253,6 +253,6 @@ void main() {
     }
     await tester.tap(find.byTooltip('Settings and privacy'));
     await tester.pumpAndSettle();
-    expect(find.text('Your privacy, your rules.'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
   });
 }

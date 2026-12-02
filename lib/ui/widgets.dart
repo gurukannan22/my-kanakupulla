@@ -967,13 +967,9 @@ class SubPage extends StatelessWidget {
 class DemoFooter extends StatelessWidget {
   const DemoFooter({super.key});
   @override
-  Widget build(BuildContext context) => Text(
-    AppScope.of(context).local
-        ? 'Personal records · Stored on this device'
-        : 'Illustrative data · Not connected to your accounts',
-    style: K.small,
-    textAlign: TextAlign.center,
-  );
+  Widget build(BuildContext context) => AppScope.of(context).local
+      ? const SizedBox.shrink()
+      : Text('Demo data', style: K.small, textAlign: TextAlign.center);
 }
 
 IconData accountIcon(String key) => switch (key) {

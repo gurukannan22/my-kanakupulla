@@ -249,12 +249,11 @@ class _ImportReviewState extends State<ImportReview> {
         ? app.smsCandidates
         : current?.lines ?? const <StatementLine>[];
     return SubPage(
-      eyebrow: 'Personal records',
       title: widget.sms ? 'Review bank messages' : 'Review a statement',
       children: [
         Text(
           widget.sms
-              ? 'Scan up to 250 alerts from the last 30 days on this device. For recognized HDFC alerts, choose the matching bank account once per masked number while the book is open. Match existing transfers or refunds instead of adding them as income or expenses.'
+              ? 'Scan up to 250 alerts from the last 30 days. For recognized HDFC alerts, choose the matching bank account once per masked number during review. Match existing transfers or refunds instead of adding them as income or expenses.'
               : 'CSV and first-sheet XLSX files need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per line. For a refund or transfer, match the corresponding record instead of adding it as income or spending.',
         ),
         const SizedBox(height: 14),
@@ -370,7 +369,7 @@ class _ImportReviewState extends State<ImportReview> {
                         if (id != null) app.chooseHdfcSmsAccount(suffix, id);
                       },
                 disabledHint: app.smsBankAccounts.isEmpty
-                    ? const Text('Add a personal bank account first')
+                    ? const Text('Add a bank account first')
                     : null,
               ),
             ),

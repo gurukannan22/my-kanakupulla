@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../date_fields.dart';
 import '../../app_state.dart';
 import '../../domain/ledger.dart';
+import '../../domain/account_credit.dart';
 import '../components.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -44,6 +45,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     var oldestFirst = _oldestFirst;
     var accountFilter = accounts.any((a) => a.id == account) ? account : null;
     var dates = range;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final presets = {
+      for (final period in AccountRecordRange.values)
+        if (period != AccountRecordRange.all)
+          period: DateTimeRange(start: period.startDate(today), end: today),
+    };
     var review = _reviewOnly;
     final result = await showModalBottomSheet<bool>(
       context: context,
@@ -124,8 +131,29 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         setSheet(() => oldestFirst = value ?? false),
                   ),
                   const SizedBox(height: 14),
+                  Text('Date range', style: K.label),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('All'),
+                        selected: dates == null,
+                        onSelected: (_) => setSheet(() => dates = null),
+                      ),
+                      for (final entry in presets.entries)
+                        ChoiceChip(
+                          label: Text(entry.key.label),
+                          selected: dates == entry.value,
+                          onSelected: (_) =>
+                              setSheet(() => dates = entry.value),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   PickerField(
-                    label: 'Date range',
+                    label: 'Custom range',
                     value: dates == null
                         ? 'All dates'
                         : '${dayMonth(dates!.start)} – ${dayMonth(dates!.end)}',

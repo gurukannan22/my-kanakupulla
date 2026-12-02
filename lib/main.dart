@@ -143,6 +143,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   final _visited = <int>{0};
   late final _tabMotion = AnimationController(vsync: this, value: 1);
   Animation<Offset> _tabOffset = const AlwaysStoppedAnimation(Offset.zero);
+  bool _quickAddOpen = false;
 
   @override
   void didChangeDependencies() {
@@ -160,6 +161,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     setState(() {
       _tab = i;
       _visited.add(i);
+      _quickAddOpen = false;
       _tabOffset = _reducedMotion
           ? const AlwaysStoppedAnimation(Offset.zero)
           : _tabMotion.drive(
@@ -183,6 +185,19 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     _ => const MoreScreen(),
   };
 
+  Widget _quickAction(String label, IconData icon, VoidCallback open) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: FilledButton.tonalIcon(
+          icon: Icon(icon, size: 20),
+          label: Text(label),
+          onPressed: () {
+            setState(() => _quickAddOpen = false);
+            open();
+          },
+        ),
+      );
+
   @override
   void dispose() {
     _tabMotion.dispose();
@@ -193,9 +208,14 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return PopScope(
-      canPop: _tab == 0,
+      canPop: _tab == 0 && !_quickAddOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _tab != 0) _go(0);
+        if (didPop) return;
+        if (_quickAddOpen) {
+          setState(() => _quickAddOpen = false);
+        } else if (_tab != 0) {
+          _go(0);
+        }
       },
       child: Scaffold(
         drawer: _WalletMenu(selected: _tab, onTab: _go),
@@ -224,37 +244,86 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
             const SizedBox(width: 8),
           ],
         ),
-        body: ClipRect(
-          child: SlideTransition(
-            key: const ValueKey('shell-tab-slide'),
-            position: _reducedMotion
-                ? const AlwaysStoppedAnimation(Offset.zero)
-                : _tabOffset,
-            child: IndexedStack(
-              index: _tab,
-              sizing: StackFit.expand,
-              children: [
-                for (var i = 0; i < 4; i++)
-                  if (_visited.contains(i))
-                    TickerMode(
-                      enabled: _tab == i,
-                      child: ExcludeFocus(
-                        excluding: _tab != i,
-                        child: RepaintBoundary(child: _bodyFor(i)),
-                      ),
-                    )
-                  else
-                    const SizedBox.shrink(),
-              ],
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipRect(
+              child: SlideTransition(
+                key: const ValueKey('shell-tab-slide'),
+                position: _reducedMotion
+                    ? const AlwaysStoppedAnimation(Offset.zero)
+                    : _tabOffset,
+                child: IndexedStack(
+                  index: _tab,
+                  sizing: StackFit.expand,
+                  children: [
+                    for (var i = 0; i < 4; i++)
+                      if (_visited.contains(i))
+                        TickerMode(
+                          enabled: _tab == i,
+                          child: ExcludeFocus(
+                            excluding: _tab != i,
+                            child: RepaintBoundary(child: _bodyFor(i)),
+                          ),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                  ],
+                ),
+              ),
             ),
-          ),
+            if (_quickAddOpen)
+              ModalBarrier(
+                color: Colors.black26,
+                dismissible: true,
+                semanticsLabel: 'Close quick actions',
+                onDismiss: () => setState(() => _quickAddOpen = false),
+              ),
+          ],
         ),
-        floatingActionButton: FloatingActionButton(
-          tooltip: 'Add transaction',
-          backgroundColor: K.button,
-          foregroundColor: Colors.white,
-          onPressed: () => showAddSheet(context),
-          child: const Icon(Icons.add_rounded),
+        onDrawerChanged: (open) {
+          if (open && _quickAddOpen) setState(() => _quickAddOpen = false);
+        },
+        floatingActionButton: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (_quickAddOpen) ...[
+              _quickAction('Templates', Icons.copy_outlined, () async {
+                final template = await chooseTransactionTemplate(context);
+                if (context.mounted && template != null) {
+                  await openTransactionComposer(context, template: template);
+                }
+              }),
+              if (!app.together)
+                _quickAction(
+                  'Transfer',
+                  Icons.swap_horiz_rounded,
+                  () => openTransactionComposer(context, transfer: true),
+                ),
+              _quickAction(
+                'New record',
+                Icons.edit_outlined,
+                () => openTransactionComposer(context),
+              ),
+              _quickAction(
+                'More add options',
+                Icons.more_horiz,
+                () => showAddSheet(context),
+              ),
+            ],
+            FloatingActionButton(
+              tooltip: _quickAddOpen
+                  ? 'Close quick actions'
+                  : 'Add transaction',
+              backgroundColor: K.button,
+              foregroundColor: Colors.white,
+              onPressed: () => setState(() => _quickAddOpen = !_quickAddOpen),
+              child: Icon(
+                _quickAddOpen ? Icons.close_rounded : Icons.add_rounded,
+              ),
+            ),
+          ],
         ),
       ),
     );

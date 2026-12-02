@@ -74,25 +74,7 @@ class TxRow extends StatelessWidget {
                             t.category.trim().toLowerCase() !=
                                 t.title.trim().toLowerCase())
                           Text(t.category, style: K.small),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              shared
-                                  ? Icons.group_outlined
-                                  : Icons.lock_outline,
-                              size: 11,
-                              color: K.muted,
-                            ),
-                            const SizedBox(width: 3),
-                            Flexible(
-                              child: Text(
-                                shared ? 'Shared' : 'Only you',
-                                style: K.small.copyWith(color: K.muted),
-                              ),
-                            ),
-                          ],
-                        ),
+                        if (shared) Text('Shared', style: K.small),
                       ],
                     ),
                   ],
@@ -227,11 +209,10 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
                     const Divider(),
                     DetailRow('Source', t.accountLabel),
                   ],
-                  const Divider(),
-                  DetailRow(
-                    'Visibility',
-                    shared ? 'You and partner · Shared' : 'Only you · Private',
-                  ),
+                  if (shared) ...[
+                    const Divider(),
+                    const DetailRow('Workspace', 'Together'),
+                  ],
                   if (split != null) ...[
                     const Divider(),
                     DetailRow('Paid by', split.paidByMe ? 'You' : 'Partner'),
@@ -501,6 +482,34 @@ class _GoalDetail extends StatelessWidget {
               goal.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
             ),
             label: Text(goal.paused ? 'Resume goal' : 'Pause goal'),
+          ),
+          TextButton.icon(
+            onPressed: () async {
+              final accepted = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Mark goal as reached?'),
+                  content: const Text(
+                    'The goal will move to Reached and keep its current saved amount.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      child: const Text('Mark reached'),
+                    ),
+                  ],
+                ),
+              );
+              if (context.mounted && accepted == true) {
+                app.markGoalReached(goal);
+              }
+            },
+            icon: const Icon(Icons.check_circle_outline),
+            label: const Text('Mark as reached'),
           ),
         ],
       ],

@@ -57,7 +57,7 @@ class PlannerScreen extends StatelessWidget {
       MaterialPageRoute(builder: (_) => PlanEditor(type, existing: item)),
     );
     return SubPage(
-      eyebrow: app.together ? 'Together' : 'Personal',
+      eyebrow: app.together ? 'Together' : null,
       title: planLabels[type]!,
       children: [
         if (type == PlanType.bill)

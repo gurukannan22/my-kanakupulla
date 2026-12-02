@@ -40,7 +40,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final transactions = app.transactions;
     return SubPage(
       title: 'Budgets',
-      subtitle: app.together ? 'Together' : 'Personal spending limits',
+      subtitle: app.together ? 'Together' : 'Spending limits',
       children: [
         Segmented<int>(
           options: periods,

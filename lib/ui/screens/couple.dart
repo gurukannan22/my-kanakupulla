@@ -22,14 +22,12 @@ class CoupleModeScreen extends StatelessWidget {
     return SubPage(
       eyebrow: 'Couple mode',
       title: switch (link.status) {
-        CoupleStatus.solo => 'Your money, your space.',
+        CoupleStatus.solo => 'Link with a partner',
         CoupleStatus.inviting => 'Share this code.',
         CoupleStatus.linked => 'Linked with ${link.partnerName}.',
       },
       subtitle: switch (link.status) {
-        CoupleStatus.solo =>
-          'Kanakupulla is personal by default. Couple mode is optional and '
-              'only starts when you both agree.',
+        CoupleStatus.solo => 'Set up a shared workspace with an invite code.',
         CoupleStatus.inviting =>
           'Ask your partner to open Couple mode and enter it. It works once '
               'and expires soon.',
@@ -64,15 +62,9 @@ class _HowItWorks extends StatelessWidget {
         subtitle: 'Then you both see a Together space',
       ),
       MenuRow(
-        icon: Icons.lock_outline,
-        tone: K.lilac,
-        title: '3. Personal stays personal',
-        subtitle: 'Only what you add to Together is shared',
-      ),
-      MenuRow(
         icon: Icons.logout_rounded,
         tone: K.peach,
-        title: '4. Leave any time',
+        title: '3. Leave any time',
         subtitle: 'Either of you can opt out, no approval needed',
       ),
     ],
@@ -274,11 +266,7 @@ class _Linked extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Leave couple mode?', style: K.h3),
-        content: Text(
-          'The Together space closes for both of you. Your personal records '
-          'stay exactly as they are.',
-          style: K.body,
-        ),
+        content: Text('Together will close for both partners.', style: K.body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -349,12 +337,6 @@ class _Linked extends StatelessWidget {
               icon: Icons.group_outlined,
               title: 'Together space',
               subtitle: 'Joint account, shared expenses and shared goals',
-            ),
-            const MenuRow(
-              icon: Icons.lock_outline,
-              tone: K.lilac,
-              title: 'Your personal space',
-              subtitle: 'Never shared. Their money. Their choice — and yours.',
             ),
             MenuRow(
               icon: Icons.handshake_outlined,

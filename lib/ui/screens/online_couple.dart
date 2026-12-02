@@ -167,9 +167,15 @@ class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
     );
   }
 
-  Future<List<Map<String,dynamic>>> pages(Future<List<Map<String,dynamic>>> Function(int,int) fetch) async{
-    final result=<Map<String,dynamic>>[];
-    while(mounted){final page=await fetch(result.length,result.length+199);result.addAll(page);if(page.length<200)break;}
+  Future<List<Map<String, dynamic>>> pages(
+    Future<List<Map<String, dynamic>>> Function(int, int) fetch,
+  ) async {
+    final result = <Map<String, dynamic>>[];
+    while (mounted) {
+      final page = await fetch(result.length, result.length + 199);
+      result.addAll(page);
+      if (page.length < 200) break;
+    }
     return result;
   }
 
@@ -420,7 +426,7 @@ class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
                 builder: (ctx) => AlertDialog(
                   title: const Text('Share monthly totals?'),
                   content: Text(
-                    '${monthYear(now)} income ${money(summary.incomePaise)} and spending ${money(summary.expensePaise)} will be visible to your partner. Individual records stay private.',
+                    '${monthYear(now)} income ${money(summary.incomePaise)} and spending ${money(summary.expensePaise)} will be shared with your partner as monthly totals.',
                   ),
                   actions: [
                     TextButton(

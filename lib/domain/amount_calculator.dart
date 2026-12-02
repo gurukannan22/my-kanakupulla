@@ -13,6 +13,14 @@ class AmountCalculator {
     return value != null && value > 0 ? value : null;
   }
 
+  void setAmount(int paise) {
+    press('AC');
+    if (paise <= 0 || paise > 99999999999) return;
+    final fraction = (paise % 100).toString().padLeft(2, '0');
+    input = '${paise ~/ 100}.$fraction';
+    _replace = true;
+  }
+
   int? _read() {
     if (input.isEmpty) return null;
     final parts = input.replaceFirst('-', '').split('.');

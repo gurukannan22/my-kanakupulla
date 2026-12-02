@@ -271,7 +271,8 @@ class Goal {
 
   double get progress =>
       targetPaise <= 0 ? 0 : (savedPaise / targetPaise).clamp(0, 1).toDouble();
-  bool get completed => targetPaise > 0 && savedPaise >= targetPaise;
+  bool get completed =>
+      reachedDate != null || (targetPaise > 0 && savedPaise >= targetPaise);
   int get remainingPaise => targetPaise <= 0
       ? 0
       : (targetPaise - savedPaise).clamp(0, targetPaise).toInt();

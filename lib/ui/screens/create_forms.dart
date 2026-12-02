@@ -98,22 +98,16 @@ class _SpacePicker extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   @override
   Widget build(BuildContext context) {
-    final partner = AppScope.of(context).link.partnerName ?? 'your partner';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 20),
-        Text('Where does it live?', style: K.label),
+        Text('Workspace', style: K.label),
         const SizedBox(height: 8),
         Segmented<bool>(
           options: const {false: 'Personal', true: 'Together'},
           value: together,
           onChanged: onChanged,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          together ? 'Visible to you and $partner.' : 'Only you can see it.',
-          style: K.small,
         ),
       ],
     );

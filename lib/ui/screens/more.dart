@@ -55,7 +55,7 @@ class MoreScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(app.profileName, style: K.h3),
-                    Text('Settings & privacy', style: K.small),
+                    Text('Settings', style: K.small),
                   ],
                 ),
               ),
@@ -131,7 +131,7 @@ class MoreScreen extends StatelessWidget {
                 tone: K.lilac,
                 title: 'Couple mode',
                 subtitle: switch (link.status) {
-                  CoupleStatus.solo => 'Off · Personal only',
+                  CoupleStatus.solo => 'Off',
                   CoupleStatus.inviting => 'Code waiting to be entered',
                   CoupleStatus.linked => 'Linked with ${link.partnerName}',
                 },
@@ -224,9 +224,6 @@ class AccountsScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                      subtitle: a.visibility == Visibility.shared
-                          ? 'Shared'
-                          : 'Only you',
                       value: MoneyLabel(
                         app.showBalance
                             ? money(accountBalance(a, tx))
@@ -258,8 +255,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return SubPage(
-      eyebrow: 'Settings',
-      title: 'Your privacy, your rules.',
+      title: 'Settings',
       children: [
         const AccountGroup(),
         ListTile(
@@ -293,26 +289,10 @@ class SettingsScreen extends StatelessWidget {
                 title: 'Couple mode',
                 subtitle: app.linked
                     ? 'Linked with ${app.link.partnerName}'
-                    : 'Off · Nothing is shared',
+                    : 'Off',
                 onTap: () => _push(context, const CoupleModeScreen()),
               ),
-              const MenuRow(
-                icon: Icons.lock_outline,
-                tone: K.blue,
-                title: 'New records are private',
-                subtitle: 'Personal records are never shared automatically',
-              ),
             ],
-          ),
-        const SizedBox(height: 22),
-        if (app.local)
-          const Notice(
-            'All records are stored in the database and cached in memory.',
-          )
-        else
-          const Notice(
-            'Your data is kept in memory on this device for now and resets '
-            'when the app restarts. Saving between launches is coming next.',
           ),
       ],
     );

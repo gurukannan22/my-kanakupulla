@@ -53,7 +53,7 @@ class _DeviceSessionState extends State<DeviceSession>
     lockError = null;
     try {
       final ok = await LocalAuthentication().authenticate(
-        localizedReason: "Open your private book",
+        localizedReason: "Unlock Kanakupulla",
       );
       if (mounted && ok) {
         setState(() {
@@ -263,7 +263,7 @@ class _DeviceSessionState extends State<DeviceSession>
                       Text(
                         writeFailed
                             ? 'Your latest change could not be saved.'
-                            : 'Your private records could not be opened.',
+                            : 'Your records could not be opened.',
                       ),
                       TextButton(
                         onPressed: writeFailed ? save : load,

@@ -126,6 +126,27 @@ void main() {
     await _capture(tester, 'account-detail-320-200');
   });
 
+  testWidgets('Home tabs, Records shortcut and card controls are reachable', (
+    tester,
+  ) async {
+    final app = _fixture();
+    await _screen(tester, FinanceApp(controller: app), scale: 1);
+    await _capture(tester, 'home-dashboard-320-100');
+    await _tap(tester, find.text('Budgets & goals'));
+    expect(find.text('Spending limits'), findsOneWidget);
+    await _tap(tester, find.text('Accounts'));
+    await _tap(tester, find.text('Manage dashboard cards'));
+    final cardSwitch = find.widgetWithText(
+      SwitchListTile,
+      'Recent transactions',
+    );
+    await _tap(tester, cardSwitch);
+    expect(app.hiddenSections, contains('Recent transactions'));
+    await _tap(tester, find.text('Done'));
+    await _tap(tester, find.text('Records'), scrollBack: true);
+    expect(find.text('Activity'), findsOneWidget);
+  });
+
   testWidgets('balance adjustment is actionable with keyboard and large text', (
     tester,
   ) async {
@@ -217,7 +238,7 @@ void main() {
     await _screen(tester, FinanceApp(controller: _fixture(), auth: FakeAuth()));
     await _capture(tester, 'onboarding-320-200');
     await _tap(tester, find.text('Continue without an account'));
-    expect(find.text('Overview'), findsWidgets);
+    expect(find.text('Budgets & goals'), findsWidgets);
   });
 
   testWidgets(

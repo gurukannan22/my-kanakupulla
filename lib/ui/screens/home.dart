@@ -35,14 +35,6 @@ class WorkspaceSwitch extends StatelessWidget {
           value: app.workspace,
           onChanged: app.setWorkspace,
         ),
-        if (app.together) ...[
-          const SizedBox(height: 10),
-          const Notice(
-            'Together shows shared accounts and shared expenses only. '
-            'Personal finances stay private to each of you.',
-            icon: Icons.group_outlined,
-          ),
-        ],
         const SizedBox(height: 18),
       ],
     );
@@ -67,223 +59,342 @@ class _HomeScreenState extends State<HomeScreen> {
     final tx = app.transactions;
     final goals = app.goals.where((g) => g.active).take(2).toList();
     final review = app.together ? 0 : app.pendingReviewCount;
-    return RefreshIndicator(
-      onRefresh: () async {
-        app.recordDueBills(DateTime.now());
-        final sync = SyncScope.of(context);
-        if (sync != null && sync.enabled && !sync.busy) {
-          await sync.sync();
-        }
-      },
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 92),
-        children: [
-          PageHeading(
-            title: 'Overview',
-            subtitle: app.together ? 'Together' : null,
-          ),
-          const SizedBox(height: 14),
-          if (app.local && (AuthScope.maybeOf(context)?.signedIn ?? false))
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                icon: const Icon(Icons.group_outlined),
-                label: const Text('Together'),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const OnlineCoupleScreen()),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+          child: MediaQuery.textScalerOf(context).scale(14) > 19
+              ? ChipRow(
+                  options: const ['Accounts', 'Budgets & goals'],
+                  selected: _planning ? 'Budgets & goals' : 'Accounts',
+                  onSelected: (value) =>
+                      setState(() => _planning = value == 'Budgets & goals'),
+                )
+              : Segmented<bool>(
+                  options: const {false: 'Accounts', true: 'Budgets & goals'},
+                  value: _planning,
+                  onChanged: (value) => setState(() => _planning = value),
                 ),
-              ),
-            ),
-          const WorkspaceSwitch(),
-          Segmented<bool>(
-            options: const {false: 'Accounts', true: 'Budgets & goals'},
-            value: _planning,
-            onChanged: (value) => setState(() => _planning = value),
-          ),
-          const SizedBox(height: 18),
-          if (_planning) ...[
-            SectionTitle(
-              'Spending limits',
-              action: 'Open budgets',
-              onAction: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const BudgetsScreen()),
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (app.budgets.isEmpty)
-              KCard(
-                child: Text(
-                  'Set a limit for a category or your overall spending.',
-                  style: K.body,
-                ),
-              )
-            else
-              KCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    for (final (i, budget) in app.budgets.take(3).indexed) ...[
-                      if (i > 0) const Divider(),
-                      Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: AdaptivePair(
-                          primary: Text(budget.title, style: K.bodyStrong),
-                          secondary: Text(
-                            app.showBalance
-                                ? '${money(budgetSpent(budget, tx, app.month))} of ${money(budget.limitPaise)}'
-                                : 'Amounts hidden',
-                            style: K.label,
-                          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () async {
+              app.recordDueBills(DateTime.now());
+              final sync = SyncScope.of(context);
+              if (sync != null && sync.enabled && !sync.busy) {
+                await sync.sync();
+              }
+            },
+            child: ListView(
+              key: PageStorageKey(_planning),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 92),
+              children: [
+                if (app.local &&
+                    (AuthScope.maybeOf(context)?.signedIn ?? false))
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.group_outlined),
+                      label: const Text('Together'),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const OnlineCoupleScreen(),
                         ),
                       ),
-                    ],
-                  ],
-                ),
-              ),
-            const SizedBox(height: 20),
-            SectionTitle(
-              'Savings goals',
-              action: 'All goals',
-              onAction: () => widget.onTab(2),
-            ),
-            const SizedBox(height: 8),
-            if (goals.isEmpty)
-              EmptyState(
-                title: 'No active goals',
-                message: 'Set a target and track your progress.',
-                actionLabel: 'Create goal',
-                onAction: () => openAddGoal(context),
-              )
-            else
-              for (final (i, goal) in goals.indexed) ...[
-                GoalCard(goal, toneIndex: i),
-                const SizedBox(height: 10),
-              ],
-          ] else ...[
-            const _WalletAccountsGrid(),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                ActionChip(
-                  avatar: const Icon(Icons.receipt_long_outlined, size: 18),
-                  label: const Text('Transactions'),
-                  onPressed: () => widget.onTab(1),
-                ),
-                ActionChip(
-                  avatar: const Icon(Icons.handshake_outlined, size: 18),
-                  label: const Text('Debts'),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const DebtsScreen(),
                     ),
                   ),
-                ),
-                ActionChip(
-                  avatar: const Icon(Icons.shopping_bag_outlined, size: 18),
-                  label: const Text('Shopping list'),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const PlannerScreen(PlanType.shopping),
+                const WorkspaceSwitch(),
+                if (_planning) ...[
+                  SectionTitle(
+                    'Spending limits',
+                    action: 'Open budgets',
+                    onAction: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const BudgetsScreen(),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            if (review > 0) ...[
-              const SizedBox(height: 14),
-              KCard(
-                color: const Color(0xffeef2e7),
-                borderColor: const Color(0xffe2e8d8),
-                radius: 11,
-                padding: const EdgeInsets.all(14),
-                onTap: () => Navigator.of(
-                  context,
-                ).push(MaterialPageRoute(builder: (_) => const ReviewScreen())),
-                child: Row(
-                  children: [
-                    const IconSquare(
-                      Icons.mark_email_unread_outlined,
-                      tone: Tone(Color(0xffe0e8d4), Color(0xff7a9265)),
-                      size: 36,
-                      radius: 9,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
+                  const SizedBox(height: 8),
+                  if (app.budgets.isEmpty)
+                    KCard(
+                      child: Text(
+                        'Set a limit for a category or your overall spending.',
+                        style: K.body,
+                      ),
+                    )
+                  else
+                    KCard(
+                      padding: EdgeInsets.zero,
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            review == 1
-                                ? '1 transaction needs a look'
-                                : '$review transactions need a look',
-                            style: K.title,
+                          for (final (i, budget)
+                              in app.budgets.take(3).indexed) ...[
+                            if (i > 0) const Divider(),
+                            Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: AdaptivePair(
+                                primary: Text(
+                                  budget.title,
+                                  style: K.bodyStrong,
+                                ),
+                                secondary: Text(
+                                  app.showBalance
+                                      ? '${money(budgetSpent(budget, tx, app.month))} of ${money(budget.limitPaise)}'
+                                      : 'Amounts hidden',
+                                  style: K.label,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 20),
+                  SectionTitle(
+                    'Savings goals',
+                    action: 'All goals',
+                    onAction: () => widget.onTab(2),
+                  ),
+                  const SizedBox(height: 8),
+                  if (goals.isEmpty)
+                    EmptyState(
+                      title: 'No active goals',
+                      message: 'Set a target and track your progress.',
+                      actionLabel: 'Create goal',
+                      onAction: () => openAddGoal(context),
+                    )
+                  else
+                    for (final (i, goal) in goals.indexed) ...[
+                      GoalCard(goal, toneIndex: i),
+                      const SizedBox(height: 10),
+                    ],
+                ] else ...[
+                  const _WalletAccountsGrid(),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                      label: const Text('Records'),
+                      onPressed: () => widget.onTab(1),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Divider(),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _shortcut(
+                          context,
+                          'Debts',
+                          Icons.handshake_outlined,
+                          const DebtsScreen(),
+                        ),
+                        _shortcut(
+                          context,
+                          'Spending',
+                          Icons.pie_chart_outline_rounded,
+                          const SubPage(
+                            title: 'Spending breakdown',
+                            children: [SpendingCard()],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Detected from SMS. Nothing counts until you confirm.',
-                            style: K.small,
+                        ),
+                        _shortcut(
+                          context,
+                          'Shopping list',
+                          Icons.shopping_bag_outlined,
+                          const PlannerScreen(PlanType.shopping),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  KCard(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: const IconSquare(
+                        Icons.verified_user_outlined,
+                        tone: K.blue,
+                      ),
+                      title: const Text('Warranties'),
+                      subtitle: const Text(
+                        'Track cover and expiry dates for purchases.',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              const PlannerScreen(PlanType.warranty),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (review > 0) ...[
+                    const SizedBox(height: 14),
+                    KCard(
+                      color: const Color(0xffeef2e7),
+                      borderColor: const Color(0xffe2e8d8),
+                      radius: 11,
+                      padding: const EdgeInsets.all(14),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const ReviewScreen()),
+                      ),
+                      child: Row(
+                        children: [
+                          const IconSquare(
+                            Icons.mark_email_unread_outlined,
+                            tone: Tone(Color(0xffe0e8d4), Color(0xff7a9265)),
+                            size: 36,
+                            radius: 9,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  review == 1
+                                      ? '1 transaction needs a look'
+                                      : '$review transactions need a look',
+                                  style: K.title,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Detected from SMS. Nothing counts until you confirm.',
+                                  style: K.small,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: Color(0xffa4ae9a),
                           ),
                         ],
                       ),
                     ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: Color(0xffa4ae9a),
+                  ],
+                  if (!app.hiddenSections.contains('Spending breakdown')) ...[
+                    const SizedBox(height: 16),
+                    const SectionTitle(
+                      'Spending breakdown',
+                      subtitle: 'This month',
+                    ),
+                    const SizedBox(height: 8),
+                    const SpendingCard(),
+                  ],
+                  if (!app.hiddenSections.contains('Recent transactions')) ...[
+                    const SizedBox(height: 16),
+                    KCard(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                            child: SectionTitle(
+                              'Recent transactions',
+                              action: 'View all',
+                              onAction: () => widget.onTab(1),
+                            ),
+                          ),
+                          for (final t in tx.take(5)) TxRow(t),
+                          if (tx.isEmpty)
+                            TextButton.icon(
+                              onPressed: widget.onAdd,
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('Add a transaction'),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 22),
-            SectionTitle(
-              'Recent transactions',
-              action: 'View all',
-              onAction: () => widget.onTab(1),
-            ),
-            const SizedBox(height: 14),
-            KCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final t in tx.take(5)) TxRow(t),
-                  TextButton.icon(
-                    onPressed: widget.onAdd,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add a transaction'),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size.fromHeight(50),
-                      shape: const RoundedRectangleBorder(),
+                  if (!app.hiddenSections.contains('Net worth')) ...[
+                    const SizedBox(height: 16),
+                    const NetWorthCard(),
+                  ],
+                  if (!app.hiddenSections.contains('Upcoming planned payments'))
+                    _UpcomingBillsCard(),
+                  if (!app.hiddenSections.contains('Monthly summary')) ...[
+                    const SizedBox(height: 16),
+                    const MonthCard(),
+                  ],
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    icon: const Icon(
+                      Icons.dashboard_customize_outlined,
+                      size: 18,
                     ),
+                    label: const Text('Manage dashboard cards'),
+                    onPressed: () => _manageCards(context),
                   ),
                 ],
-              ),
+                const SizedBox(height: 28),
+                const DemoFooter(),
+              ],
             ),
-            if (!app.hiddenSections.contains('Spending breakdown')) ...[
-              const SizedBox(height: 22),
-              const SectionTitle('Spending breakdown', subtitle: 'This month'),
-              const SizedBox(height: 8),
-              const SpendingCard(),
-            ],
-            if (!app.hiddenSections.contains('Net worth')) ...[
-              const SizedBox(height: 16),
-              const NetWorthCard(),
-            ],
-            if (!app.hiddenSections.contains('Monthly summary')) ...[
-              const SizedBox(height: 16),
-              const MonthCard(),
-            ],
-            _UpcomingBillsCard(),
-          ],
-          const SizedBox(height: 28),
-          const DemoFooter(),
-        ],
-      ),
+          ),
+        ),
+      ],
     );
   }
+
+  Widget _shortcut(
+    BuildContext context,
+    String label,
+    IconData icon,
+    Widget page,
+  ) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ActionChip(
+      avatar: Icon(icon, size: 18),
+      label: Text(label),
+      onPressed: () =>
+          Navigator.of(context)
+              .push(MaterialPageRoute<void>(builder: (_) => page)),
+    ),
+  );
+
+  Future<void> _manageCards(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (context) {
+      final app = AppScope.of(context);
+      return SafeArea(
+        top: false,
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [
+            ListTile(title: Text('Dashboard cards', style: K.h2)),
+            for (final card in const [
+              'Spending breakdown',
+              'Recent transactions',
+              'Net worth',
+              'Upcoming planned payments',
+              'Monthly summary',
+            ])
+              SwitchListTile(
+                title: Text(card),
+                value: !app.hiddenSections.contains(card),
+                onChanged: (visible) => app.setHidden(card, !visible),
+              ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class NetWorthCard extends StatelessWidget {
@@ -913,7 +1024,7 @@ class _WalletAccountsGrid extends StatelessWidget {
           builder: (context, constraints) {
             const gap = 8.0;
             final scaler = MediaQuery.textScalerOf(context);
-            final minWidth = (scaler.scale(12) * 7 + 16).clamp(99.0, 160.0);
+            final minWidth = (scaler.scale(12) * 6 + 14).clamp(86.0, 160.0);
             final columns = ((constraints.maxWidth + gap) / (minWidth + gap))
                 .floor()
                 .clamp(1, 3);
@@ -1013,19 +1124,40 @@ class _AccountTile extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconSquare(
-            icon,
-            size: 28,
-            radius: 8,
-            tone: balance == null ? K.sage : Tone(background, foreground),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: K.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
+          if (MediaQuery.textScalerOf(context).scale(14) > 19) ...[
+            IconSquare(
+              icon,
+              size: 26,
+              radius: 8,
+              tone: balance == null ? K.sage : Tone(background, foreground),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: K.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ] else
+            Row(
+              children: [
+                IconSquare(
+                  icon,
+                  size: 26,
+                  radius: 8,
+                  tone: balance == null ? K.sage : Tone(background, foreground),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: K.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
           if (balance case final amount?) ...[
             const SizedBox(height: 4),
             MoneyLabel(amount, style: K.amount),
