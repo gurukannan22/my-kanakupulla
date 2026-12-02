@@ -11,6 +11,7 @@ import 'package:finance_app/ui/screens/planner.dart';
 import 'package:finance_app/ui/screens/record_editor.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -185,11 +186,35 @@ void main() {
     await _page(tester, app, const DebtsScreen());
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), 'Test partner');
-    await tester.enterText(find.byType(TextFormField).at(1), '60');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('I Lent'));
+    await tester.pumpAndSettle();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('flutter_contacts'),
+      (call) async => call.method == 'permissions.request' ? 'denied' : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flutter_contacts'),
+        null,
+      ),
+    );
+    await tester.tap(find.text('No, skip'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Contacts access is off. Type the name instead.'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextField).first, 'Test partner');
+    await tester.tap(find.text('Amount in INR'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('6'));
+    await tester.tap(find.text('0').last);
+    await tester.tap(find.text('Insert'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save'));
     await tester.pumpAndSettle();
     expect(app.debts.single.amountPaise, 6000);
+    expect(app.debts.single.person, 'Test partner');
     await tester.tap(find.text('Record repayment'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).last, '20');
@@ -198,7 +223,9 @@ void main() {
     expect(app.debts.single.repaidPaise, 2000);
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.text('I Borrowed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(app.debts, hasLength(1));
     expect(tester.takeException(), isNull);
@@ -218,7 +245,10 @@ void main() {
       find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
       200,
       scrollable: find
-          .descendant(of: find.byType(Drawer), matching: find.byType(Scrollable))
+          .descendant(
+            of: find.byType(Drawer),
+            matching: find.byType(Scrollable),
+          )
           .first,
     );
     await tester.tap(
@@ -229,7 +259,7 @@ void main() {
 
     final routes = <(String, String)>[
       ('Accounts', 'Accounts'),
-      ('Budgets', 'Status as of'),
+      ('Budgets', 'Budgets'),
       ('Bills & subscriptions', 'Bills & subscriptions'),
       ('SMS review', 'Review bank messages'),
       ('Import bank statement', 'Review a statement'),

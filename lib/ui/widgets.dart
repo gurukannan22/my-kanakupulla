@@ -120,12 +120,14 @@ PreferredSizeWidget glassAppBar({
 }) => AppBar(
   backgroundColor: K.canvas,
   surfaceTintColor: Colors.transparent,
-  systemOverlayStyle: SystemUiOverlayStyle.dark,
+  systemOverlayStyle: K.light
+      ? SystemUiOverlayStyle.dark
+      : SystemUiOverlayStyle.light,
   titleSpacing: titleSpacing,
   title: title,
   actions: actions,
   bottom: bottom,
-  flexibleSpace: const DecoratedBox(
+  flexibleSpace: DecoratedBox(
     decoration: BoxDecoration(
       color: K.canvas,
       border: Border(bottom: BorderSide(color: K.divider, width: .5)),
@@ -139,14 +141,14 @@ class LiquidGlass extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(K.pad),
-    this.color = K.surface,
-    this.borderColor = K.border,
+    this.color,
+    this.borderColor,
     this.radius = K.radius,
     this.onTap,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color color, borderColor;
+  final Color? color, borderColor;
   final double radius;
   final VoidCallback? onTap;
 
@@ -156,14 +158,14 @@ class LiquidGlass extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
       side: BorderSide(
-        color: highContrast ? K.muted : borderColor,
+        color: highContrast ? K.muted : (borderColor ?? K.border),
         width: highContrast ? 1.25 : .65,
       ),
     );
     return GlassPress(
       onTap: onTap,
       child: Material(
-        color: color,
+        color: color ?? K.surface,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: Padding(padding: padding, child: child),
@@ -178,20 +180,21 @@ class KCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(K.pad),
-    this.color = K.surface,
+    this.color,
     this.borderColor = Colors.transparent,
     this.radius = K.radius,
     this.onTap,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color color, borderColor;
+  final Color? color;
+  final Color borderColor;
   final double radius;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Material(
-    color: color,
+    color: color ?? K.surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
       side: BorderSide(color: borderColor),
@@ -278,7 +281,7 @@ class PageHeading extends StatelessWidget {
               text: dot ? title.substring(0, title.length - 1) : title,
               children: [
                 if (dot)
-                  const TextSpan(
+                  TextSpan(
                     text: '.',
                     style: TextStyle(color: K.accentDot),
                   ),
@@ -385,12 +388,13 @@ class IconSquare extends StatelessWidget {
   const IconSquare(
     this.icon, {
     super.key,
-    this.tone = K.sage,
+    this.tone,
     this.size = 36,
     this.radius = 10,
   });
   final IconData icon;
-  final Tone tone;
+  final Tone? tone;
+  Tone get _tone => tone ?? K.sage;
   final double size, radius;
 
   @override
@@ -401,7 +405,10 @@ class IconSquare extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [tone.bg, Color.lerp(tone.bg, Colors.white, 0.35) ?? tone.bg],
+        colors: [
+          _tone.bg,
+          Color.lerp(_tone.bg, Colors.white, 0.35) ?? _tone.bg,
+        ],
       ),
       borderRadius: BorderRadius.circular(radius + 2),
       border: Border.all(
@@ -409,22 +416,23 @@ class IconSquare extends StatelessWidget {
         width: 0.9,
       ),
     ),
-    child: Icon(icon, size: size * .5, color: tone.fg),
+    child: Icon(icon, size: size * .5, color: _tone.fg),
   );
 }
 
 /// Small pill-shaped Liquid Glass status badge.
 class KBadge extends StatelessWidget {
-  const KBadge(this.text, {super.key, this.tone = K.badgeGreen, this.icon});
+  const KBadge(this.text, {super.key, this.tone, this.icon});
   final String text;
-  final Tone tone;
+  final Tone? tone;
+  Tone get _tone => tone ?? K.badgeGreen;
   final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
     decoration: BoxDecoration(
-      color: tone.bg.withValues(alpha: 0.9),
+      color: _tone.bg.withValues(alpha: 0.9),
       borderRadius: BorderRadius.circular(99),
       border: Border.all(
         color: Colors.white.withValues(alpha: 0.75),
@@ -435,7 +443,7 @@ class KBadge extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 11, color: tone.fg),
+          Icon(icon, size: 11, color: _tone.fg),
           const SizedBox(width: 4),
         ],
         Flexible(
@@ -444,7 +452,7 @@ class KBadge extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: tone.fg,
+              color: _tone.fg,
             ),
           ),
         ),
@@ -454,14 +462,10 @@ class KBadge extends StatelessWidget {
 }
 
 class KProgress extends StatelessWidget {
-  const KProgress(
-    this.value, {
-    super.key,
-    this.track = const Color(0xff3a3a3a),
-    this.fill = K.positive,
-  });
+  const KProgress(this.value, {super.key, this.track, this.fill});
   final double value;
-  final Color track, fill;
+  final Color? track;
+  final Color? fill;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
@@ -469,8 +473,8 @@ class KProgress extends StatelessWidget {
     child: LinearProgressIndicator(
       value: value,
       minHeight: 5,
-      backgroundColor: track,
-      valueColor: AlwaysStoppedAnimation(fill),
+      backgroundColor: track ?? K.track,
+      valueColor: AlwaysStoppedAnimation(fill ?? K.positive),
       semanticsValue: '${(value * 100).round()}%',
     ),
   );
@@ -481,29 +485,30 @@ class Notice extends StatelessWidget {
   const Notice(
     this.text, {
     super.key,
-    this.tone = K.notice,
+    this.tone,
     this.icon = Icons.info_outline_rounded,
   });
   final String text;
-  final Tone tone;
+  final Tone? tone;
+  Tone get _tone => tone ?? K.notice;
   final IconData icon;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
     decoration: BoxDecoration(
-      color: tone.bg,
+      color: _tone.bg,
       borderRadius: BorderRadius.circular(9),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 17, color: tone.fg),
+        Icon(icon, size: 17, color: _tone.fg),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             text,
-            style: TextStyle(fontSize: 12.5, height: 1.45, color: tone.fg),
+            style: TextStyle(fontSize: 12.5, height: 1.45, color: _tone.fg),
           ),
         ),
       ],
@@ -595,7 +600,7 @@ class _SegmentedState<T> extends State<Segmented<T>>
             child: IgnorePointer(
               child: AnimatedBuilder(
                 animation: _position,
-                child: const DecoratedBox(
+                child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: K.surface,
                     borderRadius: BorderRadius.all(Radius.circular(11)),
@@ -702,7 +707,9 @@ class ChipRow extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 15),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: o == selected ? const Color(0xff3a3a3a) : K.soft,
+                    color: o == selected
+                        ? K.pick(const Color(0xff3a3a3a), K.navy)
+                        : K.soft,
                     borderRadius: BorderRadius.circular(99),
                     border: Border.all(
                       color: o == selected ? K.button : K.border,
@@ -835,7 +842,8 @@ class MenuRow extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.tone = K.sage,
+    this.tone,
+    this.color,
     this.trailing,
     this.value,
     this.onTap,
@@ -843,7 +851,11 @@ class MenuRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
-  final Tone tone;
+  final Tone? tone;
+  Tone get _tone => tone ?? K.sage;
+
+  /// Solid fill for the icon tile; defaults to a deepened tone colour.
+  final Color? color;
   final Widget? trailing, value;
   final VoidCallback? onTap;
 
@@ -865,7 +877,15 @@ class MenuRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(
         children: [
-          IconSquare(icon, tone: tone, size: 34, radius: 9),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: color ?? Color.lerp(_tone.fg, Colors.black, 0.28),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 19, color: Colors.white),
+          ),
           const SizedBox(width: 13),
           Expanded(
             child: value == null
@@ -875,7 +895,7 @@ class MenuRow extends StatelessWidget {
           trailing ??
               (onTap == null
                   ? const SizedBox()
-                  : const Icon(Icons.chevron_right_rounded, color: K.faint)),
+                  : Icon(Icons.chevron_right_rounded, color: K.faint)),
         ],
       ),
     ),
@@ -993,6 +1013,8 @@ IconData categoryIcon(String category) => switch (category) {
   'Subscriptions' => Icons.subscriptions_outlined,
   'Card repayment' => Icons.swap_horiz_rounded,
   'Home' => Icons.cleaning_services_outlined,
+  'Debt' => Icons.handshake_outlined,
+  'Debt repayment' => Icons.payments_outlined,
   _ => Icons.receipt_long_outlined,
 };
 
@@ -1004,6 +1026,8 @@ Tone categoryTone(String category) => switch (category) {
   'Subscriptions' => K.lilac,
   'Card repayment' => K.blue,
   'Home' => K.lilac,
+  'Debt' => K.peach,
+  'Debt repayment' => K.sage,
   _ => K.sage,
 };
 

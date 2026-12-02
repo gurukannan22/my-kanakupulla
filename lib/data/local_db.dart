@@ -301,6 +301,7 @@ class LocalDatabase {
 
     app.hydrateFromDb(
       visible: meta['visible'] != 'false',
+      theme: meta['theme'],
       lock: meta['lock'] == 'true',
       smsEnabled: meta['autoSms'] == 'true',
       hidden: hidden,
@@ -376,6 +377,7 @@ class LocalDatabase {
   ) {
     final metaRows = <Map<String, Object?>>[
       {'key': 'visible', 'value': app.showBalance.toString()},
+      {'key': 'theme', 'value': app.appearance},
       {'key': 'lock', 'value': app.lockEnabled.toString()},
       {'key': 'autoSms', 'value': app.autoSms.toString()},
       {'key': 'profile_name', 'value': app.profileName},

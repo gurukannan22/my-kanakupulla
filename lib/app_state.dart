@@ -516,8 +516,10 @@ class AppController extends ChangeNotifier {
     required Iterable<Debt> loadedDebts,
     required Map<String, String> loadedMatched,
     required Iterable<Map<String, dynamic>> loadedHistory,
+    String? theme,
   }) {
     showBalance = visible;
+    if (theme != null) appearance = normalizeAppearance(theme);
     lockEnabled = lock;
     autoSms = smsEnabled;
     hiddenSections = {...hidden};
@@ -559,6 +561,7 @@ class AppController extends ChangeNotifier {
       ..clear()
       ..addAll(restored.history);
     showBalance = restored.showBalance;
+    appearance = restored.appearance;
     autoSms = restored.autoSms;
     hiddenSections = {...restored.hiddenSections};
     _notifyDurable();
@@ -567,6 +570,18 @@ class AppController extends ChangeNotifier {
   final DemoPairingService pairing;
   String _workspace = 'me';
   bool showBalance = true;
+
+  /// Colour scheme choice: 'system' follows the phone, or 'light' / 'dark'.
+  String appearance = 'system';
+  static String normalizeAppearance(Object? value) =>
+      value == 'light' || value == 'dark' ? value as String : 'system';
+  void setAppearance(String value) {
+    final next = normalizeAppearance(value);
+    if (next == appearance) return;
+    appearance = next;
+    _notifyDurable();
+  }
+
   final List<Budget> _budgets = [];
   List<Budget> budgetsFor(String space) =>
       List.unmodifiable(_budgets.where((b) => b.workspaceId == space));
@@ -668,7 +683,7 @@ class AppController extends ChangeNotifier {
       final isLent = debt.kind == DebtKind.lent;
       addTransaction(
         LedgerTransaction(
-          id: 'debt-repay-${DateTime.now().microsecondsSinceEpoch}',
+          id: 'debt-repay-${debt.id}-${DateTime.now().microsecondsSinceEpoch}',
           workspaceId: debt.workspaceId,
           title: isLent
               ? 'Repaid by ${debt.person}'
@@ -700,6 +715,44 @@ class AppController extends ChangeNotifier {
       closedDate: DateTime.now(),
     );
     _notifyDurable();
+  }
+
+  /// Moves a repaid or forgiven debt back to the active list.
+  void reopenDebt(Debt debt) {
+    final idx = _debts.indexWhere(
+      (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
+    );
+    if (idx < 0 || !debt.isClosed) return;
+    _debts[idx] = Debt(
+      id: debt.id,
+      workspaceId: debt.workspaceId,
+      kind: debt.kind,
+      person: debt.person,
+      amountPaise: debt.amountPaise,
+      repaidPaise: debt.repaidPaise,
+      date: debt.date,
+      dueDate: debt.dueDate,
+      note: debt.note,
+      accountId: debt.accountId,
+    );
+    _notifyDurable();
+  }
+
+  /// Records that belong to a debt: the record it was made from (or the
+  /// one posted when it was added) and every repayment posted against it.
+  List<LedgerTransaction> recordsForDebt(Debt debt) {
+    final legacyRepay = RegExp(r'^debt-repay-\d+$');
+    final repaidTitle = debt.kind == DebtKind.lent
+        ? 'Repaid by ${debt.person}'
+        : 'Repaid to ${debt.person}';
+    final source = debt.id.startsWith('rec-') ? debt.id.substring(4) : null;
+    return repo.transactionsFor(debt.workspaceId).where((t) {
+      if (t.id == 'debt-${debt.id}' || t.id == source) return true;
+      if (t.id.startsWith('debt-repay-${debt.id}-')) return true;
+      return legacyRepay.hasMatch(t.id) &&
+          t.category == 'Debt repayment' &&
+          t.title == repaidTitle;
+    }).toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 
   void deleteDebt(Debt debt) {

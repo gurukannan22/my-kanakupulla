@@ -59,7 +59,7 @@ class MoreScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: K.faint),
+              Icon(Icons.chevron_right_rounded, color: K.faint),
             ],
           ),
         ),
@@ -69,11 +69,13 @@ class MoreScreen extends StatelessWidget {
           children: [
             MenuRow(
               icon: Icons.account_balance_outlined,
+              color: const Color(0xff4a7fd4),
               title: 'Accounts',
               onTap: () => _push(context, const AccountsScreen()),
             ),
             MenuRow(
               icon: Icons.pie_chart_outline,
+              color: const Color(0xffe8833a),
               title: 'Budgets',
               subtitle: 'Monthly, quarterly and annual limits',
               onTap: () => _push(context, const BudgetsScreen()),
@@ -81,6 +83,7 @@ class MoreScreen extends StatelessWidget {
             MenuRow(
               icon: Icons.event_repeat_outlined,
               tone: K.blue,
+              color: const Color(0xff8e6bd8),
               title: 'Bills & subscriptions',
               subtitle: 'Recurring bills and transfers',
               onTap: () => _push(context, const PlannerScreen(PlanType.bill)),
@@ -94,6 +97,7 @@ class MoreScreen extends StatelessWidget {
             MenuRow(
               icon: Icons.mark_email_unread_outlined,
               tone: K.sand,
+              color: const Color(0xffd4a23a),
               title: 'SMS review',
               subtitle: app.pendingReviewCount == 0
                   ? 'All caught up'
@@ -103,6 +107,7 @@ class MoreScreen extends StatelessWidget {
             MenuRow(
               icon: Icons.description_outlined,
               tone: K.peach,
+              color: const Color(0xff2f9e9a),
               title: 'Import bank statement',
               subtitle: 'Review transactions before adding them',
               onTap: () => _push(context, const StatementReviewScreen()),
@@ -116,6 +121,7 @@ class MoreScreen extends StatelessWidget {
             children: [
               MenuRow(
                 icon: Icons.group_outlined,
+                color: const Color(0xffd9577f),
                 title: 'Couple mode',
                 subtitle: 'Invite a partner and manage shared expenses',
                 onTap: () => _push(context, const OnlineCoupleScreen()),
@@ -129,6 +135,7 @@ class MoreScreen extends StatelessWidget {
               MenuRow(
                 icon: Icons.favorite_border_rounded,
                 tone: K.lilac,
+                color: const Color(0xffd9577f),
                 title: 'Couple mode',
                 subtitle: switch (link.status) {
                   CoupleStatus.solo => 'Off',
@@ -141,6 +148,7 @@ class MoreScreen extends StatelessWidget {
                 MenuRow(
                   icon: Icons.handshake_outlined,
                   tone: K.peach,
+                  color: const Color(0xffe8833a),
                   title: 'Shared expenses',
                   subtitle: 'Who paid, who owes',
                   onTap: () => _push(context, const SharedExpensesScreen()),
@@ -153,12 +161,14 @@ class MoreScreen extends StatelessWidget {
           children: [
             MenuRow(
               icon: Icons.handshake_outlined,
+              color: const Color(0xff3fa66a),
               title: 'Debts',
               subtitle: 'Track what you lent and borrowed',
               onTap: () => _push(context, const DebtsScreen()),
             ),
             MenuRow(
               icon: Icons.bar_chart,
+              color: const Color(0xff4a7fd4),
               title: 'Reports',
               subtitle: 'Monthly cash flow and categories',
               onTap: () => _push(context, const ReportsScreen()),
@@ -168,6 +178,7 @@ class MoreScreen extends StatelessWidget {
             ))
               MenuRow(
                 icon: planIcons[e.key]!,
+                color: _planColors[e.key],
                 title: e.value,
                 onTap: () => _push(context, PlannerScreen(e.key)),
               ),
@@ -268,6 +279,13 @@ class SettingsScreen extends StatelessWidget {
           title: 'Display',
           children: [
             MenuRow(
+              icon: Icons.contrast_rounded,
+              title: 'Appearance',
+              subtitle: appearanceLabel(app.appearance),
+              color: const Color(0xff7e57c2),
+              onTap: () => showAppearancePicker(context, app),
+            ),
+            MenuRow(
               icon: Icons.visibility_off_outlined,
               title: 'Hide balances',
               subtitle: 'Mask amounts on the dashboard',
@@ -286,6 +304,7 @@ class SettingsScreen extends StatelessWidget {
               MenuRow(
                 icon: Icons.favorite_border_rounded,
                 tone: K.lilac,
+                color: const Color(0xffd9577f),
                 title: 'Couple mode',
                 subtitle: app.linked
                     ? 'Linked with ${app.link.partnerName}'
@@ -298,3 +317,57 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 }
+
+/// Solid tile colours for the planning tools listed in More.
+const _planColors = {
+  PlanType.shopping: Color(0xffd9577f),
+  PlanType.warranty: Color(0xff2f9e9a),
+  PlanType.investment: Color(0xff3fa66a),
+  PlanType.loan: Color(0xffc9604a),
+  PlanType.card: Color(0xff4a7fd4),
+  PlanType.template: Color(0xff8e6bd8),
+  PlanType.rule: Color(0xffd4a23a),
+  PlanType.receipt: Color(0xffe8833a),
+};
+
+String appearanceLabel(String value) => switch (value) {
+  'light' => 'Light',
+  'dark' => 'Dark',
+  _ => 'Same as phone',
+};
+
+/// Bottom sheet to choose System, Light or Dark colours.
+Future<void> showAppearancePicker(BuildContext context, AppController app) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Appearance', style: K.h2),
+            ),
+            for (final (value, icon) in const [
+              ('system', Icons.brightness_auto_outlined),
+              ('light', Icons.light_mode_outlined),
+              ('dark', Icons.dark_mode_outlined),
+            ])
+              ListTile(
+                leading: Icon(icon, color: K.muted),
+                title: Text(appearanceLabel(value)),
+                trailing: app.appearance == value
+                    ? Icon(Icons.check_rounded, color: K.green)
+                    : null,
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  app.setAppearance(value);
+                },
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );

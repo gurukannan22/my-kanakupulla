@@ -541,7 +541,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         top: Radius.circular(firstOfDay ? K.radius : 0),
                         bottom: Radius.circular(lastOfDay ? K.radius : 0),
                       ),
-                      side: const BorderSide(color: K.border),
+                      side: BorderSide(color: K.border),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: selecting

@@ -183,7 +183,7 @@ class _HomeScreenState extends State<HomeScreen>
                       Expanded(
                         child: Text(
                           'My accounts',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: K.text,
                             fontSize: 19,
                             fontWeight: FontWeight.w400,
@@ -208,7 +208,7 @@ class _HomeScreenState extends State<HomeScreen>
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         shape: const StadiumBorder(),
                         foregroundColor: K.text,
-                        side: const BorderSide(color: Color(0xff555555)),
+                        side: BorderSide(color: K.outline),
                         textStyle: const TextStyle(fontSize: 13),
                       ),
                       icon: const Icon(Icons.format_list_bulleted, size: 16),
@@ -217,7 +217,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Divider(height: 1, color: Color(0xff333333)),
+                  Divider(height: 1, color: K.divider),
                   const SizedBox(height: 12),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -287,10 +287,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 ],
                               ),
                             ),
-                            const Icon(
-                              Icons.chevron_right_rounded,
-                              color: K.muted,
-                            ),
+                            Icon(Icons.chevron_right_rounded, color: K.muted),
                           ],
                         ),
                       ),
@@ -376,7 +373,7 @@ class _HomeScreenState extends State<HomeScreen>
         padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         foregroundColor: K.text,
-        side: const BorderSide(color: Color(0xff555555)),
+        side: BorderSide(color: K.outline),
         textStyle: const TextStyle(fontSize: 13),
       ),
       icon: Icon(icon, size: 16, color: K.button),
@@ -451,7 +448,7 @@ class _BoxIconButton extends StatelessWidget {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xff555555)),
+              border: Border.all(color: K.outline),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(icon, size: 18, color: K.text),
@@ -494,7 +491,7 @@ class _DashCard extends StatelessWidget {
                 if (onHide != null)
                   PopupMenuButton<void>(
                     tooltip: '$title options',
-                    icon: const Icon(Icons.more_vert_rounded, color: K.muted),
+                    icon: Icon(Icons.more_vert_rounded, color: K.muted),
                     itemBuilder: (_) => [
                       PopupMenuItem(
                         onTap: onHide,
@@ -547,7 +544,7 @@ class _PromoCard extends StatelessWidget {
             child: CircleAvatar(
               radius: 22,
               backgroundColor: K.blue.bg,
-              child: const Icon(
+              child: Icon(
                 Icons.verified_user_outlined,
                 color: K.button,
                 size: 22,
@@ -579,7 +576,7 @@ class _PromoCard extends StatelessWidget {
           IconButton(
             tooltip: 'Dismiss warranty tip',
             onPressed: onClose,
-            icon: const Icon(Icons.close_rounded, size: 20, color: K.muted),
+            icon: Icon(Icons.close_rounded, size: 20, color: K.muted),
           ),
         ],
       ),
@@ -832,7 +829,7 @@ class MonthCard extends StatelessWidget {
         ],
       ),
     );
-    const line = BorderSide(color: K.border);
+    final line = BorderSide(color: K.border);
     return KCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -869,7 +866,7 @@ class MonthCard extends StatelessWidget {
             ),
           ),
           Container(
-            decoration: const BoxDecoration(border: Border(top: line)),
+            decoration: BoxDecoration(border: Border(top: line)),
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -883,7 +880,7 @@ class MonthCard extends StatelessWidget {
                       'Money earned',
                     ),
                   ),
-                  const VerticalDivider(width: 1, color: K.border),
+                  VerticalDivider(width: 1, color: K.border),
                   Expanded(
                     child: metric(
                       Icons.north_east_rounded,
@@ -898,7 +895,7 @@ class MonthCard extends StatelessWidget {
             ),
           ),
           Container(
-            decoration: const BoxDecoration(border: Border(top: line)),
+            decoration: BoxDecoration(border: Border(top: line)),
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -912,7 +909,7 @@ class MonthCard extends StatelessWidget {
                       'Income − expenses',
                     ),
                   ),
-                  const VerticalDivider(width: 1, color: K.border),
+                  VerticalDivider(width: 1, color: K.border),
                   Expanded(
                     child: metric(
                       Icons.eco_outlined,
@@ -930,7 +927,7 @@ class MonthCard extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-            decoration: const BoxDecoration(border: Border(top: line)),
+            decoration: BoxDecoration(border: Border(top: line)),
             child: Text(
               "Transfers and investment contributions aren't spending.",
               style: K.small,
@@ -1262,9 +1259,7 @@ class _AccountTile extends StatelessWidget {
         color: color ?? Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(add ? 6 : 4),
-          side: add
-              ? const BorderSide(color: Color(0xff555555))
-              : BorderSide.none,
+          side: add ? BorderSide(color: K.outline) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1279,7 +1274,7 @@ class _AccountTile extends StatelessWidget {
                           'Add\naccount',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: K.button,
                             fontSize: 11,
                             height: 1.15,
@@ -1287,7 +1282,7 @@ class _AccountTile extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const Icon(Icons.add_rounded, size: 20, color: K.button),
+                      Icon(Icons.add_rounded, size: 20, color: K.button),
                     ],
                   )
                 : Column(
@@ -1372,7 +1367,7 @@ class _UpcomingBillsCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    const CircleAvatar(
+                    CircleAvatar(
                       radius: 20,
                       backgroundColor: K.transfer,
                       child: Icon(

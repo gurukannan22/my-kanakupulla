@@ -32,6 +32,7 @@ String encodeBook(AppController app) => jsonEncode({
   'version': 1,
   'audit': app.history.where((e) => e['workspace'] == 'me').toList(),
   'visible': app.showBalance,
+  'theme': app.appearance,
   'matched': app.matchedImports,
   'lock': app.lockEnabled,
   'hidden': app.hiddenSections.toList(),
@@ -99,6 +100,7 @@ AppController decodeBook(String? raw, String name) {
   app.history.addAll(List<Map<String, dynamic>>.from(j['audit'] ?? []));
   app.matchedImports.addAll(Map<String, String>.from(j['matched'] ?? {}));
   app.showBalance = j['visible'];
+  app.appearance = AppController.normalizeAppearance(j['theme']);
   app.lockEnabled = j['lock'] ?? false;
   app.hiddenSections = Set<String>.from(j['hidden'] ?? []);
   for (final a in j['accounts']) {

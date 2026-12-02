@@ -16,44 +16,104 @@ class Tone {
 
 /// Design tokens: grouped neutrals, emerald accents, and tabular figures.
 abstract final class K {
-  static const canvas = Color(0xff121212);
-  static const surface = Color(0xff1e1e1e);
-  static const appBar = Color(0xff2a2a2a);
-  static const text = Color(0xfff2f2f2);
-  static const muted = Color(0xffa0a0a0);
-  static const faint = Color(0xff8a8a8a);
-  static const green = Color(0xff7aa7f0);
-  static const button = Color(0xff6b9be8);
-  static const navy = Color(0xff1f2a44);
-  static const positive = Color(0xff4cc26f);
-  static const border = Color(0xff333333);
-  static const divider = Color(0xff2c2c2c);
-  static const sageBg = Color(0xff1f2a22);
-  static const soft = Color(0xff242424);
-  static const hover = Color(0xff2c2c2c);
-  static const eyebrowColor = Color(0xff9a9a9a);
-  static const accentDot = Color(0xff6b9be8);
-  static const destructive = Color(0xffef5b5b);
-  static const netWorth = Color(0xff1f2a44);
-  static const navActive = Color(0xff6b9be8);
-  static const navInactive = Color(0xff9a9a9a);
-  static const expense = Color(0xffe8833a);
-  static const income = Color(0xff3fa66a);
-  static const transfer = Color(0xff4a7fd4);
-  static const keypad = Color(0xff2b2b2b);
+  /// True while the light palette is in use. Set by [buildTheme].
+  static bool light = false;
 
-  static const sage = Tone(Color(0xff1f3326), Color(0xff7fd39a));
-  static const peach = Tone(Color(0xff3a2a1e), Color(0xfff0a46a));
-  static const lilac = Tone(Color(0xff2e2540), Color(0xffc2a6ec));
-  static const blue = Tone(Color(0xff1e2a40), Color(0xff8fb4f2));
-  static const sand = Tone(Color(0xff3a321e), Color(0xffe6c56c));
+  static Color get canvas =>
+      light ? const Color(0xfff4f5f7) : const Color(0xff121212);
+  static Color get surface =>
+      light ? const Color(0xffffffff) : const Color(0xff1e1e1e);
+  static Color get appBar =>
+      light ? const Color(0xffffffff) : const Color(0xff2a2a2a);
+  static Color get text =>
+      light ? const Color(0xff1b1d21) : const Color(0xfff2f2f2);
+  static Color get muted =>
+      light ? const Color(0xff5f6368) : const Color(0xffa0a0a0);
+  static Color get faint =>
+      light ? const Color(0xff74787e) : const Color(0xff8a8a8a);
+  static Color get green =>
+      light ? const Color(0xff2f6bd0) : const Color(0xff7aa7f0);
+  static Color get button =>
+      light ? const Color(0xff3a72d6) : const Color(0xff6b9be8);
+  static Color get navy =>
+      light ? const Color(0xffe4ecfa) : const Color(0xff1f2a44);
+  static Color get positive =>
+      light ? const Color(0xff1e8a47) : const Color(0xff4cc26f);
+  static Color get border =>
+      light ? const Color(0xffdadce0) : const Color(0xff333333);
+  static Color get divider =>
+      light ? const Color(0xffe6e8eb) : const Color(0xff2c2c2c);
+  static Color get sageBg =>
+      light ? const Color(0xffe6f4ea) : const Color(0xff1f2a22);
+  static Color get soft =>
+      light ? const Color(0xfff0f2f5) : const Color(0xff242424);
+  static Color get hover =>
+      light ? const Color(0xffe9ecef) : const Color(0xff2c2c2c);
+  static Color get eyebrowColor =>
+      light ? const Color(0xff6b6f76) : const Color(0xff9a9a9a);
+  static Color get accentDot =>
+      light ? const Color(0xff3a72d6) : const Color(0xff6b9be8);
+  static Color get destructive =>
+      light ? const Color(0xffd32f2f) : const Color(0xffef5b5b);
+  static Color get netWorth =>
+      light ? const Color(0xffe4ecfa) : const Color(0xff1f2a44);
+  static Color get navActive =>
+      light ? const Color(0xff3a72d6) : const Color(0xff6b9be8);
+  static Color get navInactive =>
+      light ? const Color(0xff6b6f76) : const Color(0xff9a9a9a);
+  static Color get expense =>
+      light ? const Color(0xffd36a1c) : const Color(0xffe8833a);
+  static Color get income =>
+      light ? const Color(0xff2e8b57) : const Color(0xff3fa66a);
+  static Color get transfer =>
+      light ? const Color(0xff3a6fc4) : const Color(0xff4a7fd4);
 
-  static const badgeGreen = Tone(Color(0xff1f3326), Color(0xff6fd08f));
-  static const badgeAmber = Tone(Color(0xff3a2e1a), Color(0xfff0b35c));
-  static const badgeRed = Tone(Color(0xff3d1f1f), Color(0xffff8a80));
+  /// Outline for chips, outlined buttons and inputs.
+  static Color get outline =>
+      light ? const Color(0xffc4c7cc) : const Color(0xff555555);
 
-  static const notice = Tone(Color(0xff1e2a40), Color(0xffa9c4f2));
-  static const noticeWarn = Tone(Color(0xff3a2e1a), Color(0xfff0c27a));
+  /// Empty part of progress bars and meters.
+  static Color get track =>
+      light ? const Color(0xffe3e5e8) : const Color(0xff3a3a3a);
+
+  /// Picks [dark] or [lightValue] for one-off colours outside the palette.
+  static Color pick(Color dark, Color lightValue) => light ? lightValue : dark;
+
+  static Color get keypad =>
+      light ? const Color(0xffe6e8eb) : const Color(0xff2b2b2b);
+
+  static Tone get sage => light
+      ? const Tone(Color(0xffe3f4e8), Color(0xff1e7a43))
+      : const Tone(Color(0xff1f3326), Color(0xff7fd39a));
+  static Tone get peach => light
+      ? const Tone(Color(0xfffdeee2), Color(0xffb35614))
+      : const Tone(Color(0xff3a2a1e), Color(0xfff0a46a));
+  static Tone get lilac => light
+      ? const Tone(Color(0xffefe8fb), Color(0xff6a46b8))
+      : const Tone(Color(0xff2e2540), Color(0xffc2a6ec));
+  static Tone get blue => light
+      ? const Tone(Color(0xffe6eefb), Color(0xff2f5fb3))
+      : const Tone(Color(0xff1e2a40), Color(0xff8fb4f2));
+  static Tone get sand => light
+      ? const Tone(Color(0xfffbf3dc), Color(0xff86650c))
+      : const Tone(Color(0xff3a321e), Color(0xffe6c56c));
+
+  static Tone get badgeGreen => light
+      ? const Tone(Color(0xffe3f4e8), Color(0xff1b7a40))
+      : const Tone(Color(0xff1f3326), Color(0xff6fd08f));
+  static Tone get badgeAmber => light
+      ? const Tone(Color(0xfffdf1dc), Color(0xff8f5a00))
+      : const Tone(Color(0xff3a2e1a), Color(0xfff0b35c));
+  static Tone get badgeRed => light
+      ? const Tone(Color(0xfffde7e7), Color(0xffc62828))
+      : const Tone(Color(0xff3d1f1f), Color(0xffff8a80));
+
+  static Tone get notice => light
+      ? const Tone(Color(0xffe6eefb), Color(0xff2f5fb3))
+      : const Tone(Color(0xff1e2a40), Color(0xffa9c4f2));
+  static Tone get noticeWarn => light
+      ? const Tone(Color(0xfffdf1dc), Color(0xff8a5a10))
+      : const Tone(Color(0xff3a2e1a), Color(0xfff0c27a));
 
   static const pad = 16.0;
   static const radius = 8.0;
@@ -63,52 +123,50 @@ abstract final class K {
     FontWeight weight, {
     double height = 1.35,
     double tracking = 0,
-    Color color = text,
+    Color? color,
   }) => TextStyle(
     fontSize: size,
     fontWeight: weight,
     height: height,
     letterSpacing: tracking,
-    color: color,
+    color: color ?? text,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
-  static final h1 = _s(32, FontWeight.w700, height: 1.12, tracking: -.9);
-  static final h2 = _s(21, FontWeight.w700, height: 1.2, tracking: -.4);
-  static final h3 = _s(15.5, FontWeight.w600, height: 1.25, tracking: -.2);
-  static final title = _s(15, FontWeight.w600, tracking: -.1);
-  static final body = _s(14, FontWeight.w400, height: 1.45, color: muted);
-  static final bodyStrong = _s(14, FontWeight.w600);
-  static final small = _s(12, FontWeight.w400, color: muted);
-  static final label = _s(12, FontWeight.w500, color: muted);
-  static final eyebrow = _s(
-    11,
-    FontWeight.w700,
-    tracking: 1.6,
-    color: eyebrowColor,
-  );
-  static final amount = _s(15, FontWeight.w600, tracking: -.2);
-  static final metric = _s(24, FontWeight.w600, height: 1.1, tracking: -.6);
-  static final hero = _s(
-    40,
-    FontWeight.w600,
-    height: 1.04,
-    tracking: -1.3,
-    color: Colors.white,
-  );
+  static TextStyle get h1 =>
+      _s(32, FontWeight.w700, height: 1.12, tracking: -.9);
+  static TextStyle get h2 =>
+      _s(21, FontWeight.w700, height: 1.2, tracking: -.4);
+  static TextStyle get h3 =>
+      _s(15.5, FontWeight.w600, height: 1.25, tracking: -.2);
+  static TextStyle get title => _s(15, FontWeight.w600, tracking: -.1);
+  static TextStyle get body =>
+      _s(14, FontWeight.w400, height: 1.45, color: muted);
+  static TextStyle get bodyStrong => _s(14, FontWeight.w600);
+  static TextStyle get small => _s(12, FontWeight.w400, color: muted);
+  static TextStyle get label => _s(12, FontWeight.w500, color: muted);
+  static TextStyle get eyebrow =>
+      _s(11, FontWeight.w700, tracking: 1.6, color: eyebrowColor);
+  static TextStyle get amount => _s(15, FontWeight.w600, tracking: -.2);
+  static TextStyle get metric =>
+      _s(24, FontWeight.w600, height: 1.1, tracking: -.6);
+  static TextStyle get hero =>
+      _s(40, FontWeight.w600, height: 1.04, tracking: -1.3);
 }
 
 TextTheme _textTheme(TextTheme base) => kUseGoogleFonts
     ? base.apply(fontFamily: GoogleFonts.dmSans().fontFamily)
     : base;
 
-ThemeData buildTheme() {
+ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
+  K.light = brightness == Brightness.light;
+  final dark = !K.light;
   final base = ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: brightness,
     colorScheme: ColorScheme.fromSeed(
       seedColor: K.button,
-      brightness: Brightness.dark,
+      brightness: brightness,
       primary: K.button,
       onPrimary: Colors.white,
       surface: K.surface,
@@ -116,7 +174,7 @@ ThemeData buildTheme() {
       error: K.destructive,
     ),
     scaffoldBackgroundColor: K.canvas,
-    cupertinoOverrideTheme: const CupertinoThemeData(primaryColor: K.button),
+    cupertinoOverrideTheme: CupertinoThemeData(primaryColor: K.button),
   );
   final buttonShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(8),
@@ -133,7 +191,9 @@ ThemeData buildTheme() {
       backgroundColor: K.appBar,
       foregroundColor: K.text,
       surfaceTintColor: Colors.transparent,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
+      systemOverlayStyle: dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
       elevation: 0,
       scrolledUnderElevation: 0,
       titleTextStyle: K.h2.copyWith(fontWeight: FontWeight.w500),
@@ -152,7 +212,9 @@ ThemeData buildTheme() {
         foregroundColor: K.text,
         backgroundColor: Colors.transparent,
         minimumSize: const Size(0, 48),
-        side: const BorderSide(color: Color(0xff555555)),
+        side: BorderSide(
+          color: dark ? const Color(0xff555555) : const Color(0xffc4c7cc),
+        ),
         textStyle: buttonText,
         shape: buttonShape,
       ),
@@ -170,7 +232,9 @@ ThemeData buildTheme() {
       labelStyle: K.label,
       hintStyle: K.label,
       border: field(K.border),
-      enabledBorder: field(const Color(0xff444444)),
+      enabledBorder: field(
+        dark ? const Color(0xff444444) : const Color(0xffcfd2d6),
+      ),
       focusedBorder: field(K.green, 1.5),
       errorBorder: field(K.destructive),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -182,23 +246,23 @@ ThemeData buildTheme() {
       trackColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected) ? K.button : K.hover,
       ),
-      trackOutlineColor: const WidgetStatePropertyAll(K.border),
+      trackOutlineColor: WidgetStatePropertyAll(K.border),
     ),
-    dividerTheme: const DividerThemeData(color: K.divider, space: 1),
-    drawerTheme: const DrawerThemeData(
+    dividerTheme: DividerThemeData(color: K.divider, space: 1),
+    drawerTheme: DrawerThemeData(
       backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(),
+      shape: const RoundedRectangleBorder(),
       width: 300,
     ),
-    tabBarTheme: const TabBarThemeData(
+    tabBarTheme: TabBarThemeData(
       labelColor: K.text,
       unselectedLabelColor: K.muted,
       indicatorColor: K.button,
       indicatorSize: TabBarIndicatorSize.tab,
       dividerColor: Colors.transparent,
-      labelStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-      unselectedLabelStyle: TextStyle(
+      labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      unselectedLabelStyle: const TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w500,
       ),
@@ -209,15 +273,15 @@ ThemeData buildTheme() {
       elevation: 4,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
-    popupMenuTheme: const PopupMenuThemeData(
-      color: Color(0xff2a2a2a),
+    popupMenuTheme: PopupMenuThemeData(
+      color: dark ? const Color(0xff2a2a2a) : Colors.white,
       surfaceTintColor: Colors.transparent,
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      dragHandleColor: const Color(0xff555555),
+      dragHandleColor: dark ? const Color(0xff555555) : const Color(0xffc4c7cc),
       dragHandleSize: const Size(38, 4.5),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
@@ -230,7 +294,7 @@ ThemeData buildTheme() {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: const Color(0xff333333),
+      backgroundColor: dark ? const Color(0xff333333) : const Color(0xff2b2e33),
       contentTextStyle: const TextStyle(color: Color(0xfff2f2f2)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),

@@ -195,6 +195,61 @@ void main() {
     expect(find.text('Repaid'), findsOneWidget);
   });
 
+  testWidgets('Debt Records lists linked records and reopens a debt', (
+    tester,
+  ) async {
+    final repo = DemoRepository.empty()
+      ..addAccount(
+        const LedgerAccount(
+          id: 'hdfc',
+          name: 'HDFC Bank',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+          openingPaise: 100000,
+        ),
+      );
+    final app = AppController(repo: repo, local: true);
+    app.addDebt(
+      Debt(
+        id: 'd1',
+        workspaceId: 'me',
+        kind: DebtKind.lent,
+        person: 'Vanarosa',
+        amountPaise: 50000,
+        date: DateTime(2026, 8, 5),
+        accountId: 'hdfc',
+      ),
+      postToAccount: true,
+    );
+    expect(app.repayDebt(app.debts.first, 50000, accountId: 'hdfc'), isTrue);
+    expect(app.debts.first.status, DebtStatus.repaid);
+    expect(app.recordsForDebt(app.debts.first), hasLength(2));
+
+    await tester.pumpWidget(
+      AppScope(
+        controller: app,
+        child: const MaterialApp(home: DebtsScreen()),
+      ),
+    );
+    await tester.tap(find.text('Closed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('VANAROSA OWES ME'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Debt Records'), findsOneWidget);
+    expect(find.text('Total:'), findsOneWidget);
+    expect(find.text('Vanarosa → Me : Lent - Vanarosa'), findsOneWidget);
+    expect(find.text('Me → Vanarosa : Lent - Vanarosa'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete debt'), findsOneWidget);
+    await tester.tap(find.text('Move to active debts'));
+    await tester.pumpAndSettle();
+    expect(app.debts.first.isClosed, isFalse);
+    expect(app.debts.first.closedDate, isNull);
+  });
+
   testWidgets('AccountDetailScreen opens balance adjustment modal', (
     tester,
   ) async {
@@ -237,7 +292,10 @@ void main() {
       find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
       200,
       scrollable: find
-          .descendant(of: find.byType(Drawer), matching: find.byType(Scrollable))
+          .descendant(
+            of: find.byType(Drawer),
+            matching: find.byType(Scrollable),
+          )
           .first,
     );
     await tester.tap(
@@ -261,5 +319,36 @@ void main() {
     await tester.tap(find.byTooltip('Settings and privacy'));
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
+  });
+
+  testWidgets('Appearance switches between light and dark and persists', (
+    tester,
+  ) async {
+    final app = decodeBook(null, 'Theme fixture');
+    expect(app.appearance, 'system');
+    await tester.pumpWidget(FinanceApp(controller: app));
+    await tester.pump();
+
+    app.setAppearance('dark');
+    await tester.pump();
+    expect(K.light, isFalse);
+    expect(
+      Theme.of(tester.element(find.byType(Shell))).brightness,
+      Brightness.dark,
+    );
+
+    app.setAppearance('light');
+    await tester.pump();
+    expect(K.light, isTrue);
+    expect(
+      Theme.of(tester.element(find.byType(Shell))).brightness,
+      Brightness.light,
+    );
+
+    final restored = decodeBook(encodeBook(app), 'Restored theme');
+    expect(restored.appearance, 'light');
+    app.setAppearance('nonsense');
+    expect(app.appearance, 'system');
+    K.light = false;
   });
 }

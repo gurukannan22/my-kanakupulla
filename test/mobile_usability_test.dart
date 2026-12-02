@@ -157,7 +157,10 @@ void main() {
       find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
       200,
       scrollable: find
-          .descendant(of: find.byType(Drawer), matching: find.byType(Scrollable))
+          .descendant(
+            of: find.byType(Drawer),
+            matching: find.byType(Scrollable),
+          )
           .first,
     );
     await tester.tap(
@@ -258,7 +261,10 @@ void main() {
         find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
         200,
         scrollable: find
-            .descendant(of: find.byType(Drawer), matching: find.byType(Scrollable))
+            .descendant(
+              of: find.byType(Drawer),
+              matching: find.byType(Scrollable),
+            )
             .first,
       );
       await tester.tap(

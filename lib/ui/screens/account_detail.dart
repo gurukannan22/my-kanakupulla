@@ -749,13 +749,13 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                               : Radius.zero,
                         ),
                         border: Border(
-                          left: const BorderSide(color: K.border),
-                          right: const BorderSide(color: K.border),
+                          left: BorderSide(color: K.border),
+                          right: BorderSide(color: K.border),
                           top: isFirst
-                              ? const BorderSide(color: K.border)
+                              ? BorderSide(color: K.border)
                               : BorderSide.none,
                           bottom: isLast
-                              ? const BorderSide(color: K.border)
+                              ? BorderSide(color: K.border)
                               : BorderSide.none,
                         ),
                       ),

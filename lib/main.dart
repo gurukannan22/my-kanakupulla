@@ -79,22 +79,59 @@ class FinanceApp extends StatefulWidget {
   State<FinanceApp> createState() => _FinanceAppState();
 }
 
-class _FinanceAppState extends State<FinanceApp> {
+class _FinanceAppState extends State<FinanceApp> with WidgetsBindingObserver {
   late AppController _controller = widget.controller ?? AppController();
   late bool _ownsController = widget.controller == null;
+
+  Brightness get _brightness => switch (_controller.appearance) {
+    'light' => Brightness.light,
+    'dark' => Brightness.dark,
+    _ => WidgetsBinding.instance.platformDispatcher.platformBrightness,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _controller.addListener(_syncBrightness);
+    K.light = _brightness == Brightness.light;
+  }
+
+  /// Design tokens are read statically, so a scheme change rebuilds every
+  /// element in place (keeping state) once the tokens have switched.
+  void _syncBrightness() {
+    final light = _brightness == Brightness.light;
+    if (light == K.light || !mounted) return;
+    K.light = light;
+    setState(() {});
+    void visit(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(visit);
+    }
+
+    WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  }
+
+  @override
+  void didChangePlatformBrightness() => _syncBrightness();
 
   @override
   void didUpdateWidget(covariant FinanceApp oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
+      _controller.removeListener(_syncBrightness);
       if (_ownsController) _controller.dispose();
       _controller = widget.controller ?? AppController();
       _ownsController = widget.controller == null;
+      _controller.addListener(_syncBrightness);
+      _syncBrightness();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller.removeListener(_syncBrightness);
     if (_ownsController) _controller.dispose();
     super.dispose();
   }
@@ -107,7 +144,8 @@ class _FinanceAppState extends State<FinanceApp> {
         title: 'Kanakupulla',
         scrollBehavior: const FinanceScrollBehavior(),
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
+        theme: buildTheme(K.light ? Brightness.light : Brightness.dark),
+        themeAnimationDuration: Duration.zero,
         home: widget.auth == null
             ? const Shell()
             : AuthGate(auth: widget.auth!, child: const Shell()),
@@ -208,8 +246,8 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
             padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
             child: Text(
               label,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: K.text,
                 fontSize: 15,
                 fontWeight: FontWeight.w500,
               ),
@@ -373,6 +411,28 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Each drawer destination gets its own icon colour.
+const _drawerIconColors = <String, Color>{
+  'Home': Color(0xff6b9be8),
+  'Accounts': Color(0xff4fc3a1),
+  'Records': Color(0xffe8833a),
+  'Investments': Color(0xff5cc46e),
+  'Statistics': Color(0xffb784f0),
+  'Planned payments': Color(0xff4fb6e8),
+  'Budgets': Color(0xfff0b35c),
+  'Debts': Color(0xffe8705a),
+  'Goals': Color(0xffef6f9a),
+  'Shopping lists': Color(0xffd98ae8),
+  'Warranties': Color(0xff3fbfbf),
+  'Group sharing': Color(0xfff07fb0),
+  'Others': Color(0xffa8b4c4),
+  'SMS review': Color(0xffe6c56c),
+  'Import bank statement': Color(0xff8fb4f2),
+  'Hide Amounts': Color(0xffc9a27a),
+  'Appearance': Color(0xff9575cd),
+  'Settings': Color(0xff9aa5b5),
+};
+
 class _WalletMenu extends StatelessWidget {
   const _WalletMenu({required this.selected, required this.onTab});
 
@@ -411,7 +471,11 @@ class _WalletMenu extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Row(
                     children: [
-                      Icon(icon, size: 22, color: active ? K.button : K.muted),
+                      Icon(
+                        icon,
+                        size: 22,
+                        color: _drawerIconColors[title] ?? K.muted,
+                      ),
                       const SizedBox(width: 24),
                       Expanded(
                         child: Text(
@@ -551,10 +615,23 @@ class _WalletMenu extends StatelessWidget {
             ),
             SwitchListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-              secondary: const Icon(Icons.visibility_off_outlined),
+              secondary: Icon(
+                Icons.visibility_off_outlined,
+                color: _drawerIconColors['Hide Amounts'],
+              ),
               title: const Text('Hide Amounts'),
               value: !app.showBalance,
               onChanged: (_) => app.toggleBalance(),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              leading: Icon(
+                Icons.contrast_rounded,
+                color: _drawerIconColors['Appearance'],
+              ),
+              title: const Text('Appearance'),
+              trailing: Text(appearanceLabel(app.appearance), style: K.small),
+              onTap: () => showAppearancePicker(context, app),
             ),
             const Divider(height: 1),
             const SizedBox(height: 8),

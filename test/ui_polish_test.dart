@@ -80,9 +80,12 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 
 void main() {
   test('secondary text has readable contrast against the card and canvas', () {
-    double contrast(Color background, Color foreground) =>
-        (background.computeLuminance() + .05) /
-        (foreground.computeLuminance() + .05);
+    double contrast(Color background, Color foreground) {
+      final a = background.computeLuminance() + .05;
+      final b = foreground.computeLuminance() + .05;
+      return a > b ? a / b : b / a;
+    }
+
     for (final background in [K.surface, K.canvas]) {
       for (final text in [K.small.color!, K.label.color!, K.eyebrow.color!]) {
         expect(contrast(background, text), greaterThanOrEqualTo(4.5));

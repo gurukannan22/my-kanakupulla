@@ -14,9 +14,11 @@ class BudgetsScreen extends StatefulWidget {
 
 class _BudgetsScreenState extends State<BudgetsScreen> {
   static const _periodLabels = {1: 'Monthly', 3: 'Quarterly', 12: 'Yearly'};
-  static const _onTrack = Color(0xff5cc98a);
-  static const _warning = Color(0xffe8b04a);
-  static const _track = Color(0xff3a3d42);
+  static Color get _onTrack =>
+      K.pick(const Color(0xff5cc98a), const Color(0xff1e8a47));
+  static Color get _warning =>
+      K.pick(const Color(0xffe8b04a), const Color(0xffb7791f));
+  static Color get _track => K.track;
   int _offset = 0;
   int _period = 1;
   bool _remaining = false;
@@ -81,11 +83,11 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
           bottom: TabBar(
             isScrollable: keys.length > 4,
             indicatorSize: TabBarIndicatorSize.label,
-            indicator: const UnderlineTabIndicator(
-              borderSide: BorderSide(color: Colors.white, width: 3),
+            indicator: UnderlineTabIndicator(
+              borderSide: BorderSide(color: K.text, width: 3),
               borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
             ),
-            labelColor: Colors.white,
+            labelColor: K.text,
             unselectedLabelColor: K.text,
             labelStyle: const TextStyle(fontSize: 15),
             dividerColor: Colors.transparent,
@@ -116,8 +118,11 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                       Container(
                         width: 180,
                         height: 180,
-                        decoration: const BoxDecoration(
-                          color: Color(0xfff6d7c3),
+                        decoration: BoxDecoration(
+                          color: K.pick(
+                            const Color(0xfff6d7c3),
+                            const Color(0xfffbe3d3),
+                          ),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
@@ -130,14 +135,14 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                       Text(
                         'No ${periods[period]!.toLowerCase()} budgets',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: K.text, fontSize: 19),
+                        style: TextStyle(color: K.text, fontSize: 19),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'Set a limit for a category or all spending, and see '
                         'how much is safe to spend before the period ends.',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: K.muted,
                           fontSize: 15,
                           height: 1.45,
@@ -169,14 +174,11 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
   Widget _periodNavigator(String title) => SafeArea(
     top: false,
     child: Container(
-      color: const Color(0xff1a1a1a),
+      color: K.appBar,
       padding: const EdgeInsets.fromLTRB(13, 7, 13, 7),
       child: Container(
         height: 34,
-        decoration: const ShapeDecoration(
-          color: K.button,
-          shape: StadiumBorder(),
-        ),
+        decoration: ShapeDecoration(color: K.button, shape: StadiumBorder()),
         child: Row(
           children: [
             _navArrow(
@@ -189,7 +191,10 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                 height: 30,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: const Color(0xff161616),
+                  color: K.pick(
+                    const Color(0xff161616),
+                    const Color(0xff2a5bb5),
+                  ),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -255,9 +260,9 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final statuses = {
       for (final b in budgets) _statusColor(spentOf[b.id]! / b.limitPaise),
     };
-    const grey = TextStyle(color: Color(0xff9a9a9a), fontSize: 14);
+    final grey = TextStyle(color: K.muted, fontSize: 14);
     return Container(
-      color: const Color(0xff222222),
+      color: K.surface,
       padding: const EdgeInsets.fromLTRB(13, 14, 13, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -271,16 +276,16 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                   children: [
                     Text(
                       'Status as of ${monthShort(asOf.month)} ${asOf.day}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: K.text,
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'In INR',
-                      style: TextStyle(color: Color(0xff8a8a8a), fontSize: 12),
+                      style: TextStyle(color: K.faint, fontSize: 12),
                     ),
                   ],
                 ),
@@ -288,11 +293,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
               IconButton(
                 tooltip: _byUsage ? 'Sort by name' : 'Sort by amount used',
                 onPressed: () => setState(() => _byUsage = !_byUsage),
-                icon: const Icon(
-                  Icons.swap_vert_rounded,
-                  color: Color(0xffb0b0b0),
-                  size: 26,
-                ),
+                icon: Icon(Icons.swap_vert_rounded, color: K.muted, size: 26),
               ),
             ],
           ),
@@ -300,11 +301,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
           _modeSwitch(),
           const SizedBox(height: 12),
           if (!visible)
-            const Text(
-              'Amounts hidden',
-              textAlign: TextAlign.right,
-              style: grey,
-            )
+            Text('Amounts hidden', textAlign: TextAlign.right, style: grey)
           else ...[
             Padding(
               padding: const EdgeInsets.only(right: 26),
@@ -346,17 +343,14 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                       const SizedBox(width: 6),
                       Text(
                         label,
-                        style: const TextStyle(
-                          color: Color(0xffb0b0b0),
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: K.muted, fontSize: 13),
                       ),
                     ],
                   ),
             ],
           ),
           const SizedBox(height: 12),
-          const Divider(height: 1, color: Color(0xff3a3a3a)),
+          Divider(height: 1, color: K.divider),
           const SizedBox(height: 14),
           if (visible)
             Padding(
@@ -389,7 +383,9 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
               child: Text(
                 label,
                 style: TextStyle(
-                  color: selected ? const Color(0xff111111) : K.text,
+                  color: selected
+                      ? K.pick(const Color(0xff111111), Colors.white)
+                      : K.text,
                   fontSize: 15,
                 ),
               ),
@@ -402,8 +398,8 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     return Container(
       height: 34,
       clipBehavior: Clip.antiAlias,
-      decoration: const ShapeDecoration(
-        shape: StadiumBorder(side: BorderSide(color: Color(0xff6a6a6a))),
+      decoration: ShapeDecoration(
+        shape: StadiumBorder(side: BorderSide(color: K.outline)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -446,7 +442,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                           budget.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: K.text, fontSize: 15),
+                          style: TextStyle(color: K.text, fontSize: 15),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -456,7 +452,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.end,
-                          style: const TextStyle(color: K.text, fontSize: 15),
+                          style: TextStyle(color: K.text, fontSize: 15),
                         ),
                       ),
                     ],
@@ -505,10 +501,10 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                 width: 20,
                 height: 22,
                 decoration: BoxDecoration(
-                  color: const Color(0xff2a2d33),
+                  color: K.soft,
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.chevron_right_rounded,
                   color: K.button,
                   size: 20,

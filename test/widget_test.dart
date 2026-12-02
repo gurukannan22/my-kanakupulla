@@ -77,7 +77,7 @@ void main() {
       }
       await tester.tap(find.byTooltip('More transaction details'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField).first, 'Tea');
+      await tester.enterText(find.byType(TextField).first, 'Tea');
       await tester.tap(find.byTooltip('Save transaction'));
       await tester.pumpAndSettle();
       await _tab(tester, 'Records');
@@ -187,13 +187,13 @@ void main() {
     for (final key in ['2', '5', '0']) {
       await _tapText(tester, key);
     }
-    await tester.tap(find.text('Salary account'));
+    await tester.tap(find.text('SALARY ACCOUNT'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Wallet').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More transaction details'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'Snacks');
+    await tester.enterText(find.byType(TextField).first, 'Snacks');
     await tester.tap(find.byTooltip('Save transaction'));
     await tester.pumpAndSettle();
 
@@ -207,7 +207,8 @@ void main() {
   testWidgets('create a goal from the Goals tab', (tester) async {
     await _start(tester);
     await _tab(tester, 'Goals');
-    await _tapText(tester, "Add goal");
+    await tester.tap(find.byTooltip('Add goal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Create goal'));
     await tester.pumpAndSettle();
     expect(find.text('Give the goal a name'), findsOneWidget);
@@ -294,7 +295,7 @@ void main() {
   testWidgets('goal filters', (tester) async {
     await _start(tester);
     await _tab(tester, 'Goals');
-    expect(find.text('Savings goals'), findsOneWidget);
+    expect(find.text('Active'), findsOneWidget);
     // Personal goal badges may be visible; the workspace filter is link-only.
     expect(
       find.descendant(

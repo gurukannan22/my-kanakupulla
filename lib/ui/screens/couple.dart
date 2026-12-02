@@ -47,7 +47,7 @@ class CoupleModeScreen extends StatelessWidget {
 class _HowItWorks extends StatelessWidget {
   const _HowItWorks();
   @override
-  Widget build(BuildContext context) => const MenuGroup(
+  Widget build(BuildContext context) => MenuGroup(
     title: 'How it works',
     children: [
       MenuRow(
@@ -196,7 +196,7 @@ class _Inviting extends StatelessWidget {
       children: [
         KCard(
           color: K.sageBg,
-          borderColor: const Color(0xffe2e8d8),
+          borderColor: K.border,
           padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
           child: Column(
             children: [
@@ -229,7 +229,7 @@ class _Inviting extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        const Notice(
+        Notice(
           'Waiting for your partner. Share the code in person or on a call — '
           'anyone with it can link to you until it expires.',
           tone: K.noticeWarn,
@@ -439,21 +439,21 @@ class SharedExpensesScreen extends StatelessWidget {
                     : net > 0
                     ? '$partner owes you'
                     : 'You owe $partner',
-                style: const TextStyle(color: Color(0xffd3e0cc), fontSize: 13),
+                style: TextStyle(color: K.muted, fontSize: 13),
               ),
               const SizedBox(height: 6),
               Text(money(net.abs()), style: K.hero),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Illustrative confirmed expenses only',
-                style: TextStyle(color: Color(0xffa3b89b), fontSize: 11.5),
+                style: TextStyle(color: K.faint, fontSize: 11.5),
               ),
               if (net != 0) ...[
                 const SizedBox(height: 14),
                 TextButton(
                   onPressed: () => _settle(context, net, partner),
                   style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xffd2e0c5),
+                    foregroundColor: K.green,
                     padding: EdgeInsets.zero,
                   ),
                   child: const Text('Record settlement →'),

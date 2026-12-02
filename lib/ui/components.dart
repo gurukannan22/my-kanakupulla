@@ -42,7 +42,7 @@ class TxRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
         decoration: BoxDecoration(
           border: showDivider
-              ? const Border(bottom: BorderSide(color: K.divider))
+              ? Border(bottom: BorderSide(color: K.divider))
               : null,
         ),
         child: Row(
@@ -107,11 +107,7 @@ class TxRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: Color(0xffc3cab9),
-            ),
+            Icon(Icons.chevron_right_rounded, size: 18, color: K.faint),
           ],
         ),
       ),
@@ -162,19 +158,19 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
               children: [
                 switch (t.status) {
                   RecordStatus.verified => const KBadge('Verified'),
-                  RecordStatus.needsReview => const KBadge(
+                  RecordStatus.needsReview => KBadge(
                     'Needs review',
                     tone: K.badgeAmber,
                   ),
-                  RecordStatus.provisional => const KBadge(
+                  RecordStatus.provisional => KBadge(
                     'Provisional',
                     tone: K.badgeAmber,
                   ),
                 },
                 if (t.balanceAdjustmentPaise != null)
-                  const KBadge('Not income or spending', tone: K.blue)
+                  KBadge('Not income or spending', tone: K.blue)
                 else if (t.kind == TransactionKind.transfer)
-                  const KBadge('Transfer · not an expense', tone: K.blue),
+                  KBadge('Transfer · not an expense', tone: K.blue),
               ],
             ),
             const SizedBox(height: 18),
@@ -253,7 +249,7 @@ Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
               ),
             if (t.status == RecordStatus.needsReview) ...[
               const SizedBox(height: 14),
-              const Notice(
+              Notice(
                 'Detected automatically. It counts as provisional until you '
                 'confirm it.',
                 tone: K.noticeWarn,
@@ -327,12 +323,12 @@ class GoalCard extends StatelessWidget {
         '${d.day.toString().padLeft(2, '0')}/'
         '${d.month.toString().padLeft(2, '0')}/'
         '${(d.year % 100).toString().padLeft(2, '0')}';
-    const green = Color(0xff5cc98a);
+    final green = K.pick(const Color(0xff5cc98a), const Color(0xff1e8a47));
     return Material(
-      color: const Color(0xff222222),
+      color: K.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: Color(0xff2e2e2e)),
+        side: BorderSide(color: K.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -370,32 +366,23 @@ class GoalCard extends StatelessWidget {
                           goal.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: K.text, fontSize: 17),
+                          style: TextStyle(color: K.text, fontSize: 17),
                         ),
                         if (date != null)
                           Text(
                             '${goal.completed ? 'Reached on' : 'Target date'} '
                             '${short(date)}',
-                            style: const TextStyle(
-                              color: Color(0xff9a9a9a),
-                              fontSize: 13,
-                            ),
+                            style: TextStyle(color: K.muted, fontSize: 13),
                           )
                         else if (goal.completed)
-                          const Text(
+                          Text(
                             'Target reached',
-                            style: TextStyle(
-                              color: Color(0xff9a9a9a),
-                              fontSize: 13,
-                            ),
+                            style: TextStyle(color: K.muted, fontSize: 13),
                           ),
                         if (goal.workspaceId == 'together')
-                          const Text(
+                          Text(
                             'Together',
-                            style: TextStyle(
-                              color: Color(0xff9a9a9a),
-                              fontSize: 13,
-                            ),
+                            style: TextStyle(color: K.muted, fontSize: 13),
                           ),
                       ],
                     ),
@@ -410,7 +397,7 @@ class GoalCard extends StatelessWidget {
                   child: Container(
                     height: 16,
                     decoration: BoxDecoration(
-                      color: const Color(0xff3a3d42),
+                      color: K.track,
                       borderRadius: BorderRadius.circular(4),
                     ),
                     alignment: Alignment.centerLeft,
@@ -433,15 +420,12 @@ class GoalCard extends StatelessWidget {
                   app.showBalance
                       ? 'Saved: ${money(goal.savedPaise, showPaise: true)}'
                       : 'Amounts hidden',
-                  style: const TextStyle(color: green, fontSize: 15),
+                  style: TextStyle(color: green, fontSize: 15),
                 ),
                 secondary: app.showBalance
                     ? Text(
                         'Goal: ${money(goal.targetPaise, showPaise: true)}',
-                        style: const TextStyle(
-                          color: Color(0xffb0b0b0),
-                          fontSize: 15,
-                        ),
+                        style: TextStyle(color: K.muted, fontSize: 15),
                       )
                     : const SizedBox.shrink(),
               ),

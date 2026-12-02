@@ -885,7 +885,10 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
               Expanded(
                 flex: 2,
                 child: ColoredBox(
-                  color: const Color(0xff141414),
+                  color: K.pick(
+                    const Color(0xff141414),
+                    const Color(0xffdcdfe3),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -914,7 +917,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
     }
 
     final clear = key == '⌫';
-    const keyColor = Color(0xff9a9a9a);
+    final keyColor = K.muted;
     return Semantics(
       button: true,
       label: label,
@@ -927,10 +930,10 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
         onLongPress: clear ? () => press('AC') : null,
         child: Center(
           child: clear
-              ? const Icon(Icons.backspace_outlined, color: keyColor, size: 22)
+              ? Icon(Icons.backspace_outlined, color: keyColor, size: 22)
               : Text(
                   key == '×' ? '*' : key,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: keyColor,
                     fontSize: 26,
                     fontWeight: FontWeight.w300,
@@ -941,11 +944,11 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
     );
   }
 
-  static const _detailValue = TextStyle(color: K.text, fontSize: 18);
+  static TextStyle get _detailValue => TextStyle(color: K.text, fontSize: 18);
 
   InputDecoration _bare(String hint) => InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(color: Color(0xff8a8a8a), fontSize: 18),
+    hintStyle: TextStyle(color: K.faint, fontSize: 18),
     filled: false,
     isDense: true,
     contentPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -959,7 +962,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
     child: Row(
       children: [
         Expanded(child: Text(value, style: _detailValue)),
-        const Icon(Icons.arrow_drop_down_rounded, color: K.muted, size: 28),
+        Icon(Icons.arrow_drop_down_rounded, color: K.muted, size: 28),
       ],
     ),
   );
@@ -969,16 +972,13 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
   Widget _detailRow(String label, Widget child, {VoidCallback? onTap}) {
     final body = Container(
       padding: const EdgeInsets.fromLTRB(0, 18, 0, 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xff4a4a4a))),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: K.outline)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            label,
-            style: const TextStyle(color: Color(0xffb0b0b0), fontSize: 13),
-          ),
+          Text(label, style: TextStyle(color: K.muted, fontSize: 13)),
           const SizedBox(height: 4),
           child,
         ],
@@ -1003,7 +1003,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
         if (!didPop && _details) _toggleDetails(false);
       },
       child: Scaffold(
-        backgroundColor: _details ? const Color(0xff262626) : _pageColor,
+        backgroundColor: _details ? K.surface : _pageColor,
         appBar: AppBar(
           backgroundColor: _barColor,
           foregroundColor: Colors.white,
@@ -1054,7 +1054,7 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
             children: [
               _amountPanel(app, shared),
               ColoredBox(
-                color: const Color(0xff262626),
+                color: K.surface,
                 child: ListView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,

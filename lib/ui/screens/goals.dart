@@ -46,11 +46,11 @@ class _GoalsScreenState extends State<GoalsScreen>
           child: TabBar(
             controller: _tabs,
             indicatorSize: TabBarIndicatorSize.label,
-            indicator: const UnderlineTabIndicator(
-              borderSide: BorderSide(color: Colors.white, width: 3),
+            indicator: UnderlineTabIndicator(
+              borderSide: BorderSide(color: K.text, width: 3),
               borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
             ),
-            labelColor: Colors.white,
+            labelColor: K.text,
             unselectedLabelColor: K.text,
             labelStyle: const TextStyle(fontSize: 15),
             dividerColor: Colors.transparent,

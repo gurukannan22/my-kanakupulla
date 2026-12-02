@@ -13,52 +13,70 @@ import 'package:finance_app/domain/planner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('auto-post catches up once and leaves future occurrences scheduled',(){
- final app=decodeBook(null,'A');
- app.saveItem(PlannerItem(id:'due',workspace:'me',type:PlanType.bill,title:'Rent',amount:100,account:'cash',date:DateTime(2028,1,31),anchorDay:31,interval:1,autoPost:true));
- app.recordDueBills(DateTime(2028,3,1));app.recordDueBills(DateTime(2028,3,1));
- expect(app.transactions.length,2);expect(app.items.single.date,DateTime(2028,3,31));
- });
-  test('scheduled card transfers survive restore and never count as spending', () {
+  test('auto-post catches up once and leaves future occurrences scheduled', () {
     final app = decodeBook(null, 'A');
-    app.addAccount(
-      const LedgerAccount(
-        id: 'card',
-        name: 'Credit card',
-        kind: AccountKind.liability,
-        ownerId: 'me',
-        icon: 'card',
-        openingPaise: -10000,
-      ),
-    );
     app.saveItem(
       PlannerItem(
-        id: 'card-payment',
+        id: 'due',
         workspace: 'me',
         type: PlanType.bill,
-        title: 'Pay credit card',
+        title: 'Rent',
+        amount: 100,
         account: 'cash',
-        destinationAccount: 'card',
-        amount: 4000,
         date: DateTime(2028, 1, 31),
+        anchorDay: 31,
         interval: 1,
         autoPost: true,
       ),
     );
-
-    final restored = decodeBook(encodeBook(app), 'A');
-    final due = DateTime(2028, 1, 31);
-    restored.recordDueBills(due);
-    restored.recordDueBills(due);
-
-    final payment = restored.transactions.single;
-    expect(payment.kind, TransactionKind.transfer);
-    expect(payment.postings.map((p) => p.accountId), ['cash', 'card']);
-    expect(payment.postings.map((p) => p.amountPaise), [-4000, 4000]);
-    expect(summarize(restored.transactions, due).expensePaise, 0);
-    expect(restored.items.single.destinationAccount, 'card');
-    expect(restored.items.single.date, DateTime(2028, 2, 29));
+    app.recordDueBills(DateTime(2028, 3, 1));
+    app.recordDueBills(DateTime(2028, 3, 1));
+    expect(app.transactions.length, 2);
+    expect(app.items.single.date, DateTime(2028, 3, 31));
   });
+  test(
+    'scheduled card transfers survive restore and never count as spending',
+    () {
+      final app = decodeBook(null, 'A');
+      app.addAccount(
+        const LedgerAccount(
+          id: 'card',
+          name: 'Credit card',
+          kind: AccountKind.liability,
+          ownerId: 'me',
+          icon: 'card',
+          openingPaise: -10000,
+        ),
+      );
+      app.saveItem(
+        PlannerItem(
+          id: 'card-payment',
+          workspace: 'me',
+          type: PlanType.bill,
+          title: 'Pay credit card',
+          account: 'cash',
+          destinationAccount: 'card',
+          amount: 4000,
+          date: DateTime(2028, 1, 31),
+          interval: 1,
+          autoPost: true,
+        ),
+      );
+
+      final restored = decodeBook(encodeBook(app), 'A');
+      final due = DateTime(2028, 1, 31);
+      restored.recordDueBills(due);
+      restored.recordDueBills(due);
+
+      final payment = restored.transactions.single;
+      expect(payment.kind, TransactionKind.transfer);
+      expect(payment.postings.map((p) => p.accountId), ['cash', 'card']);
+      expect(payment.postings.map((p) => p.amountPaise), [-4000, 4000]);
+      expect(summarize(restored.transactions, due).expensePaise, 0);
+      expect(restored.items.single.destinationAccount, 'card');
+      expect(restored.items.single.date, DateTime(2028, 2, 29));
+    },
+  );
 
   test('foreign amounts restore alongside the INR ledger amount', () {
     final app = decodeBook(null, 'A');
@@ -79,7 +97,10 @@ void main() {
     final restored = decodeBook(encodeBook(app), 'A');
     final record = restored.transactions.single;
     expect(record.foreignAmount?.display, 'USD 12.34');
-    expect(record.revised(category: 'Software').foreignAmount?.minorUnits, 1234);
+    expect(
+      record.revised(category: 'Software').foreignAmount?.minorUnits,
+      1234,
+    );
     expect(summarize(restored.transactions, date).expensePaise, 110000);
     expect(ForeignAmount.parse(ForeignCurrency.jpy, '100.10'), isNull);
   });

@@ -122,9 +122,8 @@ class _InMemoryDatabase implements Database {
   }
 
   @override
-  Future<T> readTransaction<T>(
-    Future<T> Function(Transaction txn) action,
-  ) => transaction(action);
+  Future<T> readTransaction<T>(Future<T> Function(Transaction txn) action) =>
+      transaction(action);
 
   @override
   Future<void> close() async {
@@ -165,10 +164,7 @@ void main() {
         openingPaise: -150000,
         icon: 'card',
         colorValue: 0xff224466,
-        cardDetails: CardDetails(
-          limitPaise: 10000000,
-          billingDay: 15,
-        ),
+        cardDetails: CardDetails(limitPaise: 10000000, billingDay: 15),
       ),
     );
     app.addTransaction(
@@ -183,10 +179,7 @@ void main() {
         status: RecordStatus.verified,
         labels: const ['work'],
         foreignAmount: const ForeignAmount(ForeignCurrency.usd, 999),
-        postings: const [
-          Posting('card-1', -84000),
-          Posting('expense', 84000),
-        ],
+        postings: const [Posting('card-1', -84000), Posting('expense', 84000)],
       ),
     );
     app.addGoal(
@@ -251,12 +244,14 @@ void main() {
     expect(loadedApp.lockEnabled, isTrue);
     expect(loadedApp.hiddenSections, contains('Net worth'));
     expect(
-      loadedApp.repo.accountsFor('me').any(
-        (a) =>
-            a.id == 'card-1' &&
-            a.cardDetails?.limitPaise == 10000000 &&
-            a.colorValue == 0xff224466,
-      ),
+      loadedApp.repo
+          .accountsFor('me')
+          .any(
+            (a) =>
+                a.id == 'card-1' &&
+                a.cardDetails?.limitPaise == 10000000 &&
+                a.colorValue == 0xff224466,
+          ),
       isTrue,
     );
     final loadedTx = loadedApp.repo
@@ -270,30 +265,33 @@ void main() {
     expect(loadedApp.debtsFor('me').single.person, 'Arun');
   });
 
-  test('dirty-slice saveBook skips unchanged tables and no-op writes', () async {
-    final memDb = _InMemoryDatabase();
-    final localDb = LocalDatabase.withDatabase(memDb);
-    final app = (await localDb.loadBookWithStatus('Ananya')).app;
-    await localDb.saveBook(app);
+  test(
+    'dirty-slice saveBook skips unchanged tables and no-op writes',
+    () async {
+      final memDb = _InMemoryDatabase();
+      final localDb = LocalDatabase.withDatabase(memDb);
+      final app = (await localDb.loadBookWithStatus('Ananya')).app;
+      await localDb.saveBook(app);
 
-    final txBeforeNoOp = memDb.transactionCalls;
-    final noOp = await localDb.saveBook(app);
-    expect(noOp, isEmpty);
-    expect(memDb.transactionCalls, txBeforeNoOp);
+      final txBeforeNoOp = memDb.transactionCalls;
+      final noOp = await localDb.saveBook(app);
+      expect(noOp, isEmpty);
+      expect(memDb.transactionCalls, txBeforeNoOp);
 
-    // Toggling showBalance writes ONLY app_meta.
-    app.toggleBalance();
-    final dirtyMeta = await localDb.saveBook(app);
-    expect(dirtyMeta, ['app_meta']);
+      // Toggling showBalance writes ONLY app_meta.
+      app.toggleBalance();
+      final dirtyMeta = await localDb.saveBook(app);
+      expect(dirtyMeta, ['app_meta']);
 
-    // UI-only notifications do not bump durableRevision.
-    final revBefore = app.durableRevision;
-    app.setWorkspace('me');
-    app.setSmsReview(false, [
-      StatementLine('sms-1', DateTime(2026, 11, 28), 'Alert', -5000),
-    ]);
-    expect(app.durableRevision, revBefore);
-  });
+      // UI-only notifications do not bump durableRevision.
+      final revBefore = app.durableRevision;
+      app.setWorkspace('me');
+      app.setSmsReview(false, [
+        StatementLine('sms-1', DateTime(2026, 11, 28), 'Alert', -5000),
+      ]);
+      expect(app.durableRevision, revBefore);
+    },
+  );
 
   testWidgets(
     'DeviceSession migrates legacy secure storage into DB and clears secure storage',
@@ -328,7 +326,9 @@ void main() {
           openDb: (_) async => LocalDatabase.withDatabase(memDb),
           builder: (controller) {
             sessionBook = controller;
-            return MaterialApp(home: Scaffold(body: Text(controller.profileName)));
+            return MaterialApp(
+              home: Scaffold(body: Text(controller.profileName)),
+            );
           },
         ),
       );

@@ -69,7 +69,7 @@ class StatementReviewScreen extends StatelessWidget {
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const KBadge('Preview only', tone: K.badgeAmber),
+                KBadge('Preview only', tone: K.badgeAmber),
                 Text('${_lines.length} lines found', style: K.small),
               ],
             ),

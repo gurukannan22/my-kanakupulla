@@ -19,6 +19,7 @@ import 'package:finance_app/ui/screens/review.dart';
 import 'package:finance_app/ui/screens/transactions.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _long = 'Synthetic household item with an unusually long label';
@@ -220,10 +221,29 @@ void main() {
       await _mount(tester, const DebtsScreen(), size, scale);
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pumpAndSettle();
+      await _tapVisible(tester, find.text('I Lent'));
+      await tester.pumpAndSettle();
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flutter_contacts'),
+        (call) async => call.method == 'permissions.request' ? 'granted' : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('flutter_contacts'),
+          null,
+        ),
+      );
+      await _tapVisible(tester, find.text('No, skip'));
+      await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 246);
       await tester.pumpAndSettle();
-      await _tapVisible(tester, find.text('Cancel'));
-      expect(find.text('Add debt'), findsNothing);
+      await _tapVisible(tester, find.text('Due date'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await _tapVisible(tester, find.byTooltip('Close'));
+      expect(find.text('I Lent'), findsNothing);
     });
 
     testWidgets('$name transaction details and refund entry', (tester) async {
