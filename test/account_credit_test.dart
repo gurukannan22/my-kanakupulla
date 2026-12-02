@@ -57,6 +57,98 @@ LedgerTransaction expense(String id, DateTime date) => LedgerTransaction(
 );
 
 void main() {
+  testWidgets('card balances and last payment agree through today', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final app = decodeBook(null, 'Fixture');
+    const card = LedgerAccount(
+      id: 'dated-card',
+      name: 'Dated card fixture',
+      kind: AccountKind.liability,
+      ownerId: 'me',
+      icon: 'card',
+      openingPaise: -300000,
+      cardDetails: CardDetails(
+        limitPaise: 1000000,
+        lowAvailablePaise: 725000,
+        showAvailableFirst: true,
+      ),
+    );
+    app
+      ..addAccount(card)
+      ..addAccount(
+        const LedgerAccount(
+          id: 'dated-bank',
+          name: 'Bank fixture',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+          icon: 'bank',
+        ),
+      );
+    void pay(String id, int amount, DateTime date) {
+      app.addTransaction(
+        LedgerTransaction(
+          id: id,
+          workspaceId: 'me',
+          title: id,
+          kind: TransactionKind.transfer,
+          date: date,
+          postings: [Posting('dated-bank', -amount), Posting(card.id, amount)],
+        ),
+      );
+    }
+
+    pay(
+      'Tomorrow’s payment',
+      150000,
+      DateTime(now.year, now.month, now.day + 1),
+    );
+
+    await show(
+      tester,
+      app,
+      const AccountDetailScreen(accountId: 'dated-card', workspaceId: 'me'),
+    );
+    tester.view.physicalSize = const Size(320, 840);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    final scroll = find.byType(Scrollable).first;
+    Future<void> see(String label, [double delta = 140]) async {
+      final text = find.text(label);
+      await tester.scrollUntilVisible(text, delta, scrollable: scroll);
+      expect(text, findsOneWidget);
+    }
+
+    expect(find.text('₹7,000.00'), findsOneWidget);
+    await see('Amount owed: ₹3,000.00');
+    await see('Low available credit');
+    await see('No bank-to-card payments recorded yet.');
+    await see('30.0% used');
+    expect(accountBalance(card, app.transactions), -150000);
+
+    pay(
+      'Payment dated today',
+      50000,
+      DateTime(now.year, now.month, now.day, 23, 59, 59),
+    );
+    await tester.pumpAndSettle();
+    await see('Last bill paid amount: ₹500.00', -140);
+    await see('₹7,500.00', -140);
+    expect(find.text('Low available credit'), findsNothing);
+    await see('25.0% used');
+    expect(accountBalance(card, app.transactions), -100000);
+
+    app.toggleBalance();
+    await tester.pumpAndSettle();
+    await see('Last bill paid amount: ₹ ••••', -140);
+    expect(find.text('₹7,500.00'), findsNothing);
+    expect(find.text('25.0% used'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'archiving preserves history and prevents stale automatic bill posts',
     () {

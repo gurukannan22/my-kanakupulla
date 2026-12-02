@@ -412,10 +412,22 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     final card = account.kind == AccountKind.liability && account.icon == 'card'
         ? account.cardDetails ?? const CardDetails()
         : null;
+    final nextDay = DateTime(now.year, now.month, now.day + 1);
+    final hasFutureRecords = txs.any((t) => !t.date.isBefore(nextDay));
+    // The card summary is a through-today view. Balance adjustments still
+    // use the full ledger, including future-dated records.
+    final cardBalance = card != null && hasFutureRecords
+        ? accountBalance(account, txs.where((t) => t.date.isBefore(nextDay)))
+        : balance;
     final lastPayment = card == null
         ? null
-        : latestCardPayment(account, accounts, txs, asOf: now);
-    final available = card?.availablePaise(balance);
+        : latestCardPayment(
+            account,
+            accounts,
+            txs,
+            asOf: nextDay.subtract(const Duration(microseconds: 1)),
+          );
+    final available = card?.availablePaise(cardBalance);
     final limit = card?.limitPaise;
     final availableFirst =
         card?.showAvailableFirst == true && available != null;
@@ -428,10 +440,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         ? balance
         : availableFirst
         ? available
-        : card.owedPaise(balance);
+        : card.owedPaise(cardBalance);
     final monthStart = AccountRecordRange.month.startDate(now);
-    final nextDay = DateTime(now.year, now.month, now.day + 1);
-    final hasFutureRecords = txs.any((t) => !t.date.isBefore(nextDay));
     final monthStartBalance = accountBalance(
       account,
       txs.where((t) => t.date.isBefore(monthStart)),
@@ -553,7 +563,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                     Text(
                       app.showBalance
                           ? availableFirst
-                                ? 'Amount owed: ${money(card.owedPaise(balance), showPaise: true)}'
+                                ? 'Amount owed: ${money(card.owedPaise(cardBalance), showPaise: true)}'
                                 : 'Available credit (est.): ${money(available, showPaise: true)}'
                           : availableFirst
                           ? 'Amount owed: ₹ ••••'
@@ -565,12 +575,12 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       'Add a credit limit to see available credit.',
                       style: K.label,
                     ),
-                  if (app.showBalance && balance > 0)
+                  if (app.showBalance && cardBalance > 0)
                     Text(
-                      'Credit on card: ${money(balance, showPaise: true)}',
+                      'Credit on card: ${money(cardBalance, showPaise: true)}',
                       style: K.label,
                     ),
-                  if (app.showBalance && card.isLowAvailable(balance))
+                  if (app.showBalance && card.isLowAvailable(cardBalance))
                     Text(
                       'Low available credit',
                       style: K.body.copyWith(color: K.destructive),
@@ -601,7 +611,9 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                   if (hasFutureRecords) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Ledger balance includes future-dated records.',
+                      card == null
+                          ? 'Ledger balance includes future-dated records.'
+                          : 'Card figures are through today. Balance adjustments include future-dated records.',
                       style: K.small,
                     ),
                   ],
@@ -633,7 +645,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
               limit != null &&
               limit > 0 &&
               app.showBalance) ...[
-            _CreditUsage(owed: card.owedPaise(balance), limit: limit),
+            _CreditUsage(owed: card.owedPaise(cardBalance), limit: limit),
             const SizedBox(height: 16),
           ],
           const SectionTitle('Balance history'),
