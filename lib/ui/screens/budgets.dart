@@ -14,9 +14,22 @@ class BudgetsScreen extends StatefulWidget {
 
 class _BudgetsScreenState extends State<BudgetsScreen> {
   static const _periodLabels = {1: 'Monthly', 3: 'Quarterly', 12: 'Yearly'};
+  static const _onTrack = Color(0xff5cc98a);
+  static const _warning = Color(0xffe8b04a);
+  static const _track = Color(0xff3a3d42);
   int _offset = 0;
   int _period = 1;
   bool _remaining = false;
+  bool _byUsage = false;
+
+  String _plain(int paise) =>
+      money(paise, showPaise: true).replaceFirst('₹', '');
+
+  Color _statusColor(double used) => used >= 1
+      ? K.destructive
+      : used >= .8
+      ? _warning
+      : _onTrack;
 
   @override
   Widget build(BuildContext context) {
@@ -27,144 +40,483 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
         if (!_periodLabels.containsKey(budget.periodMonths))
           budget.periodMonths: '${budget.periodMonths} months',
     };
+    final keys = periods.keys.toList();
     final period = periods.containsKey(_period) ? _period : 1;
     final currentStart = (app.month.month - 1) ~/ period * period + 1;
     final month = DateTime(app.month.year, currentStart + _offset * period);
-    final end = DateTime(month.year, (month.month + period).clamp(1, 13), 0);
-    final periodTitle = switch (period) {
-      1 => monthYear(month),
-      12 => month.year.toString(),
-      _ => '${monthYear(month)} – ${monthYear(end)}',
-    };
-    final budgets = app.budgets.where((b) => b.periodMonths == period).toList();
+    final end = DateTime(month.year, month.month + period, 0);
+    final periodTitle = _offset == 0
+        ? switch (period) {
+            1 => 'This month',
+            3 => 'This quarter',
+            12 => 'This year',
+            _ => 'This period',
+          }
+        : switch (period) {
+            1 => monthYear(month),
+            12 => month.year.toString(),
+            _ => '${monthYear(month)} – ${monthYear(end)}',
+          };
     final transactions = app.transactions;
-    return SubPage(
-      title: 'Budgets',
-      subtitle: app.together ? 'Together' : 'Spending limits',
-      children: [
-        Segmented<int>(
-          options: periods,
-          value: period,
-          onChanged: (value) => setState(() {
-            _period = value;
-            _offset = 0;
-          }),
+    final budgets = app.budgets.where((b) => b.periodMonths == period).toList();
+    final spentOf = {
+      for (final b in budgets) b.id: budgetSpent(b, transactions, month),
+    };
+    if (_byUsage) {
+      budgets.sort(
+        (a, b) => (spentOf[b.id]! / b.limitPaise).compareTo(
+          spentOf[a.id]! / a.limitPaise,
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            IconButton(
-              tooltip: 'Previous budget period',
-              onPressed: () => setState(() => _offset--),
-              icon: const Icon(Icons.chevron_left),
+      );
+    }
+    return DefaultTabController(
+      key: ValueKey(keys.length),
+      length: keys.length,
+      initialIndex: keys.indexOf(period),
+      child: Scaffold(
+        backgroundColor: K.canvas,
+        appBar: AppBar(
+          backgroundColor: K.appBar,
+          title: const Text('Budgets'),
+          bottom: TabBar(
+            isScrollable: keys.length > 4,
+            indicatorSize: TabBarIndicatorSize.label,
+            indicator: const UnderlineTabIndicator(
+              borderSide: BorderSide(color: Colors.white, width: 3),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
             ),
-            Expanded(
-              child: Text(
-                periodTitle,
-                textAlign: TextAlign.center,
-                style: K.h3,
-              ),
-            ),
-            IconButton(
-              tooltip: 'Next budget period',
-              onPressed: () => setState(() => _offset++),
-              icon: const Icon(Icons.chevron_right),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (budgets.isEmpty)
-          EmptyState(
-            title: 'No ${periods[period]!.toLowerCase()} budgets',
-            message: 'Set a limit for a category or all spending.',
-            icon: Icons.pie_chart_outline,
-          )
-        else ...[
-          Segmented<bool>(
-            options: const {false: 'Spent (%)', true: 'Remaining (INR)'},
-            value: _remaining,
-            onChanged: (value) => setState(() => _remaining = value),
+            labelColor: Colors.white,
+            unselectedLabelColor: K.text,
+            labelStyle: const TextStyle(fontSize: 15),
+            dividerColor: Colors.transparent,
+            onTap: (i) => setState(() {
+              _period = keys[i];
+              _offset = 0;
+            }),
+            tabs: [for (final k in keys) Tab(text: periods[k])],
           ),
-          const SizedBox(height: 12),
-          for (final budget in budgets) ...[
-            _budgetCard(
-              context,
-              budget,
-              budgetSpent(budget, transactions, month),
-              app.showBalance,
-            ),
-            const SizedBox(height: 10),
-          ],
-        ],
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: () => _edit(context, null, period: period),
-          icon: const Icon(Icons.add),
-          label: const Text('Add budget'),
         ),
-      ],
+        floatingActionButton: FloatingActionButton(
+          tooltip: 'Add budget',
+          backgroundColor: K.button,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          onPressed: () => _edit(context, null, period: period),
+          child: const Icon(Icons.add_rounded, size: 32),
+        ),
+        bottomNavigationBar: _periodNavigator(periodTitle),
+        body: budgets.isEmpty
+            ? Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(32, 24, 32, 96),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 180,
+                        height: 180,
+                        decoration: const BoxDecoration(
+                          color: Color(0xfff6d7c3),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.savings_outlined,
+                          size: 84,
+                          color: Color(0xffd9785a),
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+                      Text(
+                        'No ${periods[period]!.toLowerCase()} budgets',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: K.text, fontSize: 19),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Set a limit for a category or all spending, and see '
+                        'how much is safe to spend before the period ends.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: K.muted,
+                          fontSize: 15,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : ListView(
+                padding: const EdgeInsets.only(bottom: 96),
+                children: [
+                  _statusCard(
+                    context,
+                    budgets,
+                    spentOf,
+                    month,
+                    end,
+                    app.showBalance,
+                  ),
+                  const SizedBox(height: 28),
+                  const DemoFooter(),
+                ],
+              ),
+      ),
     );
   }
 
-  Widget _budgetCard(
+  Widget _periodNavigator(String title) => SafeArea(
+    top: false,
+    child: Container(
+      color: const Color(0xff1a1a1a),
+      padding: const EdgeInsets.fromLTRB(13, 7, 13, 7),
+      child: Container(
+        height: 34,
+        decoration: const ShapeDecoration(
+          color: K.button,
+          shape: StadiumBorder(),
+        ),
+        child: Row(
+          children: [
+            _navArrow(
+              Icons.chevron_left_rounded,
+              'Previous budget period',
+              () => setState(() => _offset--),
+            ),
+            Expanded(
+              child: Container(
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xff161616),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            _navArrow(
+              Icons.chevron_right_rounded,
+              'Next budget period',
+              () => setState(() => _offset++),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _navArrow(IconData icon, String tooltip, VoidCallback onTap) =>
+      IconButton(
+        tooltip: tooltip,
+        onPressed: onTap,
+        constraints: const BoxConstraints(minWidth: 56, minHeight: 34),
+        padding: EdgeInsets.zero,
+        icon: Icon(icon, color: Colors.white, size: 24),
+      );
+
+  Widget _statusCard(
     BuildContext context,
-    Budget budget,
-    int spent,
+    List<Budget> budgets,
+    Map<String, int> spentOf,
+    DateTime start,
+    DateTime end,
     bool visible,
   ) {
-    final limit = budget.limitPaise;
-    final remaining = limit - spent;
-    final used = spent / limit;
-    final progress = _remaining ? 1 - used : used;
-    final color = used >= 1
-        ? K.destructive
-        : used >= .8
-        ? K.sand.fg
-        : K.positive;
-    final primary = !visible
-        ? 'Amounts hidden'
-        : _remaining
-        ? (remaining < 0
-              ? '${money(-remaining)} over limit'
-              : '${money(remaining)} left')
-        : '${(used * 100).toStringAsFixed(0)}% used';
-    return KCard(
-      onTap: () => _edit(context, budget),
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final asOf = today.isBefore(start)
+        ? start
+        : today.isAfter(end)
+        ? end
+        : today;
+    final totalLimit = budgets.fold<int>(0, (sum, b) => sum + b.limitPaise);
+    final totalSpent = budgets.fold<int>(0, (sum, b) => sum + spentOf[b.id]!);
+    final totalLeft = totalLimit - totalSpent;
+    final days = end.difference(start).inDays + 1;
+    final elapsed = (asOf.difference(start).inDays + 1).clamp(1, days);
+    final forecast = today.isBefore(start)
+        ? 0
+        : (totalSpent * days / elapsed).round();
+    final maxLimit = budgets.fold<int>(
+      1,
+      (m, b) => b.limitPaise > m ? b.limitPaise : m,
+    );
+    int pct(int a, int b) => b <= 0 ? 0 : (a * 100 / b).round();
+    final statuses = {
+      for (final b in budgets) _statusColor(spentOf[b.id]! / b.limitPaise),
+    };
+    const grey = TextStyle(color: Color(0xff9a9a9a), fontSize: 14);
+    return Container(
+      color: const Color(0xff222222),
+      padding: const EdgeInsets.fromLTRB(13, 14, 13, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: Text(budget.title, style: K.h3)),
-              const Icon(Icons.chevron_right_rounded, color: K.muted),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Status as of ${monthShort(asOf.month)} ${asOf.day}',
+                      style: const TextStyle(
+                        color: K.text,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'In INR',
+                      style: TextStyle(color: Color(0xff8a8a8a), fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: _byUsage ? 'Sort by name' : 'Sort by amount used',
+                onPressed: () => setState(() => _byUsage = !_byUsage),
+                icon: const Icon(
+                  Icons.swap_vert_rounded,
+                  color: Color(0xffb0b0b0),
+                  size: 26,
+                ),
+              ),
             ],
           ),
-          Text(budget.category ?? 'All spending', style: K.label),
-          if (visible) ...[
-            const SizedBox(height: 12),
-            Text(primary, style: K.bodyStrong.copyWith(color: color)),
-            const SizedBox(height: 6),
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: progress.clamp(0.0, 1.0)),
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              builder: (context, value, _) => LinearProgressIndicator(
-                value: value,
-                semanticsLabel: _remaining ? 'Budget remaining' : 'Budget used',
-                semanticsValue: '${(value * 100).round()}',
-                minHeight: 7,
-                color: color,
-                backgroundColor: K.soft,
-                borderRadius: BorderRadius.circular(8),
+          const SizedBox(height: 14),
+          _modeSwitch(),
+          const SizedBox(height: 12),
+          if (!visible)
+            const Text(
+              'Amounts hidden',
+              textAlign: TextAlign.right,
+              style: grey,
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.only(right: 26),
+              child: Text(
+                _remaining
+                    ? 'Total left to spend: ${money(totalLeft, showPaise: true)}'
+                    : 'Total spend: ${pct(totalSpent, totalLimit)}% of '
+                          '${money(totalLimit, showPaise: true)}',
+                textAlign: TextAlign.right,
+                style: grey,
               ),
             ),
-            const SizedBox(height: 8),
-            Text('${money(spent)} spent of ${money(limit)}', style: K.label),
-          ] else
-            Text(primary, style: K.label),
+            const SizedBox(height: 4),
+            for (final budget in budgets)
+              _budgetRow(context, budget, spentOf[budget.id]!, maxLimit),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: [
+              for (final (color, label) in [
+                (_onTrack, 'On Track'),
+                (_warning, 'Close to limit'),
+                (K.destructive, 'Overspent'),
+              ])
+                if (statuses.contains(color))
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          color: Color(0xffb0b0b0),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: Color(0xff3a3a3a)),
+          const SizedBox(height: 14),
+          if (visible)
+            Padding(
+              padding: const EdgeInsets.only(right: 26),
+              child: Text(
+                _remaining
+                    ? 'Expected balance at end: ${money(totalLimit - forecast)}'
+                    : 'Forecasted spend at end: ${pct(forecast, totalLimit)}%',
+                textAlign: TextAlign.right,
+                style: grey,
+              ),
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _modeSwitch() {
+    Widget half(bool remaining, String label) {
+      final selected = _remaining == remaining;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: InkWell(
+            onTap: () => setState(() => _remaining = remaining),
+            child: Container(
+              alignment: Alignment.center,
+              color: selected ? K.button : Colors.transparent,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? const Color(0xff111111) : K.text,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: 34,
+      clipBehavior: Clip.antiAlias,
+      decoration: const ShapeDecoration(
+        shape: StadiumBorder(side: BorderSide(color: Color(0xff6a6a6a))),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [half(false, 'Spent (%)'), half(true, 'Remains (INR)')],
+      ),
+    );
+  }
+
+  Widget _budgetRow(
+    BuildContext context,
+    Budget budget,
+    int spent,
+    int maxLimit,
+  ) {
+    final limit = budget.limitPaise;
+    final used = spent / limit;
+    final left = limit - spent;
+    final color = _statusColor(used);
+    final value = _remaining
+        ? (left > 0 ? left / maxLimit : 0.0)
+        : used.clamp(0.0, 1.0);
+    final caption = _remaining
+        ? (left < 0 ? '−${_plain(-left)}' : _plain(left))
+        : '${(used * 100).round()}% of ${_plain(limit)}';
+    return InkWell(
+      onTap: () => _edit(context, budget),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          budget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: K.text, fontSize: 15),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          caption,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(color: K.text, fontSize: 15),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    label: _remaining ? 'Budget remaining' : 'Budget used',
+                    value: '${(value * 100).round()}%',
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: value.toDouble()),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, v, _) => Container(
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: _remaining ? Colors.transparent : _track,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        alignment: _remaining
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: v,
+                          heightFactor: 1,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: color,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Semantics(
+              button: true,
+              label: 'Edit ${budget.title}',
+              excludeSemantics: true,
+              child: Container(
+                width: 20,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: const Color(0xff2a2d33),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: K.button,
+                  size: 20,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

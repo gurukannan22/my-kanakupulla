@@ -4,12 +4,15 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 
 final _cipher = AesGcm.with256bits();
-Future<SecretKey> _key(String password, List<int> salt, [int iterations = 210000]) =>
-    Pbkdf2(
-      macAlgorithm: Hmac.sha256(),
-      iterations: iterations,
-      bits: 256,
-    ).deriveKey(secretKey: SecretKey(utf8.encode(password)), nonce: salt);
+Future<SecretKey> _key(
+  String password,
+  List<int> salt, [
+  int iterations = 210000,
+]) => Pbkdf2(
+  macAlgorithm: Hmac.sha256(),
+  iterations: iterations,
+  bits: 256,
+).deriveKey(secretKey: SecretKey(utf8.encode(password)), nonce: salt);
 
 Future<String> sealBackup((String, String) input) async {
   if (input.$2.isEmpty) {
@@ -61,7 +64,5 @@ Future<String> openBackup((String, String) input) async {
   final aad = j.containsKey('kdf')
       ? utf8.encode('kanakupulla-1:$saltRaw:$iterations')
       : const <int>[];
-  return utf8.decode(
-    await _cipher.decrypt(box, secretKey: key, aad: aad),
-  );
+  return utf8.decode(await _cipher.decrypt(box, secretKey: key, aad: aad));
 }

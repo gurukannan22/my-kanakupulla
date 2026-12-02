@@ -1,4 +1,3 @@
-import '../date_fields.dart';
 import '../../domain/money.dart';
 export '../../domain/money.dart' show parseRupees;
 
@@ -11,6 +10,7 @@ import '../../domain/amount_calculator.dart';
 import '../../domain/planner.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'account_detail.dart' show accountTileColor;
 import 'create_forms.dart';
 import 'planner.dart';
 
@@ -188,7 +188,6 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
   String? _from;
   String? _to;
   String _category = '';
-  int _templateRevision = 0;
   DateTime _date = DateTime.now();
 
   List<LedgerAccount> _accounts(AppController app, bool shared) =>
@@ -213,7 +212,6 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
     _entry = _entry == _Entry.shared ? _Entry.shared : _Entry.expense;
     _title.text = template.title;
     _category = template.note;
-    _templateRevision++;
     _from = template.account.isEmpty ? null : template.account;
     _foreignAmount = null;
     _calculator.setAmount(template.amount);
@@ -350,67 +348,6 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
     );
   }
 
-  List<Widget> _accountFields(AppController app, bool shared) {
-    final list = _accounts(app, shared);
-    final transfer = _entry == _Entry.transfer;
-    final from = _pick(_from, list);
-    final to = _pick(_to, list, not: from);
-    DropdownButtonFormField<String> field(
-      String label,
-      String? value,
-      ValueChanged<String?> onChanged, {
-      String? not,
-    }) => DropdownButtonFormField<String>(
-      initialValue: value,
-      key: ValueKey('$label-$value'),
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label),
-      items: [
-        for (final a in list)
-          if (a.id != not)
-            DropdownMenuItem(
-              value: a.id,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(accountIcon(a.icon), size: 18, color: K.muted),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(a.name, overflow: TextOverflow.ellipsis),
-                  ),
-                ],
-              ),
-            ),
-      ],
-      onChanged: (v) => setState(() => onChanged(v)),
-    );
-    return [
-      const SizedBox(height: 14),
-      if (!transfer)
-        field(
-          _entry == _Entry.income ? 'Received into' : 'Paid from',
-          from,
-          (v) => _from = v,
-        )
-      else if (list.length < 2)
-        const Notice(
-          'Add a second account to move money between accounts.',
-          icon: Icons.swap_horiz_rounded,
-        )
-      else ...[
-        field('From', from, (v) => _from = v),
-        const SizedBox(height: 14),
-        field('To', to, (v) => _to = v, not: from),
-        const SizedBox(height: 10),
-        Text(
-          'Transfers move money between your accounts and never count as '
-          'spending.',
-          style: K.small,
-        ),
-      ],
-    ];
-  }
-
   Future<void> _editCurrency() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final original = _foreignAmount;
@@ -509,213 +446,456 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
     setState(() => _details = show);
   }
 
+  Color get _pageColor => switch (_entry) {
+    _Entry.income => K.income,
+    _Entry.transfer => K.transfer,
+    _Entry.expense || _Entry.shared => K.expense,
+  };
+
+  Future<String?> _chooseAccount(
+    List<LedgerAccount> list,
+    String title, {
+    String? not,
+  }) => showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (context) => SafeArea(
+      top: false,
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(bottom: 16),
+        children: [
+          ListTile(title: Text(title, style: K.h2)),
+          for (final (i, a) in list.indexed)
+            if (a.id != not)
+              ListTile(
+                leading: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: accountTileColor(a, i),
+                  child: Icon(
+                    accountIcon(a.icon),
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                ),
+                title: Text(a.name),
+                onTap: () => Navigator.pop(context, a.id),
+              ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _chooseCategory(AppController app) async {
+    final used = <String>{
+      for (final t in app.transactions)
+        if (t.category.trim().isNotEmpty) t.category.trim(),
+    }.take(12).toList();
+    final controller = TextEditingController(text: _category);
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Category'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: used.isEmpty,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Category name'),
+              onSubmitted: (v) => Navigator.pop(context, v),
+            ),
+            if (used.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final c in used)
+                    ActionChip(
+                      label: Text(c),
+                      onPressed: () => Navigator.pop(context, c),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (picked != null && mounted) setState(() => _category = picked.trim());
+  }
+
+  Color get _barColor => Color.lerp(_pageColor, Colors.black, .2)!;
+
+  Widget _picker(String label, String value, VoidCallback? onTap) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: .6),
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              letterSpacing: .3,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _amountPanel(AppController app, bool shared) {
     final options = {
-      _Entry.expense: 'Expense',
-      _Entry.income: 'Income',
-      if (!app.together) _Entry.transfer: 'Transfer',
+      _Entry.income: 'INCOME',
+      _Entry.expense: 'EXPENSE',
+      if (!app.together) _Entry.transfer: 'TRANSFER',
     };
     final raw = _calculator.input;
     final parts = raw.split('.');
     final amount = raw.isEmpty
         ? '0'
-        : '${parts.first.startsWith('-') ? '−' : ''}'
-              '${groupIndianDigits(parts.first.replaceFirst('-', ''))}'
+        : '${groupIndianDigits(parts.first.replaceFirst('-', ''))}'
               '${parts.length == 2 ? '.${parts.last}' : ''}';
     final sign = raw.startsWith('-')
-        ? ''
+        ? '−'
         : switch (_entry) {
             _Entry.expense || _Entry.shared => '−',
             _Entry.income => '+',
             _Entry.transfer => '',
           };
-    final tone = switch (_entry) {
-      _Entry.income => K.sage,
-      _Entry.transfer => K.blue,
-      _Entry.expense || _Entry.shared => K.lilac,
-    };
-    return CustomScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          sliver: SliverList.list(
-            children: [
-              if (_entry != _Entry.shared)
-                Segmented<_Entry>(
-                  options: options,
-                  value: _entry,
-                  onChanged: (entry) => setState(() {
-                    if (_entry == entry) return;
-                    _entry = entry;
-                    _category = '';
-                    _foreignAmount = null;
-                  }),
-                ),
-              const SizedBox(height: 12),
-              KCard(
-                color: tone.bg,
-                borderColor: tone.bg,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _calculator.pending == null
-                                    ? (_foreignAmount == null
-                                          ? 'Amount · INR'
-                                          : 'Statement amount · INR')
-                                    : 'Amount · ${_calculator.pending}',
-                                style: K.label,
+    final list = _accounts(app, shared);
+    final transfer = _entry == _Entry.transfer;
+    final from = _pick(_from, list);
+    final to = _pick(_to, list, not: from);
+    String nameOf(String? id) =>
+        list.where((a) => a.id == id).firstOrNull?.name ?? 'Choose';
+    const white70 = Color(0xb3ffffff);
+    final keypadHeight = (MediaQuery.sizeOf(context).height * .42).clamp(
+      250.0,
+      380.0,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_entry != _Entry.shared)
+          SizedBox(
+            height: 44,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, o) in options.entries.indexed) ...[
+                  if (i > 0)
+                    Container(
+                      width: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 10),
+                      color: Colors.white.withValues(alpha: .25),
+                    ),
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: o.key == _entry,
+                      child: Material(
+                        color: o.key == _entry ? _barColor : Colors.transparent,
+                        child: InkWell(
+                          onTap: () => setState(() {
+                            if (_entry == o.key) return;
+                            _entry = o.key;
+                            _category = '';
+                            _foreignAmount = null;
+                          }),
+                          child: Center(
+                            child: Text(
+                              o.value,
+                              style: TextStyle(
+                                color: o.key == _entry ? Colors.white : white70,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: .6,
                               ),
-                              const SizedBox(height: 6),
-                              FittedBox(
-                                alignment: Alignment.centerLeft,
-                                fit: BoxFit.scaleDown,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 40, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_calculator.pending case final pending?)
+                        Text(
+                          pending,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(color: white70, fontSize: 16),
+                        ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 28,
+                            child: Text(
+                              sign,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 34,
+                                fontWeight: FontWeight.w200,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: FittedBox(
+                              alignment: Alignment.centerRight,
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                amount,
+                                semanticsLabel: '$sign₹$amount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 64,
+                                  fontWeight: FontWeight.w200,
+                                  height: 1.15,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (!shared && !transfer)
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                              ),
+                              onPressed: _editCurrency,
+                              child: Tooltip(
+                                message: 'Choose currency',
                                 child: Text(
-                                  '$sign₹$amount',
-                                  style: K.h1.copyWith(
-                                    fontSize: 44,
-                                    color: tone.fg,
+                                  _foreignAmount?.display ?? 'INR',
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w200,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Tooltip(
-                          message: 'More transaction details',
-                          child: FilledButton.tonalIcon(
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                            )
+                          else
+                            const Text(
+                              'INR',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w200,
                               ),
-                              foregroundColor: K.button,
-                              backgroundColor: K.surface,
                             ),
-                            icon: const Icon(Icons.tune_rounded, size: 18),
-                            label: const Text('Details'),
-                            onPressed: () => _toggleDetails(true),
+                        ],
+                      ),
+                      if (_foreignAmount != null)
+                        const Text(
+                          'Statement amount in INR',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(color: white70, fontSize: 12),
+                        ),
+                      if (_calculator.error case final error?) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          error,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
+                      const SizedBox(height: 16),
+                      if (transfer && list.length < 2)
+                        const Notice(
+                          'Add a second account to move money between accounts.',
+                          icon: Icons.swap_horiz_rounded,
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _picker(
+                                transfer ? 'From account' : 'Account',
+                                nameOf(from),
+                                () async {
+                                  final id = await _chooseAccount(
+                                    list,
+                                    'Account',
+                                  );
+                                  if (id != null && mounted) {
+                                    setState(() => _from = id);
+                                  }
+                                },
+                              ),
+                            ),
+                            Expanded(
+                              child: transfer
+                                  ? _picker('To account', nameOf(to), () async {
+                                      final id = await _chooseAccount(
+                                        list,
+                                        'To account',
+                                        not: from,
+                                      );
+                                      if (id != null && mounted) {
+                                        setState(() => _to = id);
+                                      }
+                                    })
+                                  : _picker(
+                                      'Category',
+                                      _category.isEmpty ? 'Choose' : _category,
+                                      () => _chooseCategory(app),
+                                    ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              // Right-edge tab that slides to the details page.
+              Positioned(
+                right: 0,
+                top: 18,
+                child: Tooltip(
+                  message: 'More transaction details',
+                  child: Semantics(
+                    button: true,
+                    label: 'More transaction details',
+                    excludeSemantics: true,
+                    child: Material(
+                      color: Colors.white,
+                      borderRadius: const BorderRadius.horizontal(
+                        left: Radius.circular(24),
+                      ),
+                      child: InkWell(
+                        borderRadius: const BorderRadius.horizontal(
+                          left: Radius.circular(24),
+                        ),
+                        onTap: () => _toggleDetails(true),
+                        child: SizedBox(
+                          width: 30,
+                          height: 48,
+                          child: Icon(
+                            Icons.chevron_left_rounded,
+                            color: _pageColor,
+                            size: 24,
+                          ),
+                        ),
+                      ),
                     ),
-                    if (!shared && _entry != _Entry.transfer)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _editCurrency,
-                          icon: const Icon(
-                            Icons.currency_exchange_rounded,
-                            size: 18,
-                          ),
-                          label: Text(
-                            _foreignAmount?.display ?? 'Choose currency',
-                          ),
-                        ),
-                      ),
-                    if (_calculator.error case final error?) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        error,
-                        style: K.label.copyWith(color: K.destructive),
-                      ),
-                    ],
-                    ..._accountFields(app, shared),
-                    if (_entry != _Entry.transfer) ...[
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: ValueKey(('category', _entry, _templateRevision)),
-                        initialValue: _category,
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'Category (optional)',
-                        ),
-                        onChanged: (value) => _category = value,
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          sliver: SliverFillRemaining(
-            hasScrollBody: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const SizedBox(height: 12),
-                if (_entry != _Entry.transfer)
-                  OutlinedButton.icon(
-                    onPressed: _pickTemplate,
-                    icon: const Icon(Icons.copy_outlined, size: 18),
-                    label: const Text('Templates'),
+        if (!transfer)
+          Material(
+            color: Color.lerp(_pageColor, Colors.white, .14),
+            child: InkWell(
+              onTap: _pickTemplate,
+              child: const SizedBox(
+                height: 40,
+                child: Center(
+                  child: Text(
+                    'TEMPLATES',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: .8,
+                    ),
                   ),
-                if (_entry != _Entry.transfer) const SizedBox(height: 6),
-                KCard(
-                  color: K.hover,
-                  borderColor: K.hover,
-                  padding: const EdgeInsets.all(8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+              ),
+            ),
+          ),
+        SizedBox(
+          height: keypadHeight,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 7,
+                child: ColoredBox(
+                  color: K.surface,
+                  child: Column(
                     children: [
-                      Expanded(
-                        flex: 3,
-                        child: Column(
-                          children: [
-                            for (final row in const [
-                              ['7', '8', '9'],
-                              ['4', '5', '6'],
-                              ['1', '2', '3'],
-                              ['.', '0', '⌫'],
-                            ])
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 6),
-                                child: Row(
-                                  children: [
-                                    for (final (index, key) in row.indexed) ...[
-                                      if (index > 0) const SizedBox(width: 6),
-                                      Expanded(child: _key(key)),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            SizedBox(width: double.infinity, child: _key('AC')),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            for (final key in const [
-                              '÷',
-                              '×',
-                              '−',
-                              '+',
-                              '=',
-                            ]) ...[
-                              _key(key),
-                              if (key != '=') const SizedBox(height: 6),
+                      for (final row in const [
+                        ['7', '8', '9'],
+                        ['4', '5', '6'],
+                        ['1', '2', '3'],
+                        ['.', '0', '⌫'],
+                      ])
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final key in row) Expanded(child: _key(key)),
                             ],
-                          ],
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              Expanded(
+                flex: 2,
+                child: ColoredBox(
+                  color: const Color(0xff141414),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final key in const ['÷', '×', '−', '+', '='])
+                        Expanded(child: _key(key)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -723,45 +903,91 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
   }
 
   Widget _key(String key) {
-    final primary = key == '=';
-    final operation = const ['÷', '×', '−', '+'].contains(key);
     final label = switch (key) {
       '⌫' => 'Delete digit',
-      'AC' => 'Clear calculator',
       '=' => 'Calculate',
       _ => key,
     };
-    void press() {
+    void press([String? value]) {
       HapticFeedback.selectionClick();
-      setState(() => _calculator.press(key));
+      setState(() => _calculator.press(value ?? key));
     }
 
+    final clear = key == '⌫';
+    const keyColor = Color(0xff9a9a9a);
     return Semantics(
       button: true,
       label: label,
+      hint: clear ? 'Long press to clear' : null,
       onTap: press,
+      onLongPress: clear ? () => press('AC') : null,
       excludeSemantics: true,
-      child: Material(
-        color: primary
-            ? K.button
-            : operation
-            ? K.blue.bg
-            : K.surface,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: press,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Center(
-              child: Text(
-                key,
-                style: K.h2.copyWith(color: primary ? Colors.white : K.text),
-              ),
-            ),
-          ),
+      child: InkWell(
+        onTap: press,
+        onLongPress: clear ? () => press('AC') : null,
+        child: Center(
+          child: clear
+              ? const Icon(Icons.backspace_outlined, color: keyColor, size: 22)
+              : Text(
+                  key == '×' ? '*' : key,
+                  style: const TextStyle(
+                    color: keyColor,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w300,
+                  ),
+                ),
         ),
       ),
+    );
+  }
+
+  static const _detailValue = TextStyle(color: K.text, fontSize: 18);
+
+  InputDecoration _bare(String hint) => InputDecoration(
+    hintText: hint,
+    hintStyle: const TextStyle(color: Color(0xff8a8a8a), fontSize: 18),
+    filled: false,
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+    border: InputBorder.none,
+    enabledBorder: InputBorder.none,
+    focusedBorder: InputBorder.none,
+  );
+
+  Widget _dropdownValue(String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(child: Text(value, style: _detailValue)),
+        const Icon(Icons.arrow_drop_down_rounded, color: K.muted, size: 28),
+      ],
+    ),
+  );
+
+  /// One row of the details page: small grey label over the value, with a
+  /// hairline under it.
+  Widget _detailRow(String label, Widget child, {VoidCallback? onTap}) {
+    final body = Container(
+      padding: const EdgeInsets.fromLTRB(0, 18, 0, 8),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xff4a4a4a))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(color: Color(0xffb0b0b0), fontSize: 13),
+          ),
+          const SizedBox(height: 4),
+          child,
+        ],
+      ),
+    );
+    if (onTap == null) return body;
+    return Semantics(
+      button: true,
+      child: InkWell(onTap: onTap, child: body),
     );
   }
 
@@ -777,8 +1003,28 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
         if (!didPop && _details) _toggleDetails(false);
       },
       child: Scaffold(
+        backgroundColor: _details ? const Color(0xff262626) : _pageColor,
         appBar: AppBar(
-          title: Text(_details ? 'Transaction details' : _heading),
+          backgroundColor: _barColor,
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
+          centerTitle: true,
+          titleTextStyle: const TextStyle(
+            color: Colors.white,
+            fontSize: 22,
+            fontWeight: FontWeight.w400,
+          ),
+          title: _details
+              ? Text(
+                  _calculator.amountPaise == null
+                      ? '₹0'
+                      : money(_calculator.amountPaise!),
+                )
+              : Semantics(
+                  header: true,
+                  label: _heading,
+                  child: const SizedBox(),
+                ),
           leading: IconButton(
             tooltip: _details ? 'Back to calculator' : 'Close',
             icon: Icon(
@@ -807,101 +1053,112 @@ class _EntryFormScreenState extends State<_EntryFormScreen> {
             sizing: StackFit.expand,
             children: [
               _amountPanel(app, shared),
-              SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              ColoredBox(
+                color: const Color(0xff262626),
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(13, 8, 13, 24),
                   children: [
-                    if (_calculator.amountPaise case final amount?) ...[
-                      Text(money(amount, showPaise: true), style: K.metric),
-                      const SizedBox(height: 8),
-                    ],
-                    if (shared) ...[
-                      Text('Together', style: K.label),
-                      const SizedBox(height: 12),
-                    ],
-                    TextFormField(
-                      controller: _title,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'Description (optional)',
+                    if (shared)
+                      _detailRow(
+                        'Together',
+                        Text('Shared with $partner', style: _detailValue),
+                      ),
+                    _detailRow(
+                      'Note',
+                      TextField(
+                        controller: _title,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: _detailValue,
+                        decoration: _bare('Description'),
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    _detailRow(
+                      'Labels',
+                      TextField(
+                        style: _detailValue,
+                        decoration: _bare('Separate labels with commas'),
+                        onChanged: (value) => _labels = value,
+                      ),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _detailRow(
+                            'Date',
+                            _dropdownValue('${dayMonth(_date)} ${_date.year}'),
+                            onTap: () async {
+                              final d = await showDatePicker(
+                                context: context,
+                                initialDate: _date,
+                                firstDate: DateTime(2000),
+                                lastDate: DateTime(2100),
+                              );
+                              if (d == null || !mounted) return;
+                              setState(
+                                () => _date = DateTime(
+                                  d.year,
+                                  d.month,
+                                  d.day,
+                                  _date.hour,
+                                  _date.minute,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          child: _detailRow(
+                            'Time',
+                            _dropdownValue(
+                              TimeOfDay.fromDateTime(_date).format(context),
+                            ),
+                            onTap: () async {
+                              final time = await showTimePicker(
+                                context: context,
+                                initialTime: TimeOfDay.fromDateTime(_date),
+                              );
+                              if (time == null || !mounted) return;
+                              setState(
+                                () => _date = DateTime(
+                                  _date.year,
+                                  _date.month,
+                                  _date.day,
+                                  time.hour,
+                                  time.minute,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
                     if (!shared && _entry != _Entry.transfer)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Currency'),
-                        subtitle: Text(_foreignAmount?.display ?? 'INR'),
-                        trailing: const Icon(Icons.chevron_right_rounded),
+                      _detailRow(
+                        'Currency',
+                        _dropdownValue(_foreignAmount?.display ?? 'INR'),
                         onTap: _editCurrency,
                       ),
-                    CalendarDateField(
-                      label: 'Transaction date',
-                      value: _date,
-                      onSelected: (d) => setState(
-                        () => _date = DateTime(
-                          d.year,
-                          d.month,
-                          d.day,
-                          _date.hour,
-                          _date.minute,
+                    if (shared && _entry != _Entry.income)
+                      _detailRow(
+                        'Paid by',
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Segmented<bool>(
+                            options: {true: 'You', false: partner},
+                            value: _paidByMe,
+                            onChanged: (v) => setState(() => _paidByMe = v),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      decoration: const InputDecoration(
-                        labelText: 'Labels',
-                        hintText: 'Separate labels with commas',
+                    if (shared)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text('Split 50 / 50', style: K.small),
                       ),
-                      onChanged: (value) => _labels = value,
-                    ),
-                    const SizedBox(height: 8),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Time'),
-                      subtitle: Text(
-                        TimeOfDay.fromDateTime(_date).format(context),
-                      ),
-                      trailing: const Icon(Icons.schedule_outlined),
-                      onTap: () async {
-                        final time = await showTimePicker(
-                          context: context,
-                          initialTime: TimeOfDay.fromDateTime(_date),
-                        );
-                        if (time == null || !mounted) return;
-                        setState(
-                          () => _date = DateTime(
-                            _date.year,
-                            _date.month,
-                            _date.day,
-                            time.hour,
-                            time.minute,
-                          ),
-                        );
-                      },
-                    ),
-                    if (shared && _entry != _Entry.income) ...[
-                      const SizedBox(height: 20),
-                      Text('Paid by', style: K.label),
-                      const SizedBox(height: 8),
-                      Segmented<bool>(
-                        options: {true: 'You', false: partner},
-                        value: _paidByMe,
-                        onChanged: (v) => setState(() => _paidByMe = v),
-                      ),
-                      const SizedBox(height: 10),
-                      Text('Split 50 / 50', style: K.small),
-                    ],
-
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _save,
-                      child: const Text('Save transaction'),
-                    ),
                   ],
                 ),
               ),

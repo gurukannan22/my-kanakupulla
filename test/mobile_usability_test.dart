@@ -132,10 +132,10 @@ void main() {
     final app = _fixture();
     await _screen(tester, FinanceApp(controller: app), scale: 1);
     await _capture(tester, 'home-dashboard-320-100');
-    await _tap(tester, find.text('Budgets & goals'));
-    expect(find.text('Spending limits'), findsOneWidget);
+    await _tap(tester, find.text('Budgets & Goals'));
+    expect(find.text('Budgets'), findsWidgets);
     await _tap(tester, find.text('Accounts'));
-    await _tap(tester, find.text('Manage dashboard cards'));
+    await _tap(tester, find.text('Add more cards'));
     final cardSwitch = find.widgetWithText(
       SwitchListTile,
       'Recent transactions',
@@ -144,17 +144,24 @@ void main() {
     expect(app.hiddenSections, contains('Recent transactions'));
     await _tap(tester, find.text('Done'));
     await _tap(tester, find.text('Records'), scrollBack: true);
-    expect(find.text('Activity'), findsOneWidget);
+    expect(find.text('Records'), findsOneWidget);
   });
 
   testWidgets('balance adjustment is actionable with keyboard and large text', (
     tester,
   ) async {
     await _screen(tester, FinanceApp(controller: _fixture()));
-    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.tap(find.byTooltip('Open menu'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
+      200,
+      scrollable: find
+          .descendant(of: find.byType(Drawer), matching: find.byType(Scrollable))
+          .first,
+    );
     await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('More')),
+      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
     );
     await tester.pumpAndSettle();
     final accounts = find.text('Accounts');
@@ -176,10 +183,10 @@ void main() {
     tester,
   ) async {
     await _screen(tester, FinanceApp(controller: _fixture()));
-    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.tap(find.byTooltip('Open menu'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('Activity')),
+      find.descendant(of: find.byType(Drawer), matching: find.text('Records')),
     );
     await tester.pumpAndSettle();
     final add = find.text('Add a transaction');
@@ -238,17 +245,24 @@ void main() {
     await _screen(tester, FinanceApp(controller: _fixture(), auth: FakeAuth()));
     await _capture(tester, 'onboarding-320-200');
     await _tap(tester, find.text('Continue without an account'));
-    expect(find.text('Budgets & goals'), findsWidgets);
+    expect(find.text('Budgets & Goals'), findsWidgets);
   });
 
   testWidgets(
     'Together code dialog stays usable with the keyboard and large text',
     (tester) async {
       await _screen(tester, const FinanceApp());
-      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.tap(find.byTooltip('Open menu'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
+        200,
+        scrollable: find
+            .descendant(of: find.byType(Drawer), matching: find.byType(Scrollable))
+            .first,
+      );
       await tester.tap(
-        find.descendant(of: find.byType(Drawer), matching: find.text('More')),
+        find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
       );
       await tester.pumpAndSettle();
       await _tap(tester, find.text('Couple mode'));

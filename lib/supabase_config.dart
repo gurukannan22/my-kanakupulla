@@ -16,6 +16,5 @@ const supabasePublishableKey = String.fromEnvironment(
 /// and signing SHA-1, but that one is not referenced in code.
 const googleWebClientId = String.fromEnvironment(
   'GOOGLE_WEB_CLIENT_ID',
-  defaultValue:
-      '979402840487-s6juhdnscuhsphenr3osratkgoe50vgg.apps.googleusercontent.com',
+  defaultValue: '979402840487-s6juhdnscuhsphenr3osratkgoe50vgg.apps.googleusercontent.com',
 );

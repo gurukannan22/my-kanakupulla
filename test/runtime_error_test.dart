@@ -212,17 +212,24 @@ void main() {
     addTearDown(app.dispose);
     await tester.pumpWidget(FinanceApp(controller: app));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.tap(find.byTooltip('Open menu'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
+      200,
+      scrollable: find
+          .descendant(of: find.byType(Drawer), matching: find.byType(Scrollable))
+          .first,
+    );
     await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('More')),
+      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
     );
     await tester.pumpAndSettle();
     await tester.pumpAndSettle();
 
     final routes = <(String, String)>[
       ('Accounts', 'Accounts'),
-      ('Budgets', 'Spending limits'),
+      ('Budgets', 'Status as of'),
       ('Bills & subscriptions', 'Bills & subscriptions'),
       ('SMS review', 'Review bank messages'),
       ('Import bank statement', 'Review a statement'),

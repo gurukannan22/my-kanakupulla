@@ -9,6 +9,8 @@ import 'auth/auth_service.dart';
 import 'supabase_config.dart';
 import 'domain/planner.dart';
 import 'ui/screens/budgets.dart';
+import 'ui/screens/couple.dart';
+import 'ui/screens/create_forms.dart' show openAddGoal;
 import 'ui/screens/debts.dart';
 import 'ui/screens/planner.dart';
 import 'ui/screens/review.dart';
@@ -19,7 +21,6 @@ import 'ui/screens/more.dart';
 import 'ui/screens/sign_in.dart';
 import 'ui/screens/transactions.dart';
 import 'ui/theme.dart';
-import 'ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -137,6 +138,8 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
+const _shellTitles = ['Home', 'Records', 'Goals', 'Others'];
+
 class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   int _tab = 0;
   bool _reducedMotion = false;
@@ -185,18 +188,37 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     _ => const MoreScreen(),
   };
 
-  Widget _quickAction(String label, IconData icon, VoidCallback open) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: FilledButton.tonalIcon(
-          icon: Icon(icon, size: 20),
-          label: Text(label),
-          onPressed: () {
-            setState(() => _quickAddOpen = false);
-            open();
-          },
+  /// Dark navy pill used by the speed-dial above the add button.
+  Widget _quickAction(String label, VoidCallback open) => Padding(
+    padding: const EdgeInsets.only(bottom: 12, right: 4),
+    child: Material(
+      color: K.navy,
+      shape: const StadiumBorder(),
+      elevation: 3,
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() => _quickAddOpen = false);
+          open();
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
         ),
-      );
+      ),
+    ),
+  );
 
   @override
   void dispose() {
@@ -207,6 +229,10 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final template = app.items
+        .where((item) => item.type == PlanType.template && item.amount > 0)
+        .firstOrNull;
+    final pending = app.pendingReviewCount;
     return PopScope(
       canPop: _tab == 0 && !_quickAddOpen,
       onPopInvokedWithResult: (didPop, _) {
@@ -220,28 +246,30 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       child: Scaffold(
         drawer: _WalletMenu(selected: _tab, onTab: _go),
         appBar: AppBar(
-          title: Text(const ['Home', 'Transactions', 'Goals', 'More'][_tab]),
+          title: Text(_shellTitles[_tab]),
+          leading: Builder(
+            builder: (context) => IconButton(
+              tooltip: 'Open menu',
+              icon: const Icon(Icons.menu_rounded),
+              onPressed: () => Scaffold.of(context).openDrawer(),
+            ),
+          ),
           actions: [
             IconButton(
-              tooltip: app.showBalance ? 'Hide balances' : 'Show balances',
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                app.toggleBalance();
-              },
-              icon: Icon(
-                app.showBalance
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-              ),
-            ),
-            IconButton(
-              tooltip: 'Settings and privacy',
+              tooltip: pending > 0
+                  ? 'Notifications, $pending to review'
+                  : 'Notifications',
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+                MaterialPageRoute<void>(builder: (_) => const ReviewScreen()),
               ),
-              icon: const Icon(Icons.settings_outlined),
+              icon: Badge(
+                isLabelVisible: pending > 0,
+                smallSize: 8,
+                backgroundColor: K.destructive,
+                child: const Icon(Icons.notifications_none_rounded),
+              ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
           ],
         ),
         body: Stack(
@@ -274,7 +302,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
             ),
             if (_quickAddOpen)
               ModalBarrier(
-                color: Colors.black26,
+                color: Colors.black54,
                 dismissible: true,
                 semanticsLabel: 'Close quick actions',
                 onDismiss: () => setState(() => _quickAddOpen = false),
@@ -289,38 +317,53 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (_quickAddOpen) ...[
-              _quickAction('Templates', Icons.copy_outlined, () async {
-                final template = await chooseTransactionTemplate(context);
-                if (context.mounted && template != null) {
-                  await openTransactionComposer(context, template: template);
-                }
-              }),
+              if (template != null)
+                _quickAction(
+                  'Template: ${template.title}',
+                  () => openTransactionComposer(context, template: template),
+                )
+              else
+                _quickAction('Templates', () async {
+                  final picked = await chooseTransactionTemplate(context);
+                  if (context.mounted && picked != null) {
+                    await openTransactionComposer(context, template: picked);
+                  }
+                }),
               if (!app.together)
                 _quickAction(
                   'Transfer',
-                  Icons.swap_horiz_rounded,
                   () => openTransactionComposer(context, transfer: true),
                 ),
               _quickAction(
                 'New record',
-                Icons.edit_outlined,
                 () => openTransactionComposer(context),
               ),
-              _quickAction(
-                'More add options',
-                Icons.more_horiz,
-                () => showAddSheet(context),
-              ),
+              _quickAction('More add options', () => showAddSheet(context)),
             ],
-            FloatingActionButton(
-              tooltip: _quickAddOpen
-                  ? 'Close quick actions'
-                  : 'Add transaction',
-              backgroundColor: K.button,
-              foregroundColor: Colors.white,
-              onPressed: () => setState(() => _quickAddOpen = !_quickAddOpen),
-              child: Icon(
-                _quickAddOpen ? Icons.close_rounded : Icons.add_rounded,
+            SizedBox(
+              width: 60,
+              height: 60,
+              child: FloatingActionButton(
+                tooltip: _tab == 2 && !_quickAddOpen
+                    ? 'Add goal'
+                    : _quickAddOpen
+                    ? 'Close quick actions'
+                    : 'Add transaction',
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  if (_tab == 2 && !_quickAddOpen) {
+                    openAddGoal(context);
+                    return;
+                  }
+                  setState(() => _quickAddOpen = !_quickAddOpen);
+                },
+                child: AnimatedRotation(
+                  turns: _quickAddOpen ? .125 : 0,
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  child: const Icon(Icons.add_rounded, size: 30),
+                ),
               ),
             ),
           ],
@@ -347,14 +390,48 @@ class _WalletMenu extends StatelessWidget {
 
     Widget row(String title, IconData icon, VoidCallback onTap, {int? tab}) {
       final active = tab == selected;
-      return ListTile(
-        leading: Icon(icon, size: 21),
-        title: Text(title),
-        selected: active,
-        selectedTileColor: K.sage.bg,
-        selectedColor: K.green,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        onTap: onTap,
+      return Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: Material(
+          color: active ? K.blue.bg : Colors.transparent,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.horizontal(right: Radius.circular(99)),
+          ),
+          child: InkWell(
+            customBorder: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.horizontal(right: Radius.circular(99)),
+            ),
+            onTap: onTap,
+            child: Semantics(
+              button: true,
+              selected: active,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 22, color: active ? K.button : K.muted),
+                      const SizedBox(width: 24),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: active
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: active ? K.button : K.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       );
     }
 
@@ -363,36 +440,67 @@ class _WalletMenu extends StatelessWidget {
       onTab(index);
     }, tab: index);
 
+    final name = app.profileName.trim().isEmpty ? 'You' : app.profileName;
     return Drawer(
-      backgroundColor: K.surface,
-      surfaceTintColor: Colors.transparent,
       semanticLabel: 'Navigation menu',
       child: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
+          padding: const EdgeInsets.only(bottom: 18),
           children: [
-            ListTile(
-              leading: const IconSquare(Icons.account_balance_wallet_outlined),
-              title: Text(app.profileName, style: K.h3),
-              subtitle: const Text('Kanakupulla'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 26,
+                    backgroundColor: K.button,
+                    child: Text(
+                      name.characters.first.toUpperCase(),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: K.h3,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          app.together ? 'Couple mode' : 'Personal',
+                          style: K.small,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const Divider(height: 20),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
             tab('Home', Icons.home_outlined, 0),
             row(
               'Accounts',
-              Icons.account_balance_outlined,
+              Icons.account_balance_wallet_outlined,
               () => page(const AccountsScreen()),
             ),
-            tab('Activity', Icons.receipt_long_outlined, 1),
-            tab('Goals', Icons.flag_outlined, 2),
-            tab('More', Icons.grid_view_outlined, 3),
+            tab('Records', Icons.receipt_long_outlined, 1),
             row(
               'Investments',
-              Icons.trending_up,
+              Icons.trending_up_rounded,
               () => page(const PlannerScreen(PlanType.investment)),
             ),
             row(
-              'Reports',
+              'Statistics',
               Icons.bar_chart_rounded,
               () => page(const ReportsScreen()),
             ),
@@ -403,7 +511,7 @@ class _WalletMenu extends StatelessWidget {
             ),
             row(
               'Budgets',
-              Icons.pie_chart_outline,
+              Icons.pie_chart_outline_rounded,
               () => page(const BudgetsScreen()),
             ),
             row(
@@ -411,10 +519,10 @@ class _WalletMenu extends StatelessWidget {
               Icons.handshake_outlined,
               () => page(const DebtsScreen()),
             ),
-            const Divider(height: 20),
+            tab('Goals', Icons.flag_outlined, 2),
             row(
-              'Shopping list',
-              Icons.shopping_bag_outlined,
+              'Shopping lists',
+              Icons.shopping_cart_outlined,
               () => page(const PlannerScreen(PlanType.shopping)),
             ),
             row(
@@ -422,6 +530,15 @@ class _WalletMenu extends StatelessWidget {
               Icons.verified_user_outlined,
               () => page(const PlannerScreen(PlanType.warranty)),
             ),
+            row(
+              'Group sharing',
+              Icons.group_outlined,
+              () => page(const CoupleModeScreen()),
+            ),
+            tab('Others', Icons.more_horiz_rounded, 3),
+            const SizedBox(height: 8),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
             row(
               'SMS review',
               Icons.sms_outlined,
@@ -432,12 +549,15 @@ class _WalletMenu extends StatelessWidget {
               Icons.upload_file_outlined,
               () => page(const StatementReviewScreen()),
             ),
-            const Divider(height: 20),
             SwitchListTile(
-              title: const Text('Hide amounts'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              secondary: const Icon(Icons.visibility_off_outlined),
+              title: const Text('Hide Amounts'),
               value: !app.showBalance,
               onChanged: (_) => app.toggleBalance(),
             ),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
             row(
               'Settings',
               Icons.settings_outlined,

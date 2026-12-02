@@ -179,7 +179,7 @@ class KCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(K.pad),
     this.color = K.surface,
-    this.borderColor = K.border,
+    this.borderColor = Colors.transparent,
     this.radius = K.radius,
     this.onTap,
   });
@@ -457,8 +457,8 @@ class KProgress extends StatelessWidget {
   const KProgress(
     this.value, {
     super.key,
-    this.track = const Color(0xffe0e7d7),
-    this.fill = const Color(0xff789662),
+    this.track = const Color(0xff3a3a3a),
+    this.fill = K.positive,
   });
   final double value;
   final Color track, fill;
@@ -702,14 +702,10 @@ class ChipRow extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 15),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: o == selected
-                        ? Colors.white.withValues(alpha: 0.92)
-                        : Colors.white.withValues(alpha: 0.42),
+                    color: o == selected ? const Color(0xff3a3a3a) : K.soft,
                     borderRadius: BorderRadius.circular(99),
                     border: Border.all(
-                      color: o == selected
-                          ? Colors.white
-                          : Colors.white.withValues(alpha: 0.55),
+                      color: o == selected ? K.button : K.border,
                       width: 1,
                     ),
                     boxShadow: o == selected
@@ -729,7 +725,7 @@ class ChipRow extends StatelessWidget {
                       fontWeight: o == selected
                           ? FontWeight.w600
                           : FontWeight.w500,
-                      color: o == selected ? K.green : K.muted,
+                      color: o == selected ? K.text : K.muted,
                     ),
                   ),
                 ),

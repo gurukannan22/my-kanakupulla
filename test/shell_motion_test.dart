@@ -33,7 +33,7 @@ void main() {
     await start(tester);
     expect(find.byType(TransactionsScreen, skipOffstage: false), findsNothing);
     expect(find.byType(GoalsScreen, skipOffstage: false), findsNothing);
-    await choose(tester, 'Activity');
+    await choose(tester, 'Records');
     expect(find.byType(TransactionsScreen), findsOneWidget);
     final first = motion(tester).value.dx;
     expect(first, greaterThan(0));
@@ -47,7 +47,7 @@ void main() {
     await choose(tester, 'Goals');
     await choose(
       tester,
-      'Activity',
+      'Records',
     ); // Interrupt a spring and reverse direction.
     expect(motion(tester).value.dx, lessThan(0));
     await tester.pumpAndSettle();
@@ -63,7 +63,7 @@ void main() {
 
   testWidgets('reduced motion selects tabs without a slide', (tester) async {
     await start(tester, reduced: true);
-    await choose(tester, 'Activity');
+    await choose(tester, 'Records');
     expect(motion(tester).value, Offset.zero);
     expect(find.byType(TransactionsScreen), findsOneWidget);
     await choose(tester, 'Goals');

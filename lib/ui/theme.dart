@@ -16,41 +16,47 @@ class Tone {
 
 /// Design tokens: grouped neutrals, emerald accents, and tabular figures.
 abstract final class K {
-  static const canvas = Color(0xfff2f2f7);
-  static const surface = Color(0xffffffff);
-  static const text = Color(0xff131c18);
-  static const muted = Color(0xff5a6860);
-  static const faint = Color(0xff5e6c64);
-  static const green = Color(0xff1c5f42);
-  static const button = Color(0xff1d6445);
-  static const positive = Color(0xff267349);
-  static const border = Color(0xffdfdfe7);
-  static const divider = Color(0xffe6e6ec);
-  static const sageBg = Color(0xffe9f2eb);
-  static const soft = Color(0xfff8f8fa);
-  static const hover = Color(0xffe7e7ed);
-  static const eyebrowColor = Color(0xff526558);
-  static const accentDot = Color(0xff5c946b);
-  static const destructive = Color(0xffb53d38);
-  static const netWorth = Color(0xff194735);
-  static const navActive = Color(0xff1d6445);
-  static const navInactive = Color(0xff5b6961);
+  static const canvas = Color(0xff121212);
+  static const surface = Color(0xff1e1e1e);
+  static const appBar = Color(0xff2a2a2a);
+  static const text = Color(0xfff2f2f2);
+  static const muted = Color(0xffa0a0a0);
+  static const faint = Color(0xff8a8a8a);
+  static const green = Color(0xff7aa7f0);
+  static const button = Color(0xff6b9be8);
+  static const navy = Color(0xff1f2a44);
+  static const positive = Color(0xff4cc26f);
+  static const border = Color(0xff333333);
+  static const divider = Color(0xff2c2c2c);
+  static const sageBg = Color(0xff1f2a22);
+  static const soft = Color(0xff242424);
+  static const hover = Color(0xff2c2c2c);
+  static const eyebrowColor = Color(0xff9a9a9a);
+  static const accentDot = Color(0xff6b9be8);
+  static const destructive = Color(0xffef5b5b);
+  static const netWorth = Color(0xff1f2a44);
+  static const navActive = Color(0xff6b9be8);
+  static const navInactive = Color(0xff9a9a9a);
+  static const expense = Color(0xffe8833a);
+  static const income = Color(0xff3fa66a);
+  static const transfer = Color(0xff4a7fd4);
+  static const keypad = Color(0xff2b2b2b);
 
-  static const sage = Tone(Color(0xffeaf3ec), Color(0xff2d6245));
-  static const peach = Tone(Color(0xfffaf0e6), Color(0xff8a552f));
-  static const lilac = Tone(Color(0xfff2edf8), Color(0xff6b5085));
-  static const blue = Tone(Color(0xffeaf1f8), Color(0xff4a7299));
-  static const sand = Tone(Color(0xfff6f0e1), Color(0xff79602b));
+  static const sage = Tone(Color(0xff1f3326), Color(0xff7fd39a));
+  static const peach = Tone(Color(0xff3a2a1e), Color(0xfff0a46a));
+  static const lilac = Tone(Color(0xff2e2540), Color(0xffc2a6ec));
+  static const blue = Tone(Color(0xff1e2a40), Color(0xff8fb4f2));
+  static const sand = Tone(Color(0xff3a321e), Color(0xffe6c56c));
 
-  static const badgeGreen = Tone(Color(0xffe6f4ea), Color(0xff256442));
-  static const badgeAmber = Tone(Color(0xfffcf1dc), Color(0xff8b5a27));
-  static const badgeRed = Tone(Color(0xfffdeceb), Color(0xffa73e3e));
+  static const badgeGreen = Tone(Color(0xff1f3326), Color(0xff6fd08f));
+  static const badgeAmber = Tone(Color(0xff3a2e1a), Color(0xfff0b35c));
+  static const badgeRed = Tone(Color(0xff3d1f1f), Color(0xffff8a80));
 
-  static const notice = Tone(Color(0xffeaf2ec), Color(0xff42614d));
-  static const noticeWarn = Tone(Color(0xfffcf3e3), Color(0xff78552b));
+  static const notice = Tone(Color(0xff1e2a40), Color(0xffa9c4f2));
+  static const noticeWarn = Tone(Color(0xff3a2e1a), Color(0xfff0c27a));
 
-  static const pad = 18.0;
-  static const radius = 18.0;
+  static const pad = 16.0;
+  static const radius = 8.0;
 
   static TextStyle _s(
     double size,
@@ -99,9 +105,12 @@ TextTheme _textTheme(TextTheme base) => kUseGoogleFonts
 ThemeData buildTheme() {
   final base = ThemeData(
     useMaterial3: true,
+    brightness: Brightness.dark,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: K.green,
+      seedColor: K.button,
+      brightness: Brightness.dark,
       primary: K.button,
+      onPrimary: Colors.white,
       surface: K.surface,
       onSurface: K.text,
       error: K.destructive,
@@ -110,24 +119,24 @@ ThemeData buildTheme() {
     cupertinoOverrideTheme: const CupertinoThemeData(primaryColor: K.button),
   );
   final buttonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(99),
+    borderRadius: BorderRadius.circular(8),
   );
   const buttonText = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
   OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(13),
+    borderRadius: BorderRadius.circular(8),
     borderSide: BorderSide(color: c, width: w),
   );
   return base.copyWith(
     textTheme: _textTheme(base.textTheme)
         .apply(bodyColor: K.text, displayColor: K.text),
     appBarTheme: AppBarTheme(
-      backgroundColor: K.canvas,
+      backgroundColor: K.appBar,
       foregroundColor: K.text,
       surfaceTintColor: Colors.transparent,
-      systemOverlayStyle: SystemUiOverlayStyle.dark,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleTextStyle: K.h3,
+      titleTextStyle: K.h2.copyWith(fontWeight: FontWeight.w500),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -141,9 +150,9 @@ ThemeData buildTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: K.text,
-        backgroundColor: K.surface,
+        backgroundColor: Colors.transparent,
         minimumSize: const Size(0, 48),
-        side: const BorderSide(color: Color(0xffdce3d8)),
+        side: const BorderSide(color: Color(0xff555555)),
         textStyle: buttonText,
         shape: buttonShape,
       ),
@@ -157,11 +166,11 @@ ThemeData buildTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: K.surface,
+      fillColor: K.soft,
       labelStyle: K.label,
       hintStyle: K.label,
       border: field(K.border),
-      enabledBorder: field(const Color(0xffdce3d8)),
+      enabledBorder: field(const Color(0xff444444)),
       focusedBorder: field(K.green, 1.5),
       errorBorder: field(K.destructive),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -176,11 +185,39 @@ ThemeData buildTheme() {
       trackOutlineColor: const WidgetStatePropertyAll(K.border),
     ),
     dividerTheme: const DividerThemeData(color: K.divider, space: 1),
+    drawerTheme: const DrawerThemeData(
+      backgroundColor: K.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(),
+      width: 300,
+    ),
+    tabBarTheme: const TabBarThemeData(
+      labelColor: K.text,
+      unselectedLabelColor: K.muted,
+      indicatorColor: K.button,
+      indicatorSize: TabBarIndicatorSize.tab,
+      dividerColor: Colors.transparent,
+      labelStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      unselectedLabelStyle: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+      ),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: K.button,
+      foregroundColor: Colors.white,
+      elevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    popupMenuTheme: const PopupMenuThemeData(
+      color: Color(0xff2a2a2a),
+      surfaceTintColor: Colors.transparent,
+    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      dragHandleColor: const Color(0xffcfd8d1),
+      dragHandleColor: const Color(0xff555555),
       dragHandleSize: const Size(38, 4.5),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
@@ -193,7 +230,8 @@ ThemeData buildTheme() {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: const Color(0xff17221c).withValues(alpha: 0.94),
+      backgroundColor: const Color(0xff333333),
+      contentTextStyle: const TextStyle(color: Color(0xfff2f2f2)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
   );

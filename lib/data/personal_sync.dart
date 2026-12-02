@@ -87,8 +87,15 @@ class PersonalSync extends ChangeNotifier {
   Future<void> disable() async {
     if (busy) return;
     timer?.cancel();
-    final previous=_pass;_pass=null;
-    try{await _storage.delete(key:_key);}catch(_){_pass=previous;schedule();rethrow;}
+    final previous = _pass;
+    _pass = null;
+    try {
+      await _storage.delete(key: _key);
+    } catch (_) {
+      _pass = previous;
+      schedule();
+      rethrow;
+    }
     _pass = null;
     revision = null;
     fingerprint = null;
@@ -129,12 +136,14 @@ class PersonalSync extends ChangeNotifier {
       );
       if ((action == SyncAction.conflict ||
               (remote == null && action == SyncAction.download)) &&
-          choice != null && remote==observedConflictRevision) {
+          choice != null &&
+          remote == observedConflictRevision) {
         action = choice;
       }
       if (action == SyncAction.conflict ||
           (action == SyncAction.download && row == null)) {
-        conflict = true;observedConflictRevision=remote;
+        conflict = true;
+        observedConflictRevision = remote;
         status = 'Copies differ. Choose which to keep.';
         return;
       }
