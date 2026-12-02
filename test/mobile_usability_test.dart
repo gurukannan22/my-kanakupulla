@@ -187,6 +187,8 @@ void main() {
           ),
         ),
       );
+      await _tap(tester, find.byType(DropdownButton<String>));
+      await _tap(tester, find.text('Cash'));
       await _tap(tester, find.text('Choose statement'));
       final row = find.text(
         'Synthetic long merchant description for a compact screen',

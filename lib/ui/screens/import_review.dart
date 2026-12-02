@@ -36,13 +36,19 @@ class _StatementPreview {
 class _ImportReviewState extends State<ImportReview> {
   List<StatementLine> lines = [];
   String? account, error;
+  AppController? _statementAccountApp;
   _StatementPreview? preview;
   bool busy = false;
   LedgerAccount? _selectedAccount(AppController app) {
     final accounts = app.repo.accountsFor('me');
-    return account == null
-        ? accounts.where((a) => !a.archived).firstOrNull
-        : accounts.where((a) => a.id == account).firstOrNull;
+    if (identical(_statementAccountApp, app) && account != null) {
+      return accounts.where((a) => a.id == account).firstOrNull;
+    }
+    // A statement file does not reliably identify its destination. Only
+    // preselect when there is exactly one account and it is active.
+    return accounts.length == 1 && !accounts.single.archived
+        ? accounts.single
+        : null;
   }
 
   bool _canUsePreview(
@@ -272,19 +278,26 @@ class _ImportReviewState extends State<ImportReview> {
                 ),
               ),
           ],
-          onChanged: busy
+          onChanged: busy || accounts.isEmpty
               ? null
               : (v) => setState(() {
-                  if (!widget.sms && v != selectedAccount?.id) {
-                    preview = null;
-                    error = null;
+                  if (!widget.sms) {
+                    _statementAccountApp = app;
+                    if (v != selectedAccount?.id) {
+                      preview = null;
+                      error = null;
+                    }
                   }
                   account = v;
                 }),
         ),
         const SizedBox(height: 8),
         if (!widget.sms && selectedAccount == null)
-          const Notice('Choose a personal account to review records.'),
+          Notice(
+            accounts.isEmpty
+                ? 'Add an account before reviewing a statement.'
+                : 'Choose an account before selecting a statement.',
+          ),
         FilledButton(
           onPressed: busy || (!widget.sms && selectedAccount == null)
               ? null

@@ -37,6 +37,92 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'select a destination before opening a file in a multi-account book',
+    (tester) async {
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+      tester.view.physicalSize = const Size(320, 760);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final cash = app.repo.accountsFor('me').single;
+      app.addAccount(_other);
+      var loads = 0;
+      await tester.pumpWidget(
+        _screen(app, () async {
+          loads++;
+          return _statement('Bank debit');
+        }),
+      );
+
+      final choose = find.widgetWithText(FilledButton, 'Choose statement');
+      final selector = find.byType(DropdownButton<String>);
+      final scroll = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(choose, 140, scrollable: scroll);
+      expect(tester.widget<FilledButton>(choose).onPressed, isNull);
+      await _tap(tester, choose);
+      expect(loads, 0);
+      expect(find.text('Statement preview'), findsNothing);
+
+      await tester.scrollUntilVisible(selector, -140, scrollable: scroll);
+      await _tap(tester, selector);
+      await _tap(tester, find.text(_other.name).last);
+      await tester.scrollUntilVisible(choose, 140, scrollable: scroll);
+      await _tap(tester, choose);
+      final preview = find.textContaining('Account: Other account');
+      await tester.scrollUntilVisible(preview, 140, scrollable: scroll);
+      expect(preview, findsOneWidget);
+      final add = find.text('Add as expense');
+      await tester.scrollUntilVisible(add, 140, scrollable: scroll);
+      await _tap(tester, add);
+      final entries = app.repo.transactionsFor('me');
+      expect(entries.single.postings.first.accountId, _other.id);
+      expect(accountBalance(cash, entries), cash.openingPaise);
+      expect(loads, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('an archived account only loads a statement when selected', (
+    tester,
+  ) async {
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    final cash = app.repo.accountsFor('me').single;
+    app.editAccount(cash, cash.name, cash.openingPaise, archived: true);
+    await tester.pumpWidget(_screen(app, () async => _statement('History')));
+    final choose = find.widgetWithText(FilledButton, 'Choose statement');
+    expect(tester.widget<FilledButton>(choose).onPressed, isNull);
+
+    await _tap(tester, find.byType(DropdownButton<String>));
+    await _tap(tester, find.text('${cash.name} (archived)').last);
+    await _tap(tester, choose);
+    expect(find.text('History'), findsOneWidget);
+  });
+
+  testWidgets(
+    'an explicit destination does not carry over to a different book',
+    (tester) async {
+      final first = decodeBook(null, 'First')..addAccount(_other);
+      final second = decodeBook(null, 'Second')..addAccount(_other);
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      Future<_Preview?> load() async => _statement('Bank debit');
+      await tester.pumpWidget(_screen(first, load));
+      await _tap(tester, find.byType(DropdownButton<String>));
+      await _tap(tester, find.text(_other.name).last);
+      final choose = find.widgetWithText(FilledButton, 'Choose statement');
+      expect(tester.widget<FilledButton>(choose).onPressed, isNotNull);
+
+      await tester.pumpWidget(_screen(second, load));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(choose).onPressed, isNull);
+    },
+  );
+
   for (final fail in [false, true]) {
     testWidgets(
       'changing accounts clears old rows when next pick ${fail ? 'fails' : 'cancels'}',
@@ -60,6 +146,8 @@ void main() {
           }),
         );
 
+        await _tap(tester, find.byType(DropdownButton<String>));
+        await _tap(tester, find.text(initial.name).last);
         await _tap(tester, find.text('Choose statement'));
         await _tap(tester, find.text('Add as expense'));
         expect(
@@ -141,7 +229,6 @@ void main() {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
     final initial = app.repo.accountsFor('me').single;
-    app.addAccount(_other);
     final existing = LedgerTransaction(
       id: 'manual-fixture',
       workspaceId: 'me',
