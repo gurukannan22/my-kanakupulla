@@ -83,6 +83,12 @@ class PlannerScreen extends StatelessWidget {
                   title: Text(item.title),
                   subtitle: Text(
                     [
+                      if (item.repaymentCardId case final cardId?)
+                        app.activeAccounts
+                                .where((a) => a.id == cardId)
+                                .firstOrNull
+                                ?.name ??
+                            'Credit card unavailable',
                       if (item.cycleStart != null)
                         'Cycle from ${calendarDate(item.cycleStart!)}',
                       if (item.date != null)
@@ -154,6 +160,20 @@ class PlannerScreen extends StatelessWidget {
                     onPressed: () async {
                       final card = type == PlanType.card;
                       final liabilities = app.repaymentDestinations(type);
+                      final cardId = item.repaymentCardId;
+                      final boundCard = liabilities
+                          .where((a) => a.id == cardId)
+                          .firstOrNull;
+                      if (cardId != null && boundCard == null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Restore the original credit card in Accounts before recording another repayment.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       final assets = app.activeAccounts
                           .where((a) => a.kind == AccountKind.asset)
                           .toList();
@@ -172,9 +192,9 @@ class PlannerScreen extends StatelessWidget {
                       String? from = !card || assets.length == 1
                           ? assets.first.id
                           : null;
-                      // A card statement was not bound to an account when
-                      // created. Never guess a card from the list order.
-                      String? to = card ? null : liabilities.first.id;
+                      // Legacy statements remain unbound until the first
+                      // confirmed repayment. Never guess from list order.
+                      String? to = card ? boundCard?.id : liabilities.first.id;
                       final ok = await showDialog<bool>(
                         context: context,
                         builder: (ctx) => StatefulBuilder(
@@ -211,27 +231,30 @@ class PlannerScreen extends StatelessWidget {
                                   onChanged: (v) => update(() => from = v),
                                 ),
                                 const SizedBox(height: 12),
-                                DropdownButtonFormField<String>(
-                                  isExpanded: true,
-                                  initialValue: to,
-                                  decoration: InputDecoration(
-                                    labelText: card
-                                        ? 'Credit card'
-                                        : 'Credit to',
-                                  ),
-                                  items: [
-                                    for (final a in liabilities)
-                                      DropdownMenuItem(
-                                        value: a.id,
-                                        child: Text(
-                                          a.name,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
+                                if (boundCard != null)
+                                  Text('Credit card: ${boundCard.name}')
+                                else
+                                  DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    initialValue: to,
+                                    decoration: InputDecoration(
+                                      labelText: card
+                                          ? 'Credit card'
+                                          : 'Credit to',
+                                    ),
+                                    items: [
+                                      for (final a in liabilities)
+                                        DropdownMenuItem(
+                                          value: a.id,
+                                          child: Text(
+                                            a.name,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
                                         ),
-                                      ),
-                                  ],
-                                  onChanged: (v) => update(() => to = v),
-                                ),
+                                    ],
+                                    onChanged: (v) => update(() => to = v),
+                                  ),
                               ],
                             ),
                             actions: [
@@ -755,7 +778,7 @@ class _PlanEditorState extends State<PlanEditor> {
                               : (selected?.id ?? ''),
                           destinationAccount: transfer
                               ? destinationAccount
-                              : '',
+                              : old?.repaymentCardId ?? '',
                           done: old?.done ?? false,
                           attachment: _photo,
                           recordId: record,

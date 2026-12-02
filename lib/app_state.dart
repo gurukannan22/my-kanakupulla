@@ -995,6 +995,8 @@ class AppController extends ChangeNotifier {
         ![PlanType.loan, PlanType.card].contains(item.type)) {
       return false;
     }
+    final boundCardId = item.repaymentCardId;
+    if (boundCardId != null && boundCardId != to) return false;
     if (!activeAccounts.any(
           (a) => a.id == from && a.kind == AccountKind.asset,
         ) ||
@@ -1033,6 +1035,7 @@ class AppController extends ChangeNotifier {
         'amount': item.amount - principal,
         'basis': interestDue - interest,
         'done': payment == item.amount + interestDue,
+        if (item.type == PlanType.card) 'destinationAccount': to,
       }),
     );
     return true;

@@ -40,6 +40,48 @@ void main() {
     expect(app.items.single.amount, 10000);
   });
 
+  test(
+    'a confirmed card remains the destination after restoring a statement',
+    () {
+      final app = fixture();
+      addTearDown(app.dispose);
+      final legacy = PlannerItem.fromJson({
+        ...statement.toJson(),
+        'account': 'card-a',
+      });
+      app.saveItem(legacy);
+      expect(app.repay(legacy, 2500, 'bank', 'card-b'), isTrue);
+
+      final restored = decodeBook(encodeBook(app), 'Test');
+      addTearDown(restored.dispose);
+      final remaining = restored.items.single;
+      expect(restored.repay(remaining, 7500, 'bank', 'card-a'), isFalse);
+      expect(restored.transactions, hasLength(1));
+      expect(restored.items.single.amount, 7500);
+      expect(restored.repay(remaining, 7500, 'bank', 'card-b'), isTrue);
+      expect(restored.items.single.done, isTrue);
+      expect(restored.transactions, hasLength(2));
+      expect(
+        restored.transactions.map((t) => t.postings.last.accountId),
+        everyElement('card-b'),
+      );
+    },
+  );
+
+  test('an archived statement card cannot be replaced on repayment', () {
+    final app = fixture();
+    addTearDown(app.dispose);
+    expect(app.repay(statement, 2500, 'bank', 'card-b'), isTrue);
+    final card = app.accounts.firstWhere((a) => a.id == 'card-b');
+    app.editAccount(card, card.name, card.openingPaise, archived: true);
+    final remaining = app.items.single;
+
+    expect(app.repay(remaining, 7500, 'bank', 'card-b'), isFalse);
+    expect(app.repay(remaining, 7500, 'bank', 'card-a'), isFalse);
+    expect(app.items.single.amount, 7500);
+    expect(app.transactions, hasLength(1));
+  });
+
   testWidgets('narrow large-text form requires the correct card and bank', (
     tester,
   ) async {
@@ -97,6 +139,21 @@ void main() {
     expect(payment.postings.last.accountId, 'card-b');
     expect(payment.postings.last.amountPaise, 2500);
     expect(app.items.single.amount, 7500);
+    await tap(entry);
+    expect(find.text('Credit card: Second card'), findsOneWidget);
+    expect(find.text('First card'), findsNothing);
+    expect(fields, findsOneWidget);
+    await tap(fields.first);
+    await tap(find.text('Fixture bank').last);
+    await tap(next);
+    await tester.enterText(find.byType(TextFormField), '75');
+    await tap(find.widgetWithText(FilledButton, 'Record'));
+    expect(app.items.single.done, isTrue);
+    expect(app.transactions, hasLength(2));
+    expect(
+      app.transactions.map((t) => t.postings.last.accountId),
+      everyElement('card-b'),
+    );
     expect(tester.takeException(), isNull);
   });
 }

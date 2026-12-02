@@ -32,6 +32,11 @@ class PlannerItem {
   });
   final String id, workspace, title, note, account, destinationAccount;
   bool get isTransfer => type == PlanType.bill && destinationAccount.isNotEmpty;
+  // A confirmed card destination, not the generic account on older plans.
+  String? get repaymentCardId =>
+      type == PlanType.card && destinationAccount.isNotEmpty
+      ? destinationAccount
+      : null;
   final PlanType type;
   final int amount, interval, anchorDay, basis;
   final DateTime? date;
