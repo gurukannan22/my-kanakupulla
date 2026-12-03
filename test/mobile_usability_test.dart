@@ -97,7 +97,49 @@ Future<void> _tap(WidgetTester t, Finder f, {bool scrollBack = false}) async {
   await t.pumpAndSettle();
 }
 
+Future<void> _openDrawerPage(WidgetTester tester, String title) async {
+  await tester.tap(find.byTooltip('Open menu'));
+  await tester.pumpAndSettle();
+  final drawer = find.byType(Drawer);
+  final row = find.descendant(of: drawer, matching: find.text(title));
+  await tester.scrollUntilVisible(
+    row,
+    180,
+    scrollable: find.descendant(of: drawer, matching: find.byType(Scrollable)),
+  );
+  await tester.tap(row);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'drawer appearance selection works at compact width and 200% text',
+    (tester) async {
+      final app = _fixture();
+      await _screen(tester, FinanceApp(controller: app));
+      await tester.tap(find.byTooltip('Open menu'));
+      await tester.pumpAndSettle();
+      final drawer = find.byType(Drawer);
+      final appearance = find.descendant(
+        of: drawer,
+        matching: find.text('Appearance'),
+      );
+      final drawerScroll = find.descendant(
+        of: drawer,
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        appearance,
+        130,
+        scrollable: drawerScroll.first,
+      );
+      await _tap(tester, appearance);
+      await _tap(tester, find.text('Dark'));
+      expect(app.appearance, 'dark');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('compact Home account grid supports 200% text and a long name', (
     tester,
   ) async {
@@ -138,7 +180,7 @@ void main() {
     await _tap(tester, find.text('Add more cards'));
     final cardSwitch = find.widgetWithText(
       SwitchListTile,
-      'Recent transactions',
+      'Last records overview',
     );
     await _tap(tester, cardSwitch);
     expect(app.hiddenSections, contains('Recent transactions'));
@@ -151,24 +193,7 @@ void main() {
     tester,
   ) async {
     await _screen(tester, FinanceApp(controller: _fixture()));
-    await tester.tap(find.byTooltip('Open menu'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byType(Drawer),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
-    );
-    await tester.pumpAndSettle();
-    final accounts = find.text('Accounts');
-    await _tap(tester, accounts);
+    await _openDrawerPage(tester, 'Accounts');
     await _tap(tester, find.text('Long synthetic household savings account'));
     await _tap(tester, find.byTooltip('Adjust balance'));
     await _tap(tester, find.text('Record balance adjustment'));
@@ -255,23 +280,7 @@ void main() {
     'Together code dialog stays usable with the keyboard and large text',
     (tester) async {
       await _screen(tester, const FinanceApp());
-      await tester.tap(find.byTooltip('Open menu'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(Drawer),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.tap(
-        find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
-      );
-      await tester.pumpAndSettle();
-      await _tap(tester, find.text('Couple mode'));
+      await _openDrawerPage(tester, 'Group sharing');
       await _tap(tester, find.text("Enter partner's code"));
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pumpAndSettle();

@@ -22,7 +22,16 @@ Animation<Offset> motion(WidgetTester tester) => tester
     .position;
 
 Future<void> choose(WidgetTester tester, String tab) async {
-  await tester.tap(find.text(tab).last);
+  await tester.tap(find.byTooltip('Open menu'));
+  await tester.pumpAndSettle();
+  final drawer = find.byType(Drawer);
+  final row = find.descendant(of: drawer, matching: find.text(tab));
+  await tester.scrollUntilVisible(
+    row,
+    180,
+    scrollable: find.descendant(of: drawer, matching: find.byType(Scrollable)),
+  );
+  await tester.tap(row);
   await tester.pump();
 }
 
@@ -34,7 +43,10 @@ void main() {
     expect(find.byType(TransactionsScreen, skipOffstage: false), findsNothing);
     expect(find.byType(GoalsScreen, skipOffstage: false), findsNothing);
     await choose(tester, 'Records');
-    expect(find.byType(TransactionsScreen), findsOneWidget);
+    expect(
+      find.byType(TransactionsScreen, skipOffstage: false),
+      findsOneWidget,
+    );
     final first = motion(tester).value.dx;
     expect(first, greaterThan(0));
     await tester.pump(const Duration(milliseconds: 55));
@@ -45,10 +57,8 @@ void main() {
     await tester.enterText(search, 'saved search');
 
     await choose(tester, 'Goals');
-    await choose(
-      tester,
-      'Records',
-    ); // Interrupt a spring and reverse direction.
+    await tester.pumpAndSettle();
+    await choose(tester, 'Records'); // Navigate in the reverse direction.
     expect(motion(tester).value.dx, lessThan(0));
     await tester.pumpAndSettle();
     expect(find.text('saved search'), findsOneWidget);
@@ -57,7 +67,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(TransactionsScreen), findsNothing);
-    expect(find.textContaining('Good'), findsWidgets);
+    expect(find.widgetWithText(TabBar, 'Accounts'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -65,9 +75,11 @@ void main() {
     await start(tester, reduced: true);
     await choose(tester, 'Records');
     expect(motion(tester).value, Offset.zero);
+    await tester.pumpAndSettle();
     expect(find.byType(TransactionsScreen), findsOneWidget);
     await choose(tester, 'Goals');
     expect(motion(tester).value, Offset.zero);
+    await tester.pumpAndSettle();
     expect(find.byType(GoalsScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

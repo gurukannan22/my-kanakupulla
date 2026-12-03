@@ -316,7 +316,12 @@ void main() {
       );
       expect(find.text(e.value), findsOneWidget);
     }
-    await tester.tap(find.byTooltip('Settings and privacy'));
+    await tester.scrollUntilVisible(
+      find.text('Settings'),
+      -180,
+      scrollable: moreScroll,
+    );
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
   });

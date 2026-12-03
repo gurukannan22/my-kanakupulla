@@ -20,15 +20,26 @@ Future<void> openTransactionComposer(
   BuildContext context, {
   bool transfer = false,
   PlannerItem? template,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute<void>(
-    fullscreenDialog: true,
-    builder: (_) => _EntryFormScreen(
-      entry: transfer ? _Entry.transfer : _Entry.expense,
-      template: template,
-    ),
-  ),
+}) => _openEntryForm(
+  context,
+  transfer ? _Entry.transfer : _Entry.expense,
+  template: template,
 );
+
+Future<void> _openEntryForm(
+  BuildContext context,
+  _Entry entry, {
+  PlannerItem? template,
+}) {
+  // A confirmation from the previous screen must not cover the keypad.
+  ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => _EntryFormScreen(entry: entry, template: template),
+    ),
+  );
+}
 
 Future<PlannerItem?> chooseTransactionTemplate(BuildContext context) {
   final templates = AppScope.of(context).items
@@ -82,12 +93,7 @@ class _AddSheet extends StatelessWidget {
   void _open(BuildContext context, _Entry entry) {
     final nav = Navigator.of(context);
     nav.pop();
-    nav.push(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => _EntryFormScreen(entry: entry),
-      ),
-    );
+    _openEntryForm(nav.context, entry);
   }
 
   @override

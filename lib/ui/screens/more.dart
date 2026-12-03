@@ -342,32 +342,34 @@ Future<void> showAppearancePicker(BuildContext context, AppController app) =>
       context: context,
       showDragHandle: true,
       builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('Appearance', style: K.h2),
-            ),
-            for (final (value, icon) in const [
-              ('system', Icons.brightness_auto_outlined),
-              ('light', Icons.light_mode_outlined),
-              ('dark', Icons.dark_mode_outlined),
-            ])
-              ListTile(
-                leading: Icon(icon, color: K.muted),
-                title: Text(appearanceLabel(value)),
-                trailing: app.appearance == value
-                    ? Icon(Icons.check_rounded, color: K.green)
-                    : null,
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  app.setAppearance(value);
-                },
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('Appearance', style: K.h2),
               ),
-            const SizedBox(height: 8),
-          ],
+              for (final (value, icon) in const [
+                ('system', Icons.brightness_auto_outlined),
+                ('light', Icons.light_mode_outlined),
+                ('dark', Icons.dark_mode_outlined),
+              ])
+                ListTile(
+                  leading: Icon(icon, color: K.muted),
+                  title: Text(appearanceLabel(value)),
+                  trailing: app.appearance == value
+                      ? Icon(Icons.check_rounded, color: K.green)
+                      : null,
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    app.setAppearance(value);
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );

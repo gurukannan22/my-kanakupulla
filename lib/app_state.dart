@@ -741,17 +741,16 @@ class AppController extends ChangeNotifier {
   /// Records that belong to a debt: the record it was made from (or the
   /// one posted when it was added) and every repayment posted against it.
   List<LedgerTransaction> recordsForDebt(Debt debt) {
-    final legacyRepay = RegExp(r'^debt-repay-\d+$');
-    final repaidTitle = debt.kind == DebtKind.lent
-        ? 'Repaid by ${debt.person}'
-        : 'Repaid to ${debt.person}';
+    final repaymentId = RegExp(
+      r'^debt-repay-' + RegExp.escape(debt.id) + r'-\d+$',
+    );
     final source = debt.id.startsWith('rec-') ? debt.id.substring(4) : null;
     return repo.transactionsFor(debt.workspaceId).where((t) {
-      if (t.id == 'debt-${debt.id}' || t.id == source) return true;
-      if (t.id.startsWith('debt-repay-${debt.id}-')) return true;
-      return legacyRepay.hasMatch(t.id) &&
-          t.category == 'Debt repayment' &&
-          t.title == repaidTitle;
+      // A legacy payment ID did not name a debt. Leave it in Activity
+      // rather than guessing from the person's name or the record title.
+      return t.id == 'debt-${debt.id}' ||
+          t.id == source ||
+          repaymentId.hasMatch(t.id);
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 

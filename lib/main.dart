@@ -630,7 +630,7 @@ class _WalletMenu extends StatelessWidget {
                 color: _drawerIconColors['Appearance'],
               ),
               title: const Text('Appearance'),
-              trailing: Text(appearanceLabel(app.appearance), style: K.small),
+              subtitle: Text(appearanceLabel(app.appearance), style: K.small),
               onTap: () => showAppearancePicker(context, app),
             ),
             const Divider(height: 1),

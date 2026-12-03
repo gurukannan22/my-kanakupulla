@@ -122,10 +122,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
-    await _tapText(tester, 'New record');
-    await _tapText(tester, 'Templates');
-    await _tapText(tester, 'Template test expense');
-    expect(find.text('−₹43.00'), findsOneWidget);
+    await _tapText(tester, 'Template: Template test expense');
+    expect(find.bySemanticsLabel(RegExp(r'^−₹43(?:\.00)?$')), findsOneWidget);
     expect(app.transactions.length, before);
     await tester.tap(find.byTooltip('Save transaction'));
     await tester.pumpAndSettle();
@@ -144,8 +142,10 @@ void main() {
       await tester.tap(find.byTooltip('Add transaction'));
       await tester.pumpAndSettle();
       await _tapText(tester, 'New record');
-      await _tapText(tester, 'Choose currency');
-      await _tapText(tester, 'INR');
+      await tester.tap(find.byTooltip('Choose currency'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
       await _tapText(tester, 'USD');
       await _tapText(tester, 'Apply currency');
       expect(find.text('Enter a valid amount'), findsOneWidget);
@@ -184,6 +184,7 @@ void main() {
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
     await _tapText(tester, 'New record');
+    expect(find.text('Wallet added.'), findsNothing);
     for (final key in ['2', '5', '0']) {
       await _tapText(tester, key);
     }
@@ -197,8 +198,7 @@ void main() {
     await tester.tap(find.byTooltip('Save transaction'));
     await tester.pumpAndSettle();
 
-    await _tab(tester, 'Others');
-    await _tapText(tester, 'Accounts');
+    await _tab(tester, 'Accounts');
     expect(find.text('Wallet'), findsOneWidget);
     expect(find.text('₹750'), findsOneWidget);
     expect(find.text('Add account'), findsOneWidget);
@@ -243,8 +243,7 @@ void main() {
       (widget) => widget is TxRow && widget.t.title == 'Groceries',
     );
     await _start(tester);
-    await _tab(tester, 'Others');
-    await _tapText(tester, 'Couple mode');
+    await _tab(tester, 'Group sharing');
     await _tapText(tester, 'Generate a code');
     expect(find.text('Share this code.'), findsOneWidget);
     await _tapText(tester, 'Simulate partner joining (demo)');
@@ -258,17 +257,16 @@ void main() {
       find.descendant(of: _workspaceSwitch, matching: find.text('Together')),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Together shows shared'), findsOneWidget);
+    expect(AppScope.of(tester.element(_workspaceSwitch)).together, isTrue);
     await _tab(tester, 'Records');
     expect(find.text('Weekly groceries'), findsOneWidget);
     expect(privateGroceries, findsNothing);
 
-    await _tab(tester, 'Others');
-    await _tapText(tester, 'Couple mode');
+    await _tab(tester, 'Group sharing');
     await _tapText(tester, 'Leave couple mode');
     await tester.tap(find.text('Leave'));
     await tester.pumpAndSettle();
-    expect(find.text('Your money, your space.'), findsOneWidget);
+    expect(find.text('Link with a partner'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await _tab(tester, 'Records');
@@ -279,8 +277,7 @@ void main() {
 
   testWidgets('entering a partner code validates, then links', (tester) async {
     await _start(tester);
-    await _tab(tester, 'Others');
-    await _tapText(tester, 'Couple mode');
+    await _tab(tester, 'Group sharing');
     await _tapText(tester, "Enter partner's code");
     await tester.enterText(find.byType(TextField).last, 'abc');
     await tester.tap(find.text('Join'));
