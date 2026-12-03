@@ -509,6 +509,7 @@ class _DebtRecordPickerState extends State<DebtRecordPicker> {
                         Divider(height: 1, indent: 72, color: K.divider),
                     itemBuilder: (context, i) {
                       final t = records[i];
+                      final linked = app.hasDebtForRecord(t);
                       final (icon, color) = switch (t.kind) {
                         TransactionKind.expense => (
                           Icons.north_east,
@@ -521,51 +522,77 @@ class _DebtRecordPickerState extends State<DebtRecordPicker> {
                         ),
                       };
                       return InkWell(
-                        onTap: () => Navigator.of(context).pop(t),
+                        onTap: linked
+                            ? null
+                            : () => Navigator.of(context).pop(t),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 12,
                           ),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 20,
-                                backgroundColor: color.withValues(alpha: .18),
-                                child: Icon(icon, size: 20, color: color),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      t.title,
-                                      style: K.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    Text(
-                                      [
-                                        _fullDate(t.date),
-                                        if (t.accountLabel.isNotEmpty)
-                                          t.accountLabel,
-                                      ].join(' · '),
-                                      style: K.small,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              MoneyLabel(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final textScale =
+                                  MediaQuery.textScalerOf(context).scale(16) /
+                                  16;
+                              final stackAmount =
+                                  constraints.maxWidth < 260 * textScale;
+                              final amount = MoneyLabel(
                                 app.showBalance
                                     ? money(t.amountPaise, showPaise: true)
                                     : '₹ ••••',
                                 style: K.amount.copyWith(color: color),
-                              ),
-                            ],
+                              );
+                              return Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 20,
+                                    backgroundColor: color.withValues(
+                                      alpha: .18,
+                                    ),
+                                    child: Icon(icon, size: 20, color: color),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          t.title,
+                                          style: K.title,
+                                          maxLines: stackAmount ? 2 : 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Text(
+                                          [
+                                            _fullDate(t.date),
+                                            if (t.accountLabel.isNotEmpty)
+                                              t.accountLabel,
+                                          ].join(' · '),
+                                          style: K.small,
+                                          maxLines: stackAmount ? 2 : 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        if (linked)
+                                          Text(
+                                            'Already linked to a debt',
+                                            style: K.small,
+                                          ),
+                                        if (stackAmount) ...[
+                                          const SizedBox(height: 4),
+                                          amount,
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  if (!stackAmount) ...[
+                                    const SizedBox(width: 12),
+                                    Flexible(child: amount),
+                                  ],
+                                ],
+                              );
+                            },
                           ),
                         ),
                       );
@@ -701,24 +728,34 @@ class _DebtFormPageState extends State<DebtFormPage> {
       return;
     }
     final app = AppScope.of(context);
-    // A chosen record already moved the money, so leave balances alone.
-    final post = _accountId != null && widget.record == null;
-    app.addDebt(
-      Debt(
-        id: widget.record == null
-            ? 'debt-${DateTime.now().microsecondsSinceEpoch}'
-            : 'rec-${widget.record!.id}',
-        workspaceId: app.workspace,
-        kind: widget.kind,
-        person: name,
-        amountPaise: _amountPaise,
-        date: _date,
-        dueDate: _due,
-        note: _note.text.trim(),
-        accountId: _accountId,
-      ),
-      postToAccount: post,
+    final record = widget.record;
+    final debt = Debt(
+      id: record == null
+          ? 'debt-${DateTime.now().microsecondsSinceEpoch}'
+          : 'rec-${record.id}',
+      workspaceId: app.workspace,
+      kind: widget.kind,
+      person: name,
+      amountPaise: _amountPaise,
+      date: _date,
+      dueDate: _due,
+      note: _note.text.trim(),
+      accountId: _accountId,
     );
+    if (record == null) {
+      app.addDebt(debt, postToAccount: _accountId != null);
+    } else if (!app.addDebtFromRecord(debt, record)) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            app.hasDebtForRecord(record)
+                ? 'This record is already linked to a debt.'
+                : 'This record is no longer available in this workspace.',
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).pop();
   }
 

@@ -615,6 +615,26 @@ class AppController extends ChangeNotifier {
       List.unmodifiable(_debts.where((d) => d.workspaceId == space));
   List<Debt> get debts => debtsFor(workspace);
 
+  bool hasDebtForRecord(LedgerTransaction record) => _debts.any(
+    (debt) =>
+        debt.workspaceId == record.workspaceId && debt.id == 'rec-${record.id}',
+  );
+
+  /// Links an existing ledger record without posting new money movements.
+  /// Restore uses [addDebt] separately, even if the original record is gone.
+  bool addDebtFromRecord(Debt debt, LedgerTransaction record) {
+    if (debt.id != 'rec-${record.id}' ||
+        debt.workspaceId != record.workspaceId ||
+        record.workspaceId != workspace ||
+        (workspace == 'together' && !linked) ||
+        hasDebtForRecord(record) ||
+        !transactions.any((entry) => entry.id == record.id)) {
+      return false;
+    }
+    addDebt(debt);
+    return true;
+  }
+
   void addDebt(Debt debt, {bool postToAccount = false}) {
     if (debt.workspaceId == 'together' && !linked) return;
     if (postToAccount &&
