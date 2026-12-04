@@ -758,19 +758,20 @@ class AppController extends ChangeNotifier {
     _notifyDurable();
   }
 
+  static final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
+
+  // Legacy IDs contain only a timestamp, not a debt ID.
+  String? _repaymentDebtId(LedgerTransaction record) =>
+      _debtRepaymentId.firstMatch(record.id)?.group(1);
+
   /// Records that belong to a debt: the record it was made from (or the
   /// one posted when it was added) and every repayment posted against it.
   List<LedgerTransaction> recordsForDebt(Debt debt) {
-    final repaymentId = RegExp(
-      r'^debt-repay-' + RegExp.escape(debt.id) + r'-\d+$',
-    );
     final source = debt.id.startsWith('rec-') ? debt.id.substring(4) : null;
     return repo.transactionsFor(debt.workspaceId).where((t) {
-      // A legacy payment ID did not name a debt. Leave it in Activity
-      // rather than guessing from the person's name or the record title.
       return t.id == 'debt-${debt.id}' ||
           t.id == source ||
-          repaymentId.hasMatch(t.id);
+          _repaymentDebtId(t) == debt.id;
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 
@@ -818,6 +819,39 @@ class AppController extends ChangeNotifier {
         replacement.amountPaise != old.amountPaise) {
       throw StateError('Delete and re-enter this refund to change its amount.');
     }
+    final debtId = _repaymentDebtId(old);
+    final debtIndex = debtId == null
+        ? -1
+        : _debts.indexWhere(
+            (debt) => debt.id == debtId && debt.workspaceId == old.workspaceId,
+          );
+    Debt? revisedDebt;
+    final delta = (replacement?.amountPaise ?? 0) - old.amountPaise;
+    if (debtIndex >= 0 && delta != 0) {
+      final debt = _debts[debtIndex];
+      // Apply only the edited transfer's delta. Other installments may have
+      // been tracked without an account posting.
+      final newRepaid = debt.repaidPaise + delta;
+      if (newRepaid < 0) {
+        throw StateError('This repayment no longer matches the debt total.');
+      }
+      if (newRepaid > debt.amountPaise) {
+        throw StateError('This would repay more than the debt amount.');
+      }
+      final status = debt.status == DebtStatus.forgiven
+          ? DebtStatus.forgiven
+          : newRepaid == debt.amountPaise
+          ? DebtStatus.repaid
+          : DebtStatus.active;
+      revisedDebt = debt.copyWith(
+        repaidPaise: newRepaid,
+        status: status,
+        closedDate: status == DebtStatus.repaid
+            ? debt.closedDate ?? DateTime.now()
+            : null,
+        clearClosedDate: status == DebtStatus.active,
+      );
+    }
     audit(
       old.workspaceId,
       replacement == null ? 'Deleted' : 'Before edit',
@@ -828,6 +862,7 @@ class AppController extends ChangeNotifier {
     }
     repo.removeTransaction(old.workspaceId, old.id);
     if (replacement != null) repo.addTransaction(replacement);
+    if (revisedDebt != null) _debts[debtIndex] = revisedDebt;
     _notifyDurable();
   }
 

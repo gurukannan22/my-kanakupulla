@@ -34,6 +34,7 @@ class Debt {
     int? repaidPaise,
     DebtStatus? status,
     DateTime? closedDate,
+    bool clearClosedDate = false,
     String? note,
     DateTime? dueDate,
   }) => Debt(
@@ -45,7 +46,7 @@ class Debt {
     repaidPaise: repaidPaise ?? this.repaidPaise,
     date: date,
     dueDate: dueDate ?? this.dueDate,
-    closedDate: closedDate ?? this.closedDate,
+    closedDate: clearClosedDate ? null : closedDate ?? this.closedDate,
     note: note ?? this.note,
     accountId: accountId,
     status: status ?? this.status,

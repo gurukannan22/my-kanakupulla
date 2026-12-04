@@ -1474,17 +1474,22 @@ class DebtRecordsPage extends StatelessWidget {
             child: Row(
               children: [
                 Text('Total:', style: K.bodyStrong),
-                const Spacer(),
-                MoneyLabel(
-                  app.showBalance
-                      ? money(total, showPaise: true, signed: total != 0)
-                      : '₹ ••••',
-                  style: K.amount.copyWith(
-                    color: total > 0
-                        ? K.positive
-                        : total < 0
-                        ? K.destructive
-                        : K.text,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: MoneyLabel(
+                      app.showBalance
+                          ? money(total, showPaise: true, signed: total != 0)
+                          : '₹ ••••',
+                      style: K.amount.copyWith(
+                        color: total > 0
+                            ? K.positive
+                            : total < 0
+                            ? K.destructive
+                            : K.text,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -1547,6 +1552,15 @@ class _DebtRecordRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tone = categoryTone(record.category);
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final stackAmount = MediaQuery.sizeOf(context).width < 310 * textScale;
+    final amount = MoneyLabel(
+      showBalance ? money(signed, showPaise: true, signed: true) : '₹ ••••',
+      style: K.bodyStrong.copyWith(
+        color: signed >= 0 ? K.positive : K.destructive,
+      ),
+    );
+    final date = Text(dayMonth(record.date), style: K.small);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -1597,24 +1611,19 @@ class _DebtRecordRow extends StatelessWidget {
                     note,
                     style: K.small.copyWith(fontStyle: FontStyle.italic),
                   ),
+                  if (stackAmount) ...[const SizedBox(height: 4), amount, date],
                 ],
               ),
             ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                MoneyLabel(
-                  showBalance
-                      ? money(signed, showPaise: true, signed: true)
-                      : '₹ ••••',
-                  style: K.bodyStrong.copyWith(
-                    color: signed >= 0 ? K.positive : K.destructive,
-                  ),
+            if (!stackAmount) ...[
+              const SizedBox(width: 12),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [amount, date],
                 ),
-                Text(dayMonth(record.date), style: K.small),
-              ],
-            ),
+              ),
+            ],
           ],
         ),
       ),
