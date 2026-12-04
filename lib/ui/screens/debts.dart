@@ -1266,10 +1266,14 @@ Future<void> repayDebtDialog(
 ) async {
   var amountInput =
       '${debt.remainingPaise ~/ 100}.${(debt.remainingPaise % 100).toString().padLeft(2, '0')}';
-  var updateAccount = app.activeAccounts.isNotEmpty;
-  String? accountId = debt.accountId == null
-      ? app.activeAccounts.firstOrNull?.id
-      : app.activeAccounts.where((a) => a.id == debt.accountId).firstOrNull?.id;
+  final accounts = app.activeAccountsFor(debt.workspaceId);
+  String? accountId = accounts
+      .where((account) => account.id == debt.accountId)
+      .firstOrNull
+      ?.id;
+  // Only preselect an account already associated with the debt. A repayment
+  // can be tracked without creating a ledger entry.
+  var updateAccount = accountId != null;
   final key = GlobalKey<FormState>();
 
   final save = await showDialog<bool>(
@@ -1307,7 +1311,7 @@ Future<void> repayDebtDialog(
                   return null;
                 },
               ),
-              if (app.activeAccounts.isNotEmpty) ...[
+              if (accounts.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1321,7 +1325,7 @@ Future<void> repayDebtDialog(
                     initialValue: accountId,
                     decoration: const InputDecoration(labelText: 'Account'),
                     items: [
-                      for (final a in app.activeAccounts)
+                      for (final a in accounts)
                         DropdownMenuItem(
                           value: a.id,
                           child: Text(
@@ -1334,7 +1338,9 @@ Future<void> repayDebtDialog(
                     onChanged: (v) => setState(() => accountId = v),
                     validator: (v) =>
                         updateAccount &&
-                            !app.activeAccounts.any((a) => a.id == v)
+                            !app
+                                .activeAccountsFor(debt.workspaceId)
+                                .any((a) => a.id == v)
                         ? 'Choose an active account'
                         : null,
                   ),

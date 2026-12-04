@@ -1,0 +1,100 @@
+import 'package:finance_app/app_state.dart';
+import 'package:finance_app/data/local_book.dart';
+import 'package:finance_app/domain/debt.dart';
+import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/ui/screens/debts.dart';
+import 'package:finance_app/ui/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  for (final bound in [false, true]) {
+    testWidgets(
+      bound
+          ? 'a repayment offers the debt’s known active account'
+          : 'an unlinked debt never sends a repayment to an arbitrary account',
+      (tester) async {
+        kUseGoogleFonts = false;
+        tester.view.physicalSize = const Size(320, 680);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final app = decodeBook(null, 'Fixture');
+        addTearDown(app.dispose);
+        const bank = LedgerAccount(
+          id: 'bank',
+          name: 'Sample Bank',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+        );
+        app.repo.addAccount(bank);
+        final debt = Debt(
+          id: 'loan',
+          workspaceId: 'me',
+          kind: DebtKind.lent,
+          person: 'Sample person',
+          date: DateTime(2026, 11, 1),
+          amountPaise: 100000,
+          accountId: bound ? bank.id : null,
+        );
+        app.addDebt(debt);
+        await tester.pumpWidget(
+          AppScope(
+            controller: app,
+            child: const MaterialApp(home: DebtRecordsPage(debtId: 'loan')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Future<void> open() async {
+          await tap(tester, find.byTooltip('More options'));
+          await tap(tester, find.text('Record repayment'));
+        }
+
+        final checkbox = find.widgetWithText(
+          CheckboxListTile,
+          'Update account balance',
+        );
+        final account = find.byType(DropdownButton<String>);
+        final submit = find.text('Record');
+        await open();
+        expect(tester.widget<CheckboxListTile>(checkbox).value, bound);
+
+        if (!bound) {
+          expect(account, findsNothing);
+          await tester.enterText(find.byType(TextFormField), '100');
+          await tap(tester, submit);
+          expect(app.debts.single.remainingPaise, 90000);
+          expect(app.transactions, isEmpty);
+          await open();
+          await tap(tester, checkbox);
+          expect(tester.widget<DropdownButton<String>>(account).value, isNull);
+          await tap(tester, submit);
+          expect(find.text('Choose an active account'), findsOneWidget);
+          expect(app.debts.single.remainingPaise, 90000);
+          expect(app.transactions, isEmpty);
+          await tap(tester, account);
+          await tap(tester, find.text('Sample Bank').hitTestable().last);
+        }
+
+        expect(tester.widget<DropdownButton<String>>(account).value, bank.id);
+        await tap(tester, submit);
+        expect(app.transactions.single.postings.map((p) => p.accountId), [
+          'bank',
+          'equity',
+        ]);
+        expect(app.debts.single.remainingPaise, 0);
+        expect(accountBalance(bank, app.transactions), bound ? 100000 : 90000);
+        final cash = app.accounts.firstWhere((a) => a.id == 'cash');
+        expect(accountBalance(cash, app.transactions), 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}
