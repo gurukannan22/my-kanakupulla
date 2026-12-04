@@ -11,7 +11,6 @@ import 'package:finance_app/ui/screens/planner.dart';
 import 'package:finance_app/ui/screens/record_editor.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -188,22 +187,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('I Lent'));
     await tester.pumpAndSettle();
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('flutter_contacts'),
-      (call) async => call.method == 'permissions.request' ? 'denied' : null,
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('flutter_contacts'),
-        null,
-      ),
-    );
     await tester.tap(find.text('No, skip'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Contacts access is off. Type the name instead.'),
-      findsOneWidget,
-    );
     await tester.enterText(find.byType(TextField).first, 'Test partner');
     await tester.tap(find.text('Amount in INR'));
     await tester.pumpAndSettle();

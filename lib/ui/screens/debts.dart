@@ -269,20 +269,13 @@ class DebtRecordStep extends StatelessWidget {
     );
   }
 
-  Future<void> _skip(BuildContext context) async {
-    final picked = await pickContactName();
-    if (!context.mounted) return;
-    await Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => DebtFormPage(
-          kind: kind,
-          initialName: picked.name,
-          contactsDenied: picked.denied,
+  Future<void> _skip(BuildContext context) =>
+      Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => DebtFormPage(kind: kind),
         ),
-      ),
-    );
-  }
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -607,24 +600,16 @@ class _DebtRecordPickerState extends State<DebtRecordPicker> {
 
 /// The "I Lent" / "I Borrowed" form.
 class DebtFormPage extends StatefulWidget {
-  const DebtFormPage({
-    super.key,
-    required this.kind,
-    this.record,
-    this.initialName,
-    this.contactsDenied = false,
-  });
+  const DebtFormPage({super.key, required this.kind, this.record});
   final DebtKind kind;
   final LedgerTransaction? record;
-  final String? initialName;
-  final bool contactsDenied;
 
   @override
   State<DebtFormPage> createState() => _DebtFormPageState();
 }
 
 class _DebtFormPageState extends State<DebtFormPage> {
-  late final _name = TextEditingController(text: widget.initialName ?? '');
+  final _name = TextEditingController();
   late final _note = TextEditingController(text: widget.record?.title ?? '');
   String? _accountId;
   late int _amountPaise = widget.record?.amountPaise ?? 0;
@@ -633,21 +618,6 @@ class _DebtFormPageState extends State<DebtFormPage> {
   bool _accountResolved = false;
 
   bool get _lent => widget.kind == DebtKind.lent;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.contactsDenied) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Contacts access is off. Type the name instead.'),
-          ),
-        );
-      });
-    }
-  }
 
   @override
   void didChangeDependencies() {
