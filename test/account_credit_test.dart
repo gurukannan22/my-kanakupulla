@@ -1,4 +1,6 @@
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/data/demo_repository.dart';
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -153,7 +155,7 @@ void main() {
     'archiving preserves history and prevents stale automatic bill posts',
     () {
       final previous = DateTime.now().subtract(const Duration(days: 1));
-      final book = AppController(local: true)
+      final book = AppController(repo: DemoRepository(), local: true)
         ..addAccount(sampleCard)
         ..addTransaction(expense('original entry', previous));
       final bill = PlannerItem(
@@ -204,7 +206,8 @@ void main() {
   testWidgets('archived card opens from Accounts without losing its balance', (
     tester,
   ) async {
-    final app = AppController(local: true)..addAccount(sampleCard);
+    final app = AppController(repo: DemoRepository(), local: true)
+      ..addAccount(sampleCard);
     app.editAccount(
       sampleCard,
       sampleCard.name,

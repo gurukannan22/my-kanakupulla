@@ -1,0 +1,207 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../application/device_services.dart';
+import 'device_scope.dart';
+
+/// Stable key for a bank in the logo catalog, e.g. "hdfc-bank".
+String bankSlug(String bank) => bank
+    .toLowerCase()
+    .replaceAll('&', 'and')
+    .replaceAll(RegExp('[^a-z0-9]+'), '-')
+    .replaceAll(RegExp(r'^-|-$'), '');
+
+/// Brand colours for the monogram when no logo file is bundled.
+const _brandColors = <String, int>{
+  'State Bank of India': 0xFF1A5DAB,
+  'Bank of Baroda': 0xFFF15A22,
+  'Bank of India': 0xFF0E4C92,
+  'Bank of Maharashtra': 0xFF1B3C8F,
+  'Canara Bank': 0xFF0091D5,
+  'Central Bank of India': 0xFFD71920,
+  'Indian Bank': 0xFF1C3F94,
+  'Indian Overseas Bank': 0xFF00539F,
+  'Punjab & Sind Bank': 0xFF00843D,
+  'Punjab National Bank': 0xFFA20A3A,
+  'UCO Bank': 0xFF0066B3,
+  'Union Bank of India': 0xFFE31E24,
+  'Axis Bank': 0xFF97144D,
+  'Bandhan Bank': 0xFFE2231A,
+  'City Union Bank': 0xFF1B4F9C,
+  'CSB Bank': 0xFF00A859,
+  'DCB Bank': 0xFF2E3192,
+  'Dhanlaxmi Bank': 0xFF1E5AA8,
+  'Federal Bank': 0xFF0B4DA2,
+  'HDFC Bank': 0xFF004C8F,
+  'ICICI Bank': 0xFFAE282E,
+  'IDBI Bank': 0xFF00836C,
+  'IDFC FIRST Bank': 0xFF9C1D26,
+  'IndusInd Bank': 0xFF8A1538,
+  'Jammu & Kashmir Bank': 0xFFC8102E,
+  'Karnataka Bank': 0xFF6A1B9A,
+  'Karur Vysya Bank': 0xFF006838,
+  'Kotak Mahindra Bank': 0xFFED1C24,
+  'RBL Bank': 0xFF21409A,
+  'South Indian Bank': 0xFFA6192E,
+  'Tamilnad Mercantile Bank': 0xFF003F87,
+  'YES Bank': 0xFF0A3F8F,
+  'AU Small Finance Bank': 0xFFEF6C00,
+  'Equitas Small Finance Bank': 0xFF0B7A3E,
+  'Ujjivan Small Finance Bank': 0xFF00539B,
+  'Airtel Payments Bank': 0xFFE40000,
+  'India Post Payments Bank': 0xFFD4202C,
+  'Paytm Payments Bank': 0xFF00BAF2,
+  'Jio Payments Bank': 0xFF0F3CC9,
+  'Citibank': 0xFF056DAE,
+  'DBS Bank India': 0xFFE2231A,
+  'HSBC': 0xFFDB0011,
+  'Standard Chartered': 0xFF0072AA,
+  'Deutsche Bank': 0xFF0018A8,
+};
+
+Color bankColor(String bank) {
+  if (_brandColors[bank] case final c?) return Color(c);
+  const fallback = [
+    0xFF3949AB,
+    0xFF00897B,
+    0xFF6D4C41,
+    0xFF5E35B1,
+    0xFF00838F,
+    0xFFC0CA33,
+    0xFFD81B60,
+  ];
+  return Color(fallback[bank.hashCode.abs() % fallback.length]);
+}
+
+/// Short letters for a bank, e.g. "SBI", "HDFC", "PNB".
+String bankMonogram(String bank) {
+  const known = {
+    'State Bank of India': 'SBI',
+    'Punjab National Bank': 'PNB',
+    'Punjab & Sind Bank': 'PSB',
+    'Indian Overseas Bank': 'IOB',
+    'Bank of Baroda': 'BOB',
+    'Bank of India': 'BOI',
+    'Bank of Maharashtra': 'BOM',
+    'Central Bank of India': 'CBI',
+    'Union Bank of India': 'UBI',
+    'Jammu & Kashmir Bank': 'J&K',
+    'Kotak Mahindra Bank': 'KMB',
+    'India Post Payments Bank': 'IPPB',
+  };
+  if (known[bank] case final m?) return m;
+  final first = bank.split(' ').first;
+  if (first.length <= 4 && first == first.toUpperCase()) return first;
+  final words = bank
+      .split(RegExp(r'[\s&-]+'))
+      .where(
+        (w) =>
+            w.isNotEmpty &&
+            !{'of', 'and', 'Bank', 'Co', 'op', 'India'}.contains(w),
+      )
+      .toList();
+  if (words.isEmpty) return bank.substring(0, 1).toUpperCase();
+  return words.take(2).map((w) => w[0].toUpperCase()).join();
+}
+
+/// A bank's logo on a white tile once it is cached, otherwise its monogram
+/// in the bank's colour.
+class BankLogo extends StatefulWidget {
+  const BankLogo(this.bank, {super.key, this.size = 36, this.radius});
+  final String bank;
+  final double size;
+  final double? radius;
+
+  @override
+  State<BankLogo> createState() => _BankLogoState();
+}
+
+class _BankLogoState extends State<BankLogo> {
+  Uint8List? _bytes;
+  BankLogoSource? _source;
+  int _request = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final source = DeviceScope.maybeOf(context)?.bankLogos;
+    if (!identical(source, _source)) {
+      _source = source;
+      _load();
+    }
+  }
+
+  @override
+  void didUpdateWidget(BankLogo old) {
+    super.didUpdateWidget(old);
+    if (old.bank != widget.bank) _load();
+  }
+
+  void _load() {
+    final cache = _source;
+    final request = ++_request;
+    final slug = bankSlug(widget.bank);
+    _bytes = cache?.peek(slug);
+    if (cache == null || _bytes != null) return;
+    cache.load(slug).then((bytes) {
+      if (mounted && bytes != null && request == _request) {
+        setState(() => _bytes = bytes);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = widget.size;
+    final r = BorderRadius.circular(widget.radius ?? size * .3);
+    if (_bytes case final bytes?) {
+      return SvgPicture.memory(
+        bytes,
+        width: size,
+        height: size,
+        semanticsLabel: '${widget.bank} logo',
+        placeholderBuilder: (_) => _monogram(r),
+        errorBuilder: (_, _, _) => _monogram(r),
+        imageBuilder: (context, child) => Container(
+          width: size,
+          height: size,
+          padding: EdgeInsets.all(size * .12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: r),
+          child: child,
+        ),
+      );
+    }
+    return _monogram(r);
+  }
+
+  Widget _monogram(BorderRadius r) {
+    final size = widget.size;
+    final letters = bankMonogram(widget.bank);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: bankColor(widget.bank), borderRadius: r),
+      child: Semantics(
+        label: widget.bank,
+        excludeSemantics: true,
+        child: Padding(
+          padding: EdgeInsets.all(size * .1),
+          child: FittedBox(
+            child: Text(
+              letters,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: size * (letters.length > 3 ? .3 : .38),
+                letterSpacing: -.3,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

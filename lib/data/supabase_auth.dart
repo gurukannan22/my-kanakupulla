@@ -1,33 +1,16 @@
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../supabase_config.dart';
-
-/// Who is signed in, if anyone. Kept abstract so tests run without Supabase.
-abstract interface class AuthService {
-  Stream<void> get changes;
-  String? get email;
-  String? get displayName;
-  bool get signedIn;
-
-  /// Returns false when the person closed the Google picker.
-  Future<bool> signInWithGoogle();
-  Future<void> signOut();
-}
-
-class GoogleNotConfigured implements Exception {
-  @override
-  String toString() =>
-      'Google sign-in is not set up yet. Build with '
-      '--dart-define=GOOGLE_WEB_CLIENT_ID=<your web client id>.';
-}
+import '../application/auth_service.dart';
+import 'supabase_config.dart';
 
 /// Native Google sign-in on Android/iOS, exchanged for a Supabase session.
 class SupabaseAuthService implements AuthService {
-  SupabaseAuthService({this.webClientId = googleWebClientId});
+  SupabaseAuthService(this._auth, {this.webClientId = googleWebClientId});
   final String webClientId;
 
-  GoTrueClient get _auth => Supabase.instance.client.auth;
+  final GoTrueClient _auth;
+  String? get userId => _user?.id;
   User? get _user => _auth.currentUser;
   static bool _initialized = false;
 

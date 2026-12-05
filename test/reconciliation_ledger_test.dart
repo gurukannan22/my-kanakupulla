@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/budget.dart';
@@ -111,7 +112,7 @@ void main() {
         app.matchImportLine(sms, account, manual, 'SMS', sms: true),
         isTrue,
       );
-      final checked = app.repo
+      final checked = app.ledger
           .transactionsFor('me')
           .singleWhere((t) => t.id == 'manual');
       expect(
@@ -138,7 +139,7 @@ void main() {
         app.exactImportCandidates(rows.last, account, sms: false),
         isEmpty,
       );
-      expect(app.repo.transactionsFor('me'), hasLength(2));
+      expect(app.ledger.transactionsFor('me'), hasLength(2));
     },
   );
 

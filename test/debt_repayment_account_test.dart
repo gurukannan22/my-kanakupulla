@@ -1,4 +1,4 @@
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart';
@@ -34,7 +34,7 @@ void main() {
           kind: AccountKind.asset,
           ownerId: 'me',
         );
-        app.repo.addAccount(bank);
+        app.addAccount(bank);
         final debt = Debt(
           id: 'loan',
           workspaceId: 'me',

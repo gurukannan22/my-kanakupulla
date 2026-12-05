@@ -1,4 +1,4 @@
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/ui/screens/data_controls.dart';
@@ -29,7 +29,7 @@ void main() {
   ) async {
     final fixture = decodeBook(null, 'Fixture');
     addTearDown(fixture.dispose);
-    final account = fixture.repo.accountsFor('me').single;
+    final account = fixture.ledger.accountsFor('me').single;
     final day = DateTime(2026, 11, 14);
     final sms = StatementLine(
       'sms-1',

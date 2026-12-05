@@ -3,7 +3,7 @@ import 'record_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_state.dart';
+import '../app_scope.dart';
 import '../../domain/couple_link.dart';
 import '../../domain/ledger.dart';
 import '../components.dart';

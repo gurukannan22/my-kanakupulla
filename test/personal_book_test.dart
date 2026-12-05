@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:excel/excel.dart' as x;
 import 'package:finance_app/data/backup.dart';
 import 'package:finance_app/data/local_book.dart';
-import 'package:finance_app/data/personal_sync.dart';
+import 'package:finance_app/application/personal_sync_policy.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/ledger.dart';

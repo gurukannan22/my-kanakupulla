@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../date_fields.dart';
-import '../../app_state.dart';
+import '../app_scope.dart';
 import '../../domain/ledger.dart';
 import '../../domain/account_credit.dart';
 import '../components.dart';

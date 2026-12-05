@@ -1,4 +1,8 @@
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/ui/device_scope.dart';
+import 'package:finance_app/data/platform_device_services.dart';
+import 'package:finance_app/data/demo_repository.dart';
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -46,7 +50,7 @@ final _record = LedgerTransaction(
 );
 
 AppController _fixture() {
-  final app = AppController();
+  final app = AppController(repo: DemoRepository());
   app.addAccount(_bank);
   app.addTransaction(_record);
   app.saveBudget(
@@ -154,9 +158,12 @@ Future<void> _mount(
   final app = _fixture();
   addTearDown(app.dispose);
   await tester.pumpWidget(
-    AppScope(
-      controller: app,
-      child: MaterialApp(theme: buildTheme(), home: child),
+    DeviceScope(
+      services: const PlatformDeviceServices(),
+      child: AppScope(
+        controller: app,
+        child: MaterialApp(theme: buildTheme(), home: child),
+      ),
     ),
   );
   await tester.pumpAndSettle();

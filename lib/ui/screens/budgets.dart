@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../app_state.dart';
+import '../app_scope.dart';
 import '../../domain/budget.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'add_sheet.dart' show parseRupees;
+import '../../domain/money.dart' show parseRupees;
 
 class BudgetsScreen extends StatefulWidget {
   const BudgetsScreen({super.key});

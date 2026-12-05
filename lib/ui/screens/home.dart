@@ -2,23 +2,23 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app_state.dart';
-import '../../data/personal_sync.dart';
-import '../../domain/ledger.dart';
 import '../../domain/budget.dart';
+import '../../domain/ledger.dart';
 import '../../domain/planner.dart';
+import '../app_scope.dart';
 import '../components.dart';
+import '../personal_sync_scope.dart';
 import '../theme.dart';
+import '../together_scope.dart';
 import '../widgets.dart';
 import 'account_detail.dart';
 import 'budgets.dart';
-import 'debts.dart';
 import 'create_forms.dart';
+import 'debts.dart';
 import 'more.dart' show AccountsScreen;
 import 'online_couple.dart';
 import 'planner.dart';
 import 'review.dart';
-import 'sign_in.dart';
 
 /// Personal/Together selector. Only exists while couple mode is linked.
 class WorkspaceSwitch extends StatelessWidget {
@@ -82,6 +82,7 @@ class _HomeScreenState extends State<HomeScreen>
     final app = AppScope.of(context);
     final tx = app.transactions;
     final goals = app.goals.where((g) => g.active).take(2).toList();
+    final togetherRepository = TogetherScope.maybeOf(context);
     final review = app.together ? 0 : app.pendingReviewCount;
     bool shown(String key) => !app.hiddenSections.contains(key);
     VoidCallback hide(String key) =>
@@ -112,14 +113,15 @@ class _HomeScreenState extends State<HomeScreen>
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(10, 14, 10, 96),
               children: [
-                if (app.local &&
-                    (AuthScope.maybeOf(context)?.signedIn ?? false))
+                if (app.local && togetherRepository != null)
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
                       icon: const Icon(Icons.group_outlined),
                       label: const Text('Together'),
-                      onPressed: () => _push(const OnlineCoupleScreen()),
+                      onPressed: () => _push(
+                        OnlineCoupleScreen(repository: togetherRepository),
+                      ),
                     ),
                   ),
                 const WorkspaceSwitch(),

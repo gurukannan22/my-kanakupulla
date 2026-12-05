@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart' hide Visibility;
 
 import '../date_fields.dart';
-import '../../app_state.dart';
+import '../app_scope.dart';
 import '../../domain/ledger.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'account_detail.dart' show walletTileColors;
-import 'add_sheet.dart' show parseRupees;
+import '../../domain/money.dart' show parseRupees;
 import 'bank_fields.dart';
 import 'card_fields.dart';
 

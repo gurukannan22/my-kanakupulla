@@ -1,11 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:local_auth/local_auth.dart';
 
-import '../../app_state.dart';
-import '../../data/statements.dart';
+import '../../application/app_controller.dart';
+import '../app_scope.dart';
+import '../device_scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -112,6 +109,7 @@ class _DataControlsState extends State<DataControls> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final device = DeviceScope.maybeOf(context)?.services;
     final history = app.history.reversed
         .where((e) => e['workspace'] == app.workspace)
         .toList();
@@ -144,9 +142,10 @@ class _DataControlsState extends State<DataControls> {
             onChanged: busy
                 ? null
                 : (value) => run(() async {
-                    if (await LocalAuthentication().authenticate(
-                      localizedReason: 'Change Kanakupulla app lock',
-                    )) {
+                    if (await device?.authenticate(
+                          'Change Kanakupulla app lock',
+                        ) ==
+                        true) {
                       app.setLock(value);
                     }
                   }),
@@ -159,12 +158,9 @@ class _DataControlsState extends State<DataControls> {
           onTap: busy
               ? null
               : () => run(() async {
-                  final uri = await FilePicker.saveFile(
-                    fileName: 'activity.csv',
-                    mimeType: 'text/csv',
-                    bytes: utf8.encode(ledgerCsv(app.transactions)),
-                  );
-                  if (uri != null) message = 'CSV saved.';
+                  if (await device?.exportActivity(app.transactions) == true) {
+                    message = 'CSV saved.';
+                  }
                 }),
         ),
         if (busy) const LinearProgressIndicator(),

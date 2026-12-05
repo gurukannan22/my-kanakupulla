@@ -5,56 +5,12 @@ import 'package:cryptography/dart.dart';
 import 'package:csv/csv.dart' as table;
 import 'package:excel/excel.dart' as x;
 
+import '../application/statement_identity.dart';
 import '../domain/ledger.dart';
+import '../domain/statement_line.dart';
 
-class StatementLine {
-  const StatementLine(
-    this.key,
-    this.date,
-    this.description,
-    this.signed, {
-    this.hdfcLastFour,
-    this.smsDeliveryKey,
-    this.smsReceivedAt,
-    this.referenceFingerprint,
-  });
-  final String key, description;
-  final DateTime date;
-  final int signed;
-
-  // Optional on-device evidence; the raw SMS, sender and reference are not
-  // stored in the book. The signed amount and bank date scope repeated alerts.
-  final String? hdfcLastFour, smsDeliveryKey;
-  final DateTime? smsReceivedAt;
-  final String? referenceFingerprint;
-
-  bool get hasStatementReference => key.startsWith('statement-v2:reference:');
-
-  // This is evidence for an ambiguous overlap, not proof of duplication.
-  String? get overlapSignature => hasStatementReference
-      ? referenceFingerprint
-      : key.startsWith('statement-v2:file:')
-      ? key.split(':').last
-      : null;
-  LedgerTransaction entry(
-    String workspace,
-    LedgerAccount account,
-    String source,
-  ) {
-    final kind = signed > 0 ? TransactionKind.income : TransactionKind.expense;
-    return LedgerTransaction(
-      id: 'import-${account.id}-$key',
-      workspaceId: workspace,
-      title: description,
-      date: date,
-      kind: kind,
-      category: 'Other',
-      accountLabel: '${account.name} · $source',
-      status: RecordStatus.verified,
-      postings: [Posting(account.id, signed), Posting(kind.name, -signed)],
-    );
-  }
-}
+export '../application/statement_identity.dart';
+export '../domain/statement_line.dart';
 
 List<StatementLine> parseStatement(String extension, Uint8List bytes) {
   List<List<dynamic>> rows;
@@ -123,16 +79,6 @@ List<StatementLine> parsePdfText(String text) {
   }
   return _parseRows(rows);
 }
-
-String statementFingerprint(DateTime date, String title, int signed) =>
-    base64Url.encode(
-      utf8.encode(
-        jsonEncode([date.toIso8601String().substring(0, 10), title, signed]),
-      ),
-    );
-
-String statementOverlapDigest(String signature) =>
-    base64Url.encode(const DartSha256().hashSync(utf8.encode(signature)).bytes);
 
 const _activityCsvColumns = [
   'Date',

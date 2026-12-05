@@ -1,5 +1,7 @@
 import 'package:finance_app/main.dart';
-import 'package:finance_app/data/device_session.dart';
+import 'package:finance_app/data/device_book_store.dart';
+import 'package:finance_app/data/platform_device_services.dart';
+import 'package:finance_app/ui/device_session.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -20,9 +22,9 @@ void main() {
       bool shown(Widget w) => w is MaterialApp && w.debugShowCheckedModeBanner;
       await tester.pumpWidget(
         DeviceSession(
-          owner: 'offline',
-          name: 'Synthetic',
-          enableSync: false,
+          services: const PlatformDeviceServices(),
+          openBook: () =>
+              const DeviceBookStore().open(owner: 'offline', name: 'Synthetic'),
           builder: (controller) => FinanceApp(controller: controller),
         ),
       );

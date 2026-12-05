@@ -1,14 +1,13 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:file_picker/file_picker.dart';
 
-import '../../app_state.dart';
-import '../../data/statements.dart';
+import '../../application/app_controller.dart';
+import '../app_scope.dart';
+import '../../application/device_services.dart';
+import '../../domain/statement_line.dart';
 import '../../domain/ledger.dart' hide Visibility;
 import '../theme.dart';
 import '../widgets.dart';
-import '../../data/sms_review.dart';
+import '../device_scope.dart';
 
 class ImportReview extends StatefulWidget {
   const ImportReview({super.key, this.sms = false, this.loadStatement});
@@ -18,6 +17,9 @@ class ImportReview extends StatefulWidget {
   @override
   State<ImportReview> createState() => _ImportReviewState();
 }
+
+Future<PickedStatement?> _unavailableStatement() async =>
+    throw const ImportUnavailable();
 
 class _StatementPreview {
   _StatementPreview(
@@ -40,7 +42,7 @@ class _ImportReviewState extends State<ImportReview> {
   _StatementPreview? preview;
   bool busy = false;
   LedgerAccount? _selectedAccount(AppController app) {
-    final accounts = app.repo.accountsFor('me');
+    final accounts = app.ledger.accountsFor('me');
     if (identical(_statementAccountApp, app) && account != null) {
       return accounts.where((a) => a.id == account).firstOrNull;
     }
@@ -66,6 +68,7 @@ class _ImportReviewState extends State<ImportReview> {
   Future<bool> read() async {
     if (busy) return false;
     final app = AppScope.of(context);
+    final device = DeviceScope.maybeOf(context)?.services;
     final selectedId = widget.sms ? null : _selectedAccount(app)?.id;
     if (!widget.sms && selectedId == null) return false;
     setState(() {
@@ -75,11 +78,16 @@ class _ImportReviewState extends State<ImportReview> {
     });
     try {
       if (widget.sms) {
-        lines = await readSmsCandidates(askPermission: true);
+        lines =
+            await (device?.readSms(askPermission: true) ??
+                Future.error(const ImportUnavailable()));
         if (!mounted || !identical(AppScope.of(context), app)) return false;
         app.setSmsReview(app.autoSms, lines);
       } else {
-        final statement = await (widget.loadStatement ?? _pickStatement)();
+        final statement =
+            await (widget.loadStatement ??
+                device?.pickStatement ??
+                _unavailableStatement)();
         if (statement == null || !mounted) return false;
         if (!identical(AppScope.of(context), app) ||
             _selectedAccount(app)?.id != selectedId) {
@@ -106,9 +114,9 @@ class _ImportReviewState extends State<ImportReview> {
     } on FormatException catch (e) {
       if (!widget.sms) preview = null;
       error = e.message;
-    } on PlatformException catch (e) {
+    } on ImportUnavailable catch (e) {
       if (!widget.sms) preview = null;
-      error = e.code == 'denied'
+      error = e.permissionDenied
           ? 'SMS access declined. Enter transactions manually or import a statement.'
           : 'This import is unavailable on this device.';
     } catch (_) {
@@ -118,31 +126,6 @@ class _ImportReviewState extends State<ImportReview> {
       if (mounted) setState(() => busy = false);
     }
     return false;
-  }
-
-  Future<({List<StatementLine> lines, String source})?> _pickStatement() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['csv', 'xlsx', 'pdf'],
-    );
-    if (file == null) return null;
-    if ((await file.length() ?? 8000001) > 8000000) {
-      throw const FormatException('Choose a file smaller than 8 MB.');
-    }
-    final ext = file.extension?.toLowerCase() ?? '';
-    final bytes = await file.readAsBytes();
-    final List<StatementLine> parsed;
-    if (ext == 'pdf') {
-      final text = await const MethodChannel('kanakupulla/pdf')
-          .invokeMethod<String>('extract', bytes);
-      parsed = parsePdfText(text ?? '');
-    } else {
-      parsed = await compute((data) => parseStatement(data.$1, data.$2), (
-        ext,
-        bytes,
-      ));
-    }
-    return (lines: parsed, source: file.name);
   }
 
   Future<void> _reviewCorrection(
@@ -233,7 +216,7 @@ class _ImportReviewState extends State<ImportReview> {
     final app = AppScope.of(context);
     final accounts = widget.sms
         ? app.activeAccountsFor('me')
-        : app.repo.accountsFor('me');
+        : app.ledger.accountsFor('me');
     final selectedAccount = widget.sms
         ? accounts.where((a) => a.id == account).firstOrNull
         : _selectedAccount(app);

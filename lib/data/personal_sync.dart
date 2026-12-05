@@ -7,24 +7,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../app_state.dart';
+import '../application/app_controller.dart';
+import '../application/personal_sync_policy.dart';
 import 'backup.dart';
 import 'local_book.dart';
 
-/// Three-way comparison: last synchronized contents, current device, and server revision.
-/// Concurrent changes require the user to choose a copy; never silently overwrite them.
-enum SyncAction { upload, download, conflict, current }
-
-SyncAction syncAction({
-  required bool localChanged,
-  required bool remoteChanged,
-}) {
-  if (localChanged && remoteChanged) return SyncAction.conflict;
-  if (remoteChanged) return SyncAction.download;
-  return localChanged ? SyncAction.upload : SyncAction.current;
-}
-
-class PersonalSync extends ChangeNotifier {
+class PersonalSync extends ChangeNotifier implements PersonalSyncControl {
   PersonalSync(this.owner, this.book);
   final String owner;
   final AppController book;
@@ -32,9 +20,12 @@ class PersonalSync extends ChangeNotifier {
   String get _key => 'kanakupulla.sync.$owner';
   String? _pass, revision, fingerprint;
   String status = 'Off';
-  bool busy = false, closed = false, conflict = false;
+  @override
+  bool busy = false;
+  bool closed = false, conflict = false;
   String? observedConflictRevision;
   Timer? timer;
+  @override
   bool get enabled => _pass != null;
   SupabaseClient get db => Supabase.instance.client;
   bool get active => !closed && db.auth.currentUser?.id == owner;
@@ -117,6 +108,7 @@ class PersonalSync extends ChangeNotifier {
 
   Future<String> digest(String value) async =>
       base64.encode((await Sha256().hash(utf8.encode(value))).bytes);
+  @override
   Future<void> sync({SyncAction? choice}) async {
     if (busy || !enabled || !active) return;
     busy = true;
@@ -210,14 +202,4 @@ class PersonalSync extends ChangeNotifier {
     timer?.cancel();
     super.dispose();
   }
-}
-
-class SyncScope extends InheritedNotifier<PersonalSync> {
-  const SyncScope({
-    super.key,
-    required PersonalSync service,
-    required super.child,
-  }) : super(notifier: service);
-  static PersonalSync? of(BuildContext c) =>
-      c.dependOnInheritedWidgetOfExactType<SyncScope>()?.notifier;
 }

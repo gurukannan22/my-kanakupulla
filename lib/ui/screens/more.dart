@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Split, Visibility;
 
-import '../../app_state.dart';
+import '../../application/app_controller.dart';
+import '../app_scope.dart';
 import '../../domain/couple_link.dart';
 import '../../domain/ledger.dart';
 import '../bank_logo.dart';
@@ -17,6 +18,7 @@ import 'data_controls.dart';
 import 'online_couple.dart';
 import '../../domain/planner.dart';
 import 'sign_in.dart';
+import '../together_scope.dart';
 
 void _push(BuildContext context, Widget page) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
@@ -26,6 +28,7 @@ class MoreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final togetherRepository = TogetherScope.maybeOf(context);
     final app = AppScope.of(context);
     final link = app.link;
     return ListView(
@@ -116,7 +119,7 @@ class MoreScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 22),
-        if (app.local && (AuthScope.maybeOf(context)?.signedIn ?? false))
+        if (app.local && togetherRepository != null)
           MenuGroup(
             title: 'Together',
             children: [
@@ -125,7 +128,10 @@ class MoreScreen extends StatelessWidget {
                 color: const Color(0xffd9577f),
                 title: 'Couple mode',
                 subtitle: 'Invite a partner and manage shared expenses',
-                onTap: () => _push(context, const OnlineCoupleScreen()),
+                onTap: () => _push(
+                  context,
+                  OnlineCoupleScreen(repository: togetherRepository),
+                ),
               ),
             ],
           ),
@@ -202,15 +208,15 @@ class AccountsScreen extends StatelessWidget {
       (
         'Personal',
         'me',
-        app.repo.accountsFor('me'),
-        app.repo.transactionsFor('me'),
+        app.ledger.accountsFor('me'),
+        app.ledger.transactionsFor('me'),
       ),
       if (app.linked)
         (
           'Together',
           'together',
-          app.repo.accountsFor('together'),
-          app.repo.transactionsFor('together'),
+          app.ledger.accountsFor('together'),
+          app.ledger.transactionsFor('together'),
         ),
     ];
     return SubPage(

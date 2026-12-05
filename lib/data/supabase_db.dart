@@ -4,7 +4,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../app_state.dart';
+import '../application/app_controller.dart';
 import '../domain/account_credit.dart';
 import '../domain/bank_details.dart';
 import '../domain/budget.dart';
@@ -12,7 +12,7 @@ import '../domain/debt.dart';
 import '../domain/ledger.dart';
 import '../domain/money.dart';
 import '../domain/planner.dart';
-import 'demo_repository.dart';
+import 'in_memory_ledger.dart';
 
 /// Persists and retrieves the authenticated user's personal book in Supabase
 /// Postgres (`personal_book_meta`, `accounts`, `transactions`, `postings`,
@@ -31,23 +31,14 @@ class SupabaseDbService {
   String? _workspaceId;
   String? _lastSyncedDigest;
 
-  SupabaseClient? get _db {
-    if (client != null) return client;
-    try {
-      return Supabase.instance.client;
-    } catch (_) {
-      return null;
-    }
-  }
-
   bool get active {
-    final db = _db;
+    final db = client;
     return db != null && db.auth.currentUser?.id == owner;
   }
 
   Future<String?> _personalWorkspaceId() async {
     if (_workspaceId != null) return _workspaceId;
-    final db = _db;
+    final db = client;
     if (db == null || !active) return null;
     final row = await db
         .from('workspaces')
@@ -73,13 +64,13 @@ class SupabaseDbService {
   /// Builds the canonical Postgres sync payload for testing or atomic RPC push.
   @visibleForTesting
   Future<Map<String, dynamic>> buildPayload() async {
-    final accounts = book.repo.accountsFor('me');
+    final accounts = book.ledger.accountsFor('me');
     final internalIds = {
       for (final account in accounts)
         if (!account.isFinancialAccount) account.id: account.kind.name,
     };
     String postingAccountId(String id) => internalIds[id] ?? id;
-    final txs = book.repo.transactionsFor('me');
+    final txs = book.ledger.transactionsFor('me');
     final accountRows = <Map<String, dynamic>>[
       for (final a in accounts.where((a) => a.isFinancialAccount))
         {
@@ -161,7 +152,7 @@ class SupabaseDbService {
       'accounts': accountRows,
       'transactions': txRows,
       'goals': [
-        for (final g in book.repo.goalsFor('me'))
+        for (final g in book.ledger.goalsFor('me'))
           {
             'id': await _uuidFor('goal', g.id),
             'local_id': g.id,
@@ -237,7 +228,7 @@ class SupabaseDbService {
   /// round-trip RPC call and populates [book]. Returns true if cloud data
   /// existed and was loaded into [book].
   Future<bool> pullBook() async {
-    final db = _db;
+    final db = client;
     final space = await _personalWorkspaceId();
     if (db == null || space == null || !active) return false;
 
@@ -284,7 +275,7 @@ class SupabaseDbService {
       return false;
     }
 
-    final repo = DemoRepository.empty();
+    final repo = InMemoryLedger();
     for (final a in realAccounts) {
       repo.addAccount(
         LedgerAccount(
@@ -442,7 +433,7 @@ class SupabaseDbService {
   /// Persists the personal book to Supabase Postgres in a single atomic RPC
   /// call. Skips Postgres completely when the payload digest is unchanged.
   Future<bool> pushBook() async {
-    final db = _db;
+    final db = client;
     final space = await _personalWorkspaceId();
     if (db == null || space == null || !active) return false;
 

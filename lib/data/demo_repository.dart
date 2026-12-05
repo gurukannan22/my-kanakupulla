@@ -1,31 +1,16 @@
 import '../domain/ledger.dart';
+import 'in_memory_ledger.dart';
 
-/// In-memory illustrative data. Nothing here is a real financial record.
-/// Workspaces: 'me' (personal, always available) and 'together' (only
-/// reachable while couple mode is linked).
-class DemoRepository implements LedgerRepository {
-  DemoRepository.empty() {
-    _accounts.clear();
-    _transactions.clear();
-    _goals.clear();
-  }
+/// An illustrative fixture for both workspaces. Contains no actual records.
+class DemoRepository extends InMemoryLedger {
+  DemoRepository()
+    : super(
+        accounts: _demoAccounts(),
+        transactions: _demoTransactions(),
+        goals: _demoGoals(),
+      );
 
-  DemoRepository();
-
-  @override
-  void removeTransaction(String space, String id) =>
-      _transactions.removeWhere((t) => t.workspaceId == space && t.id == id);
-
-  @override
-  void updateGoal(Goal goal) {
-    final i = _goals.indexWhere(
-      (g) => g.workspaceId == goal.workspaceId && g.id == goal.id,
-    );
-    if (i < 0) throw StateError('Unknown goal');
-    _goals[i] = goal;
-  }
-
-  final List<LedgerAccount> _accounts = [
+  static List<LedgerAccount> _demoAccounts() => [
     LedgerAccount(
       id: 'bank',
       name: 'Salary account',
@@ -59,7 +44,7 @@ class DemoRepository implements LedgerRepository {
     ),
   ];
 
-  final List<LedgerTransaction> _transactions = [
+  static List<LedgerTransaction> _demoTransactions() => [
     _tx(
       '1',
       'me',
@@ -177,7 +162,7 @@ class DemoRepository implements LedgerRepository {
     ),
   ];
 
-  final List<Goal> _goals = [
+  static List<Goal> _demoGoals() => [
     Goal(
       id: 'g1',
       workspaceId: 'me',
@@ -225,8 +210,6 @@ class DemoRepository implements LedgerRepository {
     ),
   ];
 
-  final List<Settlement> _settlements = [];
-
   static LedgerTransaction _tx(
     String id,
     String workspace,
@@ -257,45 +240,4 @@ class DemoRepository implements LedgerRepository {
       postings: [Posting(accountId, signed), Posting(kind.name, -signed)],
     );
   }
-
-  @override
-  List<LedgerTransaction> transactionsFor(String workspaceId) =>
-      _transactions.where((t) => t.workspaceId == workspaceId).toList()
-        ..sort((a, b) => b.date.compareTo(a.date));
-
-  @override
-  List<LedgerAccount> accountsFor(String workspaceId) => _accounts
-      .where(
-        (a) => workspaceId == 'me'
-            ? a.ownerId == 'me' && a.visibility == Visibility.private
-            : workspaceId == 'together' && a.visibility == Visibility.shared,
-      )
-      .toList();
-
-  @override
-  List<Goal> goalsFor(String workspaceId) =>
-      _goals.where((g) => g.workspaceId == workspaceId).toList();
-
-  @override
-  List<Settlement> get settlements => List.unmodifiable(_settlements);
-
-  @override
-  void addTransaction(LedgerTransaction transaction) =>
-      _transactions.add(transaction);
-
-  @override
-  void addSettlement(Settlement settlement) => _settlements.add(settlement);
-
-  @override
-  void updateAccount(LedgerAccount account) {
-    final index = _accounts.indexWhere((a) => a.id == account.id);
-    if (index < 0) throw StateError('Unknown account');
-    _accounts[index] = account;
-  }
-
-  @override
-  void addAccount(LedgerAccount account) => _accounts.add(account);
-
-  @override
-  void addGoal(Goal goal) => _goals.add(goal);
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -48,7 +49,7 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      final cash = app.repo.accountsFor('me').single;
+      final cash = app.ledger.accountsFor('me').single;
       app.addAccount(_other);
       var loads = 0;
       await tester.pumpWidget(
@@ -78,7 +79,7 @@ void main() {
       final add = find.text('Add as expense');
       await tester.scrollUntilVisible(add, 140, scrollable: scroll);
       await _tap(tester, add);
-      final entries = app.repo.transactionsFor('me');
+      final entries = app.ledger.transactionsFor('me');
       expect(entries.single.postings.first.accountId, _other.id);
       expect(accountBalance(cash, entries), cash.openingPaise);
       expect(loads, 1);
@@ -91,7 +92,7 @@ void main() {
   ) async {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
-    final cash = app.repo.accountsFor('me').single;
+    final cash = app.ledger.accountsFor('me').single;
     app.editAccount(cash, cash.name, cash.openingPaise, archived: true);
     await tester.pumpWidget(_screen(app, () async => _statement('History')));
     final choose = find.widgetWithText(FilledButton, 'Choose statement');
@@ -129,7 +130,7 @@ void main() {
       (tester) async {
         final app = decodeBook(null, 'Fixture');
         addTearDown(app.dispose);
-        final initial = app.repo.accountsFor('me').single;
+        final initial = app.ledger.accountsFor('me').single;
         app.addAccount(_other);
         var loads = 0;
         await tester.pumpWidget(
@@ -151,7 +152,7 @@ void main() {
         await _tap(tester, find.text('Choose statement'));
         await _tap(tester, find.text('Add as expense'));
         expect(
-          app.repo.transactionsFor('me').single.postings.first.accountId,
+          app.ledger.transactionsFor('me').single.postings.first.accountId,
           initial.id,
         );
 
@@ -163,13 +164,13 @@ void main() {
         expect(find.text('First statement'), findsNothing);
         expect(find.text('Add as expense'), findsNothing);
         if (fail) expect(find.text('Unsupported file.'), findsOneWidget);
-        expect(app.repo.transactionsFor('me'), hasLength(1));
+        expect(app.ledger.transactionsFor('me'), hasLength(1));
 
         await _tap(tester, find.text('Choose statement'));
         expect(find.text('Second statement'), findsOneWidget);
         await _tap(tester, find.text('Add as income'));
         expect(
-          app.repo
+          app.ledger
               .transactionsFor('me')
               .map(
                 (t) =>
@@ -221,14 +222,14 @@ void main() {
     expect(find.text('Choose statement'), findsOneWidget);
     expect(find.text('First statement'), findsNothing);
     expect(find.text('Add as expense'), findsNothing);
-    expect(second.repo.transactionsFor('me'), isEmpty);
+    expect(second.ledger.transactionsFor('me'), isEmpty);
   });
   testWidgets('open match cannot commit after its target account changes', (
     tester,
   ) async {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
-    final initial = app.repo.accountsFor('me').single;
+    final initial = app.ledger.accountsFor('me').single;
     final existing = LedgerTransaction(
       id: 'manual-fixture',
       workspaceId: 'me',
@@ -258,6 +259,6 @@ void main() {
 
     expect(app.matchedImports, isEmpty);
     expect(find.text('Statement preview'), findsNothing);
-    expect(app.repo.transactionsFor('me'), hasLength(1));
+    expect(app.ledger.transactionsFor('me'), hasLength(1));
   });
 }

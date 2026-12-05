@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:finance_app/data/local_book.dart';
-import 'package:finance_app/data/device_session.dart';
+import 'package:finance_app/data/device_book_store.dart';
+import 'package:finance_app/data/platform_device_services.dart';
+import 'package:finance_app/ui/device_session.dart';
 import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:finance_app/data/statements.dart';
@@ -47,9 +49,9 @@ void main() {
     final owner = 'test-${DateTime.now().microsecondsSinceEpoch}';
     const storage = FlutterSecureStorage();
     Widget app() => DeviceSession(
-      owner: owner,
-      name: 'Fixture',
-      enableSync: false,
+      services: const PlatformDeviceServices(),
+      openBook: () =>
+          const DeviceBookStore().open(owner: owner, name: 'Fixture'),
       builder: (book) => FinanceApp(controller: book),
     );
     Future<void> waitFor(Finder finder) async {
@@ -71,7 +73,8 @@ void main() {
         'Integration tea',
       );
       await tester.enterText(find.byType(TextFormField).at(1), '42.50');
-      FocusManager.instance.primaryFocus?.unfocus();await tester.pumpAndSettle();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Save transaction'));
       await tester.tap(find.text('Save transaction'));
       await tester.pumpAndSettle();
@@ -84,7 +87,8 @@ void main() {
       expect(find.text('−₹42.50'), findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
-      await storage.delete(key: 'kanakupulla.private.v1.$owner');await storage.delete(key:'kanakupulla.private.v1.$owner.autoSms');
+      await storage.delete(key: 'kanakupulla.private.v1.$owner');
+      await storage.delete(key: 'kanakupulla.private.v1.$owner.autoSms');
     }
   });
   testWidgets('Android extracts a synthetic PDF on device', (tester) async {
@@ -93,10 +97,11 @@ void main() {
     expect(parsePdfText(text!).single.signed, -1250);
   });
   testWidgets('Android rejects a PDF with a running balance', (tester) async {
-    final text = await const MethodChannel('kanakupulla/pdf').invokeMethod<String>(
-      'extract',
-      fixturePdf('2026-11-30 Coffee -499.00 9501.00'),
-    );
+    final text = await const MethodChannel('kanakupulla/pdf')
+        .invokeMethod<String>(
+          'extract',
+          fixturePdf('2026-11-30 Coffee -499.00 9501.00'),
+        );
     expect(text, contains('9501.00'));
     expect(() => parsePdfText(text!), throwsFormatException);
   });

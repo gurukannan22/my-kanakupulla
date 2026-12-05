@@ -1,4 +1,7 @@
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/ui/device_scope.dart';
+import 'package:finance_app/data/platform_device_services.dart';
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/sms_review.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -180,11 +183,14 @@ void main() {
       addTearDown(tester.view.reset);
       final app = _book();
       await tester.pumpWidget(
-        AppScope(
-          controller: app,
-          child: MaterialApp(
-            theme: buildTheme(),
-            home: const ImportReview(sms: true),
+        DeviceScope(
+          services: const PlatformDeviceServices(),
+          child: AppScope(
+            controller: app,
+            child: MaterialApp(
+              theme: buildTheme(),
+              home: const ImportReview(sms: true),
+            ),
           ),
         ),
       );

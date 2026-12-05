@@ -3,7 +3,8 @@ import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/domain/couple_link.dart';
-import 'package:finance_app/ui/screens/add_sheet.dart';
+import 'package:finance_app/application/local_pairing.dart';
+import 'package:finance_app/domain/money.dart';
 
 void main() {
   test('rejects unbalanced postings', () {
@@ -63,7 +64,7 @@ void main() {
     test(
       'generating a code invites; own code and bad formats are rejected',
       () {
-        final p = DemoPairingService();
+        final p = LocalPairingService();
         final link = p.generateCode();
         expect(link.status, CoupleStatus.inviting);
         expect(p.joinWithCode(link.code!), isA<JoinRejected>());
@@ -72,7 +73,7 @@ void main() {
       },
     );
     test('a valid code links, and leaving returns to solo', () {
-      final p = DemoPairingService();
+      final p = LocalPairingService();
       expect(p.joinWithCode('abc-234'), isA<Joined>());
       expect(p.link.isLinked, isTrue);
       expect(p.joinWithCode('XYZ789'), isA<JoinRejected>());
@@ -81,7 +82,7 @@ void main() {
     });
     test('codes expire', () {
       var now = DateTime(2026, 11, 29, 10);
-      final p = DemoPairingService(clock: () => now);
+      final p = LocalPairingService(clock: () => now);
       p.generateCode();
       now = now.add(pairingCodeLifetime);
       expect(p.link.status, CoupleStatus.solo);

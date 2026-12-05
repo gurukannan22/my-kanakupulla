@@ -1,0 +1,72 @@
+import '../domain/shared_finances.dart';
+
+class TogetherOverview {
+  TogetherOverview({
+    required this.memberId,
+    this.workspaceId,
+    this.partnerId,
+    this.inviteCode,
+    this.walletId,
+    this.expenseAccountId,
+    Iterable<SharedExpense> expenses = const [],
+    Iterable<SharedRepayment> repayments = const [],
+    Iterable<SharedMonthlyTotals> summaries = const [],
+    Iterable<SharedBudget> budgets = const [],
+    Iterable<SharedGoal> goals = const [],
+  }) : expenses = List.unmodifiable(expenses),
+       repayments = List.unmodifiable(repayments),
+       summaries = List.unmodifiable(summaries),
+       budgets = List.unmodifiable(budgets),
+       goals = List.unmodifiable(goals);
+
+  final String memberId;
+  final String? workspaceId, partnerId, inviteCode, walletId, expenseAccountId;
+  final List<SharedExpense> expenses;
+  final List<SharedRepayment> repayments;
+  final List<SharedMonthlyTotals> summaries;
+  final List<SharedBudget> budgets;
+  final List<SharedGoal> goals;
+
+  int get balancePaise =>
+      expenses.fold(0, (net, expense) => net + expense.balanceFor(memberId)) +
+      repayments.fold(0, (net, repayment) {
+        return net +
+            (repayment.payerId == memberId
+                ? repayment.amountPaise
+                : -repayment.amountPaise);
+      });
+
+  int spendingIn(DateTime month) => expenses
+      .where(
+        (expense) =>
+            expense.date.year == month.year &&
+            expense.date.month == month.month,
+      )
+      .fold(0, (total, expense) => total + expense.amountPaise);
+}
+
+abstract interface class TogetherRepository {
+  TogetherOverview? get cached;
+  Future<TogetherOverview> refresh();
+  Future<void> createInvite();
+  Future<void> cancelInvite(String code);
+  Future<bool> join(String code);
+  Future<void> leave();
+  Future<void> recordExpense(
+    TogetherOverview overview, {
+    required String title,
+    required int amountPaise,
+    required bool paidByMe,
+    required int shareBps,
+  });
+  Future<void> settle(int expectedPaise, int amountPaise);
+  Future<void> publishTotals(
+    String workspaceId,
+    SharedMonthlyTotals totals, {
+    required bool replace,
+  });
+  Future<void> removeTotals(String workspaceId, String month);
+  Future<void> addBudget(String workspaceId, String title, int limitPaise);
+  Future<void> addGoal(String workspaceId, String title, int targetPaise);
+  Future<void> contribute(String goalId, int amountPaise);
+}

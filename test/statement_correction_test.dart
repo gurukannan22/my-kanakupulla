@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -41,7 +42,7 @@ void main() {
   ) async {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
-    final account = app.repo.accountsFor('me').single;
+    final account = app.ledger.accountsFor('me').single;
     final sms = _addSms(app, account, '1', DateTime(2026, 11, 14, 19), 64000);
 
     await tester.pumpWidget(
@@ -72,11 +73,11 @@ void main() {
 
     await chooseOriginal();
     await tap(find.text('Cancel'));
-    expect(app.repo.transactionsFor('me').single.amountPaise, 64000);
+    expect(app.ledger.transactionsFor('me').single.amountPaise, 64000);
 
     await chooseOriginal();
     await tap(find.text('Confirm correction'));
-    final entries = app.repo.transactionsFor('me');
+    final entries = app.ledger.transactionsFor('me');
     expect(entries.single.id, sms.id);
     expect(entries.single.category, 'Dining out');
     expect(entries.single.status, RecordStatus.verified);
@@ -87,14 +88,14 @@ void main() {
     expect(find.text('Already imported'), findsOneWidget);
     expect(find.text('Correct existing expense'), findsNothing);
     expect(find.text('Approve'), findsNothing);
-    expect(app.repo.transactionsFor('me').single.amountPaise, 62000);
+    expect(app.ledger.transactionsFor('me').single.amountPaise, 62000);
 
     final restored = decodeBook(encodeBook(app), 'Fixture');
     addTearDown(restored.dispose);
     final imported = _readFixture().single.entry('me', account, _source);
     expect(restored.matchedImports[imported.id], sms.id);
     expect(restored.hasImportedRecord(imported.id), isTrue);
-    expect(restored.repo.transactionsFor('me').single.amountPaise, 62000);
+    expect(restored.ledger.transactionsFor('me').single.amountPaise, 62000);
     expect(
       restored.history.singleWhere(
         (e) => e['action'] == 'Before edit',
@@ -118,7 +119,7 @@ void main() {
   test('correction excludes other accounts, days, and non-SMS expenses', () {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
-    final account = app.repo.accountsFor('me').single;
+    final account = app.ledger.accountsFor('me').single;
     const other = LedgerAccount(
       id: 'other',
       name: 'Other account',
@@ -145,7 +146,7 @@ void main() {
       isFalse,
     );
     expect(
-      app.repo.transactionsFor('me').where((t) => t.amountPaise == 64000),
+      app.ledger.transactionsFor('me').where((t) => t.amountPaise == 64000),
       hasLength(3),
     );
   });

@@ -1,3 +1,5 @@
+import 'package:finance_app/data/demo_repository.dart';
+import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/screens/goals.dart';
 import 'package:finance_app/ui/screens/transactions.dart';
@@ -13,7 +15,9 @@ Future<void> start(WidgetTester tester, {bool reduced = false}) async {
       FakeAccessibilityFeatures(disableAnimations: reduced);
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-  await tester.pumpWidget(const FinanceApp());
+  await tester.pumpWidget(
+    FinanceApp(controller: AppController(repo: DemoRepository())),
+  );
   await tester.pumpAndSettle();
 }
 

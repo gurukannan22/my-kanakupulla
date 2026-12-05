@@ -1,5 +1,27 @@
 # Architecture and privacy boundaries
 
+## Code boundaries
+
+| Layer | Responsibilities |
+| --- | --- |
+| [Domain](../lib/domain) | Dart models, integer-paise calculations, ledger rules and the ledger repository interface |
+| [Application](../lib/application) | Account and record operations, import reconciliation, debt, planning, book lifecycle and service contracts |
+| [Data](../lib/data) | SQLite and legacy secure-storage codecs, Supabase RPC and row mapping, Android channels, file formats and platform plugins |
+| [Presentation](../lib/ui) | Flutter widgets, navigation, lifecycle observation, user prompts and display state |
+| [Bootstrap](../lib/bootstrap/bootstrap.dart) | Creates adapters and injects them into the app for the active identity |
+
+Application and domain code run on the Dart VM. Flutter screens read the
+ledger through `LedgerReader` and make changes through `AppController`.
+Screens also receive device services and Together operations through application
+interfaces. The architecture test checks import boundaries across these layers.
+
+`BookSession` sequences opens, writes and closes across identity changes.
+`DeviceBookStore` keeps the owner-specific storage keys and handles recovery
+from legacy secure storage. `DeviceSession` presents loading, retry and unlock
+screens and observes the Flutter lifecycle. The Android activity registers
+separate SMS and PDF channels, and the existing SMS parser continues to
+classify messages before they cross the channel.
+
 ## Personal records
 
 The Android entry point opens a separate device book for each authenticated
@@ -23,11 +45,11 @@ Postings are signed integer paise. Account balances include opening amounts and 
 
 ## Cloud data
 
-Supabase Auth establishes identity for online features. This build does not
-automatically upload the personal ledger or start the previous personal backup
-sync. Backup and sync controls are out of the settings UI; earlier copies are
-not removed by updating the app. Explicit activity CSV export is separate and
-readable by whoever has the selected file.
+Supabase Auth establishes identity for online features. An authenticated
+session can load its normalized personal book when the corresponding local book
+is empty and push book changes after local saves. The separate encrypted
+backup sync adapter is dormant in the normal startup flow. Activity CSV export
+creates a readable file for the chosen workspace.
 
 Together uses normalized database rows scoped to the active couple workspace. A person explicitly adds a shared expense or publishes a monthly summary. The summary table stores only period totals. It has no merchant, account or receipt details. Authenticated users can manage their own published summaries. The backend enforces workspace membership through row-level policies. The invitation entry point limits attempts per user. Shared goal increments run atomically. The settlement function serializes concurrent repayments and rechecks the expected net balance.
 
