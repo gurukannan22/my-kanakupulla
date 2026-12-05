@@ -47,6 +47,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final currentStart = (app.month.month - 1) ~/ period * period + 1;
     final month = DateTime(app.month.year, currentStart + _offset * period);
     final end = DateTime(month.year, month.month + period, 0);
+    final today = DateUtils.dateOnly(DateTime.now());
     final periodTitle = _offset == 0
         ? switch (period) {
             1 => 'This month',
@@ -62,7 +63,8 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final transactions = app.transactions;
     final budgets = app.budgets.where((b) => b.periodMonths == period).toList();
     final spentOf = {
-      for (final b in budgets) b.id: budgetSpent(b, transactions, month),
+      for (final b in budgets)
+        b.id: budgetSpent(b, transactions, month, through: today),
     };
     if (_byUsage) {
       budgets.sort(
@@ -161,6 +163,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                     spentOf,
                     month,
                     end,
+                    today,
                     app.showBalance,
                   ),
                   const SizedBox(height: 28),
@@ -235,10 +238,9 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     Map<String, int> spentOf,
     DateTime start,
     DateTime end,
+    DateTime today,
     bool visible,
   ) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
     final asOf = today.isBefore(start)
         ? start
         : today.isAfter(end)
@@ -247,8 +249,15 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final totalLimit = budgets.fold<int>(0, (sum, b) => sum + b.limitPaise);
     final totalSpent = budgets.fold<int>(0, (sum, b) => sum + spentOf[b.id]!);
     final totalLeft = totalLimit - totalSpent;
-    final days = end.difference(start).inDays + 1;
-    final elapsed = (asOf.difference(start).inDays + 1).clamp(1, days);
+    // Count dates, not hours; local daylight-saving changes can shorten a day.
+    DateTime calendarDate(DateTime date) =>
+        DateTime.utc(date.year, date.month, date.day);
+    final firstDay = calendarDate(start);
+    final days = calendarDate(end).difference(firstDay).inDays + 1;
+    final elapsed = (calendarDate(asOf).difference(firstDay).inDays + 1).clamp(
+      1,
+      days,
+    );
     final forecast = today.isBefore(start)
         ? 0
         : (totalSpent * days / elapsed).round();

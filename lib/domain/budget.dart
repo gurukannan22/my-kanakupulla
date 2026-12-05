@@ -16,13 +16,18 @@ class Budget {
 }
 
 /// Transfers and income never consume a spending budget. Shared expenses use
-/// the viewer's share, matching the existing monthly summary.
+/// the viewer's share, matching the existing monthly summary. When provided,
+/// [through] includes the entire named calendar day, not just earlier times.
 int budgetSpent(
   Budget budget,
   Iterable<LedgerTransaction> transactions,
-  DateTime month,
-) {
+  DateTime month, {
+  DateTime? through,
+}) {
   final period = budget.periodMonths <= 0 ? 1 : budget.periodMonths;
+  final cutoff = through == null
+      ? null
+      : DateTime.utc(through.year, through.month, through.day + 1);
   final entries = transactions.toList();
   final shares = expenseShares(entries);
   final categories = budget.category == null
@@ -35,6 +40,12 @@ int budgetSpent(
             t.date.year == month.year &&
             (t.date.month - 1) ~/ period == (month.month - 1) ~/ period &&
             t.kind == TransactionKind.expense &&
+            (cutoff == null ||
+                DateTime.utc(
+                  t.date.year,
+                  t.date.month,
+                  t.date.day,
+                ).isBefore(cutoff)) &&
             (budget.category == null ||
                 categories?[t]?.toLowerCase() ==
                     budget.category!.toLowerCase()),
