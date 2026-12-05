@@ -262,6 +262,28 @@ void main() {
       await _tapVisible(tester, find.text('Cancel'));
     });
 
+    testWidgets('$name category dialog closes without errors', (tester) async {
+      await _mount(
+        tester,
+        const _Launcher('Add record', showAddSheet),
+        size,
+        scale,
+      );
+      await tester.tap(find.text('Add record'));
+      await tester.pumpAndSettle();
+      await _tapVisible(tester, find.text('Expense'));
+      await tester.pumpAndSettle();
+      await _tapVisible(tester, find.text('CHOOSE'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Groceries');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('GROCERIES'), findsOneWidget);
+    });
+
     testWidgets('$name transfer form and keyboard', (tester) async {
       await _mount(
         tester,

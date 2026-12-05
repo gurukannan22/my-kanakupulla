@@ -1,6 +1,10 @@
 import 'ledger.dart';
 
-/// A monthly category limit, in paise. Null category covers all spending.
+/// A category limit, in paise. Null category covers all spending.
+///
+/// A budget either repeats every [periodMonths] months, or, when [startDate]
+/// and [endDate] are both set, covers that one date range only (both days
+/// included) and does not repeat.
 class Budget {
   const Budget({
     required this.id,
@@ -9,10 +13,36 @@ class Budget {
     required this.limitPaise,
     this.category,
     this.periodMonths = 1,
-  }) : assert(limitPaise > 0 && periodMonths > 0);
+    this.startDate,
+    this.endDate,
+  }) : assert(limitPaise > 0 && periodMonths > 0),
+       assert((startDate == null) == (endDate == null));
   final String id, workspaceId, title;
   final String? category;
   final int limitPaise, periodMonths;
+  final DateTime? startDate, endDate;
+
+  bool get oneTime => startDate != null && endDate != null;
+}
+
+/// Calendar day as stored: `yyyy-mm-dd`.
+String budgetDay(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+    '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Reads a stored one-time range; both days must be readable and in order,
+/// otherwise the budget is treated as repeating.
+(DateTime?, DateTime?) parseBudgetRange(Object? start, Object? end) {
+  final a = parseBudgetDay(start), b = parseBudgetDay(end);
+  if (a == null || b == null || b.isBefore(a)) return (null, null);
+  return (a, b);
+}
+
+/// Reads a stored budget day; null or unreadable values mean "repeating".
+DateTime? parseBudgetDay(Object? value) {
+  if (value is! String || value.isEmpty) return null;
+  final d = DateTime.tryParse(value);
+  return d == null ? null : DateTime(d.year, d.month, d.day);
 }
 
 /// Transfers and income never consume a spending budget. Shared expenses use
@@ -33,12 +63,17 @@ int budgetSpent(
   final categories = budget.category == null
       ? null
       : expenseCategories(entries);
+  DateTime day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+  bool inPeriod(DateTime date) => budget.oneTime
+      ? !day(date).isBefore(day(budget.startDate!)) &&
+            !day(date).isAfter(day(budget.endDate!))
+      : date.year == month.year &&
+            (date.month - 1) ~/ period == (month.month - 1) ~/ period;
   final total = entries
       .where(
         (t) =>
             t.workspaceId == budget.workspaceId &&
-            t.date.year == month.year &&
-            (t.date.month - 1) ~/ period == (month.month - 1) ~/ period &&
+            inPeriod(t.date) &&
             t.kind == TransactionKind.expense &&
             (cutoff == null ||
                 DateTime.utc(

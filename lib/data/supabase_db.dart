@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_state.dart';
 import '../domain/account_credit.dart';
+import '../domain/bank_details.dart';
 import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
@@ -90,6 +91,7 @@ class SupabaseDbService {
           'icon': a.icon,
           'color_value': a.colorValue,
           'card_details': a.cardDetails?.toJson(),
+          'bank_details': a.bankDetails?.toJson(),
           'archived': a.archived,
         },
     ];
@@ -182,6 +184,8 @@ class SupabaseDbService {
             'limit_paise': b.limitPaise,
             'period_months': b.periodMonths,
             'category': b.category,
+            'start_date': b.oneTime ? budgetDay(b.startDate!) : null,
+            'end_date': b.oneTime ? budgetDay(b.endDate!) : null,
           },
       ],
       'planner_items': [
@@ -292,6 +296,7 @@ class SupabaseDbService {
           icon: (a['icon'] as String?) ?? 'bank',
           colorValue: (a['color_value'] as num?)?.toInt(),
           cardDetails: CardDetails.fromJson(a['card_details']),
+          bankDetails: BankDetails.fromJson(a['bank_details']),
           archived: a['archived'] == true,
         ),
       );
@@ -382,6 +387,8 @@ class SupabaseDbService {
             limitPaise: (b['limit_paise'] as num).toInt(),
             periodMonths: (b['period_months'] as num).toInt(),
             category: b['category'] as String?,
+            startDate: parseBudgetRange(b['start_date'], b['end_date']).$1,
+            endDate: parseBudgetRange(b['start_date'], b['end_date']).$2,
           ),
       ],
       loadedItems: [

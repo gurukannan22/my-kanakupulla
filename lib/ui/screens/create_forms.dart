@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'account_detail.dart' show walletTileColors;
 import 'add_sheet.dart' show parseRupees;
+import 'bank_fields.dart';
 import 'card_fields.dart';
 
 Future<void> openAddAccount(BuildContext context) => Navigator.of(context).push(
@@ -136,6 +137,10 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   final _name = TextEditingController();
   final _balance = TextEditingController();
   final _card = CardDetailsDraft();
+  final _bank = BankDetailsDraft();
+
+  /// The name filled in from the picked bank, replaced if another is picked.
+  String? _autoName;
   String _type = 'bank';
   int? _colorValue;
   bool? _together;
@@ -166,6 +171,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         icon: _type,
         colorValue: _colorValue,
         cardDetails: _type == 'card' ? _card.build() : null,
+        bankDetails: _type == 'bank' && !_bank.build().isEmpty
+            ? _bank.build()
+            : null,
       ),
     );
     final messenger = ScaffoldMessenger.of(context);
@@ -227,6 +235,20 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         if (_type == 'card') ...[
           const SizedBox(height: 18),
           CardFields(draft: _card, onChanged: () => setState(() {})),
+        ],
+        if (_type == 'bank') ...[
+          const SizedBox(height: 22),
+          BankFields(
+            draft: _bank,
+            onChanged: () => setState(() {}),
+            onBankPicked: (bank) {
+              final current = _name.text.trim();
+              if (current.isEmpty || current == _autoName) {
+                _name.text = bank;
+                _autoName = bank;
+              }
+            },
+          ),
         ],
         if (app.linked)
           _SpacePicker(

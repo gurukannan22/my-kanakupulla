@@ -81,23 +81,28 @@ void main() {
       await tester.tap(find.byTooltip('Save transaction'));
       await tester.pumpAndSettle();
       await _tab(tester, 'Records');
-      expect(find.text('Tea'), findsOneWidget);
+      expect(find.text('"Tea"'), findsOneWidget);
       expect(find.text('−₹42.50'), findsOneWidget);
 
-      await _tapText(tester, 'Tea');
-      await _tapText(tester, 'Edit transaction');
-      await tester.enterText(find.byType(TextFormField).first, 'Tea and toast');
-      await _tapText(tester, 'Save transaction');
-      expect(find.text('Tea and toast'), findsOneWidget);
+      await _tapText(tester, '"Tea"');
+      expect(find.text('Record detail'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Note'),
+        'Tea and toast',
+      );
+      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.pumpAndSettle();
+      expect(find.text('"Tea and toast"'), findsOneWidget);
 
-      await _tapText(tester, 'Tea and toast');
-      await _tapText(tester, 'Edit transaction');
-      await _tapText(tester, 'Delete transaction');
+      await _tapText(tester, '"Tea and toast"');
+      await tester.tap(find.byTooltip('Delete transaction'));
+      await tester.pumpAndSettle();
       await _tapText(tester, 'Cancel');
-      expect(find.text('Edit transaction'), findsOneWidget);
-      await _tapText(tester, 'Delete transaction');
+      expect(find.text('Record detail'), findsOneWidget);
+      await tester.tap(find.byTooltip('Delete transaction'));
+      await tester.pumpAndSettle();
       await _tapText(tester, 'Delete');
-      expect(find.text('Tea and toast'), findsNothing);
+      expect(find.text('"Tea and toast"'), findsNothing);
     },
   );
 
@@ -259,7 +264,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(AppScope.of(tester.element(_workspaceSwitch)).together, isTrue);
     await _tab(tester, 'Records');
-    expect(find.text('Weekly groceries'), findsOneWidget);
+    expect(find.text('"Weekly groceries"'), findsOneWidget);
     expect(privateGroceries, findsNothing);
 
     await _tab(tester, 'Group sharing');

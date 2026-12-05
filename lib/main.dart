@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import 'data/bank_logo_cache.dart';
+
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -24,6 +27,7 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  BankLogoCache.enable();
   runApp(await openKanakupulla());
 }
 
@@ -227,12 +231,17 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   };
 
   /// Dark navy pill used by the speed-dial above the add button.
-  Widget _quickAction(String label, VoidCallback open) => Padding(
-    padding: const EdgeInsets.only(bottom: 12, right: 4),
-    child: Material(
-      color: K.navy,
-      shape: const StadiumBorder(),
-      elevation: 3,
+  Widget _quickAction(
+    String label,
+    IconData icon,
+    Tone tone,
+    VoidCallback open,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 12, right: 6),
+    child: Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: () {
@@ -240,19 +249,45 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
           setState(() => _quickAddOpen = false);
           open();
         },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: K.text,
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Material(
+                color: K.surface,
+                elevation: 2,
+                shape: const StadiumBorder(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: K.body.copyWith(
+                      color: K.text,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
+            const SizedBox(width: 12),
+            Material(
+              color: tone.bg,
+              elevation: 3,
+              shape: CircleBorder(
+                side: BorderSide(color: tone.fg.withValues(alpha: .25)),
+              ),
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Icon(icon, color: tone.fg, size: 22),
+              ),
+            ),
+          ],
         ),
       ),
     ),
@@ -358,25 +393,41 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
               if (template != null)
                 _quickAction(
                   'Template: ${template.title}',
+                  Icons.bookmark_outline,
+                  K.sand,
                   () => openTransactionComposer(context, template: template),
                 )
               else
-                _quickAction('Templates', () async {
-                  final picked = await chooseTransactionTemplate(context);
-                  if (context.mounted && picked != null) {
-                    await openTransactionComposer(context, template: picked);
-                  }
-                }),
+                _quickAction(
+                  'Templates',
+                  Icons.bookmarks_outlined,
+                  K.sand,
+                  () async {
+                    final picked = await chooseTransactionTemplate(context);
+                    if (context.mounted && picked != null) {
+                      await openTransactionComposer(context, template: picked);
+                    }
+                  },
+                ),
               if (!app.together)
                 _quickAction(
                   'Transfer',
+                  Icons.swap_horiz,
+                  K.blue,
                   () => openTransactionComposer(context, transfer: true),
                 ),
               _quickAction(
                 'New record',
+                Icons.edit_note,
+                K.sage,
                 () => openTransactionComposer(context),
               ),
-              _quickAction('More add options', () => showAddSheet(context)),
+              _quickAction(
+                'More add options',
+                Icons.apps,
+                K.lilac,
+                () => showAddSheet(context),
+              ),
             ],
             SizedBox(
               width: 60,

@@ -1,14 +1,19 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_state.dart';
 import '../../domain/account_credit.dart';
+import '../../domain/bank_details.dart';
 import '../../domain/ledger.dart';
 import '../components.dart';
+import '../bank_logo.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../../domain/money.dart';
+import 'add_sheet.dart' show showAddSheet;
+import 'bank_fields.dart';
 import 'card_fields.dart';
 
 const walletTileColors = [
@@ -247,6 +252,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     var colorValue = account.colorValue;
     var archived = account.archived;
     final card = CardDetailsDraft(account.cardDetails);
+    final bank = BankDetailsDraft(account.bankDetails);
     final key = GlobalKey<FormState>();
     final save = await showDialog<bool>(
       context: context,
@@ -308,6 +314,10 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                   if (account.kind == AccountKind.liability &&
                       icon == 'card') ...[
                     CardFields(draft: card, onChanged: () => setState(() {})),
+                    const SizedBox(height: 14),
+                  ],
+                  if (account.kind == AccountKind.asset && icon == 'bank') ...[
+                    BankFields(draft: bank, onChanged: () => setState(() {})),
                     const SizedBox(height: 14),
                   ],
                   SwitchListTile(
@@ -377,6 +387,10 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         cardDetails: account.kind == AccountKind.liability && icon == 'card'
             ? card.build()
             : null,
+        // Leaving the Bank type removes the details; an empty draft clears.
+        bankDetails: account.kind == AccountKind.asset && icon == 'bank'
+            ? bank.build()
+            : const BankDetails(),
       );
     }
   }
@@ -432,10 +446,10 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     final availableFirst =
         card?.showAvailableFirst == true && available != null;
     final mainLabel = card == null
-        ? 'CURRENT BALANCE'
+        ? 'Current balance'
         : availableFirst
-        ? 'AVAILABLE CREDIT (EST.)'
-        : 'AMOUNT OWED';
+        ? 'Available credit (est.)'
+        : 'Amount owed';
     final mainPaise = card == null
         ? balance
         : availableFirst
@@ -456,6 +470,215 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         ? money(monthMovement, showPaise: true, signed: true)
         : '${monthPercent > 0 ? '+' : ''}${monthPercent.toStringAsFixed(0)}%';
 
+    const figures = [FontFeature.tabularFigures()];
+    final bankDetails =
+        account.kind == AccountKind.asset && account.icon == 'bank'
+        ? account.bankDetails
+        : null;
+    final kindLabel =
+        card?.providerBank ??
+        [
+          ?bankDetails?.bankName,
+          ?bankDetails?.accountType,
+        ].join(' · ').ifEmpty(accountTypeLabel(account));
+    final showKind =
+        kindLabel.trim().toLowerCase() != account.name.trim().toLowerCase();
+    final dates = MaterialLocalizations.of(context);
+    String hidden(String text) => app.showBalance ? text : '₹ ••••';
+
+    Widget sectionHeading(String title, {String? trailing}) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(
+            child: Semantics(header: true, child: Text(title, style: K.title)),
+          ),
+          if (trailing != null)
+            Text(trailing, style: K.small.copyWith(color: K.muted)),
+        ],
+      ),
+    );
+
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (bankDetails?.bankName case final bank?)
+              BankLogo(bank, size: 40, radius: 12)
+            else
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  accountIcon(account.icon),
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    account.name,
+                    style: K.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (showKind)
+                    Text(kindLabel, style: K.small.copyWith(color: K.muted)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text(mainLabel, style: K.small.copyWith(color: K.muted)),
+        const SizedBox(height: 2),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  hidden(money(mainPaise, showPaise: true)),
+                  style: K.h1.copyWith(fontFeatures: figures),
+                ),
+              ),
+            ),
+            Tooltip(
+              message: 'Adjust balance',
+              child: TextButton.icon(
+                onPressed: () =>
+                    _showBalanceAdjustModal(context, app, account, balance),
+                icon: const Icon(Icons.tune, size: 18),
+                label: const Text('Adjust'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  foregroundColor: K.text,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (app.showBalance)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  movementLabel,
+                  style: K.bodyStrong.copyWith(
+                    fontFeatures: figures,
+                    color: monthMovement > 0 ? K.positive : K.text,
+                  ),
+                ),
+                Text('Last 30 days', style: K.small.copyWith(color: K.muted)),
+              ],
+            ),
+          ),
+        if (card != null) ...[
+          const SizedBox(height: 12),
+          Divider(height: 1, color: K.divider),
+          const SizedBox(height: 12),
+          if (available != null)
+            Text(
+              availableFirst
+                  ? 'Amount owed: ${hidden(money(card.owedPaise(cardBalance), showPaise: true))}'
+                  : 'Available credit (est.): ${hidden(money(available, showPaise: true))}',
+              style: K.body,
+            )
+          else
+            Text(
+              'Add a credit limit to see available credit.',
+              style: K.small.copyWith(color: K.muted),
+            ),
+          if (app.showBalance && cardBalance > 0)
+            Text(
+              'Credit on card: ${money(cardBalance, showPaise: true)}',
+              style: K.small.copyWith(color: K.muted),
+            ),
+          if (app.showBalance && card.isLowAvailable(cardBalance))
+            Text(
+              'Low available credit',
+              style: K.body.copyWith(color: K.destructive),
+            ),
+          if (card.billingDay case final day?)
+            Text(
+              'Billing cycle day: $day',
+              style: K.small.copyWith(color: K.muted),
+            ),
+          if (lastPayment case final payment?) ...[
+            Text(
+              'Last bill paid: ${dates.formatMediumDate(payment.date.toLocal())}',
+              style: K.small.copyWith(color: K.muted),
+            ),
+            Text(
+              'Last bill paid amount: ${hidden(money(payment.amountPaise, showPaise: true))}',
+              style: K.small.copyWith(color: K.muted),
+            ),
+          ] else
+            Text(
+              'No bank-to-card payments recorded yet.',
+              style: K.small.copyWith(color: K.muted),
+            ),
+          if (card.paymentDue case final date?)
+            Text(
+              'Payment due: ${dates.formatMediumDate(date)}',
+              style: K.small.copyWith(color: K.muted),
+            ),
+        ],
+        if (app.showBalance && hasFutureRecords) ...[
+          const SizedBox(height: 8),
+          Text(
+            card == null ? 'Ledger balance includes future-dated records.' : 'Card figures are through today. Balance adjustments include future-dated records.',
+            style: K.small.copyWith(color: K.muted),
+          ),
+        ],
+      ],
+    );
+
+    final emptyAccount = Container(
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+      decoration: BoxDecoration(
+        color: K.surface,
+        borderRadius: BorderRadius.circular(K.radius),
+        border: Border.all(color: K.border),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.receipt_long_outlined, size: 32, color: K.muted),
+          const SizedBox(height: 12),
+          Text('No records yet', style: K.title, textAlign: TextAlign.center),
+          const SizedBox(height: 4),
+          Text(
+            'Records you add to ${account.name} appear here, with its balance history.',
+            style: K.small.copyWith(color: K.muted),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => showAddSheet(context),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Add record'),
+          ),
+        ],
+      ),
+    );
+
     return LiquidBackdrop(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -472,177 +695,11 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         body: CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                K.pad,
-                8,
-                K.pad,
-                shown.isEmpty ? 80 : 0,
-              ),
+              padding: EdgeInsets.fromLTRB(16, 8, 16, shown.isEmpty ? 80 : 0),
               sliver: SliverList.list(
                 children: [
-                  KCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Color.alphaBlend(
-                                      Colors.black.withValues(alpha: .18),
-                                      color,
-                                    ),
-                                    Color.alphaBlend(
-                                      Colors.black.withValues(alpha: .28),
-                                      color,
-                                    ),
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.35),
-                                ),
-                              ),
-                              child: Icon(
-                                accountIcon(account.icon),
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(account.name, style: K.h3),
-                                  Text(
-                                    card?.providerBank ??
-                                        accountTypeLabel(account),
-                                    style: K.label,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Text(mainLabel, style: K.eyebrow),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  app.showBalance
-                                      ? money(mainPaise, showPaise: true)
-                                      : '₹ ••••',
-                                  style: K.h1,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Adjust balance',
-                              icon: const Icon(Icons.edit, size: 20),
-                              onPressed: () => _showBalanceAdjustModal(
-                                context,
-                                app,
-                                account,
-                                balance,
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (card != null) ...[
-                          if (available != null)
-                            Text(
-                              app.showBalance
-                                  ? availableFirst
-                                        ? 'Amount owed: ${money(card.owedPaise(cardBalance), showPaise: true)}'
-                                        : 'Available credit (est.): ${money(available, showPaise: true)}'
-                                  : availableFirst
-                                  ? 'Amount owed: ₹ ••••'
-                                  : 'Available credit (est.): ₹ ••••',
-                              style: K.body,
-                            )
-                          else
-                            Text(
-                              'Add a credit limit to see available credit.',
-                              style: K.label,
-                            ),
-                          if (app.showBalance && cardBalance > 0)
-                            Text(
-                              'Credit on card: ${money(cardBalance, showPaise: true)}',
-                              style: K.label,
-                            ),
-                          if (app.showBalance &&
-                              card.isLowAvailable(cardBalance))
-                            Text(
-                              'Low available credit',
-                              style: K.body.copyWith(color: K.destructive),
-                            ),
-                          if (card.billingDay case final day?)
-                            Text('Billing cycle day: $day', style: K.label),
-                          if (lastPayment case final payment?) ...[
-                            Text(
-                              'Last bill paid: ${MaterialLocalizations.of(context).formatMediumDate(payment.date.toLocal())}',
-                              style: K.label,
-                            ),
-                            Text(
-                              'Last bill paid amount: ${app.showBalance ? money(payment.amountPaise, showPaise: true) : '₹ ••••'}',
-                              style: K.label,
-                            ),
-                          ] else
-                            Text(
-                              'No bank-to-card payments recorded yet.',
-                              style: K.label,
-                            ),
-                          if (card.paymentDue case final date?)
-                            Text(
-                              'Payment due: ${MaterialLocalizations.of(context).formatMediumDate(date)}',
-                              style: K.label,
-                            ),
-                        ],
-                        if (app.showBalance) ...[
-                          if (hasFutureRecords) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              card == null
-                                  ? 'Ledger balance includes future-dated records.'
-                                  : 'Card figures are through today. Balance adjustments include future-dated records.',
-                              style: K.small,
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 2,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text('Last 30 days', style: K.label),
-                              Text(
-                                movementLabel,
-                                style: K.h3.copyWith(
-                                  color: monthMovement < 0
-                                      ? K.destructive
-                                      : monthMovement > 0
-                                      ? K.positive
-                                      : K.muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                  header,
+                  const SizedBox(height: 20),
                   if (card != null &&
                       limit != null &&
                       limit > 0 &&
@@ -651,102 +708,123 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       owed: card.owedPaise(cardBalance),
                       limit: limit,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                   ],
-                  const SectionTitle('Balance history'),
-                  ChipRow(
-                    options: [
-                      for (final range in AccountRecordRange.values)
-                        range.label,
-                    ],
-                    selected: _range.label,
-                    onSelected: (value) => setState(() {
-                      _range = AccountRecordRange.values.firstWhere(
-                        (range) => range.label == value,
-                      );
-                    }),
-                  ),
-                  const SizedBox(height: 8),
-                  if (!app.showBalance)
-                    KCard(child: Text('Balances are hidden.', style: K.body))
-                  else if (shown.isEmpty)
-                    KCard(
-                      child: Text(
-                        'No balance activity in this date range.',
-                        style: K.body,
+                  if (bankDetails != null) ...[
+                    _BankDetailsCard(details: bankDetails),
+                    const SizedBox(height: 20),
+                  ] else if (account.kind == AccountKind.asset &&
+                      account.icon == 'bank') ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () =>
+                            _editAccountDetails(context, app, account),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Add bank details'),
                       ),
-                    )
-                  else
-                    Builder(
-                      builder: (context) {
-                        final first = shown.last.date.toLocal();
-                        final start = _range == AccountRecordRange.all
-                            ? DateTime(first.year, first.month, first.day)
-                            : _range.startDate(now);
-                        final last = shown.first.date.toLocal();
-                        final endDay = last.isAfter(now) ? last : now;
-                        final end = DateTime(
-                          endDay.year,
-                          endDay.month,
-                          endDay.day + 1,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (txs.isEmpty)
+                    emptyAccount
+                  else ...[
+                    sectionHeading('Balance history'),
+                    PillChoices(
+                      options: [
+                        for (final range in AccountRecordRange.values)
+                          range.label,
+                      ],
+                      selected: _range.label,
+                      onSelected: (value) => setState(() {
+                        _range = AccountRecordRange.values.firstWhere(
+                          (range) => range.label == value,
                         );
-                        var runningBalance = accountBalance(
-                          account,
-                          txs.where((t) => t.date.isBefore(start)),
-                        );
-                        final points = [(start, runningBalance)];
-                        for (final transaction in shown.reversed) {
-                          runningBalance += movement(transaction);
-                          points.add((transaction.date, runningBalance));
-                        }
-                        points.add((end, runningBalance));
-                        return _BalanceHistory(points: points);
-                      },
+                      }),
                     ),
-                  const SizedBox(height: 16),
-                  SectionTitle(
-                    'Last records',
-                    subtitle: shown.length == 1
-                        ? '1 entry'
-                        : '${shown.length} entries',
-                  ),
-                  if (shown.isNotEmpty && app.showBalance)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        'Net account movement: ${money(netMovement, showPaise: true, signed: true)}',
-                        style: K.label,
+                    const SizedBox(height: 8),
+                    if (!app.showBalance)
+                      Text(
+                        'Balances are hidden.',
+                        style: K.small.copyWith(color: K.muted),
+                      )
+                    else if (shown.isNotEmpty)
+                      Builder(
+                        builder: (context) {
+                          final first = shown.last.date.toLocal();
+                          final start = _range == AccountRecordRange.all
+                              ? DateTime(first.year, first.month, first.day)
+                              : _range.startDate(now);
+                          final last = shown.first.date.toLocal();
+                          final endDay = last.isAfter(now) ? last : now;
+                          final end = DateTime(
+                            endDay.year,
+                            endDay.month,
+                            endDay.day + 1,
+                          );
+                          var runningBalance = accountBalance(
+                            account,
+                            txs.where((t) => t.date.isBefore(start)),
+                          );
+                          final points = [(start, runningBalance)];
+                          for (final transaction in shown.reversed) {
+                            runningBalance += movement(transaction);
+                            points.add((transaction.date, runningBalance));
+                          }
+                          points.add((end, runningBalance));
+                          return _BalanceHistory(points: points);
+                        },
                       ),
+                    const SizedBox(height: 24),
+                    sectionHeading(
+                      'Records',
+                      trailing: shown.length == 1
+                          ? '1 record'
+                          : '${shown.length} records',
                     ),
-                  if (shown.isEmpty)
-                    KCard(
-                      child: Text(
-                        txs.isEmpty
-                            ? 'No records for this account yet.'
-                            : 'No records in this date range.',
+                    if (shown.isNotEmpty && app.showBalance)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'Net account movement: ${money(netMovement, showPaise: true, signed: true)}',
+                          style: K.small.copyWith(
+                            color: K.muted,
+                            fontFeatures: figures,
+                          ),
+                        ),
                       ),
-                    ),
+                    if (shown.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: K.surface,
+                          borderRadius: BorderRadius.circular(K.radius),
+                          border: Border.all(color: K.border),
+                        ),
+                        child: Text(
+                          'No records in this date range.',
+                          style: K.body.copyWith(color: K.muted),
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),
             if (shown.isNotEmpty)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(K.pad, 0, K.pad, 80),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
                 sliver: SliverList.builder(
                   itemCount: shown.length,
                   itemBuilder: (context, i) {
                     final isFirst = i == 0;
                     final isLast = i == shown.length - 1;
+                    final radius = Radius.circular(K.radius);
                     return DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.72),
+                        color: K.surface,
                         borderRadius: BorderRadius.vertical(
-                          top: isFirst
-                              ? const Radius.circular(K.radius)
-                              : Radius.zero,
-                          bottom: isLast
-                              ? const Radius.circular(K.radius)
-                              : Radius.zero,
+                          top: isFirst ? radius : Radius.zero,
+                          bottom: isLast ? radius : Radius.zero,
                         ),
                         border: Border(
                           left: BorderSide(color: K.border),
@@ -943,4 +1021,128 @@ class _AdjustOption extends StatelessWidget {
       ),
     ),
   );
+}
+
+extension on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+/// Saved bank details with copy buttons and one action to copy them all.
+class _BankDetailsCard extends StatefulWidget {
+  const _BankDetailsCard({required this.details});
+  final BankDetails details;
+  @override
+  State<_BankDetailsCard> createState() => _BankDetailsCardState();
+}
+
+class _BankDetailsCardState extends State<_BankDetailsCard> {
+  bool _reveal = false;
+
+  void _copy(String text, String what) {
+    Clipboard.setData(ClipboardData(text: text));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('$what copied.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.details;
+    final rows = d.lines;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text('Bank details', style: K.title),
+                ),
+              ),
+              if (d.accountNumber != null)
+                IconButton(
+                  tooltip: _reveal
+                      ? 'Hide account number'
+                      : 'Show account number',
+                  onPressed: () => setState(() => _reveal = !_reveal),
+                  icon: Icon(
+                    _reveal
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    size: 20,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: K.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: K.border),
+          ),
+          child: Column(
+            children: [
+              for (final (i, (label, value)) in rows.indexed) ...[
+                if (i > 0) Divider(height: 1, indent: 16, color: K.divider),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label,
+                              style: K.small.copyWith(color: K.muted),
+                            ),
+                            const SizedBox(height: 2),
+                            SelectableText(
+                              label == 'Account number' && !_reveal
+                                  ? maskAccountNumber(value)
+                                  : value,
+                              style: K.bodyStrong.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Copy $label',
+                        onPressed: () => _copy(value, label),
+                        icon: Icon(
+                          Icons.copy_rounded,
+                          size: 18,
+                          color: K.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.tonalIcon(
+          onPressed: () => _copy(d.shareText(), 'Bank details'),
+          icon: const Icon(Icons.ios_share, size: 18),
+          label: const Text('Copy details to share'),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Copies holder, bank, type, account number, IFSC, branch and UPI ID. '
+          'Customer ID and CRN stay private.',
+          style: K.small.copyWith(color: K.muted),
+        ),
+      ],
+    );
+  }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Split, Visibility;
 import '../../app_state.dart';
 import '../../domain/couple_link.dart';
 import '../../domain/ledger.dart';
+import '../bank_logo.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'couple.dart';
@@ -224,7 +225,11 @@ class AccountsScreen extends StatelessWidget {
                   for (final a in accounts.where((a) => a.archived == archived))
                     MenuRow(
                       icon: accountIcon(a.icon),
-                      tone: a.kind == AccountKind.liability ? K.peach : K.sage,
+                      color: accountTileColor(a, accounts.indexOf(a)),
+                      leading: switch (a.bankDetails?.bankName) {
+                        final bank? => BankLogo(bank, size: 34, radius: 10),
+                        null => null,
+                      },
                       title: a.name,
                       onTap: () => Navigator.push(
                         context,

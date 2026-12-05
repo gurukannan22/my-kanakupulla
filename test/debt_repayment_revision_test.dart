@@ -47,18 +47,13 @@ void main() {
     Future<void> openEditor() async {
       await tester.tap(find.text('Sample person → Me : Lent - Sample person'));
       await tester.pumpAndSettle();
-      final edit = find.text('Edit transaction');
-      await tester.ensureVisible(edit);
-      await tester.tap(edit);
-      await tester.pumpAndSettle();
     }
 
     await openEditor();
     final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
     await tester.ensureVisible(amount);
     await tester.enterText(amount, '250');
-    final save = find.text('Save transaction');
-    await tester.ensureVisible(save);
+    final save = find.byTooltip('Save transaction');
     final revision = app.durableRevision;
     await tester.tap(save);
     await tester.pumpAndSettle();
@@ -67,8 +62,7 @@ void main() {
     expect(app.durableRevision, revision + 1);
 
     await openEditor();
-    final remove = find.text('Delete transaction');
-    await tester.ensureVisible(remove);
+    final remove = find.byTooltip('Delete transaction');
     await tester.tap(remove);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));

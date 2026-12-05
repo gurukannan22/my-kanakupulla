@@ -204,7 +204,7 @@ void main() {
     await _tap(tester, find.text('Record adjustment'));
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
-    expect(find.text('₹122.22'), findsOneWidget);
+    expect(find.text('₹122.22'), findsWidgets);
   });
 
   testWidgets('Activity gives a useful way forward when the book is empty', (

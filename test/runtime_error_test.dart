@@ -171,7 +171,7 @@ void main() {
     );
     app.addTransaction(record);
     await _page(tester, app, RecordEditor(record));
-    final calendarButton = find.byIcon(Icons.calendar_today_outlined);
+    final calendarButton = find.text('31 Dec 1899');
     await tester.ensureVisible(calendarButton);
     await tester.tap(calendarButton);
     await tester.pumpAndSettle();

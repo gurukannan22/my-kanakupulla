@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../app_state.dart';
 import '../domain/account_credit.dart';
+import '../domain/bank_details.dart';
 import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
@@ -37,7 +38,7 @@ class LocalDatabase {
     );
     final db = await openDatabase(
       dbPath,
-      version: 6,
+      version: 8,
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
@@ -72,6 +73,13 @@ class LocalDatabase {
           );
           await db.execute('ALTER TABLE goals ADD COLUMN reached_at TEXT');
         }
+        if (oldVersion < 7) {
+          await db.execute('ALTER TABLE budgets ADD COLUMN start_date TEXT');
+          await db.execute('ALTER TABLE budgets ADD COLUMN end_date TEXT');
+        }
+        if (oldVersion < 8) {
+          await db.execute('ALTER TABLE accounts ADD COLUMN bank_details TEXT');
+        }
       },
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
@@ -84,7 +92,7 @@ class LocalDatabase {
           'CREATE TABLE accounts ('
           'id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, '
           'opening_paise INTEGER NOT NULL, icon TEXT NOT NULL, color_value INTEGER, '
-          'card_details TEXT, archived INTEGER NOT NULL DEFAULT 0)',
+          'card_details TEXT, bank_details TEXT, archived INTEGER NOT NULL DEFAULT 0)',
         );
         await db.execute(
           'CREATE TABLE transactions ('
@@ -114,7 +122,8 @@ class LocalDatabase {
         await db.execute(
           'CREATE TABLE budgets ('
           'id TEXT PRIMARY KEY, title TEXT NOT NULL, limit_paise INTEGER NOT NULL, '
-          'period_months INTEGER NOT NULL, category TEXT)',
+          'period_months INTEGER NOT NULL, category TEXT, '
+          'start_date TEXT, end_date TEXT)',
         );
         await db.execute(
           'CREATE TABLE planner_items ('
@@ -241,6 +250,9 @@ class LocalDatabase {
           cardDetails: a['card_details'] is String
               ? CardDetails.fromJson(jsonDecode(a['card_details'] as String))
               : null,
+          bankDetails: a['bank_details'] is String
+              ? BankDetails.fromJson(jsonDecode(a['bank_details'] as String))
+              : null,
         ),
       );
     }
@@ -314,6 +326,8 @@ class LocalDatabase {
             limitPaise: (b['limit_paise'] as num).toInt(),
             periodMonths: (b['period_months'] as num).toInt(),
             category: b['category'] as String?,
+            startDate: parseBudgetRange(b['start_date'], b['end_date']).$1,
+            endDate: parseBudgetRange(b['start_date'], b['end_date']).$2,
           ),
       ],
       loadedItems: [
@@ -400,6 +414,9 @@ class LocalDatabase {
           'card_details': a.cardDetails == null
               ? null
               : jsonEncode(a.cardDetails!.toJson()),
+          'bank_details': a.bankDetails == null
+              ? null
+              : jsonEncode(a.bankDetails!.toJson()),
         },
     ];
 
@@ -451,6 +468,8 @@ class LocalDatabase {
           'limit_paise': b.limitPaise,
           'period_months': b.periodMonths,
           'category': b.category,
+          'start_date': b.oneTime ? budgetDay(b.startDate!) : null,
+          'end_date': b.oneTime ? budgetDay(b.endDate!) : null,
         },
     ];
 

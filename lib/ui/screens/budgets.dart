@@ -14,6 +14,9 @@ class BudgetsScreen extends StatefulWidget {
 
 class _BudgetsScreenState extends State<BudgetsScreen> {
   static const _periodLabels = {1: 'Monthly', 3: 'Quarterly', 12: 'Yearly'};
+
+  /// Tab key for budgets that cover one date range and do not repeat.
+  static const _oneTime = 0;
   static Color get _onTrack =>
       K.pick(const Color(0xff5cc98a), const Color(0xff1e8a47));
   static Color get _warning =>
@@ -39,15 +42,38 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final periods = {
       ..._periodLabels,
       for (final budget in app.budgets)
-        if (!_periodLabels.containsKey(budget.periodMonths))
+        if (!budget.oneTime && !_periodLabels.containsKey(budget.periodMonths))
           budget.periodMonths: '${budget.periodMonths} months',
+      _oneTime: 'One-time',
     };
     final keys = periods.keys.toList();
     final period = periods.containsKey(_period) ? _period : 1;
-    final currentStart = (app.month.month - 1) ~/ period * period + 1;
-    final month = DateTime(app.month.year, currentStart + _offset * period);
-    final end = DateTime(month.year, month.month + period, 0);
+    final oneTime = period == _oneTime;
     final today = DateUtils.dateOnly(DateTime.now());
+    final budgets = app.budgets
+        .where(
+          (b) => oneTime ? b.oneTime : !b.oneTime && b.periodMonths == period,
+        )
+        .toList();
+    late final DateTime month, end;
+    if (oneTime) {
+      // One-time budgets each have their own dates; the status card spans
+      // from the earliest start to the latest end.
+      month = budgets.isEmpty
+          ? today
+          : budgets
+                .map((b) => b.startDate!)
+                .reduce((a, b) => a.isBefore(b) ? a : b);
+      end = budgets.isEmpty
+          ? today
+          : budgets
+                .map((b) => b.endDate!)
+                .reduce((a, b) => a.isAfter(b) ? a : b);
+    } else {
+      final currentStart = (app.month.month - 1) ~/ period * period + 1;
+      month = DateTime(app.month.year, currentStart + _offset * period);
+      end = DateTime(month.year, month.month + period, 0);
+    }
     final periodTitle = _offset == 0
         ? switch (period) {
             1 => 'This month',
@@ -61,7 +87,6 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
             _ => '${monthYear(month)} – ${monthYear(end)}',
           };
     final transactions = app.transactions;
-    final budgets = app.budgets.where((b) => b.periodMonths == period).toList();
     final spentOf = {
       for (final b in budgets)
         b.id: budgetSpent(b, transactions, month, through: today),
@@ -110,7 +135,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
           onPressed: () => _edit(context, null, period: period),
           child: const Icon(Icons.add_rounded, size: 32),
         ),
-        bottomNavigationBar: _periodNavigator(periodTitle),
+        bottomNavigationBar: oneTime ? null : _periodNavigator(periodTitle),
         body: budgets.isEmpty
             ? Center(
                 child: SingleChildScrollView(
@@ -141,8 +166,11 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Set a limit for a category or all spending, and see '
-                        'how much is safe to spend before the period ends.',
+                        oneTime
+                            ? 'Set a limit for a trip, a festival or any other '
+                                  'stretch of days. It does not repeat.'
+                            : 'Set a limit for a category or all spending, and see '
+                                  'how much is safe to spend before the period ends.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: K.muted,
@@ -466,6 +494,15 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
                       ),
                     ],
                   ),
+                  if (budget.oneTime) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      budgetRange(budget),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: K.muted, fontSize: 12),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Semantics(
                     label: _remaining ? 'Budget remaining' : 'Budget used',
@@ -543,7 +580,37 @@ class BudgetEditor extends StatefulWidget {
 }
 
 class _BudgetEditorState extends State<BudgetEditor> {
-  late int period = widget.existing?.periodMonths ?? widget.initialPeriod;
+  late int period = widget.existing == null
+      ? widget.initialPeriod
+      : widget.existing!.oneTime
+      ? 0
+      : widget.existing!.periodMonths;
+  late DateTime start =
+      widget.existing?.startDate ?? DateUtils.dateOnly(DateTime.now());
+  late DateTime end =
+      widget.existing?.endDate ??
+      DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 6));
+
+  Future<void> _pickDate(bool isStart) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: isStart ? start : end,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: isStart ? 'Budget starts' : 'Budget ends',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isStart) {
+        start = picked;
+        if (end.isBefore(start)) end = start;
+      } else {
+        end = picked;
+        if (start.isAfter(end)) start = end;
+      }
+    });
+  }
+
   final form = GlobalKey<FormState>();
   late final TextEditingController title, category, limit;
   @override
@@ -566,6 +633,23 @@ class _BudgetEditorState extends State<BudgetEditor> {
     limit.dispose();
     super.dispose();
   }
+
+  Widget _dateField(String label, DateTime value, VoidCallback onTap) =>
+      InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(4),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            suffixIcon: const Icon(Icons.event_outlined),
+          ),
+          child: Text(
+            '${value.day} ${monthShort(value.month)} ${value.year}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -594,7 +678,8 @@ class _BudgetEditorState extends State<BudgetEditor> {
                 1: 'Monthly',
                 3: 'Quarterly',
                 12: 'Yearly',
-                if (!const {1, 3, 12}.contains(period))
+                0: 'One-time',
+                if (!const {0, 1, 3, 12}.contains(period))
                   period: '$period months (existing)',
               }.entries)
                 DropdownMenuItem(
@@ -608,6 +693,20 @@ class _BudgetEditorState extends State<BudgetEditor> {
             ],
             onChanged: (v) => setState(() => period = v ?? 1),
           ),
+          if (period == 0) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _dateField('Starts', start, () => _pickDate(true)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _dateField('Ends', end, () => _pickDate(false)),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
           TextFormField(
             controller: limit,
@@ -640,7 +739,9 @@ class _BudgetEditorState extends State<BudgetEditor> {
                       DateTime.now().microsecondsSinceEpoch.toString(),
                   workspaceId: widget.existing?.workspaceId ?? app.workspace,
                   title: title.text.trim(),
-                  periodMonths: period,
+                  periodMonths: period == 0 ? 1 : period,
+                  startDate: period == 0 ? start : null,
+                  endDate: period == 0 ? end : null,
                   limitPaise: parseRupees(limit.text)!,
                   category: category.text.trim().isEmpty
                       ? null
@@ -663,4 +764,13 @@ class _BudgetEditorState extends State<BudgetEditor> {
       ),
     ),
   );
+}
+
+/// "1 Dec – 7 Dec 2026" style label for a one-time budget's dates.
+String budgetRange(Budget budget) {
+  final a = budget.startDate!, b = budget.endDate!;
+  final left = a.year == b.year
+      ? '${a.day} ${monthShort(a.month)}'
+      : '${a.day} ${monthShort(a.month)} ${a.year}';
+  return '$left – ${b.day} ${monthShort(b.month)} ${b.year}';
 }

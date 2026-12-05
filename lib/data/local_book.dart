@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../app_state.dart';
 import '../domain/account_credit.dart';
+import '../domain/bank_details.dart';
 import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
@@ -47,6 +48,7 @@ String encodeBook(AppController app) => jsonEncode({
         if (a.archived) 'archived': true,
         if (a.colorValue != null) 'color': a.colorValue,
         if (a.cardDetails != null) 'cardDetails': a.cardDetails!.toJson(),
+        if (a.bankDetails != null) 'bankDetails': a.bankDetails!.toJson(),
       },
   ],
   'entries': app.repo.transactionsFor('me').map(encodeEntry).toList(),
@@ -72,6 +74,8 @@ String encodeBook(AppController app) => jsonEncode({
         'limit': b.limitPaise,
         'period': b.periodMonths,
         'category': b.category,
+        if (b.oneTime) 'start': budgetDay(b.startDate!),
+        if (b.oneTime) 'end': budgetDay(b.endDate!),
       },
   ],
   'items': app.itemsFor('me').map((i) => i.toJson()).toList(),
@@ -114,6 +118,7 @@ AppController decodeBook(String? raw, String name) {
         icon: a['icon'],
         colorValue: (a['color'] as num?)?.toInt(),
         cardDetails: CardDetails.fromJson(a['cardDetails']),
+        bankDetails: BankDetails.fromJson(a['bankDetails']),
         archived: a['archived'] == true,
       ),
     );
@@ -161,6 +166,7 @@ AppController decodeBook(String? raw, String name) {
         ![1, 3, 12].contains(b['period'] ?? 1)) {
       throw const FormatException('Invalid budget');
     }
+    final (start, end) = parseBudgetRange(b['start'], b['end']);
     app.saveBudget(
       Budget(
         id: b['id'],
@@ -169,6 +175,8 @@ AppController decodeBook(String? raw, String name) {
         limitPaise: b['limit'],
         periodMonths: b['period'] ?? 1,
         category: b['category'],
+        startDate: start,
+        endDate: end,
       ),
     );
   }

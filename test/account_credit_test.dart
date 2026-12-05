@@ -214,7 +214,7 @@ void main() {
     await show(tester, app, const AccountsScreen());
     expect(find.text('PERSONAL · ARCHIVED'), findsOneWidget);
     await tap(tester, find.text(sampleCard.name));
-    expect(find.text('AVAILABLE CREDIT (EST.)'), findsOneWidget);
+    expect(find.text('Available credit (est.)'), findsOneWidget);
     expect(find.text('Amount owed: ₹515.00'), findsOneWidget);
   });
 
@@ -351,13 +351,13 @@ void main() {
         app,
         const AccountDetailScreen(accountId: 'card-sample', workspaceId: 'me'),
       );
-      expect(find.text('Earlier expense'), findsOneWidget);
+      expect(find.text('"Earlier expense"'), findsOneWidget);
       expect(find.text('Net account movement: −₹1.00'), findsOneWidget);
       await tap(tester, find.text('7D'));
-      expect(find.text('Earlier expense'), findsNothing);
+      expect(find.text('"Earlier expense"'), findsNothing);
       expect(find.text('No records in this date range.'), findsOneWidget);
       await tap(tester, find.text('30D'));
-      expect(find.text('Earlier expense'), findsOneWidget);
+      expect(find.text('"Earlier expense"'), findsOneWidget);
       expect(accountBalance(app.accounts.last, app.transactions), -51600);
     },
   );

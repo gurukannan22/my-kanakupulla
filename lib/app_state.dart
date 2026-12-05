@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart' hide Visibility;
 
 import 'data/demo_repository.dart';
 import 'domain/account_credit.dart';
+import 'domain/bank_details.dart';
 import 'domain/couple_link.dart';
 import 'domain/debt.dart';
 import 'domain/ledger.dart';
@@ -873,6 +874,7 @@ class AppController extends ChangeNotifier {
     String? icon,
     int? colorValue,
     CardDetails? cardDetails,
+    BankDetails? bankDetails,
     bool? archived,
   }) {
     if (a.visibility == Visibility.shared && !linked) return;
@@ -893,6 +895,12 @@ class AppController extends ChangeNotifier {
         icon: icon ?? a.icon,
         colorValue: colorValue ?? a.colorValue,
         cardDetails: cardDetails ?? current.cardDetails,
+        // An empty draft clears the details.
+        bankDetails: bankDetails == null
+            ? current.bankDetails
+            : bankDetails.isEmpty
+            ? null
+            : bankDetails,
         archived: archived ?? current.archived,
       ),
     );

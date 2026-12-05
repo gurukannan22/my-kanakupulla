@@ -847,8 +847,12 @@ class MenuRow extends StatelessWidget {
     this.trailing,
     this.value,
     this.onTap,
+    this.leading,
   });
   final IconData icon;
+
+  /// Replaces the icon tile, e.g. with a bank's logo.
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final Tone? tone;
@@ -877,15 +881,16 @@ class MenuRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: color ?? Color.lerp(_tone.fg, Colors.black, 0.28),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 19, color: Colors.white),
-          ),
+          leading ??
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: color ?? Color.lerp(_tone.fg, Colors.black, 0.28),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 19, color: Colors.white),
+              ),
           const SizedBox(width: 13),
           Expanded(
             child: value == null

@@ -22,92 +22,245 @@ String signedAmount(LedgerTransaction t) {
   };
 }
 
-/// A ledger row: coloured icon, title, category · visibility, signed amount.
+/// The record's effect in paise: positive for money in, negative for out.
+int recordSignedPaise(LedgerTransaction t) {
+  final adjustment = t.balanceAdjustmentPaise;
+  if (adjustment != null) return adjustment;
+  if (t.refundOf != null) return t.amountPaise;
+  return switch (t.kind) {
+    TransactionKind.income => t.amountPaise,
+    TransactionKind.expense => t.postings.isEmpty ? 0 : -t.amountPaise,
+    TransactionKind.transfer => 0,
+  };
+}
+
+/// Bright, readable label chip colours, picked by the label's text.
+const recordLabelColors = [
+  Color(0xffe88fae),
+  Color(0xfff2c16b),
+  Color(0xff9db8ee),
+  Color(0xff8fd1a8),
+  Color(0xffc39be6),
+  Color(0xfff0a07a),
+];
+
+Color recordLabelColor(String label) {
+  var hash = 0;
+  for (final unit in label.toLowerCase().codeUnits) {
+    hash = (hash * 31 + unit) & 0x7fffffff;
+  }
+  return recordLabelColors[hash % recordLabelColors.length];
+}
+
+/// The record's heading: its category, or what kind of record it is.
+String recordHeading(LedgerTransaction t) {
+  if (t.balanceAdjustmentPaise != null) return 'Balance adjustment';
+  if (t.refundOf != null) return 'Refund';
+  if (t.kind == TransactionKind.transfer) return 'Transfer';
+  return t.category.trim().isEmpty ? kindLabel(t.kind) : t.category;
+}
+
+/// Which account the record touched; "From → To" for transfers.
+String recordRoute(LedgerTransaction t, Map<String, String> names) {
+  String? name(Posting p) => names[p.accountId];
+  if (t.kind == TransactionKind.transfer && t.balanceAdjustmentPaise == null) {
+    final from = t.postings.where((p) => p.amountPaise < 0).map(name).nonNulls;
+    final to = t.postings.where((p) => p.amountPaise > 0).map(name).nonNulls;
+    if (from.isNotEmpty && to.isNotEmpty) return '${from.first} → ${to.first}';
+  }
+  final own = t.postings.map(name).nonNulls;
+  if (own.isNotEmpty) return own.first;
+  return t.accountLabel;
+}
+
+/// Green with "+" for money in; everything else stays in ink, because the
+/// sign already says which way the money went.
+Color recordAmountColor(LedgerTransaction t) =>
+    recordSignedPaise(t) > 0 ? K.positive : K.text;
+
+/// Running total of every account after each record, newest first.
+Map<String, int> balancesAfter(
+  Iterable<LedgerAccount> accounts,
+  Iterable<LedgerTransaction> transactions,
+) {
+  final ids = {
+    for (final a in accounts)
+      if (a.isFinancialAccount) a.id,
+  };
+  final ordered = transactions.toList()
+    ..sort((a, b) => b.date.compareTo(a.date));
+  var running = netWorth(accounts, transactions);
+  final result = <String, int>{};
+  for (final t in ordered) {
+    result[t.id] = running;
+    for (final p in t.postings) {
+      if (ids.contains(p.accountId)) running -= p.amountPaise;
+    }
+  }
+  return result;
+}
+
+/// A record row: category circle, heading, account and date, note and
+/// labels on the left; the signed amount and the balance after it on the
+/// right, sharing one right edge.
 class TxRow extends StatelessWidget {
-  const TxRow(this.t, {super.key, this.showDivider = true});
+  const TxRow(this.t, {super.key, this.showDivider = true, this.balanceAfter});
   final LedgerTransaction t;
   final bool showDivider;
 
+  /// Total of all accounts after this record, when the list knows it.
+  final int? balanceAfter;
+
+  static const _figures = [FontFeature.tabularFigures()];
+
   @override
   Widget build(BuildContext context) {
+    final app = AppScope.of(context);
     final shared = t.visibility == Visibility.shared;
     final review = t.status == RecordStatus.needsReview;
-    final refund = t.refundOf != null;
-    final amount = AppScope.of(context).showBalance
-        ? signedAmount(t)
-        : '₹ ••••';
+    final transfer =
+        t.kind == TransactionKind.transfer && t.balanceAdjustmentPaise == null;
+    final heading = recordHeading(t);
+    final names = {
+      for (final a in app.repo.accountsFor(t.workspaceId)) a.id: a.name,
+    };
+    final route = recordRoute(t, names);
+    final date = dayMonth(t.date.toLocal());
+    final note = t.title.trim();
+    final repeats = {
+      heading.trim().toLowerCase(),
+      kindLabel(t.kind).toLowerCase(),
+      t.category.trim().toLowerCase(),
+    };
+    final showNote = note.isNotEmpty && !repeats.contains(note.toLowerCase());
+    final tone = transfer ? K.blue : categoryTone(t.category);
+    final icon = transfer ? Icons.swap_horiz_rounded : categoryIcon(t.category);
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final stack = MediaQuery.sizeOf(context).width < 330 * textScale;
+    final secondary = K.small.copyWith(color: K.muted);
+
+    final after = balanceAfter;
+    final right = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: stack
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
+      children: [
+        MoneyLabel(
+          app.showBalance ? signedAmount(t) : '₹ ••••',
+          style: K.bodyStrong.copyWith(
+            fontSize: 16,
+            color: recordAmountColor(t),
+            fontFeatures: _figures,
+          ),
+        ),
+        if (after != null && app.showBalance) ...[
+          const SizedBox(height: 2),
+          Text(
+            money(after, showPaise: true),
+            style: secondary.copyWith(fontFeatures: _figures),
+          ),
+        ],
+      ],
+    );
+
     return InkWell(
       onTap: () => showTransactionDetails(context, t),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        constraints: const BoxConstraints(minHeight: 72),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         decoration: BoxDecoration(
           border: showDivider
               ? Border(bottom: BorderSide(color: K.divider))
               : null,
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            IconSquare(
-              categoryIcon(t.category),
-              tone: categoryTone(t.category),
-              size: 36,
+            SizedBox(
+              width: 40,
+              height: 40,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: tone.bg,
+                    child: Icon(icon, color: tone.fg, size: 20),
+                  ),
+                  if (t.status == RecordStatus.verified || review)
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Tooltip(
+                        message: review ? 'Needs review' : 'Confirmed',
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: review ? K.badgeAmber.fg : K.positive,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: K.surface, width: 2),
+                          ),
+                          padding: const EdgeInsets.all(1),
+                          child: Icon(
+                            review ? Icons.priority_high_rounded : Icons.check,
+                            size: 10,
+                            color: K.surface,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
-              child: AdaptivePair(
-                primary: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    heading,
+                    style: K.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    route.isEmpty ? date : '$route · $date',
+                    style: secondary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (showNote) ...[
+                    const SizedBox(height: 2),
                     Text(
-                      t.title,
-                      style: K.bodyStrong,
+                      '"$note"',
+                      style: secondary.copyWith(fontStyle: FontStyle.italic),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 4),
+                  ],
+                  if (shared || t.labels.isNotEmpty) ...[
+                    const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
-                      runSpacing: 3,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 6,
                       children: [
-                        if (t.category.isNotEmpty &&
-                            t.category.trim().toLowerCase() !=
-                                t.title.trim().toLowerCase())
-                          Text(t.category, style: K.small),
-                        if (shared) Text('Shared', style: K.small),
+                        if (shared) const RecordLabelChip('Shared'),
+                        for (final label in t.labels) RecordLabelChip(label),
                       ],
                     ),
                   ],
-                ),
-                secondary: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    MoneyLabel(
-                      amount,
-                      style: K.amount.copyWith(
-                        color: refund || t.kind == TransactionKind.income
-                            ? K.positive
-                            : K.text,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      review
-                          ? 'Needs review'
-                          : refund
-                          ? 'Refund'
-                          : recordTypeLabel(t),
-                      style: review
-                          ? K.small.copyWith(color: K.badgeAmber.fg)
-                          : K.small,
-                    ),
-                  ],
-                ),
+                  if (stack) ...[const SizedBox(height: 6), right],
+                ],
               ),
             ),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right_rounded, size: 18, color: K.faint),
+            if (!stack) ...[
+              const SizedBox(width: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: right,
+              ),
+            ],
           ],
         ),
       ),
@@ -115,188 +268,57 @@ class TxRow extends StatelessWidget {
   }
 }
 
-/// Bottom sheet with the full record.
-Future<void> showTransactionDetails(BuildContext context, LedgerTransaction t) {
-  final shared = t.visibility == Visibility.shared;
-  final split = t.split;
-  return showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: IconSquare(
-                categoryIcon(t.category),
-                tone: categoryTone(t.category),
-                size: 52,
-                radius: 14,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(t.title, style: K.h3, textAlign: TextAlign.center),
-            const SizedBox(height: 6),
-            Center(
-              child: MoneyLabel(
-                AppScope.of(context).showBalance ? signedAmount(t) : '₹ ••••',
-                style: K.metric.copyWith(
-                  fontSize: 30,
-                  color: t.refundOf != null || t.kind == TransactionKind.income
-                      ? K.positive
-                      : K.text,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                switch (t.status) {
-                  RecordStatus.verified => const KBadge('Verified'),
-                  RecordStatus.needsReview => KBadge(
-                    'Needs review',
-                    tone: K.badgeAmber,
-                  ),
-                  RecordStatus.provisional => KBadge(
-                    'Provisional',
-                    tone: K.badgeAmber,
-                  ),
-                },
-                if (t.balanceAdjustmentPaise != null)
-                  KBadge('Not income or spending', tone: K.blue)
-                else if (t.kind == TransactionKind.transfer)
-                  KBadge('Transfer · not an expense', tone: K.blue),
-              ],
-            ),
-            const SizedBox(height: 18),
-            KCard(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Column(
-                children: [
-                  if (t.foreignAmount case final amount?) ...[
-                    DetailRow(
-                      'Original amount',
-                      AppScope.of(context).showBalance
-                          ? amount.display
-                          : '••••',
-                    ),
-                    const Divider(),
-                  ],
-                  DetailRow('Date', '${dayMonth(t.date)} ${t.date.year}'),
-                  const Divider(),
-                  DetailRow(
-                    'Type',
-                    t.refundOf == null ? recordTypeLabel(t) : 'Refund',
-                  ),
-                  if (t.labels.isNotEmpty) ...[
-                    const Divider(),
-                    DetailRow('Labels', t.labels.join(', ')),
-                  ],
-                  if (t.category.isNotEmpty) ...[
-                    const Divider(),
-                    DetailRow('Category', t.category),
-                  ],
-                  if (t.accountLabel.isNotEmpty) ...[
-                    const Divider(),
-                    DetailRow('Source', t.accountLabel),
-                  ],
-                  if (shared) ...[
-                    const Divider(),
-                    const DetailRow('Workspace', 'Together'),
-                  ],
-                  if (split != null) ...[
-                    const Divider(),
-                    DetailRow('Paid by', split.paidByMe ? 'You' : 'Partner'),
-                    const Divider(),
-                    DetailRow(
-                      'Your share',
-                      money(
-                        (expenseShares(
-                                  AppScope.of(context).repo
-                                      .transactionsFor(t.workspaceId),
-                                )[t] ??
-                                t.spendingPaise)
-                            .abs(),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if ((t.workspaceId == 'me' || AppScope.of(context).linked) &&
-                t.kind == TransactionKind.expense &&
-                t.refundOf == null &&
-                AppScope.of(context).refundable(t) > 0)
-              TextButton(
-                onPressed: () async {
-                  final app = AppScope.of(context);
-                  final p = await amountDialog(
-                    context,
-                    'Refund received',
-                    maximum: app.refundable(t),
-                  );
-                  if (p != null && context.mounted) {
-                    app.refund(t, p);
-                    Navigator.pop(context);
-                  }
-                },
-                child: const Text('Record refund'),
-              ),
-            if (t.status == RecordStatus.needsReview) ...[
-              const SizedBox(height: 14),
-              Notice(
-                'Detected automatically. It counts as provisional until you '
-                'confirm it.',
-                tone: K.noticeWarn,
-              ),
-            ],
-            const SizedBox(height: 18),
-            if (t.status == RecordStatus.needsReview)
-              FilledButton(
-                onPressed: () {
-                  AppScope.of(context)
-                      .revise(t, t.revised(status: RecordStatus.verified));
-                  Navigator.pop(context);
-                },
-                child: const Text('Confirm transaction'),
-              ),
-            TextButton(
-              onPressed: () {
-                final nav = Navigator.of(context);
-                nav.pop();
-                nav.push(MaterialPageRoute(builder: (_) => RecordEditor(t)));
-              },
-              child: const Text('Edit transaction'),
-            ),
-            if (canCloneRecord(t, AppScope.of(context)))
-              TextButton.icon(
-                onPressed: () {
-                  final nav = Navigator.of(context);
-                  nav.pop();
-                  nav.push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => RecordEditor(t, copy: true),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.copy_outlined, size: 18),
-                label: const Text('Duplicate transaction'),
-              ),
-            OutlinedButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
+/// A filled, rounded label chip; [onDeleted] adds a remove button.
+class RecordLabelChip extends StatelessWidget {
+  const RecordLabelChip(this.label, {super.key, this.onDeleted});
+  final String label;
+  final VoidCallback? onDeleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = recordLabelColor(label);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 24),
+      padding: EdgeInsets.fromLTRB(10, 3, onDeleted == null ? 10 : 4, 3),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(8),
       ),
-    ),
-  );
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              style: K.small.copyWith(
+                color: const Color(0xff2b2b2b),
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ),
+          ),
+          if (onDeleted != null)
+            IconButton(
+              tooltip: 'Remove label $label',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              onPressed: onDeleted,
+              icon: const Icon(Icons.cancel, color: Colors.white),
+            ),
+        ],
+      ),
+    );
+  }
 }
+
+/// Opens the full Record detail screen.
+Future<void> showTransactionDetails(
+  BuildContext context,
+  LedgerTransaction t,
+) =>
+    Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => RecordEditor(t)));
 
 /// Goal tile in the Figma style: tinted card, symbol, badge, progress.
 /// Bright circle colours for goal icons, as in the reference goal list.
@@ -582,4 +604,62 @@ class _GoalDetail extends StatelessWidget {
       ],
     );
   }
+}
+
+/// One row of 32px pill choices inside 44px touch targets; scrolls sideways.
+class PillChoices extends StatelessWidget {
+  const PillChoices({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+  });
+  final List<String> options;
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        for (final o in options)
+          Semantics(
+            button: true,
+            selected: o == selected,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(99),
+              onTap: () => onSelected(o),
+              child: SizedBox(
+                height: 44,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Center(
+                    child: Container(
+                      height: 32,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: o == selected ? K.text : Colors.transparent,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(
+                          color: o == selected ? K.text : K.border,
+                        ),
+                      ),
+                      child: Text(
+                        o,
+                        style: K.small.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: o == selected ? K.surface : K.muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

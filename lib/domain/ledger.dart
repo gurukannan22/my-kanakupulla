@@ -1,4 +1,5 @@
 import 'account_credit.dart';
+import 'bank_details.dart';
 import 'money.dart';
 
 /// Values are signed integer paise; postings in a transaction must sum to zero.
@@ -23,6 +24,7 @@ class LedgerAccount {
     this.icon = 'bank',
     this.colorValue,
     this.cardDetails,
+    this.bankDetails,
     this.archived = false,
   });
   final String id, name, ownerId;
@@ -31,6 +33,7 @@ class LedgerAccount {
   final String icon;
   final int? colorValue;
   final CardDetails? cardDetails;
+  final BankDetails? bankDetails;
   final bool archived;
   final AccountKind kind;
   final Visibility visibility;
