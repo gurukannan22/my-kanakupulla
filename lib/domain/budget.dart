@@ -25,6 +25,9 @@ int budgetSpent(
   final period = budget.periodMonths <= 0 ? 1 : budget.periodMonths;
   final entries = transactions.toList();
   final shares = expenseShares(entries);
+  final categories = budget.category == null
+      ? null
+      : expenseCategories(entries);
   final total = entries
       .where(
         (t) =>
@@ -33,7 +36,8 @@ int budgetSpent(
             (t.date.month - 1) ~/ period == (month.month - 1) ~/ period &&
             t.kind == TransactionKind.expense &&
             (budget.category == null ||
-                t.category.toLowerCase() == budget.category!.toLowerCase()),
+                categories?[t]?.toLowerCase() ==
+                    budget.category!.toLowerCase()),
       )
       .fold(0, (sum, t) => sum + (shares[t] ?? 0));
   return total < 0 ? 0 : total;

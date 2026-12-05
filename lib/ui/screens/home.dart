@@ -950,6 +950,7 @@ class SpendingCard extends StatelessWidget {
     final app = AppScope.of(context);
     final transactions = app.transactions;
     final shares = expenseShares(transactions);
+    final categories = expenseCategories(transactions);
     final byCategory = <String, int>{};
     for (final t in transactions) {
       if (t.kind != TransactionKind.expense) continue;
@@ -957,7 +958,7 @@ class SpendingCard extends StatelessWidget {
         continue;
       }
       byCategory.update(
-        t.category,
+        categories[t]!,
         (v) => v + (shares[t] ?? 0),
         ifAbsent: () => (shares[t] ?? 0),
       );

@@ -150,6 +150,23 @@ class LedgerTransaction {
       : (amountPaise * split!.myShareBps + 5000) ~/ 10000;
 }
 
+/// Categories for spending summaries. A refund offsets its purchase's current
+/// category, but keeps its own date. If the purchase is unavailable, use the
+/// refund's recorded category rather than guessing across workspaces.
+Map<LedgerTransaction, String> expenseCategories(
+  Iterable<LedgerTransaction> transactions,
+) {
+  final expenses = transactions.where((t) => t.kind == TransactionKind.expense);
+  final purchases = {
+    for (final t in expenses)
+      if (t.refundOf == null) (t.workspaceId, t.id): t.category,
+  };
+  return {
+    for (final t in expenses)
+      t: purchases[(t.workspaceId, t.refundOf)] ?? t.category,
+  };
+}
+
 /// Signed expense shares. Distribute rounding for successive refunds against
 /// the cumulative amount so a full refund always offsets the original share.
 Map<LedgerTransaction, int> expenseShares(

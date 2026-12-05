@@ -162,6 +162,45 @@ void main() {
     },
   );
 
+  testWidgets('Home chart puts linked refunds in the edited category', (
+    tester,
+  ) async {
+    final app = _fixture();
+    final original = _expense(
+      'purchase',
+      _dashboardDay(0, 9),
+      60000,
+      'Shopping',
+    );
+    app.addTransaction(original);
+    app.addTransaction(
+      _expense(
+        'refund',
+        _dashboardDay(0, 10),
+        -30000,
+        'Shopping',
+        refundOf: original.id,
+      ),
+    );
+    app.addTransaction(
+      _expense('other', _dashboardDay(0, 11), 15000, 'Travel'),
+    );
+    await _mount(
+      tester,
+      app,
+      const SingleChildScrollView(child: SpendingCard()),
+    );
+
+    app.revise(original, original.revised(category: 'Groceries'));
+    await tester.pumpAndSettle();
+    expect(find.text('Groceries'), findsOneWidget);
+    expect(find.text('Travel'), findsOneWidget);
+    expect(find.text('67%'), findsOneWidget);
+    expect(find.text('33%'), findsOneWidget);
+    expect(find.text('₹450.00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a refund-only month is not shown as an empty chart', (
     tester,
   ) async {
