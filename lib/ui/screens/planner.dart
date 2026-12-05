@@ -837,6 +837,7 @@ class ReportsScreen extends StatelessWidget {
     String amount(int paise) => app.showBalance ? planAmount(paise) : '₹ ••••';
     final transactions = app.transactions;
     final shares = expenseShares(transactions);
+    final expenseCategory = expenseCategories(transactions);
     final months = {
       for (final t in transactions) DateTime(t.date.year, t.date.month),
     }.toList()..sort((a, b) => b.compareTo(a));
@@ -866,7 +867,7 @@ class ReportsScreen extends StatelessWidget {
                 .where((a) => ['bank', 'cash'].contains(a.icon))
                 .fold<int>(
                   0,
-                  (sum, a) => sum + accountBalance(a, app.transactions),
+                  (sum, a) => sum + accountBalance(a, transactions),
                 );
             return ListTile(
               title: const Text('Cash after upcoming bills'),
@@ -882,16 +883,16 @@ class ReportsScreen extends StatelessWidget {
         for (final month in months)
           Builder(
             builder: (_) {
-              final summary = summarize(app.transactions, month);
+              final summary = summarize(transactions, month);
               final categories = <String, int>{};
-              for (final t in app.transactions.where(
+              for (final t in transactions.where(
                 (t) =>
                     t.date.year == month.year &&
                     t.date.month == month.month &&
                     t.kind == TransactionKind.expense,
               )) {
                 categories.update(
-                  t.category,
+                  expenseCategory[t]!,
                   (v) => v + (shares[t] ?? 0),
                   ifAbsent: () => (shares[t] ?? 0),
                 );
