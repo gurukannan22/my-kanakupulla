@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app_state.dart';
+import '../../application/app_controller.dart';
+import '../app_scope.dart';
 import '../../domain/account_credit.dart';
 import '../../domain/bank_details.dart';
 import '../../domain/ledger.dart';
@@ -400,7 +401,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     final app = AppScope.of(context);
     final accounts = widget.workspaceId == 'together' && !app.linked
         ? const <LedgerAccount>[]
-        : app.repo.accountsFor(widget.workspaceId);
+        : app.ledger.accountsFor(widget.workspaceId);
     final account = accounts.where((a) => a.id == widget.accountId).firstOrNull;
     if (account == null) {
       return Scaffold(
@@ -409,7 +410,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
       );
     }
     final index = accounts.indexOf(account);
-    final transactions = app.repo.transactionsFor(widget.workspaceId);
+    final transactions = app.ledger.transactionsFor(widget.workspaceId);
     final color = accountTileColor(account, index);
     final txs =
         transactions

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../app_state.dart';
+import '../application/app_controller.dart';
 import '../domain/account_credit.dart';
 import '../domain/bank_details.dart';
 import '../domain/budget.dart';
@@ -8,7 +8,7 @@ import '../domain/debt.dart';
 import '../domain/ledger.dart';
 import '../domain/money.dart';
 import '../domain/planner.dart';
-import 'demo_repository.dart';
+import 'in_memory_ledger.dart';
 
 Map<String, dynamic> encodeEntry(LedgerTransaction t) => {
   'id': t.id,
@@ -38,7 +38,7 @@ String encodeBook(AppController app) => jsonEncode({
   'lock': app.lockEnabled,
   'hidden': app.hiddenSections.toList(),
   'accounts': [
-    for (final a in app.repo.accountsFor('me'))
+    for (final a in app.ledger.accountsFor('me'))
       {
         'id': a.id,
         'name': a.name,
@@ -51,9 +51,9 @@ String encodeBook(AppController app) => jsonEncode({
         if (a.bankDetails != null) 'bankDetails': a.bankDetails!.toJson(),
       },
   ],
-  'entries': app.repo.transactionsFor('me').map(encodeEntry).toList(),
+  'entries': app.ledger.transactionsFor('me').map(encodeEntry).toList(),
   'goals': [
-    for (final g in app.repo.goalsFor('me'))
+    for (final g in app.ledger.goalsFor('me'))
       {
         'id': g.id,
         'title': g.title,
@@ -83,7 +83,7 @@ String encodeBook(AppController app) => jsonEncode({
 });
 
 AppController decodeBook(String? raw, String name) {
-  final repo = DemoRepository.empty();
+  final repo = InMemoryLedger();
   final app = AppController(repo: repo, profileName: name, local: true);
   if (raw == null) {
     repo.addAccount(

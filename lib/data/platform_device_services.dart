@@ -1,0 +1,126 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_contacts/flutter_contacts.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:local_auth/local_auth.dart';
+
+import '../application/device_services.dart';
+import '../domain/ledger.dart';
+import '../domain/planner.dart';
+import 'reminders.dart' as reminders;
+import 'sms_review.dart';
+import 'statements.dart';
+
+class PlatformDeviceServices implements DeviceServices {
+  const PlatformDeviceServices();
+
+  @override
+  Future<bool> authenticate(String reason) =>
+      LocalAuthentication().authenticate(localizedReason: reason);
+
+  @override
+  Future<List<StatementLine>> readSms({required bool askPermission}) async {
+    try {
+      return await readSmsCandidates(askPermission: askPermission);
+    } on PlatformException catch (error) {
+      throw ImportUnavailable(permissionDenied: error.code == 'denied');
+    }
+  }
+
+  @override
+  Future<PickedStatement?> pickStatement() async {
+    try {
+      return await _pickStatement();
+    } on PlatformException catch (error) {
+      throw ImportUnavailable(permissionDenied: error.code == 'denied');
+    }
+  }
+
+  Future<PickedStatement?> _pickStatement() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['csv', 'xlsx', 'pdf'],
+    );
+    if (file == null) return null;
+    if ((await file.length() ?? 8000001) > 8000000) {
+      throw const FormatException('Choose a file smaller than 8 MB.');
+    }
+    final ext = file.extension?.toLowerCase() ?? '';
+    final bytes = await file.readAsBytes();
+    final List<StatementLine> parsed;
+    if (ext == 'pdf') {
+      final text = await const MethodChannel('kanakupulla/pdf')
+          .invokeMethod<String>('extract', bytes);
+      parsed = parsePdfText(text ?? '');
+    } else {
+      parsed = await compute((data) => parseStatement(data.$1, data.$2), (
+        ext,
+        bytes,
+      ));
+    }
+    return (lines: parsed, source: file.name);
+  }
+
+  @override
+  Future<bool> exportActivity(Iterable<LedgerTransaction> records) async {
+    final uri = await FilePicker.saveFile(
+      fileName: 'activity.csv',
+      mimeType: 'text/csv',
+      bytes: utf8.encode(ledgerCsv(records)),
+    );
+    return uri != null;
+  }
+
+  @override
+  Future<PickedContact> pickContact() async {
+    try {
+      final status = await FlutterContacts.permissions.request(
+        PermissionType.read,
+      );
+      if (status != PermissionStatus.granted &&
+          status != PermissionStatus.limited) {
+        return (name: null, denied: true);
+      }
+      final contact = await FlutterContacts.native.showPicker();
+      final name = contact?.displayName?.trim();
+      return (name: name == null || name.isEmpty ? null : name, denied: false);
+    } catch (_) {
+      // No contacts support on this platform: fall back to typing the name.
+      return (name: null, denied: false);
+    }
+  }
+
+  @override
+  Future<ScannedReceipt?> scanReceipt() async {
+    final recognizer = TextRecognizer();
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1400,
+        imageQuality: 72,
+      );
+      if (image == null) return null;
+      final bytes = await image.readAsBytes();
+      if (bytes.length > 1500000) {
+        throw const FormatException('Image too large');
+      }
+      final result = await recognizer.processImage(
+        InputImage.fromFilePath(image.path),
+      );
+      return (bytes: bytes, text: result.text);
+    } finally {
+      await recognizer.close();
+    }
+  }
+
+  @override
+  Future<bool> scheduleReminder(PlannerItem item) => reminders.remind(item);
+
+  @override
+  Future<void> cancelReminder(PlannerItem item) =>
+      reminders.cancelReminder(item);
+}

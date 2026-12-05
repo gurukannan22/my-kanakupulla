@@ -1,3 +1,4 @@
+import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/screens/debts.dart';
@@ -28,7 +29,9 @@ void main() {
     });
     addTearDown(() => messages.setMockMethodCallHandler(contacts, null));
 
-    await tester.pumpWidget(FinanceApp(controller: app));
+    await tester.pumpWidget(
+      FinanceApp(controller: app, services: const PlatformDeviceServices()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Open menu'));
     await tester.pumpAndSettle();

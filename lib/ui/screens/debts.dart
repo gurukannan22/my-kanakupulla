@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_contacts/flutter_contacts.dart';
 
-import '../../app_state.dart';
+import '../../application/app_controller.dart';
+import '../app_scope.dart';
 import '../../domain/amount_calculator.dart';
 import '../../domain/debt.dart';
 import '../../domain/ledger.dart';
 import '../../domain/money.dart';
+import '../device_scope.dart';
 import '../components.dart' show showTransactionDetails;
 import '../theme.dart';
 import '../widgets.dart';
-import 'add_sheet.dart' show parseRupees;
 import 'planner.dart' show confirmRemoval;
 
 String _fullDate(DateTime d) => '${d.day} ${monthShort(d.month)} ${d.year}';
@@ -26,26 +26,6 @@ String _plainAmount(int paise) {
 DateTime _today() {
   final now = DateTime.now();
   return DateTime(now.year, now.month, now.day);
-}
-
-/// Asks for contacts access, then opens the system contact picker.
-/// Returns the picked name, or `denied` when the person refused access.
-Future<({String? name, bool denied})> pickContactName() async {
-  try {
-    final status = await FlutterContacts.permissions.request(
-      PermissionType.read,
-    );
-    if (status != PermissionStatus.granted &&
-        status != PermissionStatus.limited) {
-      return (name: null, denied: true);
-    }
-    final contact = await FlutterContacts.native.showPicker();
-    final name = contact?.displayName?.trim();
-    return (name: name == null || name.isEmpty ? null : name, denied: false);
-  } catch (_) {
-    // No contacts support on this platform: fall back to typing the name.
-    return (name: null, denied: false);
-  }
 }
 
 class DebtsScreen extends StatefulWidget {
@@ -641,7 +621,8 @@ class _DebtFormPageState extends State<DebtFormPage> {
   }
 
   Future<void> _pickContact() async {
-    final picked = await pickContactName();
+    final picked = await DeviceScope.maybeOf(context)?.services?.pickContact();
+    if (picked == null) return;
     if (!mounted) return;
     if (picked.name != null) {
       setState(() => _name.text = picked.name!);

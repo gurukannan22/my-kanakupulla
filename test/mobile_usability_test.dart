@@ -1,7 +1,10 @@
+import 'package:finance_app/data/demo_repository.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -279,7 +282,10 @@ void main() {
   testWidgets(
     'Together code dialog stays usable with the keyboard and large text',
     (tester) async {
-      await _screen(tester, const FinanceApp());
+      await _screen(
+        tester,
+        FinanceApp(controller: AppController(repo: DemoRepository())),
+      );
       await _openDrawerPage(tester, 'Group sharing');
       await _tap(tester, find.text("Enter partner's code"));
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);

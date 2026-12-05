@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart' hide Visibility;
 
-import '../../app_state.dart';
+import '../../application/app_controller.dart';
+import '../app_scope.dart';
 import '../../domain/ledger.dart';
 import '../components.dart' show RecordLabelChip;
 import '../theme.dart';
 import 'account_detail.dart' show accountTileColor;
-import 'add_sheet.dart' show parseRupees;
+import '../../domain/money.dart' show parseRupees;
 import 'planner.dart' show confirmRemoval;
 
 bool canCloneRecord(LedgerTransaction record, AppController app) {
@@ -153,7 +154,7 @@ class _RecordEditorState extends State<RecordEditor> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final accounts = app.repo.accountsFor(t.workspaceId);
+    final accounts = app.ledger.accountsFor(t.workspaceId);
     final financial = accounts.where((a) => a.isFinancialAccount).toList();
     final names = {for (final a in accounts) a.id: a.name};
     final transfer = t.kind == TransactionKind.transfer;
@@ -397,7 +398,7 @@ class _RecordEditorState extends State<RecordEditor> {
                     label: 'Your share',
                     value: money(
                       (expenseShares(
-                                app.repo.transactionsFor(t.workspaceId),
+                                app.ledger.transactionsFor(t.workspaceId),
                               )[t] ??
                               t.spendingPaise)
                           .abs(),

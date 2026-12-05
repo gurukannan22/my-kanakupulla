@@ -1,6 +1,9 @@
+import 'package:finance_app/data/demo_repository.dart';
+import 'package:finance_app/application/app_controller.dart';
+
 import 'dart:async';
 
-import 'package:finance_app/auth/auth_service.dart';
+import 'package:finance_app/application/auth_service.dart';
 import 'package:finance_app/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,7 +40,12 @@ class FakeAuth implements AuthService {
 
 void main() {
   testWidgets('signing in with Google opens the app', (tester) async {
-    await tester.pumpWidget(FinanceApp(auth: FakeAuth()));
+    await tester.pumpWidget(
+      FinanceApp(
+        controller: AppController(repo: DemoRepository()),
+        auth: FakeAuth(),
+      ),
+    );
     expect(find.text('Continue with Google'), findsOneWidget);
     await tester.tap(find.text('Continue with Google'));
     await tester.pumpAndSettle();
@@ -46,21 +54,36 @@ void main() {
   });
 
   testWidgets('cancelling the picker stays on sign-in', (tester) async {
-    await tester.pumpWidget(FinanceApp(auth: FakeAuth(cancel: true)));
+    await tester.pumpWidget(
+      FinanceApp(
+        controller: AppController(repo: DemoRepository()),
+        auth: FakeAuth(cancel: true),
+      ),
+    );
     await tester.tap(find.text('Continue with Google'));
     await tester.pumpAndSettle();
     expect(find.text('Continue with Google'), findsOneWidget);
   });
 
   testWidgets('missing client id shows a setup hint', (tester) async {
-    await tester.pumpWidget(FinanceApp(auth: FakeAuth(configured: false)));
+    await tester.pumpWidget(
+      FinanceApp(
+        controller: AppController(repo: DemoRepository()),
+        auth: FakeAuth(configured: false),
+      ),
+    );
     await tester.tap(find.text('Continue with Google'));
     await tester.pumpAndSettle();
     expect(find.textContaining('GOOGLE_WEB_CLIENT_ID'), findsOneWidget);
   });
 
   testWidgets('continue without an account', (tester) async {
-    await tester.pumpWidget(FinanceApp(auth: FakeAuth()));
+    await tester.pumpWidget(
+      FinanceApp(
+        controller: AppController(repo: DemoRepository()),
+        auth: FakeAuth(),
+      ),
+    );
     await tester.tap(find.text('Continue without an account'));
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);

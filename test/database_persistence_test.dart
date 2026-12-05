@@ -1,6 +1,8 @@
-import 'package:finance_app/app_state.dart';
-import 'package:finance_app/data/demo_repository.dart';
-import 'package:finance_app/data/device_session.dart';
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/data/in_memory_ledger.dart';
+import 'package:finance_app/data/device_book_store.dart';
+import 'package:finance_app/data/platform_device_services.dart';
+import 'package:finance_app/ui/device_session.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/local_db.dart';
 import 'package:finance_app/data/statements.dart';
@@ -244,7 +246,7 @@ void main() {
     expect(loadedApp.lockEnabled, isTrue);
     expect(loadedApp.hiddenSections, contains('Net worth'));
     expect(
-      loadedApp.repo
+      loadedApp.ledger
           .accountsFor('me')
           .any(
             (a) =>
@@ -254,7 +256,7 @@ void main() {
           ),
       isTrue,
     );
-    final loadedTx = loadedApp.repo
+    final loadedTx = loadedApp.ledger
         .transactionsFor('me')
         .firstWhere((t) => t.id == 'tx-fx');
     expect(loadedTx.foreignAmount?.currency, ForeignCurrency.usd);
@@ -298,7 +300,7 @@ void main() {
     (tester) async {
       final memDb = _InMemoryDatabase();
       final legacyBook = AppController(
-        repo: DemoRepository.empty()
+        repo: InMemoryLedger()
           ..addAccount(
             const LedgerAccount(
               id: 'bank-1',
@@ -320,10 +322,10 @@ void main() {
       late AppController sessionBook;
       await tester.pumpWidget(
         DeviceSession(
-          owner: 'offline',
-          name: 'MigratedUser',
-          enableSync: false,
-          openDb: (_) async => LocalDatabase.withDatabase(memDb),
+          services: const PlatformDeviceServices(),
+          openBook: () => DeviceBookStore(
+            openDb: (_) async => LocalDatabase.withDatabase(memDb),
+          ).open(owner: 'offline', name: 'MigratedUser'),
           builder: (controller) {
             sessionBook = controller;
             return MaterialApp(
@@ -336,7 +338,7 @@ void main() {
 
       expect(sessionBook.autoSms, isTrue);
       expect(
-        sessionBook.repo.accountsFor('me').any((a) => a.name == 'HDFC'),
+        sessionBook.ledger.accountsFor('me').any((a) => a.name == 'HDFC'),
         isTrue,
       );
       // All data migrated into SQLite DB and removed from FlutterSecureStorage.

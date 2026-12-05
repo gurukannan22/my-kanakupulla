@@ -1,0 +1,11 @@
+# Archived project changes
+
+Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
+
+- 2026-12-06: Added `AGENTS.md` and pointed `CLAUDE.md` at it.
+- 2026-12-06: Added 54 bank logo PNGs and upload instructions (`supabase/bank-logos/`, `docs/bank-logos.md`).
+- 2026-12-05: Added bank logo display, caching and bucket migration (`bank_logo.dart`, `bank_logo_cache.dart`, `supabase/migrations/`).
+- 2026-12-05: Bank details on accounts (`bank_details.dart`, `bank_fields.dart`, Account Detail card, sqflite v8, migration).
+- 2026-12-05: One-time budgets; Records and Record Detail restyle; account colours on the Accounts list; expense and income arrows swapped to match.
+- 2026-12-05: Wallet-style dark redesign, light mode, coloured icons, debts redesign, couple-mode rules.
+- Earlier history: `git log --oneline`.

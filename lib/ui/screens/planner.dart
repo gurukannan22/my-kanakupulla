@@ -2,18 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../date_fields.dart';
-import '../../app_state.dart';
-import '../../data/reminders.dart';
+import '../app_scope.dart';
+import '../device_scope.dart';
 import '../../domain/ledger.dart';
 import '../../domain/planner.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'record_editor.dart';
-import 'add_sheet.dart' show parseRupees;
+import '../../domain/money.dart' show parseRupees;
 
 const planLabels = {
   PlanType.bill: 'Bills & subscriptions',
@@ -46,6 +44,7 @@ class PlannerScreen extends StatelessWidget {
   final PlanType type;
   @override
   Widget build(BuildContext context) {
+    final device = DeviceScope.maybeOf(context)?.services;
     final app = AppScope.of(context);
     final items = app.items.where((i) => i.type == type).toList()
       ..sort(
@@ -121,7 +120,8 @@ class PlannerScreen extends StatelessWidget {
                     onPressed: () async {
                       final messenger = ScaffoldMessenger.of(context);
                       try {
-                        final ok = await remind(item);
+                        final ok =
+                            (await device?.scheduleReminder(item)) ?? false;
                         messenger.showSnackBar(
                           SnackBar(
                             content: Text(
@@ -316,7 +316,7 @@ class PlannerScreen extends StatelessWidget {
                     onPressed: () {
                       final ok = app.recordPlan(item);
                       if (ok && type == PlanType.bill) {
-                        cancelReminder(item).catchError((_) {});
+                        device?.cancelReminder(item).catchError((_) {});
                       }
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
@@ -415,29 +415,17 @@ class _PlanEditorState extends State<PlanEditor> {
 
   Future<void> scan() async {
     setState(() => processing = true);
-    final recognizer = TextRecognizer();
     try {
-      final image = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1400,
-        imageQuality: 72,
-      );
-      if (image == null) return;
-      final bytes = await image.readAsBytes();
-      if (bytes.length > 1500000) {
-        throw const FormatException('Image too large');
-      }
-      final result = await recognizer.processImage(
-        InputImage.fromFilePath(image.path),
-      );
-      if (!mounted) return;
+      final receipt = await DeviceScope.maybeOf(context)?.services
+          ?.scanReceipt();
+      if (!mounted || receipt == null) return;
       setState(() {
-        _photo = base64Encode(bytes);
-        _photoBytes = bytes;
+        _photo = base64Encode(receipt.bytes);
+        _photoBytes = receipt.bytes;
         final existingNote = note.text.trim();
         note.text = existingNote.isEmpty
-            ? result.text
-            : '$existingNote\n${result.text}';
+            ? receipt.text
+            : '$existingNote\n${receipt.text}';
       });
     } catch (_) {
       if (mounted) {
@@ -450,13 +438,13 @@ class _PlanEditorState extends State<PlanEditor> {
         );
       }
     } finally {
-      await recognizer.close();
       if (mounted) setState(() => processing = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final device = DeviceScope.maybeOf(context)?.services;
     final app = AppScope.of(context), type = widget.type;
     final payment = type == PlanType.bill || type == PlanType.template;
     final hasDate = [
@@ -754,7 +742,7 @@ class _PlanEditorState extends State<PlanEditor> {
                       }
                       final old = widget.existing;
                       if (old != null && old.date != date) {
-                        cancelReminder(old).catchError((_) {});
+                        device?.cancelReminder(old).catchError((_) {});
                       }
                       app.saveItem(
                         PlannerItem(
@@ -796,7 +784,7 @@ class _PlanEditorState extends State<PlanEditor> {
               TextButton(
                 onPressed: () async {
                   if (await confirmRemoval(context) && context.mounted) {
-                    cancelReminder(widget.existing!).catchError((_) {});
+                    device?.cancelReminder(widget.existing!).catchError((_) {});
                     app.removeItem(widget.existing!.id);
                     Navigator.pop(context);
                   }

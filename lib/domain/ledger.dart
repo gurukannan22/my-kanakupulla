@@ -390,11 +390,14 @@ bool canSeeTransaction({
   required Visibility visibility,
 }) => viewerId == ownerId || visibility == Visibility.shared;
 
-abstract interface class LedgerRepository {
+abstract interface class LedgerReader {
   List<LedgerTransaction> transactionsFor(String workspaceId);
   List<LedgerAccount> accountsFor(String workspaceId);
   List<Goal> goalsFor(String workspaceId);
   List<Settlement> get settlements;
+}
+
+abstract interface class LedgerRepository implements LedgerReader {
   void addTransaction(LedgerTransaction transaction);
   void addSettlement(Settlement settlement);
   void addAccount(LedgerAccount account);

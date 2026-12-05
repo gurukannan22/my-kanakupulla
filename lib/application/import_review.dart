@@ -1,0 +1,436 @@
+part of 'app_controller.dart';
+
+mixin _ImportReview on _BookState {
+  String _importKey(String id, String accountId) {
+    final prefix = 'import-$accountId-';
+    return id.startsWith(prefix) ? id.substring(prefix.length) : id;
+  }
+
+  bool _hasEvidence(
+    LedgerTransaction record,
+    String accountId, {
+    required bool sms,
+  }) {
+    bool sameKind(String id) =>
+        _importKey(id, accountId).startsWith('sms-') == sms;
+    final ownsRow =
+        record.id.startsWith('import-$accountId-') && sameKind(record.id);
+    return ownsRow ||
+        matchedImports.entries.any(
+          (entry) =>
+              entry.value == record.id &&
+              !entry.key.startsWith('sms-ref-') &&
+              sameKind(entry.key) &&
+              (!entry.key.startsWith('import-') ||
+                  entry.key.startsWith('import-$accountId-')),
+        );
+  }
+
+  bool _eligibleImportRecord(
+    LedgerTransaction record,
+    String accountId, {
+    required bool sms,
+  }) =>
+      record.workspaceId == 'me' &&
+      record.visibility == Visibility.private &&
+      record.balanceAdjustmentPaise == null &&
+      !record.postings.any((posting) => posting.accountId == 'equity') &&
+      record.postings.any((posting) => posting.accountId == accountId) &&
+      !_hasEvidence(record, accountId, sms: sms);
+
+  List<LedgerTransaction> exactImportCandidates(
+    StatementLine line,
+    LedgerAccount account, {
+    required bool sms,
+  }) {
+    final date = line.date.toLocal();
+    return _repo.transactionsFor('me').where((record) {
+      final recorded = record.date.toLocal();
+      return _eligibleImportRecord(record, account.id, sms: sms) &&
+          record.postings.any(
+            (posting) =>
+                posting.accountId == account.id &&
+                posting.amountPaise == line.signed,
+          ) &&
+          recorded.year == date.year &&
+          recorded.month == date.month &&
+          recorded.day == date.day;
+    }).toList();
+  }
+
+  // Keep existing import IDs stable. Store the referenced row's amount and
+  // a one-way content signature separately from the ledger's editable fields.
+  String _statementEvidencePrefix(String id) => '$id:evidence:';
+
+  void _rememberStatementEvidence(
+    StatementLine line,
+    String id,
+    String recordId,
+  ) {
+    final signature = line.referenceFingerprint;
+    if (!line.hasStatementReference || signature == null) return;
+    final digest = statementOverlapDigest(signature);
+    matchedImports['${_statementEvidencePrefix(id)}${line.signed}:$digest'] =
+        recordId;
+  }
+
+  // Older directly added and corrected rows can still have their original
+  // statement evidence in the activity log, keyed by the exact bank ID.
+  Iterable<({DateTime date, String title, int amount})>
+  _legacyStatementEvidence(String id, String accountId) sync* {
+    for (final event in history.reversed) {
+      final action = event['action'];
+      if (event['id'] != id ||
+          !(action == 'Added' ||
+              (action is String &&
+                  action.startsWith('Statement evidence · ')))) {
+        continue;
+      }
+      final date = DateTime.tryParse(event['date']?.toString() ?? '');
+      final title = event['title'];
+      final postings = event['postings'];
+      if (date == null || title is! String || postings is! List) continue;
+      for (final p in postings) {
+        if (p is List && p.length == 2 && p[0] == accountId && p[1] is int) {
+          yield (date: date, title: title, amount: p[1] as int);
+        }
+      }
+    }
+  }
+
+  bool hasStatementReferenceConflict(
+    StatementLine line,
+    LedgerAccount account,
+  ) {
+    if (!line.hasStatementReference) return false;
+    final ownId = line.entry('me', account, '').id;
+    if (!hasImportedRecord(ownId)) return false;
+    final prefix = _statementEvidencePrefix(ownId);
+    for (final key in matchedImports.keys) {
+      if (key.startsWith(prefix)) {
+        final amount = int.tryParse(
+          key.substring(prefix.length).split(':').first,
+        );
+        if (amount != null) return amount != line.signed;
+      }
+    }
+    final legacyEvidence = _legacyStatementEvidence(
+      ownId,
+      account.id,
+    ).firstOrNull;
+    if (legacyEvidence != null) return legacyEvidence.amount != line.signed;
+
+    // Older linked rows may not have preserved the original bank amount.
+    final recordId = matchedImports[ownId] ?? ownId;
+    final record = _repo
+        .transactionsFor('me')
+        .where((t) => t.id == recordId)
+        .firstOrNull;
+    if (record == null) return false;
+    return !record.postings.any(
+      (p) => p.accountId == account.id && p.amountPaise == line.signed,
+    );
+  }
+
+  bool addStatementLine(
+    StatementLine line,
+    LedgerAccount account,
+    String source,
+  ) {
+    if (account.visibility != Visibility.private ||
+        !_repo.accountsFor('me').any((a) => a.id == account.id)) {
+      return false;
+    }
+    final record = line.entry('me', account, source);
+    if (hasImportedRecord(record.id)) return false;
+    _rememberStatementEvidence(line, record.id, record.id);
+    addTransaction(record);
+    return true;
+  }
+
+  // Warn about identical rows from different exports where at least one row
+  // lacks a reference; two different explicit references are disambiguated.
+  bool hasStatementOverlap(StatementLine line, LedgerAccount account) {
+    final signature = line.overlapSignature;
+    if (signature == null) return false;
+    final ownId = line.entry('me', account, '').id;
+    final scope = 'import-${account.id}-';
+    final reference = line.hasStatementReference;
+    final ownFile = reference ? null : line.key.split(':')[2];
+    final digest = reference ? null : statementOverlapDigest(signature);
+    final records = _repo.transactionsFor('me');
+    final recordedReferences = <String>{};
+    final legacyReferences = <String>{};
+    for (final id in <String>[
+      ...matchedImports.keys,
+      ...records.map((record) => record.id),
+    ]) {
+      if (id == ownId || !id.startsWith(scope)) continue;
+      final key = id.substring(scope.length);
+      if ((key.startsWith('statement-v2:file:') &&
+              key.split(':')[2] != ownFile &&
+              key.endsWith(':$signature')) ||
+          key.startsWith('$signature-')) {
+        return true;
+      }
+      if (!reference && key.startsWith('statement-v2:reference:')) {
+        final evidence = id.indexOf(':evidence:');
+        if (evidence < 0) {
+          legacyReferences.add(id);
+        } else {
+          recordedReferences.add(id.substring(0, evidence));
+          if (key.endsWith(':$digest')) return true;
+        }
+      }
+    }
+    for (final id in legacyReferences.difference(recordedReferences)) {
+      final legacyEvidence = _legacyStatementEvidence(
+        id,
+        account.id,
+      ).firstOrNull;
+      if (legacyEvidence != null) {
+        if (statementFingerprint(
+              legacyEvidence.date,
+              legacyEvidence.title,
+              legacyEvidence.amount,
+            ) ==
+            signature) {
+          return true;
+        }
+        continue;
+      }
+      // A directly imported row may still have its bank date, description
+      // and amount. Legacy matched rows without original bank evidence
+      // cannot be inferred safely.
+      final record = records.where((t) => t.id == id).firstOrNull;
+      if (record != null &&
+          record.postings.any(
+            (p) =>
+                p.accountId == account.id &&
+                statementFingerprint(
+                      record.date,
+                      record.title,
+                      p.amountPaise,
+                    ) ==
+                    signature,
+          )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool matchImportLine(
+    StatementLine line,
+    LedgerAccount account,
+    LedgerTransaction record,
+    String source, {
+    required bool sms,
+  }) {
+    if ((sms && (!_canUseSmsAccount(line, account) || smsRecorded(line))) ||
+        !exactImportCandidates(line, account, sms: sms).contains(record)) {
+      return false;
+    }
+    return _matchImport(
+      line.entry('me', account, source).id,
+      record,
+      source,
+      accountId: account.id,
+      sms: sms,
+      line: line,
+    );
+  }
+
+  bool matchImport(String key, LedgerTransaction record, String source) {
+    final accountId = record.postings
+        .where((p) => _repo.accountsFor('me').any((a) => a.id == p.accountId))
+        .map((p) => p.accountId)
+        .firstWhere(
+          (id) => key.startsWith('import-$id-'),
+          orElse: () => record.postings.first.accountId,
+        );
+    return _matchImport(
+      key,
+      record,
+      source,
+      accountId: accountId,
+      sms: _importKey(key, accountId).startsWith('sms-'),
+    );
+  }
+
+  bool _matchImport(
+    String key,
+    LedgerTransaction record,
+    String source, {
+    required String accountId,
+    required bool sms,
+    StatementLine? line,
+  }) {
+    if (!_eligibleImportRecord(record, accountId, sms: sms) ||
+        !_repo.transactionsFor('me').contains(record) ||
+        hasImportedRecord(key)) {
+      return false;
+    }
+    matchedImports[key] = record.id;
+    if (line != null) {
+      if (sms) {
+        _rememberSmsDelivery(line, record.id);
+      } else {
+        _rememberStatementEvidence(line, key, record.id);
+      }
+    }
+    audit('me', 'Matched $source', record);
+    if (record.status != RecordStatus.verified) {
+      revise(record, record.revised(status: RecordStatus.verified));
+    } else {
+      _notifyDurable();
+    }
+    return true;
+  }
+
+  bool hasImportedRecord(String key) =>
+      matchedImports.containsKey(key) ||
+      _repo.transactionsFor('me').any((record) => record.id == key);
+
+  /// Offer only same-day expenses with SMS evidence in the private account.
+  /// SMS records do not carry a merchant label, so the user must choose.
+  List<LedgerTransaction> statementCorrectionCandidates(
+    StatementLine line,
+    LedgerAccount account,
+  ) {
+    if (line.signed >= 0 ||
+        account.visibility != Visibility.private ||
+        !_repo.accountsFor('me').any((a) => a.id == account.id) ||
+        hasImportedRecord(line.entry('me', account, '').id)) {
+      return const [];
+    }
+    return _repo.transactionsFor('me').where((record) {
+      final date = record.date.toLocal();
+      return _hasEvidence(record, account.id, sms: true) &&
+          record.visibility == Visibility.private &&
+          record.kind == TransactionKind.expense &&
+          record.split == null &&
+          record.refundOf == null &&
+          record.postings.length == 2 &&
+          record.postings.first.accountId == account.id &&
+          record.postings.first.amountPaise < 0 &&
+          record.postings.first.amountPaise != line.signed &&
+          record.postings.last.accountId == 'expense' &&
+          date.year == line.date.year &&
+          date.month == line.date.month &&
+          date.day == line.date.day &&
+          !_hasEvidence(record, account.id, sms: false) &&
+          refundable(record) == record.amountPaise;
+    }).toList();
+  }
+
+  /// Updates the original expense and remembers this statement row's key.
+  /// Both the original postings and the approved statement row are audited.
+  bool correctStatementExpense(
+    StatementLine line,
+    LedgerAccount account,
+    LedgerTransaction record,
+    String source,
+  ) {
+    if (!statementCorrectionCandidates(line, account).contains(record)) {
+      return false;
+    }
+    final imported = line.entry('me', account, source);
+    final corrected = record.revised(
+      amount: -line.signed,
+      status: RecordStatus.verified,
+    );
+    matchedImports[imported.id] = record.id;
+    _rememberStatementEvidence(line, imported.id, record.id);
+    audit('me', 'Statement evidence · $source', imported);
+    revise(record, corrected);
+    return true;
+  }
+
+  // Session-only account choices, private to this book. Never guess from an
+  // account name or default to Cash when a bank alert requires a mapping.
+  final Map<String, String> _hdfcSmsAccounts = {};
+  List<LedgerAccount> get smsBankAccounts => activeAccountsFor('me')
+      .where(
+        (a) =>
+            a.visibility == Visibility.private &&
+            a.kind == AccountKind.asset &&
+            a.icon == 'bank',
+      )
+      .toList();
+
+  LedgerAccount? hdfcSmsAccount(String suffix) => smsBankAccounts
+      .where((a) => a.id == _hdfcSmsAccounts[suffix])
+      .firstOrNull;
+
+  void chooseHdfcSmsAccount(String suffix, String accountId) {
+    if (!smsBankAccounts.any((a) => a.id == accountId)) return;
+    _hdfcSmsAccounts[suffix] = accountId;
+    _notifyListeners();
+  }
+
+  bool _canUseSmsAccount(StatementLine line, LedgerAccount account) {
+    final suffix = line.hdfcLastFour;
+    return account.visibility == Visibility.private &&
+        activeAccountsFor('me').any((a) => a.id == account.id) &&
+        (suffix == null || hdfcSmsAccount(suffix)?.id == account.id);
+  }
+
+  bool addSmsLine(StatementLine line, LedgerAccount account) {
+    if (!_canUseSmsAccount(line, account) || smsRecorded(line)) return false;
+    final record = line.entry('me', account, 'SMS');
+    _rememberSmsDelivery(line, record.id);
+    addTransaction(record);
+    return true;
+  }
+
+  // Record only a one-way digest, never the original bank reference.
+  bool _rememberSmsDelivery(StatementLine line, String recordId) {
+    final key = line.smsDeliveryKey;
+    if (key == null || matchedImports.containsKey(key)) return false;
+    matchedImports[key] = recordId;
+    return true;
+  }
+
+  String? _recordForSmsKey(String key) =>
+      _repo
+          .transactionsFor('me')
+          .where((t) => t.id.endsWith('-$key'))
+          .firstOrNull
+          ?.id ??
+      matchedImports.entries
+          .where((e) => e.key.endsWith('-$key'))
+          .firstOrNull
+          ?.value;
+
+  void setSmsReview(bool enabled, List<StatementLine> candidates) {
+    var durableChanged = autoSms != enabled;
+    autoSms = enabled;
+    // Upgrade old matches before grouping. The older Android row might be
+    // behind a duplicate delivered later in the inbox.
+    for (final line in candidates) {
+      if (line.smsDeliveryKey == null) continue;
+      final existing = _recordForSmsKey(line.key);
+      if (existing != null && _rememberSmsDelivery(line, existing)) {
+        durableChanged = true;
+      }
+    }
+    final seen = <String>{};
+    smsCandidates = [
+      for (final line in candidates)
+        if (seen.add(line.smsDeliveryKey ?? line.key)) line,
+    ];
+    if (durableChanged) {
+      _notifyDurable();
+    } else {
+      _notifyListeners();
+    }
+  }
+
+  bool smsRecorded(StatementLine line) =>
+      matchedImports.containsKey(line.smsDeliveryKey) ||
+      _recordForSmsKey(line.key) != null;
+  int get pendingReviewCount =>
+      needsReview.length +
+      smsCandidates.where((line) => !smsRecorded(line)).length;
+}

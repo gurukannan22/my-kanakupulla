@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart' hide Split, Visibility;
 
 import '../domain/ledger.dart';
-import '../app_state.dart';
+import 'app_scope.dart';
 import 'screens/record_editor.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -122,7 +122,7 @@ class TxRow extends StatelessWidget {
         t.kind == TransactionKind.transfer && t.balanceAdjustmentPaise == null;
     final heading = recordHeading(t);
     final names = {
-      for (final a in app.repo.accountsFor(t.workspaceId)) a.id: a.name,
+      for (final a in app.ledger.accountsFor(t.workspaceId)) a.id: a.name,
     };
     final route = recordRoute(t, names);
     final date = dayMonth(t.date.toLocal());

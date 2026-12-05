@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:finance_app/app_state.dart';
-import 'package:finance_app/data/demo_repository.dart';
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart';
@@ -78,7 +79,7 @@ void main() {
   );
 
   test('record and opening balance adjustments reach the target', () {
-    final repo = DemoRepository.empty()
+    final repo = InMemoryLedger()
       ..addAccount(
         const LedgerAccount(
           id: 'bank',
@@ -127,7 +128,7 @@ void main() {
   });
 
   test('debts lifecycle and local_book round-trip', () {
-    final repo = DemoRepository.empty()
+    final repo = InMemoryLedger()
       ..addAccount(
         const LedgerAccount(
           id: 'cash',
@@ -168,7 +169,7 @@ void main() {
   });
 
   testWidgets('DebtsScreen shows Active and Closed tabs', (tester) async {
-    final app = AppController(repo: DemoRepository.empty(), local: true);
+    final app = AppController(repo: InMemoryLedger(), local: true);
     app.addDebt(
       Debt(
         id: 'd1',
@@ -198,7 +199,7 @@ void main() {
   testWidgets('Debt Records lists linked records and reopens a debt', (
     tester,
   ) async {
-    final repo = DemoRepository.empty()
+    final repo = InMemoryLedger()
       ..addAccount(
         const LedgerAccount(
           id: 'hdfc',
@@ -253,7 +254,7 @@ void main() {
   testWidgets('AccountDetailScreen opens balance adjustment modal', (
     tester,
   ) async {
-    final repo = DemoRepository.empty()
+    final repo = InMemoryLedger()
       ..addAccount(
         const LedgerAccount(
           id: 'kotak',
@@ -281,7 +282,7 @@ void main() {
   });
 
   testWidgets('More includes all Planning tools and Settings', (tester) async {
-    final app = AppController(repo: DemoRepository.empty(), local: true);
+    final app = AppController(repo: InMemoryLedger(), local: true);
     addTearDown(app.dispose);
     await tester.pumpWidget(FinanceApp(controller: app));
     await tester.pumpAndSettle();

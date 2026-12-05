@@ -1,4 +1,4 @@
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
 import 'package:finance_app/main.dart';
@@ -98,7 +98,7 @@ void main() {
     expect(find.text('+₹100.00'), findsOneWidget);
     final restored = decodeBook(encodeBook(app), 'Restored fixture');
     addTearDown(restored.dispose);
-    final entries = restored.repo.transactionsFor('me');
+    final entries = restored.ledger.transactionsFor('me');
     final adjustment = entries.singleWhere((t) => t.id.startsWith('adj-'));
     expect(adjustment.balanceAdjustmentPaise, 10000);
     expect(adjustment.date.isBefore(before), isFalse);
@@ -133,11 +133,11 @@ void main() {
     expect(find.widgetWithText(FittedBox, '₹0.00'), findsOneWidget);
     final restored = decodeBook(encodeBook(app), 'Restored fixture');
     addTearDown(restored.dispose);
-    final account = restored.repo
+    final account = restored.ledger
         .accountsFor('me')
         .singleWhere((a) => a.id == 'bank');
     expect(account.openingPaise, 7778);
-    expect(restored.repo.transactionsFor('me').single.id, 'sample-expense');
+    expect(restored.ledger.transactionsFor('me').single.id, 'sample-expense');
   });
 
   testWidgets('validates paise and shows a signed debit correction', (
@@ -153,7 +153,7 @@ void main() {
       find.text('Enter a rupee amount with up to two decimal places'),
       findsOneWidget,
     );
-    expect(app.repo.transactionsFor('me'), hasLength(1));
+    expect(app.ledger.transactionsFor('me'), hasLength(1));
     await tester.enterText(find.byType(TextFormField), '10.55');
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Negative (−)'));
@@ -162,10 +162,10 @@ void main() {
     expect(find.widgetWithText(FittedBox, '−₹10.55'), findsOneWidget);
     expect(find.text('−₹32.77'), findsOneWidget);
     expect(
-      summarize(app.repo.transactionsFor('me'), DateTime.now()).expensePaise,
+      summarize(app.ledger.transactionsFor('me'), DateTime.now()).expensePaise,
       7778,
     );
-    expect(app.repo.transactionsFor('together'), isEmpty);
+    expect(app.ledger.transactionsFor('together'), isEmpty);
   });
 
   test('transfers are not adjustments and a stale balance cannot be saved', () {
@@ -179,10 +179,13 @@ void main() {
       kind: TransactionKind.transfer,
       postings: const [Posting('bank', -1000), Posting('cash', 1000)],
     );
-    final accounts = app.repo.accountsFor('me');
-    final initialNetWorth = netWorth(accounts, app.repo.transactionsFor('me'));
+    final accounts = app.ledger.accountsFor('me');
+    final initialNetWorth = netWorth(
+      accounts,
+      app.ledger.transactionsFor('me'),
+    );
     app.addTransaction(transfer);
-    final entries = app.repo.transactionsFor('me');
+    final entries = app.ledger.transactionsFor('me');
     expect(transfer.balanceAdjustmentPaise, isNull);
     expect(accountBalance(_bank, entries), 1222);
     expect(accountBalance(accounts.first, entries), 1000);
@@ -199,6 +202,6 @@ void main() {
       ),
       throwsStateError,
     );
-    expect(app.repo.transactionsFor('me'), hasLength(2));
+    expect(app.ledger.transactionsFor('me'), hasLength(2));
   });
 }

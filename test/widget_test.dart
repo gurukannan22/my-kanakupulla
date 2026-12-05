@@ -1,5 +1,7 @@
+import 'package:finance_app/data/demo_repository.dart';
+import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/main.dart';
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/components.dart';
 import 'package:finance_app/ui/theme.dart';
@@ -12,7 +14,9 @@ Future<void> _start(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(const FinanceApp());
+  await tester.pumpWidget(
+    FinanceApp(controller: AppController(repo: DemoRepository())),
+  );
   await tester.pumpAndSettle();
 }
 

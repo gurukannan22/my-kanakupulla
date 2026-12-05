@@ -157,13 +157,12 @@ align with calendar months.
 ├── docs/                   Architecture and development backlog
 ├── integration_test/       Android flows, persistence, PDF extraction and receipt OCR
 ├── lib/
-│   ├── main.dart            Flutter entry point and application shell
-│   ├── app_state.dart       Ledger, app state and workflow coordination
-│   ├── auth/                Google sign-in and session logic
-│   ├── data/                Device persistence, SMS, statement parsing and backend adapters
-│   ├── domain/              Ledger, money, budgets, pairing and planning models
-│   ├── ui/screens/          Home, activity, goals, import, sharing and settings
-│   └── supabase_config.dart Backend build configuration
+│   ├── main.dart            Flutter entry point
+│   ├── bootstrap/           Runtime dependency wiring and identity changes
+│   ├── application/         Ledger workflows, session coordination and service contracts
+│   ├── domain/              Ledger, money, budgets, pairing and planning rules
+│   ├── data/                SQLite, Supabase and device plugin adapters
+│   └── ui/                  Flutter screens, navigation and presentation state
 ├── supabase/
 │   ├── migrations/          Ordered PostgreSQL schema and access rules
 │   └── tests/               Shared-finance database regression checks

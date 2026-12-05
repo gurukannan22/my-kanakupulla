@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:finance_app/app_state.dart';
+import 'package:finance_app/ui/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;

@@ -4,7 +4,7 @@ import 'package:cryptography/dart.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/money.dart';
-import 'statements.dart';
+import '../domain/statement_line.dart';
 
 DateTime? _hdfcBankDate(Object? value) {
   if (value is! String) return null;

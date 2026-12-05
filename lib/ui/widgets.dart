@@ -1,4 +1,4 @@
-import '../app_state.dart';
+import 'app_scope.dart';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';

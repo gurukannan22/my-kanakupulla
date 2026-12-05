@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-import '../app_state.dart';
+import '../application/app_controller.dart';
 import '../domain/account_credit.dart';
 import '../domain/bank_details.dart';
 import '../domain/budget.dart';
@@ -12,7 +12,7 @@ import '../domain/debt.dart';
 import '../domain/ledger.dart';
 import '../domain/money.dart';
 import '../domain/planner.dart';
-import 'demo_repository.dart';
+import 'in_memory_ledger.dart';
 
 /// Normalized on-device SQLite database for a user's personal book.
 ///
@@ -202,7 +202,7 @@ class LocalDatabase {
       auditRows = await txn.query('audit_history', orderBy: 'id ASC');
     });
 
-    final repo = DemoRepository.empty();
+    final repo = InMemoryLedger();
     if (metaRows.isEmpty && accountRows.isEmpty) {
       repo.addAccount(
         const LedgerAccount(
@@ -402,7 +402,7 @@ class LocalDatabase {
     ];
 
     final accountRows = <Map<String, Object?>>[
-      for (final a in app.repo.accountsFor('me'))
+      for (final a in app.ledger.accountsFor('me'))
         {
           'id': a.id,
           'name': a.name,
@@ -422,7 +422,7 @@ class LocalDatabase {
 
     final txRows = <Map<String, Object?>>[];
     final postingRows = <Map<String, Object?>>[];
-    for (final t in app.repo.transactionsFor('me')) {
+    for (final t in app.ledger.transactionsFor('me')) {
       txRows.add({
         'id': t.id,
         'title': t.title,
@@ -446,7 +446,7 @@ class LocalDatabase {
     }
 
     final goalRows = <Map<String, Object?>>[
-      for (final g in app.repo.goalsFor('me'))
+      for (final g in app.ledger.goalsFor('me'))
         {
           'id': g.id,
           'title': g.title,

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../auth/auth_service.dart';
+import '../../application/auth_service.dart';
 import '../theme.dart';
 import '../widgets.dart';
 

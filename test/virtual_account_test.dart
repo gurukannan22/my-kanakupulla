@@ -49,7 +49,7 @@ void main() {
 
     // Old on-device ledgers can still have an internal account. Hiding it
     // must not delete the transaction or confuse a real account by name.
-    book.repo.addAccount(
+    book.addAccount(
       const LedgerAccount(
         id: 'old-seed',
         name: 'Expenses',
@@ -57,7 +57,7 @@ void main() {
         kind: AccountKind.expense,
       ),
     );
-    book.repo.addTransaction(
+    book.addTransaction(
       LedgerTransaction(
         id: 'purchase',
         workspaceId: 'me',

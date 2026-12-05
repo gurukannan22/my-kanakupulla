@@ -1,15 +1,14 @@
 import 'dart:math' as math;
 
-import '../../domain/money.dart';
-export '../../domain/money.dart' show parseRupees;
-
 import 'package:flutter/material.dart' hide Split, Visibility;
 import 'package:flutter/services.dart';
 
-import '../../app_state.dart';
-import '../../domain/ledger.dart';
+import '../../application/app_controller.dart';
 import '../../domain/amount_calculator.dart';
+import '../../domain/ledger.dart';
+import '../../domain/money.dart';
 import '../../domain/planner.dart';
+import '../app_scope.dart';
 import '../bank_logo.dart';
 import '../theme.dart';
 import '../widgets.dart';

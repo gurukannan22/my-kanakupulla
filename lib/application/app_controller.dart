@@ -1,0 +1,571 @@
+import '../domain/account_credit.dart';
+import '../domain/bank_details.dart';
+import '../domain/budget.dart';
+import '../domain/couple_link.dart';
+import '../domain/debt.dart';
+import '../domain/ledger.dart';
+import '../domain/planner.dart';
+import '../domain/statement_line.dart';
+import 'local_pairing.dart';
+import 'statement_identity.dart';
+
+part 'import_review.dart';
+part 'debt_workflow.dart';
+part 'planning_workflow.dart';
+
+final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
+
+// Legacy IDs contain only a timestamp, not a debt ID.
+String? _repaymentDebtId(LedgerTransaction record) =>
+    _debtRepaymentId.firstMatch(record.id)?.group(1);
+
+/// App-wide state: the personal ledger, the opt-in couple link and which
+/// space is in view. 'together' is only reachable while linked.
+class AppController extends _BookState
+    with _ImportReview, _DebtWorkflow, _PlanningWorkflow {
+  AppController({
+    required super.repo,
+    super.pairing,
+    super.profileName,
+    super.local,
+  });
+
+  static String normalizeAppearance(Object? value) =>
+      value == 'light' || value == 'dark' ? value as String : 'system';
+}
+
+abstract class _BookState {
+  _BookState({
+    required this._repo,
+    LocalPairingService? pairing,
+    this.profileName = 'Ananya',
+    this.local = false,
+  }) : pairing = pairing ?? LocalPairingService();
+
+  final _listeners = <void Function()>{};
+
+  void addListener(void Function() listener) => _listeners.add(listener);
+
+  void removeListener(void Function() listener) => _listeners.remove(listener);
+
+  void _notifyListeners() {
+    for (final listener in _listeners.toList()) {
+      if (_listeners.contains(listener)) listener();
+    }
+  }
+
+  void dispose() => _listeners.clear();
+
+  LedgerRepository _repo;
+  LedgerReader get ledger => _repo;
+  int _durableRevision = 0;
+
+  /// Monotonically incremented only when persisted book state changes, allowing
+  /// persistence layers to skip redundant serialization and DB writes.
+  int get durableRevision => _durableRevision;
+
+  void _notifyDurable() {
+    _durableRevision++;
+    _notifyListeners();
+  }
+
+  final List<Map<String, dynamic>> history = [];
+  void audit(String space, String action, LedgerTransaction t) {
+    history.add({
+      'workspace': space,
+      'action': action,
+      'time': DateTime.now().toIso8601String(),
+      'id': t.id,
+      'title': t.title,
+      'category': t.category,
+      'date': t.date.toIso8601String(),
+      'labels': [...t.labels],
+      'postings': [
+        for (final p in t.postings) [p.accountId, p.amountPaise],
+      ],
+    });
+    if (history.length > 500) {
+      history.removeRange(0, history.length - 500);
+    }
+  }
+
+  final Map<String, String> matchedImports = {};
+  bool autoSms = false;
+  List<StatementLine> smsCandidates = [];
+  bool lockEnabled = false;
+  Set<String> hiddenSections = {};
+  void setHidden(String name, bool hidden) {
+    if (hidden) {
+      hiddenSections.add(name);
+    } else {
+      hiddenSections.remove(name);
+    }
+    _notifyDurable();
+  }
+
+  void setLock(bool value) {
+    lockEnabled = value;
+    _notifyDurable();
+  }
+
+  /// Populates cached state from the database in O(n) without triggering per-row
+  /// listener notifications during initial load.
+  void hydrateFromDb({
+    required bool visible,
+    required bool lock,
+    required bool smsEnabled,
+    required Set<String> hidden,
+    required Iterable<Budget> loadedBudgets,
+    required Iterable<PlannerItem> loadedItems,
+    required Iterable<Debt> loadedDebts,
+    required Map<String, String> loadedMatched,
+    required Iterable<Map<String, dynamic>> loadedHistory,
+    String? theme,
+  }) {
+    showBalance = visible;
+    if (theme != null) appearance = AppController.normalizeAppearance(theme);
+    lockEnabled = lock;
+    autoSms = smsEnabled;
+    hiddenSections = {...hidden};
+    _budgets
+      ..clear()
+      ..addAll(loadedBudgets);
+    _items
+      ..clear()
+      ..addAll(loadedItems);
+    _debts
+      ..clear()
+      ..addAll(loadedDebts);
+    matchedImports
+      ..clear()
+      ..addAll(loadedMatched);
+    history
+      ..clear()
+      ..addAll(loadedHistory);
+  }
+
+  void restorePersonal(AppController restored) {
+    if (!local || !restored.local) {
+      throw StateError('Personal book required');
+    }
+    _repo = restored._repo;
+    matchedImports
+      ..clear()
+      ..addAll(restored.matchedImports);
+    _budgets
+      ..removeWhere((b) => b.workspaceId == 'me')
+      ..addAll(restored._budgets.where((b) => b.workspaceId == 'me'));
+    _items
+      ..removeWhere((i) => i.workspace == 'me')
+      ..addAll(restored._items.where((i) => i.workspace == 'me'));
+    _debts
+      ..removeWhere((d) => d.workspaceId == 'me')
+      ..addAll(restored._debts.where((d) => d.workspaceId == 'me'));
+    history
+      ..clear()
+      ..addAll(restored.history);
+    showBalance = restored.showBalance;
+    appearance = restored.appearance;
+    autoSms = restored.autoSms;
+    hiddenSections = {...restored.hiddenSections};
+    _notifyDurable();
+  }
+
+  final LocalPairingService pairing;
+  String _workspace = 'me';
+  bool showBalance = true;
+
+  /// Colour scheme choice: 'system' follows the phone, or 'light' / 'dark'.
+  String appearance = 'system';
+  void setAppearance(String value) {
+    final next = AppController.normalizeAppearance(value);
+    if (next == appearance) return;
+    appearance = next;
+    _notifyDurable();
+  }
+
+  final List<Budget> _budgets = [];
+  List<Budget> budgetsFor(String space) =>
+      List.unmodifiable(_budgets.where((b) => b.workspaceId == space));
+  List<Budget> get budgets => budgetsFor(workspace);
+  void saveBudget(Budget budget) {
+    if (budget.workspaceId == 'together' && !linked) return;
+    _budgets.removeWhere(
+      (existing) =>
+          existing.id == budget.id &&
+          existing.workspaceId == budget.workspaceId,
+    );
+    _budgets.add(budget);
+    _notifyDurable();
+  }
+
+  void deleteBudget(String id) {
+    _budgets.removeWhere((b) => b.id == id && b.workspaceId == workspace);
+    _notifyDurable();
+  }
+
+  /// Illustrative profile name for the demo.
+  final String profileName;
+  final bool local;
+  final List<PlannerItem> _items = [];
+  List<PlannerItem> itemsFor(String space) =>
+      List.unmodifiable(_items.where((i) => i.workspace == space));
+  List<PlannerItem> get items => itemsFor(workspace);
+
+  final List<Debt> _debts = [];
+  List<Debt> debtsFor(String space) =>
+      List.unmodifiable(_debts.where((d) => d.workspaceId == space));
+  List<Debt> get debts => debtsFor(workspace);
+
+  void revise(LedgerTransaction old, LedgerTransaction? replacement) {
+    if (old.workspaceId == 'together' && !linked) return;
+    if (!_repo.transactionsFor(old.workspaceId).contains(old)) {
+      throw StateError('Record changed');
+    }
+    if (replacement != null &&
+        (replacement.id != old.id ||
+            replacement.workspaceId != old.workspaceId)) {
+      throw StateError('Invalid revision');
+    }
+    if (old.refundOf == null &&
+        refundable(old) < old.amountPaise &&
+        (replacement == null ||
+            replacement.amountPaise < old.amountPaise - refundable(old))) {
+      throw StateError('Remove or reduce the linked refunds first.');
+    }
+    if (old.refundOf != null &&
+        replacement != null &&
+        replacement.amountPaise != old.amountPaise) {
+      throw StateError('Delete and re-enter this refund to change its amount.');
+    }
+    final debtId = _repaymentDebtId(old);
+    final debtIndex = debtId == null
+        ? -1
+        : _debts.indexWhere(
+            (debt) => debt.id == debtId && debt.workspaceId == old.workspaceId,
+          );
+    Debt? revisedDebt;
+    final delta = (replacement?.amountPaise ?? 0) - old.amountPaise;
+    if (debtIndex >= 0 && delta != 0) {
+      final debt = _debts[debtIndex];
+      // Apply only the edited transfer's delta. Other installments may have
+      // been tracked without an account posting.
+      final newRepaid = debt.repaidPaise + delta;
+      if (newRepaid < 0) {
+        throw StateError('This repayment no longer matches the debt total.');
+      }
+      if (newRepaid > debt.amountPaise) {
+        throw StateError('This would repay more than the debt amount.');
+      }
+      final status = debt.status == DebtStatus.forgiven
+          ? DebtStatus.forgiven
+          : newRepaid == debt.amountPaise
+          ? DebtStatus.repaid
+          : DebtStatus.active;
+      revisedDebt = debt.copyWith(
+        repaidPaise: newRepaid,
+        status: status,
+        closedDate: status == DebtStatus.repaid
+            ? debt.closedDate ?? DateTime.now()
+            : null,
+        clearClosedDate: status == DebtStatus.active,
+      );
+    }
+    audit(
+      old.workspaceId,
+      replacement == null ? 'Deleted' : 'Before edit',
+      old,
+    );
+    if (replacement == null) {
+      matchedImports.removeWhere((k, id) => id == old.id);
+    }
+    _repo.removeTransaction(old.workspaceId, old.id);
+    if (replacement != null) _repo.addTransaction(replacement);
+    if (revisedDebt != null) _debts[debtIndex] = revisedDebt;
+    _notifyDurable();
+  }
+
+  void editAccount(
+    LedgerAccount a,
+    String name,
+    int opening, {
+    String? icon,
+    int? colorValue,
+    CardDetails? cardDetails,
+    BankDetails? bankDetails,
+    bool? archived,
+  }) {
+    if (a.visibility == Visibility.shared && !linked) return;
+    final space = a.visibility == Visibility.shared ? 'together' : 'me';
+    final current = _repo
+        .accountsFor(space)
+        .where((x) => x.id == a.id)
+        .firstOrNull;
+    if (name.trim().isEmpty || current == null) return;
+    _repo.updateAccount(
+      LedgerAccount(
+        id: a.id,
+        name: name.trim(),
+        kind: a.kind,
+        ownerId: a.ownerId,
+        visibility: a.visibility,
+        openingPaise: opening,
+        icon: icon ?? a.icon,
+        colorValue: colorValue ?? a.colorValue,
+        cardDetails: cardDetails ?? current.cardDetails,
+        // An empty draft clears the details.
+        bankDetails: bankDetails == null
+            ? current.bankDetails
+            : bankDetails.isEmpty
+            ? null
+            : bankDetails,
+        archived: archived ?? current.archived,
+      ),
+    );
+    _notifyDurable();
+  }
+
+  /// Applies the exact change previewed on Account Detail. If the ledger or
+  /// account changed while the dialog was open, require a fresh preview.
+  bool reconcileAccountBalance(
+    LedgerAccount account, {
+    required int expectedBalance,
+    required int targetPaise,
+    required BalanceAdjustmentMode mode,
+  }) {
+    final space = account.visibility == Visibility.shared ? 'together' : 'me';
+    final latest = _repo
+        .accountsFor(space)
+        .where((a) => a.id == account.id)
+        .firstOrNull;
+    if ((space == 'together' && !linked) ||
+        latest != account ||
+        accountBalance(account, _repo.transactionsFor(space)) !=
+            expectedBalance) {
+      throw StateError(
+        'This account changed. Reopen Adjust balance to try again.',
+      );
+    }
+    final delta = targetPaise - expectedBalance;
+    if (delta == 0) return false;
+    if (mode == BalanceAdjustmentMode.opening) {
+      editAccount(account, account.name, account.openingPaise + delta);
+    } else {
+      final now = DateTime.now();
+      addTransaction(
+        LedgerTransaction(
+          id: 'adj-${now.microsecondsSinceEpoch}',
+          workspaceId: space,
+          title: 'Balance adjustment',
+          date: now,
+          // Keep existing backup and sync enum values. The equity offset
+          // distinguishes this from a transfer between tracked accounts.
+          kind: TransactionKind.transfer,
+          category: 'Adjustment',
+          accountLabel: account.name,
+          status: RecordStatus.verified,
+          visibility: account.visibility,
+          postings: [Posting(account.id, delta), Posting('equity', -delta)],
+        ),
+      );
+    }
+    return true;
+  }
+
+  int refundable(LedgerTransaction t) =>
+      t.amountPaise -
+      _repo
+          .transactionsFor(t.workspaceId)
+          .where((r) => r.refundOf == t.id)
+          .fold<int>(0, (s, r) => s + r.amountPaise);
+  void refund(LedgerTransaction t, int amount) {
+    if ((t.workspaceId == 'together' && !linked) ||
+        t.kind != TransactionKind.expense ||
+        t.refundOf != null ||
+        amount <= 0 ||
+        amount > refundable(t) ||
+        !_repo.transactionsFor(t.workspaceId).any((x) => x.id == t.id)) {
+      throw StateError('Invalid refund');
+    }
+    final assetPosting = t.postings.firstWhere(
+      (p) => p.accountId != 'expense',
+      orElse: () => t.postings.first,
+    );
+    final refundTx = LedgerTransaction(
+      id: 'refund-${DateTime.now().microsecondsSinceEpoch}',
+      refundOf: t.id,
+      workspaceId: t.workspaceId,
+      title: 'Refund · ${t.title}',
+      date: DateTime.now(),
+      kind: t.kind,
+      category: t.category,
+      accountLabel: t.accountLabel,
+      status: RecordStatus.verified,
+      visibility: t.visibility,
+      split: t.split,
+      postings: [
+        Posting(assetPosting.accountId, amount),
+        Posting('expense', -amount),
+      ],
+    );
+    _repo.addTransaction(refundTx);
+    audit(t.workspaceId, 'Refund', refundTx);
+    _notifyDurable();
+  }
+
+  void contribute(Goal goal, int amount) {
+    if (!goal.active || amount <= 0 || !allGoals.contains(goal)) return;
+    final saved = goal.savedPaise + amount;
+    _repo.updateGoal(
+      goal.withProgress(
+        saved: saved,
+        reachedDate: saved >= goal.targetPaise ? DateTime.now() : null,
+      ),
+    );
+    _notifyDurable();
+  }
+
+  void setGoalPaused(Goal goal, bool paused) {
+    if (goal.completed || goal.paused == paused || !allGoals.contains(goal)) {
+      return;
+    }
+    _repo.updateGoal(goal.withProgress(paused: paused));
+    _notifyDurable();
+  }
+
+  void markGoalReached(Goal goal) {
+    if (goal.completed || !allGoals.contains(goal)) return;
+    _repo.updateGoal(
+      goal.withProgress(paused: false, reachedDate: DateTime.now()),
+    );
+    _notifyDurable();
+  }
+
+  CoupleLink get link => pairing.link;
+  bool get linked => link.isLinked;
+  String get workspace => linked ? _workspace : 'me';
+  bool get together => workspace == 'together';
+
+  List<LedgerTransaction> get transactions => _repo.transactionsFor(workspace);
+  List<LedgerAccount> get accounts =>
+      _repo.accountsFor(workspace).where((a) => a.isFinancialAccount).toList();
+  List<LedgerAccount> activeAccountsFor(String space) => _repo
+      .accountsFor(space)
+      .where((a) => a.isFinancialAccount && !a.archived)
+      .toList();
+  List<LedgerAccount> get activeAccounts => activeAccountsFor(workspace);
+  List<Goal> get goals => _repo.goalsFor(workspace);
+
+  /// Personal goals, plus shared goals while linked.
+  List<Goal> get allGoals => [
+    ..._repo.goalsFor('me'),
+    if (linked) ..._repo.goalsFor('together'),
+  ];
+
+  /// The month the dashboard summarises: the latest recorded activity.
+  DateTime get month {
+    final tx = transactions;
+    final d = local || tx.isEmpty ? DateTime.now() : tx.first.date;
+    return DateTime(d.year, d.month);
+  }
+
+  List<LedgerTransaction> get needsReview => _repo
+      .transactionsFor('me')
+      .where((t) => t.status == RecordStatus.needsReview)
+      .toList();
+  List<LedgerTransaction> get sharedTransactions =>
+      linked ? _repo.transactionsFor('together') : const [];
+  int get sharedBalance =>
+      netSharedBalance(sharedTransactions, _repo.settlements);
+
+  void setWorkspace(String value) {
+    if (value == 'together' && !linked) return;
+    _workspace = value;
+    _notifyListeners();
+  }
+
+  void toggleBalance() {
+    showBalance = !showBalance;
+    _notifyDurable();
+  }
+
+  void addTransaction(LedgerTransaction t) {
+    final rule = _items
+        .where(
+          (i) =>
+              i.workspace == t.workspaceId &&
+              i.type == PlanType.rule &&
+              i.title.trim().isNotEmpty &&
+              t.title.toLowerCase().contains(i.title.trim().toLowerCase()),
+        )
+        .firstOrNull;
+    if (rule != null && t.kind != TransactionKind.transfer) {
+      t = t.revised(category: rule.note);
+    }
+    audit(t.workspaceId, 'Added', t);
+    _repo.addTransaction(t);
+    _notifyDurable();
+  }
+
+  void addAccount(LedgerAccount a) {
+    if (a.visibility == Visibility.shared && !linked) return;
+    _repo.addAccount(a);
+    _notifyDurable();
+  }
+
+  void addGoal(Goal g) {
+    if (g.workspaceId == 'together' && !linked) return;
+    _repo.addGoal(
+      g.completed && g.reachedDate == null
+          ? g.withProgress(reachedDate: DateTime.now())
+          : g,
+    );
+    _notifyDurable();
+  }
+
+  void settleUp([int? amount]) {
+    final net = sharedBalance;
+    if (net == 0 ||
+        !linked ||
+        (amount != null && (amount <= 0 || amount > net.abs()))) {
+      return;
+    }
+    _repo.addSettlement(
+      Settlement(
+        amountPaise: amount ?? net.abs(),
+        fromMe: net < 0,
+        date: DateTime.now(),
+      ),
+    );
+    _notifyListeners();
+  }
+
+  CoupleLink generateCode() {
+    final l = pairing.generateCode();
+    _notifyListeners();
+    return l;
+  }
+
+  void cancelInvite() {
+    pairing.cancelInvite();
+    _notifyListeners();
+  }
+
+  JoinResult joinWithCode(String code) {
+    final r = pairing.joinWithCode(code);
+    _notifyListeners();
+    return r;
+  }
+
+  void simulatePartnerJoined() {
+    pairing.simulatePartnerJoined();
+    _notifyListeners();
+  }
+
+  /// Either person can opt out at any time. Personal data is untouched.
+  void leaveCoupleMode() {
+    pairing.leave();
+    _workspace = 'me';
+    _notifyListeners();
+  }
+}
