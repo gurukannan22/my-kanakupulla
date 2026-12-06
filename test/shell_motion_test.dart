@@ -1,8 +1,8 @@
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/main.dart';
-import 'package:finance_app/ui/screens/goals.dart';
-import 'package:finance_app/ui/screens/transactions.dart';
+import 'package:finance_app/ui/screens/goals/goals_screen.dart';
+import 'package:finance_app/ui/screens/transactions/transactions_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

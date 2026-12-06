@@ -26,6 +26,7 @@ abstract interface class DeviceServices {
 }
 
 abstract interface class BankLogoSource {
+  bool hasLogo(String slug);
   Uint8List? peek(String slug);
   Future<Uint8List?> load(String slug);
 }

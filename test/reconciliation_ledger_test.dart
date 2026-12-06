@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
-import 'package:finance_app/ui/screens/import_review.dart';
+import 'package:finance_app/ui/screens/import_review/import_review.dart';
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_test/flutter_test.dart';
 

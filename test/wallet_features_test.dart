@@ -2,17 +2,17 @@ import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/main.dart';
-import 'package:finance_app/ui/screens/account_detail.dart';
-import 'package:finance_app/ui/screens/debts.dart';
-import 'package:finance_app/ui/screens/more.dart';
-import 'package:finance_app/ui/screens/planner.dart';
+import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
+import 'package:finance_app/ui/screens/debts/debts_screen.dart';
+import 'package:finance_app/ui/screens/more/more_screen.dart';
+import 'package:finance_app/ui/screens/planner/plan_presentation.dart';
 import 'package:finance_app/ui/theme.dart';
 
 void main() {

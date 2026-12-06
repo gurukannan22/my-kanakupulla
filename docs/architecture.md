@@ -15,6 +15,13 @@ ledger through `LedgerReader` and make changes through `AppController`.
 Screens also receive device services and Together operations through application
 interfaces. The architecture test checks import boundaries across these layers.
 
+Each route lives in its own folder under [screens](../lib/ui/screens). Keep
+screen-specific widgets in separate Dart files alongside their screen, with
+their state or painter in the same file. Private widgets can use a Dart part
+to stay in the screen's library. Put reusable widgets and scopes in
+[common](../lib/ui/common). The app root, device session, shell and theme live
+under [lib/ui](../lib/ui).
+
 `BookSession` sequences opens, writes and closes across identity changes.
 `DeviceBookStore` keeps the owner-specific storage keys and handles recovery
 from legacy secure storage. `DeviceSession` presents loading, retry and unlock

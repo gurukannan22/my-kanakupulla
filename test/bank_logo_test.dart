@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:finance_app/data/bank_logo_cache.dart';
 import 'package:finance_app/data/bank_logo_sources.dart';
 import 'package:finance_app/domain/bank_details.dart';
-import 'package:finance_app/ui/bank_logo.dart';
-import 'package:finance_app/ui/device_scope.dart';
+import 'package:finance_app/ui/common/bank_logo.dart';
+import 'package:finance_app/ui/common/device_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,6 +82,28 @@ void main() {
       expect(BankLogoCache.urlFor(slug), isNull, reason: slug);
     }
     expect(BankLogoCache.maxBytes, 150 * 1024);
+  });
+
+  test('the official logo source also matches the Tamilnadu spelling', () {
+    for (final bank in ['Tamil Nadu Grama Bank', 'Tamilnadu Grama Bank']) {
+      expect(bankSlug(bank), tamilNaduGramaBankSlug);
+      expect(BankLogoCache.urlFor(bankSlug(bank)), tamilNaduGramaBankLogo);
+    }
+  });
+
+  test('crops the raster emblem from the official header format', () async {
+    const jpeg =
+        '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAHAB4DASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAQG/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AhwDcpgAH/9k=';
+    final header = utf8.encode(
+      '<svg viewBox="0 0 300 68"><image href="data:image/jpeg;base64,$jpeg"/></svg>',
+    );
+    final bytes = (await extractGramaBankEmblem(header))!;
+    expect(bytes.take(4), [0x89, 0x50, 0x4e, 0x47]);
+    final codec = await ui.instantiateImageCodec(bytes);
+    final image = (await codec.getNextFrame()).image;
+    expect((image.width, image.height), (96, 96));
+    image.dispose();
+    codec.dispose();
   });
 
   test('SVGs and misses are read from cache after relaunch', () async {
@@ -166,7 +189,9 @@ void main() {
     });
     for (final bank in [
       'NSDL Payments Bank',
-      ...indianBanks['Co-operative and rural banks']!,
+      ...indianBanks['Co-operative and rural banks']!.where(
+        (bank) => bankSlug(bank) != tamilNaduGramaBankSlug,
+      ),
       ...indianBanks.values
           .expand((group) => group)
           .where((bank) => bankLogoMonogramOnly.contains(bankSlug(bank))),

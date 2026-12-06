@@ -1,11 +1,12 @@
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/main.dart';
-import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/domain/planner.dart';
-import 'package:finance_app/ui/components.dart';
+import 'package:finance_app/ui/common/tx_row.dart';
 import 'package:finance_app/ui/theme.dart';
-import 'package:finance_app/ui/widgets.dart';
+import 'package:finance_app/ui/common/chip_row.dart';
+import 'package:finance_app/ui/common/segmented.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

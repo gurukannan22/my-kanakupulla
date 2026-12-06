@@ -15,7 +15,7 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 | Amounts, postings, cards, bank details, budgets, debts and planning rules | `lib/domain/`; keep it independent of other layers and Flutter |
 | Ledger writes, debt, planning and import reconciliation | `lib/application/app_controller.dart` and its workflow files; route writes through `AppController` |
 | Identity, saves and local upgrades | `lib/application/book_session.dart`, `lib/data/device_book_store.dart`, `local_db.dart` (per-owner SQLite v8), `local_book.dart` (legacy format) |
-| Screens, navigation, theme | `lib/ui/screens/`, `lib/ui/shell.dart`, `lib/ui/theme.dart`; read through `LedgerReader` and use application interfaces for services |
+| Screens, navigation, theme | `lib/ui/screens/<screen>/` for routes and their widgets, `lib/ui/common/` for shared widgets and scopes, `lib/ui/shell/` for navigation, and `lib/ui/theme.dart` for theme tokens. Read through `LedgerReader` and use application interfaces for services |
 | Device plugins, SMS, PDF, logos | `lib/data/platform_device_services.dart`, `sms_review.dart`, `statements.dart`, `bank_logo_cache.dart` and `bank_logo_sources.dart`; native SMS and PDF channels under `android/app/src/main/kotlin/` |
 | Google auth, cloud book and Together | `lib/data/supabase_*.dart`; wire adapters in `lib/bootstrap/bootstrap.dart`; schema and RLS in `supabase/migrations/` |
 | Regression tests | `test/`; `architecture_boundaries_test.dart` checks allowed imports and `book_session_test.dart` checks save and reopen ordering, including a failed write followed by a newer edit |
@@ -32,7 +32,7 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 ## Open items
 
 - Hosted Supabase pending as of 2026-12-06. Apply the one-time budget and bank details migrations (`20261205120000`, `20261205130000`) in order.
-- Bank logos use pinned jsDelivr SVGs for 45 banks. Six banks lack SVGs and nine use monograms because of rendering issues. No upload is needed.
+- Bank logos use pinned jsDelivr SVGs and the official Tamil Nadu Grama Bank emblem. The picker lists the full bank catalog, and the picker and Home use initials when a logo is unavailable.
 - `supabase/patches/settlement_write_boundary.sql` awaits promotion to a migration.
 - Upstream logo permission is pending. Physical Android and live Supabase verification are open.
 
@@ -42,8 +42,8 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 
 ## Recent changes
 
+- 2026-12-06: Restored IndusInd Bank, City Union Bank and other banks without usable logos to the picker. Home also shows initials for identified banks without logos (`bank_picker.dart`, `bank_logo.dart`, `wallet_accounts_grid.dart`, `bank_details_test.dart`). Analysis, the bundle build and 260 Flutter tests passed. Android device verification is pending.
+- 2026-12-06: Split Flutter routes into screen folders, moved reusable widgets and scopes into `lib/ui/common/`, and updated app and test imports (`lib/ui/`, `lib/bootstrap/`, `test/`, `docs/architecture.md`).
 - 2026-12-06: Kept newer queued edits from being dropped when an earlier book write fails (`lib/application/book_session.dart`, `test/book_session_test.dart`). No device or cloud changes.
 - 2026-12-06: Fixed recurring bills stalling after an already-posted payment; catch-up resumes without duplicates and saves the updated schedule (`lib/application/planning_workflow.dart`, `test/personal_book_test.dart`). Not deployed.
 - 2026-12-06: Removed the unused bank-logo PNGs and bucket migration. Bank logos now use the pinned CDN and device cache (`docs/bank-logos.md`).
-- 2026-12-06: Simplified the logo downloader and dropped a timing-dependent widget test (`bank_logo_cache.dart`, `bank_logo_test.dart`).
-- 2026-12-06: Switched logos to pinned jsDelivr SVGs, kept the device cache, and used monograms for nine incompatible SVGs (`bank_logo_sources.dart`, `bank_logo_cache.dart`, `bank_logo.dart`, `docs/bank-logos.md`). Pinned assets rendered locally. Live CDN fetch remains unverified.

@@ -7,8 +7,8 @@ import '../data/platform_device_services.dart';
 import '../data/supabase_auth.dart';
 import '../data/supabase_config.dart';
 import '../data/supabase_together_repository.dart';
-import '../ui/device_session.dart';
-import '../ui/finance_app.dart';
+import '../ui/device_session/device_session.dart';
+import '../ui/finance_app/finance_app.dart';
 
 Future<Widget> openKanakupulla({
   Future<void> Function()? initializeBackend,

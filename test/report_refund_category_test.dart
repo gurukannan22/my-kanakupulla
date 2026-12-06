@@ -1,9 +1,9 @@
-import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/ledger.dart';
-import 'package:finance_app/ui/screens/planner.dart';
+import 'package:finance_app/ui/screens/reports/reports_screen.dart';
 import 'package:finance_app/ui/theme.dart';
-import 'package:finance_app/ui/widgets.dart';
+import 'package:finance_app/ui/common/adaptive_pair.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

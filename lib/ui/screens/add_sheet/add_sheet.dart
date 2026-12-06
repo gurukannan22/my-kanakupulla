@@ -1,0 +1,113 @@
+import 'package:flutter/material.dart';
+
+import '../../../domain/planner.dart';
+import '../../common/app_scope.dart';
+import '../../common/icon_square.dart';
+import '../../common/k_card.dart';
+import '../../theme.dart';
+import '../add_account/add_account_screen.dart';
+import '../add_goal/add_goal_screen.dart';
+import '../entry_form/entry_form_screen.dart';
+import '../planner/planner_screen.dart';
+
+/// "Make a little update": choose what to record, then fill in a short form.
+Future<void> showAddSheet(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (_) => const _AddSheet(),
+);
+
+class _AddSheet extends StatelessWidget {
+  const _AddSheet();
+
+  void _then(BuildContext context, Future<void> Function(BuildContext) open) {
+    final nav = Navigator.of(context);
+    nav.pop();
+    open(nav.context);
+  }
+
+  void _open(BuildContext context, EntryKind entry) {
+    final nav = Navigator.of(context);
+    nav.pop();
+    openEntryForm(nav.context, entry);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final tiles = [
+      (EntryKind.expense, Icons.north_east_rounded, 'Expense', K.peach),
+      (EntryKind.income, Icons.south_west_rounded, 'Income', K.sage),
+      if (!app.together)
+        (EntryKind.transfer, Icons.swap_horiz_rounded, 'Transfer', K.blue),
+      if (app.linked)
+        (EntryKind.shared, Icons.handshake_outlined, 'Shared expense', K.lilac),
+    ];
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Add transaction', style: K.h2),
+            if (app.together) ...[
+              const SizedBox(height: 4),
+              Text('Together', style: K.label),
+            ],
+            const SizedBox(height: 16),
+            KCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (final (i, (entry, icon, label, tone))
+                      in tiles.indexed) ...[
+                    if (i > 0) const Divider(),
+                    ListTile(
+                      leading: IconSquare(icon, tone: tone, size: 36),
+                      title: Text(label, style: K.bodyStrong),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                      ),
+                      onTap: () => _open(context, entry),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  icon: const Icon(Icons.copy_outlined, size: 18),
+                  label: const Text('Templates'),
+                  onPressed: () => _then(
+                    context,
+                    (context) => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PlannerScreen(PlanType.template),
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.account_balance_outlined, size: 18),
+                  label: const Text('Add account'),
+                  onPressed: () => _then(context, openAddAccount),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.flag_outlined, size: 18),
+                  label: const Text('Create goal'),
+                  onPressed: () => _then(context, openAddGoal),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

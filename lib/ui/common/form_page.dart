@@ -1,0 +1,65 @@
+import 'package:flutter/material.dart';
+
+import '../theme.dart';
+import 'page_heading.dart';
+
+class FormPage extends StatelessWidget {
+  const FormPage({
+    super.key,
+    required this.formKey,
+    required this.eyebrow,
+    required this.title,
+    required this.subtitle,
+    required this.saveLabel,
+    required this.onSave,
+    required this.children,
+  });
+  final GlobalKey<FormState> formKey;
+  final String eyebrow, title, subtitle, saveLabel;
+  final VoidCallback onSave;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      backgroundColor: K.canvas,
+      surfaceTintColor: Colors.transparent,
+      leading: IconButton(
+        tooltip: 'Close',
+        icon: const Icon(Icons.close_rounded),
+        onPressed: () => Navigator.pop(context),
+      ),
+    ),
+    body: Form(
+      key: formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PageHeading(
+                    eyebrow: eyebrow,
+                    title: title,
+                    subtitle: subtitle,
+                  ),
+                  const SizedBox(height: 22),
+                  ...children,
+                ],
+              ),
+            ),
+          ),
+          const Divider(),
+          SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+            child: FilledButton(onPressed: onSave, child: Text(saveLabel)),
+          ),
+        ],
+      ),
+    ),
+  );
+}

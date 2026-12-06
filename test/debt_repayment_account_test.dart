@@ -1,8 +1,8 @@
-import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart';
-import 'package:finance_app/ui/screens/debts.dart';
+import 'package:finance_app/ui/screens/debt_records/debt_records_page.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,0 +1,178 @@
+import 'package:flutter/material.dart' hide Visibility;
+
+import '../../domain/ledger.dart';
+import '../screens/record_editor/transaction_details.dart';
+import '../theme.dart';
+import 'app_scope.dart';
+import 'ledger_icons.dart';
+import 'money_label.dart';
+import 'record_label_chip.dart';
+import 'record_presentation.dart';
+
+/// A record row: category circle, heading, account and date, note and
+/// labels on the left; the signed amount and the balance after it on the
+/// right, sharing one right edge.
+class TxRow extends StatelessWidget {
+  const TxRow(this.t, {super.key, this.showDivider = true, this.balanceAfter});
+  final LedgerTransaction t;
+  final bool showDivider;
+
+  /// Total of all accounts after this record, when the list knows it.
+  final int? balanceAfter;
+
+  static const _figures = [FontFeature.tabularFigures()];
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final shared = t.visibility == Visibility.shared;
+    final review = t.status == RecordStatus.needsReview;
+    final transfer =
+        t.kind == TransactionKind.transfer && t.balanceAdjustmentPaise == null;
+    final heading = recordHeading(t);
+    final names = {
+      for (final a in app.ledger.accountsFor(t.workspaceId)) a.id: a.name,
+    };
+    final route = recordRoute(t, names);
+    final date = dayMonth(t.date.toLocal());
+    final note = t.title.trim();
+    final repeats = {
+      heading.trim().toLowerCase(),
+      kindLabel(t.kind).toLowerCase(),
+      t.category.trim().toLowerCase(),
+    };
+    final showNote = note.isNotEmpty && !repeats.contains(note.toLowerCase());
+    final tone = transfer ? K.blue : categoryTone(t.category);
+    final icon = transfer ? Icons.swap_horiz_rounded : categoryIcon(t.category);
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final stack = MediaQuery.sizeOf(context).width < 330 * textScale;
+    final secondary = K.small.copyWith(color: K.muted);
+
+    final after = balanceAfter;
+    final right = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: stack
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
+      children: [
+        MoneyLabel(
+          app.showBalance ? signedAmount(t) : '₹ ••••',
+          style: K.bodyStrong.copyWith(
+            fontSize: 16,
+            color: recordAmountColor(t),
+            fontFeatures: _figures,
+          ),
+        ),
+        if (after != null && app.showBalance) ...[
+          const SizedBox(height: 2),
+          Text(
+            money(after, showPaise: true),
+            style: secondary.copyWith(fontFeatures: _figures),
+          ),
+        ],
+      ],
+    );
+
+    return InkWell(
+      onTap: () => showTransactionDetails(context, t),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 72),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: BoxDecoration(
+          border: showDivider
+              ? Border(bottom: BorderSide(color: K.divider))
+              : null,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 40,
+              height: 40,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: tone.bg,
+                    child: Icon(icon, color: tone.fg, size: 20),
+                  ),
+                  if (t.status == RecordStatus.verified || review)
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Tooltip(
+                        message: review ? 'Needs review' : 'Confirmed',
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: review ? K.badgeAmber.fg : K.positive,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: K.surface, width: 2),
+                          ),
+                          padding: const EdgeInsets.all(1),
+                          child: Icon(
+                            review ? Icons.priority_high_rounded : Icons.check,
+                            size: 10,
+                            color: K.surface,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    heading,
+                    style: K.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    route.isEmpty ? date : '$route · $date',
+                    style: secondary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (showNote) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      '"$note"',
+                      style: secondary.copyWith(fontStyle: FontStyle.italic),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  if (shared || t.labels.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (shared) const RecordLabelChip('Shared'),
+                        for (final label in t.labels) RecordLabelChip(label),
+                      ],
+                    ),
+                  ],
+                  if (stack) ...[const SizedBox(height: 6), right],
+                ],
+              ),
+            ),
+            if (!stack) ...[
+              const SizedBox(width: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: right,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

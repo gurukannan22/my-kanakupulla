@@ -1,0 +1,722 @@
+import 'package:flutter/material.dart';
+
+import '../../../domain/account_credit.dart';
+import '../../../domain/ledger.dart';
+import '../../common/app_scope.dart';
+import '../../common/demo_footer.dart';
+import '../../common/empty_state.dart';
+import '../../common/k_card.dart';
+import '../../common/picker_field.dart';
+import '../../common/pill_choices.dart';
+import '../../common/record_presentation.dart';
+import '../../common/tx_row.dart';
+import '../../common/workspace_switch.dart';
+import '../../theme.dart';
+import '../add_sheet/add_sheet.dart';
+
+class TransactionsScreen extends StatefulWidget {
+  const TransactionsScreen({super.key, this.onAdd});
+  final VoidCallback? onAdd;
+  @override
+  State<TransactionsScreen> createState() => _TransactionsScreenState();
+}
+
+class _TransactionsScreenState extends State<TransactionsScreen> {
+  String _kind = 'All';
+  String _query = '';
+  final _search = TextEditingController();
+
+  String? account;
+  String? _label;
+  bool _oldestFirst = false;
+  DateTimeRange? range;
+  final selected = <String>{};
+  bool selecting = false;
+  bool _reviewOnly = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openFilters() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final app = AppScope.of(context);
+    final accounts = app.accounts;
+    final labels = _availableLabels(app.transactions);
+    var label = labels.contains(_label) ? _label : null;
+    var oldestFirst = _oldestFirst;
+    var accountFilter = accounts.any((a) => a.id == account) ? account : null;
+    var dates = range;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final presets = {
+      for (final period in AccountRecordRange.values)
+        if (period != AccountRecordRange.all)
+          period: DateTimeRange(start: period.startDate(today), end: today),
+    };
+    var review = _reviewOnly;
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setSheet) => SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Filters', style: K.h2),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Account'),
+                    initialValue: accountFilter ?? '',
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('All accounts'),
+                      ),
+                      for (final a in accounts)
+                        DropdownMenuItem(
+                          value: a.id,
+                          child: Text(
+                            a.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) =>
+                        setSheet(() => accountFilter = v == '' ? null : v),
+                  ),
+                  if (labels.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Label'),
+                      initialValue: label ?? '',
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text('All labels'),
+                        ),
+                        for (final entry in labels)
+                          DropdownMenuItem(
+                            value: entry,
+                            child: Text(entry, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (value) =>
+                          setSheet(() => label = value == '' ? null : value),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<bool>(
+                    isExpanded: true,
+                    initialValue: oldestFirst,
+                    decoration: const InputDecoration(
+                      labelText: 'Sort by date',
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: false,
+                        child: Text('Newest first'),
+                      ),
+                      DropdownMenuItem(
+                        value: true,
+                        child: Text('Oldest first'),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setSheet(() => oldestFirst = value ?? false),
+                  ),
+                  const SizedBox(height: 14),
+                  Text('Date range', style: K.label),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('All'),
+                        selected: dates == null,
+                        onSelected: (_) => setSheet(() => dates = null),
+                      ),
+                      for (final entry in presets.entries)
+                        ChoiceChip(
+                          label: Text(entry.key.label),
+                          selected: dates == entry.value,
+                          onSelected: (_) =>
+                              setSheet(() => dates = entry.value),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  PickerField(
+                    label: 'Custom range',
+                    value: dates == null
+                        ? 'All dates'
+                        : '${dayMonth(dates!.start)} – ${dayMonth(dates!.end)}',
+                    clearTooltip: 'Clear dates',
+                    onClear: dates == null
+                        ? null
+                        : () => setSheet(() => dates = null),
+                    onOpen: () async {
+                      final r = await showDateRangePicker(
+                        context: context,
+                        firstDate: DateTime(1900),
+                        lastDate: DateTime(2200, 12, 31),
+                        initialDateRange: dates,
+                      );
+                      if (r != null && context.mounted) {
+                        setSheet(() => dates = r);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  KCard(
+                    padding: EdgeInsets.zero,
+                    child: SwitchListTile(
+                      value: review,
+                      onChanged: (v) => setSheet(() => review = v),
+                      title: Text('Needs review only', style: K.title),
+                      subtitle: Text(
+                        'Records detected automatically and not yet confirmed',
+                        style: K.small,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, review),
+                    child: const Text('Apply filters'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (result != null && mounted) {
+      setState(() {
+        _reviewOnly = result;
+        account = accountFilter;
+        range = dates;
+        _label = label;
+        _oldestFirst = oldestFirst;
+      });
+    }
+  }
+
+  List<String> _availableLabels(Iterable<LedgerTransaction> records) =>
+      records
+          .expand((t) => t.labels)
+          .where((label) => label.trim().isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final q = _query.trim().toLowerCase();
+    final filteredAccount = app.accounts
+        .where((a) => a.id == account)
+        .firstOrNull;
+    final transactions = app.transactions;
+    final activeLabel = transactions.any((t) => t.labels.contains(_label))
+        ? _label
+        : null;
+    final list = transactions.where((t) {
+      if (activeLabel != null && !t.labels.contains(activeLabel)) return false;
+      if (_kind != 'All' && recordTypeLabel(t) != _kind) return false;
+      if (_reviewOnly && t.status != RecordStatus.needsReview) return false;
+      if (filteredAccount != null &&
+          !t.postings.any((p) => p.accountId == filteredAccount.id)) {
+        return false;
+      }
+      final date = DateUtils.dateOnly(t.date.toLocal());
+      if (range != null &&
+          (date.isBefore(range!.start) || date.isAfter(range!.end))) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return t.title.toLowerCase().contains(q) ||
+          t.category.toLowerCase().contains(q) ||
+          t.labels.any((l) => l.toLowerCase().contains(q));
+    }).toList();
+    if (_oldestFirst) {
+      list.sort((a, b) => a.date.compareTo(b.date));
+    }
+    final today = DateUtils.dateOnly(DateTime.now());
+    final period = range == null
+        ? AccountRecordRange.all
+        : AccountRecordRange.values
+              .where(
+                (p) =>
+                    p != AccountRecordRange.all &&
+                    DateUtils.isSameDay(range!.start, p.startDate(today)) &&
+                    DateUtils.isSameDay(range!.end, today),
+              )
+              .firstOrNull;
+    final periodTitle = period == null
+        ? '${dayMonth(range!.start)} – ${dayMonth(range!.end)}'
+        : _periodName(period);
+    final total = list.fold<int>(0, (sum, t) => sum + recordSignedPaise(t));
+    final balances = balancesAfter(app.accounts, transactions);
+    final filterCount =
+        (_reviewOnly ? 1 : 0) +
+        (filteredAccount != null ? 1 : 0) +
+        (activeLabel != null ? 1 : 0) +
+        (_oldestFirst ? 1 : 0);
+    final picked = list.where((t) => selected.contains(t.id)).toList();
+    final figures = const [FontFeature.tabularFigures()];
+
+    final search = SizedBox(
+      height: 44,
+      child: TextField(
+        controller: _search,
+        onChanged: (v) => setState(() => _query = v),
+        style: K.body,
+        textAlignVertical: TextAlignVertical.center,
+        decoration: InputDecoration(
+          hintText: 'Search transactions',
+          isDense: true,
+          contentPadding: EdgeInsets.zero,
+          prefixIcon: Icon(Icons.search_rounded, size: 20, color: K.muted),
+          prefixIconConstraints: const BoxConstraints(minWidth: 40),
+          suffixIcon: _query.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear search',
+                  onPressed: () => setState(() {
+                    _search.clear();
+                    _query = '';
+                  }),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
+        ),
+      ),
+    );
+    final filters = TextButton.icon(
+      onPressed: _openFilters,
+      style: TextButton.styleFrom(
+        minimumSize: const Size(44, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        foregroundColor: filterCount > 0 ? K.text : K.muted,
+      ),
+      icon: Icon(
+        Icons.tune_rounded,
+        size: 18,
+        color: filterCount > 0 ? K.positive : K.muted,
+      ),
+      label: Text(filterCount > 0 ? 'Filters · $filterCount' : 'Filters'),
+    );
+    final select = IconButton(
+      tooltip: selecting ? 'Cancel selection' : 'Select records',
+      isSelected: selecting,
+      onPressed: list.isEmpty && !selecting
+          ? null
+          : () => setState(() {
+              selecting = !selecting;
+              selected.clear();
+            }),
+      icon: Icon(Icons.checklist_rounded, color: K.muted),
+      selectedIcon: Icon(Icons.checklist_rounded, color: K.text),
+    );
+
+    return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          sliver: SliverList.list(
+            children: [
+              const WorkspaceSwitch(),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 300 ||
+                      MediaQuery.textScalerOf(context).scale(14) > 19) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        search,
+                        Row(
+                          children: [
+                            Flexible(child: filters),
+                            const Spacer(),
+                            select,
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: search),
+                      const SizedBox(width: 4),
+                      filters,
+                      select,
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 4),
+              PillChoices(
+                options: const [
+                  'All',
+                  'Expense',
+                  'Income',
+                  'Transfer',
+                  'Adjustment',
+                ],
+                selected: _kind,
+                onSelected: (v) => setState(() => _kind = v),
+              ),
+              if (filteredAccount != null ||
+                  period == null ||
+                  _reviewOnly ||
+                  activeLabel != null ||
+                  _oldestFirst) ...[
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (filteredAccount != null)
+                      InputChip(
+                        label: Text(
+                          filteredAccount.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        deleteButtonTooltipMessage: 'Remove account filter',
+                        onDeleted: () => setState(() => account = null),
+                      ),
+                    if (period == null)
+                      InputChip(
+                        label: Text(periodTitle),
+                        deleteButtonTooltipMessage: 'Remove date filter',
+                        onDeleted: () => setState(() => range = null),
+                      ),
+                    if (activeLabel != null)
+                      InputChip(
+                        label: Text(
+                          activeLabel,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        deleteButtonTooltipMessage: 'Remove label filter',
+                        onDeleted: () => setState(() => _label = null),
+                      ),
+                    if (_oldestFirst)
+                      InputChip(
+                        label: const Text('Oldest first'),
+                        deleteButtonTooltipMessage: 'Restore newest first',
+                        onDeleted: () => setState(() => _oldestFirst = false),
+                      ),
+                    if (_reviewOnly)
+                      InputChip(
+                        label: const Text('Needs review'),
+                        deleteButtonTooltipMessage:
+                            'Remove needs review filter',
+                        onDeleted: () => setState(() => _reviewOnly = false),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 8),
+              if (list.isEmpty) ...[
+                if (app.transactions.isEmpty) ...[
+                  const EmptyState(
+                    title: 'No transactions yet',
+                    message:
+                        'Add an expense, income or transfer to get started.',
+                    icon: Icons.receipt_long_outlined,
+                  ),
+                  TextButton.icon(
+                    onPressed: widget.onAdd ?? () => showAddSheet(context),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Add a transaction'),
+                  ),
+                ] else ...[
+                  const EmptyState(
+                    title: 'No matching transactions',
+                    message: 'Try a different search or clear your filters.',
+                    icon: Icons.search_off_rounded,
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _search.clear();
+                      _query = '';
+                      _kind = 'All';
+                      _reviewOnly = false;
+                      account = null;
+                      range = null;
+                      _label = null;
+                      _oldestFirst = false;
+                    }),
+                    child: const Text('Clear search and filters'),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+        if (list.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              decoration: BoxDecoration(
+                color: K.canvas,
+                border: Border(bottom: BorderSide(color: K.divider)),
+              ),
+              padding: const EdgeInsets.fromLTRB(8, 2, 16, 2),
+              child: selecting
+                  ? Row(
+                      children: [
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${picked.length} selected',
+                            style: K.bodyStrong,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: picked.isEmpty
+                              ? null
+                              : () => _categorize(picked),
+                          child: Text('Categorize (${picked.length})'),
+                        ),
+                      ],
+                    )
+                  : Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: PopupMenuButton<AccountRecordRange?>(
+                                tooltip: 'Change period',
+                                onSelected: (p) => _pickPeriod(p, today),
+                                itemBuilder: (context) => [
+                                  for (final p in AccountRecordRange.values)
+                                    CheckedPopupMenuItem(
+                                      value: p,
+                                      checked: p == period,
+                                      child: Text(_periodName(p)),
+                                    ),
+                                  const PopupMenuDivider(),
+                                  const PopupMenuItem(
+                                    value: null,
+                                    child: Text('Custom range…'),
+                                  ),
+                                ],
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 44,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            periodTitle,
+                                            style: K.bodyStrong,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Icon(
+                                          Icons.expand_more_rounded,
+                                          size: 18,
+                                          color: K.muted,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Flexible(
+                              child: Text(
+                                '· ${list.length} record${list.length == 1 ? '' : 's'}',
+                                style: K.small.copyWith(color: K.muted),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Text(
+                            app.showBalance
+                                ? money(
+                                    total,
+                                    signed: total != 0,
+                                    showPaise: true,
+                                  )
+                                : '₹ ••••',
+                            textAlign: TextAlign.end,
+                            semanticsLabel: app.showBalance
+                                ? 'Net for $periodTitle: ${money(total, signed: total != 0, showPaise: true)}'
+                                : 'Net hidden',
+                            style: K.bodyStrong.copyWith(
+                              fontSize: 16,
+                              color: total > 0 ? K.positive : K.text,
+                              fontFeatures: figures,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        SliverList.builder(
+          itemCount: list.length,
+          itemBuilder: (context, i) {
+            final record = list[i];
+            return Material(
+              color: K.surface,
+              child: selecting
+                  ? CheckboxListTile(
+                      title: Text(recordHeading(record), style: K.title),
+                      subtitle: Text(
+                        record.title,
+                        style: K.small.copyWith(color: K.muted),
+                      ),
+                      secondary: Text(
+                        app.showBalance ? signedAmount(record) : '₹ ••••',
+                        style: K.bodyStrong.copyWith(
+                          color: recordAmountColor(record),
+                          fontFeatures: figures,
+                        ),
+                      ),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: selected.contains(record.id),
+                      onChanged: (checked) => setState(() {
+                        if (checked == true) {
+                          selected.add(record.id);
+                        } else {
+                          selected.remove(record.id);
+                        }
+                      }),
+                    )
+                  : TxRow(
+                      record,
+                      showDivider: i < list.length - 1,
+                      balanceAfter: balances[record.id],
+                    ),
+            );
+          },
+        ),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          fillOverscroll: false,
+          child: ColoredBox(
+            color: list.isEmpty ? Colors.transparent : K.surface,
+            child: const Padding(
+              padding: EdgeInsets.fromLTRB(20, 28, 20, 92),
+              child: Align(alignment: Alignment.topLeft, child: DemoFooter()),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _periodName(AccountRecordRange p) => switch (p) {
+    AccountRecordRange.all => 'All time',
+    AccountRecordRange.week => 'Last 7 days',
+    AccountRecordRange.month => 'Last 30 days',
+    AccountRecordRange.quarter => 'Last 12 weeks',
+    AccountRecordRange.halfYear => 'Last 6 months',
+    AccountRecordRange.year => 'Last 1 year',
+  };
+
+  Future<void> _pickPeriod(AccountRecordRange? p, DateTime today) async {
+    if (p != null) {
+      setState(
+        () => range = p == AccountRecordRange.all
+            ? null
+            : DateTimeRange(start: p.startDate(today), end: today),
+      );
+      return;
+    }
+    final r = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200, 12, 31),
+      initialDateRange: range,
+    );
+    if (r != null && mounted) setState(() => range = r);
+  }
+
+  Future<void> _categorize(List<LedgerTransaction> records) async {
+    final app = AppScope.of(context);
+    var category = '';
+    String? categoryError;
+    final v = await showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setDialog) => AlertDialog(
+          title: const Text('Assign category'),
+          scrollable: true,
+          content: TextField(
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Category',
+              errorText: categoryError,
+            ),
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (s) {
+              category = s.trim();
+              if (categoryError != null) {
+                setDialog(() => categoryError = null);
+              }
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (category.isEmpty) {
+                  setDialog(() => categoryError = 'Enter a category');
+                  return;
+                }
+                Navigator.pop(c, category);
+              },
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (v == null || !mounted) return;
+    for (final t in records) {
+      app.revise(t, t.revised(category: v));
+    }
+    setState(() {
+      selected.clear();
+      selecting = false;
+    });
+  }
+}
+
+/// One row of compact kind filters that scrolls sideways when it runs out of
+/// room. Each pill is 32px tall inside a 44px touch target.

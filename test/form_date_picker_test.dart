@@ -1,7 +1,7 @@
-import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
-import 'package:finance_app/ui/date_fields.dart';
-import 'package:finance_app/ui/screens/create_forms.dart';
+import 'package:finance_app/ui/common/calendar_date_field.dart';
+import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

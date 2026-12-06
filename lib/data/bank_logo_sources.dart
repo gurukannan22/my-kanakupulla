@@ -68,3 +68,7 @@ const bankLogoMonogramOnly = <String>{
   'nainital-bank',
   'rbl-bank',
 };
+
+const tamilNaduGramaBankSlug = 'tamil-nadu-grama-bank';
+const tamilNaduGramaBankLogo =
+    'https://tngb.bank.in/public/img/logo/tngb_new_logo.svg';

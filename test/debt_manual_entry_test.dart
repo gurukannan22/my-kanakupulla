@@ -1,7 +1,7 @@
 import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/main.dart';
-import 'package:finance_app/ui/screens/debts.dart';
+import 'package:finance_app/ui/screens/debt_form/debt_form_page.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

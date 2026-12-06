@@ -1,13 +1,13 @@
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
 import 'package:finance_app/domain/planner.dart';
-import 'package:finance_app/ui/screens/more.dart';
-import 'package:finance_app/ui/screens/account_detail.dart';
-import 'package:finance_app/ui/screens/create_forms.dart';
+import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
+import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
+import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

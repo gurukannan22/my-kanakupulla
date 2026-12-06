@@ -2,6 +2,8 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-06: Simplified the logo downloader and dropped a timing-dependent widget test (`bank_logo_cache.dart`, `bank_logo_test.dart`).
+- 2026-12-06: Switched logos to pinned jsDelivr SVGs, kept the device cache, and used monograms for nine incompatible SVGs (`bank_logo_sources.dart`, `bank_logo_cache.dart`, `bank_logo.dart`, `docs/bank-logos.md`). Pinned assets rendered locally. Live CDN fetch remains unverified.
 - 2026-12-06: Shortened the shared guide and added rolling history (`AGENTS.md`, `docs/change-log.md`).
 - 2026-12-06: Separated Dart workflows, Flutter UI, storage/device/cloud adapters and startup wiring (`lib/`, `android/`, `docs/architecture.md`). Verified 251 Flutter tests and five Android SMS parser tests.
 - 2026-12-06: Added `AGENTS.md` and pointed `CLAUDE.md` at it.

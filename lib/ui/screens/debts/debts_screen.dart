@@ -1,0 +1,183 @@
+import 'package:flutter/material.dart';
+
+import '../../../domain/debt.dart';
+import '../../common/adaptive_pair.dart';
+import '../../common/app_scope.dart';
+import '../../common/confirm_removal.dart';
+import '../../common/k_card.dart';
+import '../../common/money_label.dart';
+import '../../theme.dart';
+import '../debt_record_step/debt_record_step.dart';
+import '../debt_records/debt_records_page.dart';
+import 'repay_debt_dialog.dart';
+
+part 'debt_list.dart';
+part 'dial_pill.dart';
+
+class DebtsScreen extends StatefulWidget {
+  const DebtsScreen({super.key});
+
+  @override
+  State<DebtsScreen> createState() => _DebtsScreenState();
+}
+
+class _DebtsScreenState extends State<DebtsScreen> {
+  bool _menuOpen = false;
+  bool _searching = false;
+  String _query = '';
+
+  Future<void> _start(DebtKind kind) async {
+    setState(() => _menuOpen = false);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => DebtRecordStep(kind: kind),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    bool matches(Debt d) =>
+        _query.isEmpty ||
+        d.person.toLowerCase().contains(_query) ||
+        d.note.toLowerCase().contains(_query);
+    final active = app.debts.where((d) => !d.isClosed && matches(d)).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final closed = app.debts.where((d) => d.isClosed && matches(d)).toList()
+      ..sort(
+        (a, b) => (b.closedDate ?? b.date).compareTo(a.closedDate ?? a.date),
+      );
+    Future<void> delete(Debt d) async {
+      if (await confirmRemoval(context) && context.mounted) {
+        app.deleteDebt(d);
+      }
+    }
+
+    return DefaultTabController(
+      length: 2,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Scaffold(
+            backgroundColor: K.canvas,
+            appBar: AppBar(
+              backgroundColor: K.appBar,
+              foregroundColor: K.text,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+              title: _searching
+                  ? TextField(
+                      autofocus: true,
+                      style: K.title,
+                      cursorColor: K.button,
+                      decoration: InputDecoration(
+                        hintText: 'Search by name or note',
+                        hintStyle: K.body.copyWith(color: K.faint),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                      ),
+                      onChanged: (v) =>
+                          setState(() => _query = v.trim().toLowerCase()),
+                    )
+                  : const Text('Debts'),
+              actions: [
+                IconButton(
+                  tooltip: _searching ? 'Close search' : 'Search debts',
+                  icon: Icon(_searching ? Icons.close : Icons.search),
+                  onPressed: () => setState(() {
+                    _searching = !_searching;
+                    _query = '';
+                  }),
+                ),
+              ],
+              bottom: TabBar(
+                indicatorColor: K.button,
+                labelColor: K.text,
+                unselectedLabelColor: K.muted,
+                dividerColor: K.divider,
+                tabs: [
+                  Tab(text: 'Active'),
+                  Tab(text: 'Closed'),
+                ],
+              ),
+            ),
+            body: TabBarView(
+              children: [
+                _DebtList(
+                  debts: active,
+                  emptyTitle: _query.isEmpty
+                      ? 'Track what you lent and borrowed'
+                      : 'No matching debts',
+                  emptyBody: _query.isEmpty
+                      ? 'Manage all your debts here. Tap the plus button to add the first one.'
+                      : 'Try another name or note.',
+                  onRepay: (d) => repayDebtDialog(context, app, d),
+                  onForgive: app.forgiveDebt,
+                  onDelete: delete,
+                  showBalance: app.showBalance,
+                ),
+                _DebtList(
+                  debts: closed,
+                  emptyTitle: 'No closed debts yet',
+                  emptyBody: 'Repaid or forgiven debts will appear here.',
+                  onRepay: null,
+                  onForgive: null,
+                  onDelete: delete,
+                  showBalance: app.showBalance,
+                ),
+              ],
+            ),
+          ),
+          if (_menuOpen)
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => setState(() => _menuOpen = false),
+                child: const ColoredBox(color: Color(0x99000000)),
+              ),
+            ),
+          Positioned(
+            right: 16,
+            bottom: 16 + MediaQuery.paddingOf(context).bottom,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (_menuOpen) ...[
+                  _DialPill(
+                    label: 'I Lent',
+                    icon: Icons.upload_rounded,
+                    onTap: () => _start(DebtKind.lent),
+                  ),
+                  const SizedBox(height: 14),
+                  _DialPill(
+                    label: 'I Borrowed',
+                    icon: Icons.download_rounded,
+                    onTap: () => _start(DebtKind.borrowed),
+                  ),
+                  const SizedBox(height: 18),
+                ],
+                FloatingActionButton(
+                  tooltip: _menuOpen ? 'Close menu' : 'Add a debt',
+                  backgroundColor: K.button,
+                  foregroundColor: Colors.white,
+                  shape: const CircleBorder(),
+                  onPressed: () => setState(() => _menuOpen = !_menuOpen),
+                  child: AnimatedRotation(
+                    turns: _menuOpen ? .125 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    child: const Icon(Icons.add, size: 28),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

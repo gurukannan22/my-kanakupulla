@@ -1,7 +1,7 @@
 import 'package:finance_app/main.dart';
 import 'package:finance_app/data/device_book_store.dart';
 import 'package:finance_app/data/platform_device_services.dart';
-import 'package:finance_app/ui/device_session.dart';
+import 'package:finance_app/ui/device_session/device_session.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -24,11 +26,15 @@ class BankLogoCache implements BankLogoSource {
   static const retryMissingAfter = Duration(days: 7);
 
   static String? urlFor(String slug) {
+    if (slug == tamilNaduGramaBankSlug) return tamilNaduGramaBankLogo;
     final code = bankLogoCodes[slug];
     if (code == null || bankLogoMonogramOnly.contains(slug)) return null;
     return 'https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351'
         '/assets/logos/$code/symbol.svg';
   }
+
+  @override
+  bool hasLogo(String slug) => urlFor(slug) != null;
 
   final LogoStore _store;
   final Future<Uint8List?> Function(String slug) _fetch;
@@ -41,7 +47,7 @@ class BankLogoCache implements BankLogoSource {
 
   @override
   Future<Uint8List?> load(String slug) {
-    if (urlFor(slug) == null) return Future.value();
+    if (!hasLogo(slug)) return Future.value();
     final cached = _memory[slug];
     if (cached != null && _isFresh(cached)) return Future.value(cached.$1);
     return _pending[slug] ??= _load(slug).whenComplete(() {
@@ -54,51 +60,120 @@ class BankLogoCache implements BankLogoSource {
       DateTime.now().difference(cached.$2) < retryMissingAfter;
 
   Future<Uint8List?> _load(String slug) async {
+    (Uint8List?, DateTime)? cached;
     try {
-      final cached = await _store.read(slug);
-      if (cached != null && _isFresh(cached)) {
-        _memory[slug] = cached;
-        return cached.$1;
-      }
-      final bytes = await _fetch(slug);
-      final checked = DateTime.now();
-      await _store.write(slug, bytes, checked);
-      _memory[slug] = (bytes, checked);
-      return bytes;
+      cached = await _store.read(slug);
     } catch (_) {
-      return null; // A failed fetch or store operation can be retried.
+      // The cache may be unavailable on a fresh installation.
     }
+    if (cached != null && _isFresh(cached)) {
+      _memory[slug] = cached;
+      return cached.$1;
+    }
+
+    final Uint8List? bytes;
+    try {
+      bytes = await _fetch(slug);
+    } catch (_) {
+      return null; // Retry transient failures next time.
+    }
+
+    final checked = DateTime.now();
+    _memory[slug] = (bytes, checked);
+    try {
+      await _store.write(slug, bytes, checked);
+    } catch (_) {
+      // Keep the in-memory copy when SQLite cannot save it.
+    }
+    return bytes;
   }
 
   /// Null when the SVG is missing or unusable. Network failures are retryable.
   static Future<Uint8List?> _download(String slug) async {
     final url = urlFor(slug);
     if (url == null) return null;
+    final isBankBanner = slug == tamilNaduGramaBankSlug;
+    // The official SVG embeds its full header as a raster image.
+    final downloadLimit = isBankBanner ? 1536 * 1024 : maxBytes;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final request = await client.getUrl(Uri.parse(url));
       final response = await request.close().timeout(
         const Duration(seconds: 15),
       );
+      if (response.statusCode == 429 || response.statusCode >= 500) {
+        throw HttpException('Logo source temporarily unavailable');
+      }
       final type = response.headers.contentType?.mimeType;
       if (response.statusCode != 200 ||
           type != 'image/svg+xml' ||
-          response.contentLength > maxBytes) {
+          response.contentLength > downloadLimit) {
         return null;
       }
       final builder = BytesBuilder(copy: false);
       await for (final chunk in response) {
         builder.add(chunk);
-        if (builder.length > maxBytes) return null;
+        if (builder.length > downloadLimit) return null;
       }
-      return builder.isEmpty ? null : builder.takeBytes();
+      if (builder.isEmpty) return null;
+      final bytes = builder.takeBytes();
+      return isBankBanner ? await extractGramaBankEmblem(bytes) : bytes;
     } finally {
       client.close(force: true);
     }
   }
 }
 
-/// Where SVG bytes live on the device; null bytes record "no logo".
+/// The bank's header has a square emblem area at (12, 6) in its 300×68 SVG.
+@visibleForTesting
+Future<Uint8List?> extractGramaBankEmblem(Uint8List bytes) async {
+  final svg = utf8.decode(bytes);
+  final raster = RegExp(r'data:image/jpeg;base64,([A-Za-z0-9+/=]+)')
+      .firstMatch(svg)
+      ?.group(1);
+  final expectedHeader = RegExp(r'''viewBox\s*=\s*["']0 0 300 68["']''');
+  if (raster == null || !expectedHeader.hasMatch(svg)) return null;
+
+  final codec = await ui.instantiateImageCodec(
+    base64Decode(raster),
+    targetWidth: 900,
+  );
+  try {
+    final image = (await codec.getNextFrame()).image;
+    try {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawImageRect(
+        image,
+        ui.Rect.fromLTWH(
+          image.width * .04,
+          image.height * 6 / 68,
+          image.width * .16,
+          image.height * 48 / 68,
+        ),
+        const ui.Rect.fromLTWH(0, 0, 96, 96),
+        ui.Paint()..filterQuality = ui.FilterQuality.high,
+      );
+      final picture = recorder.endRecording();
+      try {
+        final emblem = await picture.toImage(96, 96);
+        try {
+          final png = await emblem.toByteData(format: ui.ImageByteFormat.png);
+          return png?.buffer.asUint8List();
+        } finally {
+          emblem.dispose();
+        }
+      } finally {
+        picture.dispose();
+      }
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    codec.dispose();
+  }
+}
+
+/// Where logo bytes live on the device; null bytes record "no logo".
 abstract interface class LogoStore {
   Future<(Uint8List?, DateTime)?> read(String slug);
   Future<void> write(String slug, Uint8List? bytes, DateTime checkedAt);

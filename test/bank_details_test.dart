@@ -1,14 +1,22 @@
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/data/bank_logo_cache.dart';
+import 'package:finance_app/data/bank_logo_sources.dart';
+import 'package:finance_app/domain/account_credit.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/bank_logo.dart';
+import 'package:finance_app/ui/common/device_scope.dart';
+import 'package:finance_app/ui/finance_app/finance_app.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/bank_details.dart';
 import 'package:finance_app/domain/ledger.dart';
-import 'package:finance_app/ui/screens/account_detail.dart';
-import 'package:finance_app/ui/screens/create_forms.dart';
+import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
+import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'bank_logo_test.dart' show MemoryStore, svgBytes;
 
 const details = BankDetails(
   bankName: 'HDFC Bank',
@@ -29,9 +37,12 @@ Future<void> tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Widget host(AppController app, Widget home) => AppScope(
-  controller: app,
-  child: MaterialApp(theme: buildTheme(), home: home),
+Widget host(AppController app, Widget home) => DeviceScope(
+  bankLogos: BankLogoCache.test(MemoryStore(), (_) async => null),
+  child: AppScope(
+    controller: app,
+    child: MaterialApp(theme: buildTheme(), home: home),
+  ),
 );
 
 void main() {
@@ -101,6 +112,119 @@ void main() {
     expect(saved.bankDetails?.bankName, 'HDFC Bank');
     expect(saved.bankDetails?.accountType, 'Savings');
     expect(saved.bankDetails?.ifsc, 'HDFC0001234');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('picker offers monograms for banks without usable logos', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    await tester.pumpWidget(host(app, const AddAccountScreen()));
+    await tester.pumpAndSettle();
+
+    await tap(tester, find.byKey(const ValueKey('bank-picker')));
+    final search = find.widgetWithText(TextField, 'Search banks');
+    for (final (query, bank, initials) in [
+      ('Indusind', 'IndusInd Bank', 'IIB'),
+      ('Citi Union', 'City Union Bank', 'CUB'),
+    ]) {
+      await tester.enterText(search, query);
+      await tester.pumpAndSettle();
+      final row = find.widgetWithText(ListTile, bank);
+      expect(
+        find.descendant(of: row, matching: find.text(initials)),
+        findsOneWidget,
+      );
+    }
+    await tap(tester, find.text('City Union Bank'));
+    expect(
+      find.widgetWithText(TextFormField, 'City Union Bank'),
+      findsOneWidget,
+    );
+
+    await tap(tester, find.byKey(const ValueKey('bank-picker')));
+    await tester.enterText(search, 'Tamilnadu');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Tamil Nadu Grama Bank'));
+    expect(
+      find.widgetWithText(TextFormField, 'Tamil Nadu Grama Bank'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Home grid uses logos and monograms for identified banks', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    app.addAccount(
+      const LedgerAccount(
+        id: 'salary',
+        ownerId: 'me',
+        name: 'Salary account',
+        kind: AccountKind.asset,
+        bankDetails: details,
+      ),
+    );
+    app.addAccount(
+      const LedgerAccount(
+        id: 'tn',
+        ownerId: 'me',
+        name: 'Tamilnadu Grama Bank',
+        kind: AccountKind.asset,
+      ),
+    );
+    app.addAccount(
+      const LedgerAccount(
+        id: 'card',
+        ownerId: 'me',
+        name: 'Amazon Pay',
+        kind: AccountKind.liability,
+        cardDetails: CardDetails(providerBank: 'ICICI Bank'),
+      ),
+    );
+    app.addAccount(
+      const LedgerAccount(
+        id: 'indusind',
+        ownerId: 'me',
+        name: 'Savings',
+        kind: AccountKind.asset,
+        bankDetails: BankDetails(bankName: 'IndusInd Bank'),
+      ),
+    );
+    app.addAccount(
+      const LedgerAccount(
+        id: 'city-union',
+        ownerId: 'me',
+        name: 'City Union Bank',
+        kind: AccountKind.asset,
+      ),
+    );
+    final logos = BankLogoCache.test(MemoryStore(), (_) async => svgBytes);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(FinanceApp(controller: app, bankLogos: logos));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widgetList<BankLogo>(find.byType(BankLogo))
+          .map((logo) => logo.bank),
+      unorderedEquals([
+        'HDFC Bank',
+        'Tamilnadu Grama Bank',
+        'ICICI Bank',
+        'IndusInd Bank',
+        'City Union Bank',
+      ]),
+    );
+    expect(find.text('IIB'), findsOneWidget);
+    expect(find.text('CUB'), findsOneWidget);
+    expect(logos.peek(tamilNaduGramaBankSlug), svgBytes);
+    expect(find.text('Cash'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

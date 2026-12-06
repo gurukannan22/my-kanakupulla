@@ -1,0 +1,108 @@
+part of 'bank_fields.dart';
+
+final _allBanks = {for (final group in indianBanks.values) ...group};
+
+/// Starts the value [showBankPicker] returns when the owner wants to type a
+/// bank's name; any search text follows it.
+const otherBank = '\u0000other';
+
+Future<String?> showBankPicker(BuildContext context, {String? selected}) =>
+    showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _BankPicker(selected: selected),
+    );
+
+class _BankPicker extends StatefulWidget {
+  const _BankPicker({this.selected});
+  final String? selected;
+  @override
+  State<_BankPicker> createState() => _BankPickerState();
+}
+
+class _BankPickerState extends State<_BankPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = bankSlug(_query).replaceAll('-', '');
+    final groups = [
+      for (final MapEntry(key: group, value: banks) in indianBanks.entries)
+        (
+          group,
+          [
+            for (final bank in banks)
+              if (bankSlug(bank).replaceAll('-', '').contains(q)) bank,
+          ],
+        ),
+    ].where((group) => group.$2.isNotEmpty);
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.85,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              autofocus: false,
+              decoration: const InputDecoration(
+                hintText: 'Search banks',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom + 16,
+              ),
+              children: [
+                for (final (group, banks) in groups) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Text(
+                      group,
+                      style: K.small.copyWith(
+                        color: K.muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  for (final bank in banks)
+                    ListTile(
+                      leading: BankLogo(bank, size: 36),
+                      title: Text(bank),
+                      trailing: bank == widget.selected
+                          ? Icon(Icons.check, color: K.positive)
+                          : null,
+                      onTap: () => Navigator.pop(context, bank),
+                    ),
+                ],
+                if (groups.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'No bank matches "${_query.trim()}".',
+                      style: K.body.copyWith(color: K.muted),
+                    ),
+                  ),
+                const Divider(height: 24),
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Other bank'),
+                  subtitle: Text(
+                    _query.trim().isEmpty
+                        ? 'Type your bank’s name'
+                        : 'Use "${_query.trim()}"',
+                  ),
+                  onTap: () => Navigator.pop(context, '$otherBank$_query'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

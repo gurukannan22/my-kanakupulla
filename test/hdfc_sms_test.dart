@@ -1,11 +1,11 @@
-import 'package:finance_app/ui/device_scope.dart';
+import 'package:finance_app/ui/common/device_scope.dart';
 import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/app_scope.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/sms_review.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
-import 'package:finance_app/ui/screens/import_review.dart';
+import 'package:finance_app/ui/screens/import_review/import_review.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
