@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart' as x;
+import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/data/backup.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/application/personal_sync_policy.dart';
@@ -34,6 +35,63 @@ void main() {
     expect(app.transactions.length, 2);
     expect(app.items.single.date, DateTime(2028, 3, 31));
   });
+  PlannerItem staleBillWithJanuaryPayment(AppController app) {
+    final due = DateTime(2028, 1, 31);
+    final bill = PlannerItem(
+      id: 'rent',
+      workspace: 'me',
+      type: PlanType.bill,
+      title: 'Rent',
+      amount: 10000,
+      account: 'cash',
+      date: due,
+      interval: 1,
+      autoPost: true,
+    );
+    app.saveItem(bill);
+    expect(app.recordPlan(bill), isTrue);
+    // Simulate a restored snapshot with its ledger ahead of the schedule.
+    app.saveItem(bill);
+    return bill;
+  }
+
+  test('automatic bills resume catch-up past an already-posted occurrence', () {
+    final original = decodeBook(null, 'A');
+    addTearDown(original.dispose);
+    staleBillWithJanuaryPayment(original);
+    final app = decodeBook(encodeBook(original), 'A');
+    addTearDown(app.dispose);
+    final checkedOn = DateTime(2028, 3, 1);
+    final before = app.durableRevision;
+
+    app.recordDueBills(checkedOn);
+
+    expect(
+      app.transactions.map((t) => t.date),
+      unorderedEquals([DateTime(2028, 1, 31), DateTime(2028, 2, 29)]),
+    );
+    expect(app.items.single.date, DateTime(2028, 3, 31));
+    expect(app.durableRevision, before + 1);
+
+    app.recordDueBills(checkedOn);
+    expect(app.transactions.length, 2);
+    expect(app.durableRevision, before + 1);
+  });
+
+  test('manual bill recovery saves the schedule without another payment', () {
+    final app = decodeBook(null, 'A');
+    addTearDown(app.dispose);
+    final bill = staleBillWithJanuaryPayment(app);
+    final before = app.durableRevision;
+
+    expect(app.recordPlan(bill), isFalse);
+    expect(app.durableRevision, before + 1);
+    final restored = decodeBook(encodeBook(app), 'A');
+    addTearDown(restored.dispose);
+    expect(restored.transactions.length, 1);
+    expect(restored.items.single.date, DateTime(2028, 2, 29));
+  });
+
   test(
     'scheduled card transfers survive restore and never count as spending',
     () {

@@ -1,5 +1,7 @@
 part of 'app_controller.dart';
 
+enum _PlanRecordResult { unchanged, recovered, recorded }
+
 mixin _PlanningWorkflow on _BookState {
   void saveItem(PlannerItem item) {
     _storeItem(item);
@@ -132,7 +134,8 @@ mixin _PlanningWorkflow on _BookState {
             current.date!.isBefore(tomorrow) &&
             steps < 120) {
           steps++;
-          if (!_recordPlanInSpace(current, space)) break;
+          final result = _recordPlanInSpace(current, space);
+          if (result == _PlanRecordResult.unchanged) break;
           changed = true;
           current = _items.firstWhere(
             (i) => i.workspace == space && i.id == current.id,
@@ -145,23 +148,23 @@ mixin _PlanningWorkflow on _BookState {
   }
 
   bool recordPlan(PlannerItem item) {
-    final recorded = _recordPlanInSpace(item, workspace);
-    if (recorded) _notifyDurable();
-    return recorded;
+    final result = _recordPlanInSpace(item, workspace);
+    if (result != _PlanRecordResult.unchanged) _notifyDurable();
+    return result == _PlanRecordResult.recorded;
   }
 
-  bool _recordPlanInSpace(PlannerItem item, String space) {
+  _PlanRecordResult _recordPlanInSpace(PlannerItem item, String space) {
     final current = _items
         .where((i) => i.workspace == space && i.id == item.id)
         .firstOrNull;
     if (!identical(current, item) || item.done || item.amount <= 0) {
-      return false;
+      return _PlanRecordResult.unchanged;
     }
     final spaceAccounts = activeAccountsFor(space);
     final account = spaceAccounts
         .where((a) => a.id == item.account)
         .firstOrNull;
-    if (account == null) return false;
+    if (account == null) return _PlanRecordResult.unchanged;
     final destination = item.isTransfer
         ? spaceAccounts
               .where((a) => a.id == item.destinationAccount)
@@ -171,11 +174,13 @@ mixin _PlanningWorkflow on _BookState {
         (space != 'me' ||
             destination == null ||
             destination.id == account.id)) {
-      return false;
+      return _PlanRecordResult.unchanged;
     }
     final bill = item.type == PlanType.bill;
-    if (!bill && item.type != PlanType.template) return false;
-    if (bill && item.date == null) return false;
+    if (!bill && item.type != PlanType.template) {
+      return _PlanRecordResult.unchanged;
+    }
+    if (bill && item.date == null) return _PlanRecordResult.unchanged;
     final date = bill ? item.date! : DateTime.now();
     final id = bill
         ? 'bill-${item.id}-${date.toIso8601String()}'
@@ -185,8 +190,11 @@ mixin _PlanningWorkflow on _BookState {
         final next = item.advance();
         _items.removeWhere((i) => i.workspace == space && i.id == item.id);
         _items.add(next);
+        // A restored schedule can lag the ledger. Advance it without reposting
+        // the existing payment, and let catch-up continue with later dates.
+        return _PlanRecordResult.recovered;
       }
-      return false;
+      return _PlanRecordResult.unchanged;
     }
     final record = LedgerTransaction(
       id: id,
@@ -223,6 +231,6 @@ mixin _PlanningWorkflow on _BookState {
       _items.removeWhere((i) => i.workspace == space && i.id == item.id);
       _items.add(next);
     }
-    return true;
+    return _PlanRecordResult.recorded;
   }
 }
