@@ -2,6 +2,8 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-06: Fixed recurring bills stalling after an already-posted payment; catch-up resumes without duplicates and saves the updated schedule (`lib/application/planning_workflow.dart`, `test/personal_book_test.dart`). Not deployed.
+- 2026-12-06: Removed the unused bank-logo PNGs and bucket migration. Bank logos now use the pinned CDN and device cache (`docs/bank-logos.md`).
 - 2026-12-06: Simplified the logo downloader and dropped a timing-dependent widget test (`bank_logo_cache.dart`, `bank_logo_test.dart`).
 - 2026-12-06: Switched logos to pinned jsDelivr SVGs, kept the device cache, and used monograms for nine incompatible SVGs (`bank_logo_sources.dart`, `bank_logo_cache.dart`, `bank_logo.dart`, `docs/bank-logos.md`). Pinned assets rendered locally. Live CDN fetch remains unverified.
 - 2026-12-06: Shortened the shared guide and added rolling history (`AGENTS.md`, `docs/change-log.md`).

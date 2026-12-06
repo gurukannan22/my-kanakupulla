@@ -147,6 +147,13 @@ class LedgerTransaction {
       .where((p) => p.amountPaise > 0)
       .fold<int>(0, (sum, p) => sum + p.amountPaise);
 
+  /// Only the interest portion of a deposit payout is income.
+  int get depositPayoutInterestPaise => kind == TransactionKind.transfer
+      ? -postings
+            .where((p) => p.accountId == 'income')
+            .fold<int>(0, (sum, p) => sum + p.amountPaise)
+      : 0;
+
   /// My portion of a shared expense, rounded to the paisa.
   int get mySharePaise => split == null
       ? amountPaise
@@ -314,6 +321,7 @@ MonthSummary summarize(Iterable<LedgerTransaction> tx, DateTime month) {
   for (final t in entries) {
     if (t.date.year != month.year || t.date.month != month.month) continue;
     if (t.kind == TransactionKind.income) income += t.amountPaise;
+    income += t.depositPayoutInterestPaise;
     expense += shares[t] ?? 0;
   }
   return MonthSummary(income, expense);

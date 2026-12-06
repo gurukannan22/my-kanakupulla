@@ -1,0 +1,110 @@
+import 'package:flutter/material.dart';
+
+import '../../../domain/ledger.dart';
+import '../../../domain/planner.dart';
+import '../../common/amount_dialog.dart';
+import '../../common/app_scope.dart';
+import '../../common/device_scope.dart';
+import 'planned_transfer_dialog.dart';
+
+class RecordPlannedPaymentButton extends StatelessWidget {
+  const RecordPlannedPaymentButton({super.key, required this.item});
+  final PlannerItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final device = DeviceScope.maybeOf(context)?.services;
+    final confirm = app.needsPlanConfirmation(item);
+    final transfer = item.isTransfer;
+    final label = transfer
+        ? (confirm ? 'Confirm transfer' : 'Record transfer')
+        : item.type == PlanType.bill
+        ? 'Record payment'
+        : 'Use template';
+    return TextButton(
+      onPressed: () async {
+        LedgerTransaction? match, otherSide;
+        DateTime? paidOn;
+        int? paidAmount;
+        var separately = false;
+        if (confirm) {
+          if (item.payment.variableAmount) {
+            paidAmount = await amountDialog(
+              context,
+              'Actual amount paid',
+              initial: app.showBalance && item.amount > 0 ? item.amount : null,
+            );
+            if (paidAmount == null || !context.mounted) return;
+          }
+          final choice = await showDialog<PlannedTransferChoice>(
+            context: context,
+            builder: (_) => PlannedTransferDialog(
+              matches: app.plannedTransferMatches(item, paidAmount: paidAmount),
+              showAmounts: app.showBalance,
+              transfer: transfer,
+            ),
+          );
+          if (choice == null || !context.mounted) return;
+          match = choice.match;
+          separately = match == null;
+          if (separately) {
+            final today = DateUtils.dateOnly(DateTime.now());
+            final due = DateUtils.dateOnly(item.date!);
+            paidOn = await showDatePicker(
+              context: context,
+              helpText: transfer ? 'Transfer date' : 'Payment date',
+              initialDate: due.isAfter(today) ? today : due,
+              firstDate: due.isBefore(DateTime(1900)) ? due : DateTime(1900),
+              lastDate: today,
+            );
+            if (paidOn == null || !context.mounted) return;
+          } else if (transfer) {
+            final options = app.plannedTransferOtherSide(
+              item,
+              match,
+              paidAmount: paidAmount,
+            );
+            if (options.isNotEmpty) {
+              final other = await showDialog<PlannedTransferChoice>(
+                context: context,
+                builder: (_) => PlannedTransferDialog(
+                  matches: options,
+                  showAmounts: app.showBalance,
+                  otherSide: true,
+                ),
+              );
+              if (other == null || !context.mounted) return;
+              otherSide = other.match;
+            }
+          }
+        }
+        final ok = app.recordPlan(
+          item,
+          match: match,
+          otherSide: otherSide,
+          paidOn: paidOn,
+          paidAmount: paidAmount,
+          recordSeparately: separately,
+        );
+        if (ok && item.type == PlanType.bill) {
+          device?.cancelReminder(item).catchError((_) {});
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ok
+                  ? (match != null
+                        ? 'Payment matched'
+                        : transfer
+                        ? 'Transfer recorded'
+                        : 'Expense recorded')
+                  : 'Check the payment date, amount and accounts.',
+            ),
+          ),
+        );
+      },
+      child: Text(label),
+    );
+  }
+}

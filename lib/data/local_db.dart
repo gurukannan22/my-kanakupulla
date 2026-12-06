@@ -12,6 +12,7 @@ import '../domain/debt.dart';
 import '../domain/ledger.dart';
 import '../domain/money.dart';
 import '../domain/planner.dart';
+import '../domain/planned_payment.dart';
 import 'in_memory_ledger.dart';
 
 /// Normalized on-device SQLite database for a user's personal book.
@@ -38,7 +39,7 @@ class LocalDatabase {
     );
     final db = await openDatabase(
       dbPath,
-      version: 8,
+      version: 9,
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
@@ -79,6 +80,11 @@ class LocalDatabase {
         }
         if (oldVersion < 8) {
           await db.execute('ALTER TABLE accounts ADD COLUMN bank_details TEXT');
+        }
+        if (oldVersion < 9) {
+          await db.execute(
+            'ALTER TABLE planner_items ADD COLUMN payment_details TEXT',
+          );
         }
       },
       onConfigure: (db) async {
@@ -133,7 +139,7 @@ class LocalDatabase {
           'anchor_day INTEGER NOT NULL, done INTEGER NOT NULL, '
           'auto_post INTEGER NOT NULL, basis INTEGER NOT NULL, '
           'attachment TEXT, record_id TEXT, cycle_start TEXT, '
-          "destination_account TEXT NOT NULL DEFAULT '')",
+          "destination_account TEXT NOT NULL DEFAULT '', payment_details TEXT)",
         );
         await db.execute(
           'CREATE TABLE debts ('
@@ -312,6 +318,7 @@ class LocalDatabase {
     }
 
     app.hydrateFromDb(
+      savingsPlanning: _decodeSavingsPlanning(meta['savings_planning']),
       visible: meta['visible'] != 'false',
       theme: meta['theme'],
       lock: meta['lock'] == 'true',
@@ -342,6 +349,9 @@ class LocalDatabase {
             note: i['note'] as String,
             account: i['account'] as String,
             destinationAccount: i['destination_account'] as String,
+            payment: PlannedPayment.fromJson(
+              _decodeSavingsPlanning(i['payment_details'] as String?),
+            ),
             interval: (i['interval'] as num).toInt(),
             anchorDay: (i['anchor_day'] as num).toInt(),
             done: (i['done'] as num).toInt() == 1,
@@ -395,6 +405,7 @@ class LocalDatabase {
       {'key': 'lock', 'value': app.lockEnabled.toString()},
       {'key': 'autoSms', 'value': app.autoSms.toString()},
       {'key': 'profile_name', 'value': app.profileName},
+      {'key': 'savings_planning', 'value': jsonEncode(app.savingsPlanning)},
       {
         'key': 'hidden',
         'value': jsonEncode(app.hiddenSections.toList()..sort()),
@@ -484,6 +495,9 @@ class LocalDatabase {
           'note': i.note,
           'account': i.account,
           'destination_account': i.destinationAccount,
+          'payment_details': i.payment.isDefault
+              ? null
+              : jsonEncode(i.payment.toJson()),
           'interval': i.interval,
           'anchor_day': i.anchorDay,
           'done': i.done ? 1 : 0,
@@ -589,4 +603,13 @@ class LocalDatabase {
   }
 
   Future<void> close() => _db.close();
+}
+
+Object? _decodeSavingsPlanning(String? raw) {
+  if (raw == null) return null;
+  try {
+    return jsonDecode(raw);
+  } on FormatException {
+    return null;
+  }
 }

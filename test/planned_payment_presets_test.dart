@@ -1,0 +1,245 @@
+import 'package:finance_app/data/local_book.dart';
+import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/planned_payment.dart';
+import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
+import 'package:finance_app/ui/theme.dart';
+import 'package:flutter/material.dart' hide Visibility;
+import 'package:flutter_test/flutter_test.dart';
+
+final jan31 = DateTime(2025, 1, 31);
+const advance = LedgerAccount(
+  id: 'jeweller',
+  name: 'Jeweller account',
+  kind: AccountKind.asset,
+  ownerId: 'me',
+  icon: 'jewellery',
+);
+
+void main() {
+  setUp(() => kUseGoogleFonts = false);
+
+  test(
+    '28-day recurrences and finite schedules survive backup and restore',
+    () {
+      final book = decodeBook(null, 'Fixture');
+      addTearDown(book.dispose);
+      book.saveItem(
+        PlannerItem(
+          id: 'mobile',
+          workspace: 'me',
+          type: PlanType.bill,
+          title: 'Mobile recharge',
+          account: 'cash',
+          amount: 29900,
+          date: jan31,
+          payment: PlannedPayment(
+            preset: PaymentPreset.mobile,
+            everyDays: 28,
+            paymentsLeft: 3,
+            endDate: DateTime(2025, 3, 1),
+          ),
+        ),
+      );
+      expect(book.recordPlan(book.items.single), isTrue);
+      expect(book.items.single.date, DateTime(2025, 2, 28));
+      expect(book.items.single.payment.paymentsLeft, 2);
+      final restored = decodeBook(encodeBook(book), 'Fixture');
+      addTearDown(restored.dispose);
+      expect(restored.items.single.payment.everyDays, 28);
+      expect(restored.items.single.payment.preset, PaymentPreset.mobile);
+      expect(restored.recordPlan(restored.items.single), isTrue);
+      expect(restored.items.single.done, isTrue);
+      expect(restored.recordPlan(restored.items.single), isFalse);
+    },
+  );
+
+  test('a variable bill matches the actual Activity amount once', () {
+    final book = decodeBook(null, 'Fixture');
+    addTearDown(book.dispose);
+    final bill = PlannerItem(
+      id: 'power',
+      workspace: 'me',
+      type: PlanType.bill,
+      title: 'Electricity',
+      account: 'cash',
+      date: jan31,
+      interval: 1,
+      anchorDay: 31,
+      autoPost: true,
+      payment: const PlannedPayment(
+        preset: PaymentPreset.utilities,
+        variableAmount: true,
+      ),
+    );
+    book.saveItem(bill);
+    book.recordDueBills(jan31);
+    expect(book.transactions, isEmpty);
+    final charge = LedgerTransaction(
+      id: 'import-cash-electricity',
+      workspaceId: 'me',
+      title: 'Electricity',
+      date: jan31,
+      kind: TransactionKind.expense,
+      status: RecordStatus.verified,
+      postings: const [Posting('cash', -184500), Posting('expense', 184500)],
+    );
+    book.addTransaction(charge);
+    expect(book.plannedTransferMatches(bill, paidAmount: 184500), [charge]);
+    expect(book.recordPlan(bill, paidAmount: 184500), isFalse);
+    expect(book.recordPlan(bill, paidAmount: 184500, match: charge), isTrue);
+    expect(book.transactions.single.id, charge.id);
+    expect(book.items.single.date, DateTime(2025, 2, 28));
+    expect(book.items.single.amount, 0);
+    expect(summarize(book.transactions, jan31).expensePaise, 184500);
+    book.saveItem(bill);
+    expect(book.recordPlan(bill, paidAmount: 184500), isTrue);
+    expect(book.transactions, hasLength(1));
+    expect(book.items.single.date, DateTime(2025, 2, 28));
+  });
+
+  test('jewellery contributions are advances and redemption counts the purchase once', () {
+    final book = decodeBook(null, 'Fixture');
+    addTearDown(book.dispose);
+    book.addAccount(advance);
+    final cash = book.activeAccounts.firstWhere((a) => a.id == 'cash');
+    final plan = PlannerItem(
+      id: 'store',
+      workspace: 'me',
+      type: PlanType.bill,
+      title: 'Store savings',
+      account: 'cash',
+      destinationAccount: advance.id,
+      date: jan31,
+      amount: 500000,
+      interval: 1,
+      payment: const PlannedPayment(
+        preset: PaymentPreset.jewellery,
+        paymentsLeft: 1,
+      ),
+    );
+    book.saveItem(plan);
+    expect(book.recordPlan(plan), isTrue);
+    expect(book.items.single.done, isTrue);
+    expect(book.items.single.payment.paymentsLeft, 0);
+    expect(summarize(book.transactions, jan31).expensePaise, 0);
+    final paid = LedgerTransaction(
+      id: 'import-cash-topup',
+      workspaceId: 'me',
+      title: 'Jeweller payment',
+      date: jan31,
+      kind: TransactionKind.expense,
+      postings: const [Posting('cash', -80000), Posting('expense', 80000)],
+    );
+    book.addTransaction(paid);
+    expect(
+      book.redeemJewelleryAdvance(advance, date: jan31, applied: 500001),
+      isFalse,
+    );
+    expect(book.jewelleryTopUpMatches(cash, jan31, 80000), [paid]);
+    expect(
+      book.redeemJewelleryAdvance(
+        advance,
+        date: jan31,
+        applied: 450000,
+        topUp: 80000,
+        paidFrom: cash,
+      ),
+      isFalse,
+    );
+    expect(
+      book.redeemJewelleryAdvance(
+        advance,
+        date: jan31,
+        applied: 450000,
+        topUp: 80000,
+        paidFrom: cash,
+        match: paid,
+      ),
+      isTrue,
+    );
+    expect(book.transactions, hasLength(3));
+    expect(accountBalance(advance, book.transactions), 50000);
+    expect(accountBalance(cash, book.transactions), -580000);
+    expect(summarize(book.transactions, jan31).expensePaise, 530000);
+  });
+
+  test('credit card EMI settles liability without counting spending twice', () {
+    final book = decodeBook(null, 'Fixture');
+    addTearDown(book.dispose);
+    book.addAccount(
+      const LedgerAccount(
+        id: 'card',
+        name: 'Card',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'card',
+        openingPaise: -300000,
+      ),
+    );
+    final plan = PlannerItem(
+      id: 'emi',
+      workspace: 'me',
+      type: PlanType.bill,
+      title: 'Phone EMI',
+      account: 'cash',
+      destinationAccount: 'card',
+      date: jan31,
+      amount: 100000,
+      interval: 1,
+      payment: const PlannedPayment(
+        preset: PaymentPreset.creditCardEmi,
+        paymentsLeft: 3,
+      ),
+    );
+    book.saveItem(plan);
+    expect(book.recordPlan(plan), isTrue);
+    expect(book.transactions.single.kind, TransactionKind.transfer);
+    expect(summarize(book.transactions, jan31).expensePaise, 0);
+    expect(book.items.single.payment.paymentsLeft, 2);
+  });
+
+  testWidgets('a mobile recharge preset saves a 28-day schedule', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final book = decodeBook(null, 'Fixture');
+    addTearDown(book.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        controller: book,
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const PlanEditor(PlanType.bill),
+        ),
+      ),
+    );
+    final vertical = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<PaymentPreset>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mobile recharge').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Amount (₹)'),
+      '299',
+    );
+    final repeat = find.byKey(const ValueKey('bill-interval'));
+    await tester.scrollUntilVisible(repeat, 160, scrollable: vertical.first);
+    await tester.tap(repeat);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Every N days').last);
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, 'Save');
+    await tester.scrollUntilVisible(save, 170, scrollable: vertical.first);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(book.items.single.payment.preset, PaymentPreset.mobile);
+    expect(book.items.single.payment.everyDays, 28);
+    expect(book.items.single.amount, 29900);
+    expect(tester.takeException(), isNull);
+  });
+}

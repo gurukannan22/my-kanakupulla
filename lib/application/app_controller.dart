@@ -5,6 +5,8 @@ import '../domain/couple_link.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
 import '../domain/planner.dart';
+import '../domain/planned_payment.dart';
+import '../domain/savings_planning.dart';
 import '../domain/statement_line.dart';
 import 'local_pairing.dart';
 import 'statement_identity.dart';
@@ -12,6 +14,7 @@ import 'statement_identity.dart';
 part 'import_review.dart';
 part 'debt_workflow.dart';
 part 'planning_workflow.dart';
+part 'savings_workflow.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 
@@ -22,7 +25,7 @@ String? _repaymentDebtId(LedgerTransaction record) =>
 /// App-wide state: the personal ledger, the opt-in couple link and which
 /// space is in view. 'together' is only reachable while linked.
 class AppController extends _BookState
-    with _ImportReview, _DebtWorkflow, _PlanningWorkflow {
+    with _ImportReview, _DebtWorkflow, _SavingsWorkflow, _PlanningWorkflow {
   AppController({
     required super.repo,
     super.pairing,
@@ -90,6 +93,12 @@ abstract class _BookState {
   }
 
   final Map<String, String> matchedImports = {};
+  SavingsPlanning _savings = SavingsPlanning();
+  Map<String, Object> get savingsPlanning => _savings.toJson();
+  void loadSavingsPlanning(Object? raw) {
+    _savings = SavingsPlanning.fromJson(raw);
+  }
+
   bool autoSms = false;
   List<StatementLine> smsCandidates = [];
   bool lockEnabled = false;
@@ -121,11 +130,13 @@ abstract class _BookState {
     required Map<String, String> loadedMatched,
     required Iterable<Map<String, dynamic>> loadedHistory,
     String? theme,
+    Object? savingsPlanning,
   }) {
     showBalance = visible;
     if (theme != null) appearance = AppController.normalizeAppearance(theme);
     lockEnabled = lock;
     autoSms = smsEnabled;
+    loadSavingsPlanning(savingsPlanning);
     hiddenSections = {...hidden};
     _budgets
       ..clear()
@@ -149,6 +160,7 @@ abstract class _BookState {
       throw StateError('Personal book required');
     }
     _repo = restored._repo;
+    _savings = SavingsPlanning.fromJson(restored.savingsPlanning);
     matchedImports
       ..clear()
       ..addAll(restored.matchedImports);
@@ -278,6 +290,11 @@ abstract class _BookState {
     );
     if (replacement == null) {
       matchedImports.removeWhere((k, id) => id == old.id);
+      if (old.workspaceId == 'me') {
+        _savings.fundingByTransfer.remove(old.id);
+        _savings.goalByPurchase.remove(old.id);
+        _savings.paymentOccurrences.remove(old.id);
+      }
     }
     _repo.removeTransaction(old.workspaceId, old.id);
     if (replacement != null) _repo.addTransaction(replacement);
@@ -414,29 +431,35 @@ abstract class _BookState {
   }
 
   void contribute(Goal goal, int amount) {
-    if (!goal.active || amount <= 0 || !allGoals.contains(goal)) return;
-    final saved = goal.savedPaise + amount;
+    final current = _editableGoal(goal);
+    if (current == null || !goal.active || amount <= 0) return;
+    final saved = current.savedPaise + amount;
     _repo.updateGoal(
-      goal.withProgress(
+      current.withProgress(
         saved: saved,
-        reachedDate: saved >= goal.targetPaise ? DateTime.now() : null,
+        reachedDate: saved >= current.targetPaise ? DateTime.now() : null,
       ),
     );
     _notifyDurable();
   }
 
+  List<Goal> _goalsFor(String space);
+  Goal? _editableGoal(Goal requested);
+
   void setGoalPaused(Goal goal, bool paused) {
-    if (goal.completed || goal.paused == paused || !allGoals.contains(goal)) {
+    final current = _editableGoal(goal);
+    if (current == null || goal.completed || goal.paused == paused) {
       return;
     }
-    _repo.updateGoal(goal.withProgress(paused: paused));
+    _repo.updateGoal(current.withProgress(paused: paused));
     _notifyDurable();
   }
 
   void markGoalReached(Goal goal) {
-    if (goal.completed || !allGoals.contains(goal)) return;
+    final current = _editableGoal(goal);
+    if (current == null || goal.completed) return;
     _repo.updateGoal(
-      goal.withProgress(paused: false, reachedDate: DateTime.now()),
+      current.withProgress(paused: false, reachedDate: DateTime.now()),
     );
     _notifyDurable();
   }
@@ -454,11 +477,11 @@ abstract class _BookState {
       .where((a) => a.isFinancialAccount && !a.archived)
       .toList();
   List<LedgerAccount> get activeAccounts => activeAccountsFor(workspace);
-  List<Goal> get goals => _repo.goalsFor(workspace);
+  List<Goal> get goals => _goalsFor(workspace);
 
   /// Personal goals, plus shared goals while linked.
   List<Goal> get allGoals => [
-    ..._repo.goalsFor('me'),
+    ..._goalsFor('me'),
     if (linked) ..._repo.goalsFor('together'),
   ];
 
@@ -507,9 +530,18 @@ abstract class _BookState {
     _notifyDurable();
   }
 
-  void addAccount(LedgerAccount a) {
+  void addAccount(LedgerAccount a, {DateTime? maturity}) {
     if (a.visibility == Visibility.shared && !linked) return;
     _repo.addAccount(a);
+    if (maturity != null &&
+        a.visibility == Visibility.private &&
+        a.kind == AccountKind.asset) {
+      _savings.maturityByAccount[a.id] = DateTime(
+        maturity.year,
+        maturity.month,
+        maturity.day,
+      );
+    }
     _notifyDurable();
   }
 

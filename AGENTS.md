@@ -14,7 +14,7 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 | --- | --- |
 | Amounts, postings, cards, bank details, budgets, debts and planning rules | `lib/domain/`; keep it independent of other layers and Flutter |
 | Ledger writes, debt, planning and import reconciliation | `lib/application/app_controller.dart` and its workflow files; route writes through `AppController` |
-| Identity, saves and local upgrades | `lib/application/book_session.dart`, `lib/data/device_book_store.dart`, `local_db.dart` (per-owner SQLite v8), `local_book.dart` (legacy format) |
+| Identity, saves and local upgrades | `lib/application/book_session.dart`, `lib/data/device_book_store.dart`, `local_db.dart` (per-owner SQLite v9), `local_book.dart` (legacy format) |
 | Screens, navigation, theme | `lib/ui/screens/<screen>/` for routes and their widgets, `lib/ui/common/` for shared widgets and scopes, `lib/ui/shell/` for navigation, and `lib/ui/theme.dart` for theme tokens. Read through `LedgerReader` and use application interfaces for services |
 | Device plugins, SMS, PDF, logos | `lib/data/platform_device_services.dart`, `sms_review.dart`, `statements.dart`, `bank_logo_cache.dart` and `bank_logo_sources.dart`; native SMS and PDF channels under `android/app/src/main/kotlin/` |
 | Google auth, cloud book and Together | `lib/data/supabase_*.dart`; wire adapters in `lib/bootstrap/bootstrap.dart`; schema and RLS in `supabase/migrations/` |
@@ -31,7 +31,7 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 
 ## Open items
 
-- Hosted Supabase pending as of 2026-12-06. Apply the one-time budget and bank details migrations (`20261205120000`, `20261205130000`) in order.
+- Hosted Supabase pending as of 2026-12-06. Apply the one-time budget, bank details, savings planning and planned payment migrations (`20261205120000`, `20261205130000`, `20261206140000`, `20261206150000`) in order.
 - Bank logos use pinned jsDelivr SVGs and the official Tamil Nadu Grama Bank emblem. The picker lists the full bank catalog, and the picker and Home use initials when a logo is unavailable.
 - `supabase/patches/settlement_write_boundary.sql` awaits promotion to a migration.
 - Upstream logo permission is pending. Physical Android and live Supabase verification are open.
@@ -42,8 +42,8 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 
 ## Recent changes
 
+- 2026-12-06: Added payment presets, repeat-by-day and finite schedules, variable amounts, Activity matching, and jewellery advance redemption (`planned_payment.dart`, `planning_workflow.dart`, `lib/ui/screens/`, `planned_payment_presets_test.dart`). Analysis, the bundle build and 270 Flutter tests passed. Android and hosted Supabase verification are pending.
+- 2026-12-06: Linked confirmed planned transfers to personal goals, added contribution and purchase history, and separated deposit maturity from payout (`savings_workflow.dart`, `planning_workflow.dart`, `lib/ui/screens/`, `test/savings_planning_test.dart`). Analysis, the bundle build and 265 Flutter tests passed. Gradle blocked Android verification. Hosted savings sync migration and verification are pending.
 - 2026-12-06: Restored IndusInd Bank, City Union Bank and other banks without usable logos to the picker. Home also shows initials for identified banks without logos (`bank_picker.dart`, `bank_logo.dart`, `wallet_accounts_grid.dart`, `bank_details_test.dart`). Analysis, the bundle build and 260 Flutter tests passed. Android device verification is pending.
 - 2026-12-06: Split Flutter routes into screen folders, moved reusable widgets and scopes into `lib/ui/common/`, and updated app and test imports (`lib/ui/`, `lib/bootstrap/`, `test/`, `docs/architecture.md`).
 - 2026-12-06: Kept newer queued edits from being dropped when an earlier book write fails (`lib/application/book_session.dart`, `test/book_session_test.dart`). No device or cloud changes.
-- 2026-12-06: Fixed recurring bills stalling after an already-posted payment; catch-up resumes without duplicates and saves the updated schedule (`lib/application/planning_workflow.dart`, `test/personal_book_test.dart`). Not deployed.
-- 2026-12-06: Removed the unused bank-logo PNGs and bucket migration. Bank logos now use the pinned CDN and device cache (`docs/bank-logos.md`).

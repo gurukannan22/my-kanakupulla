@@ -9,7 +9,13 @@ class _UpcomingBillsCard extends StatelessWidget {
     final app = AppScope.of(context);
     final upcoming =
         app.items
-            .where((i) => i.type == PlanType.bill && !i.done && i.date != null)
+            .where(
+              (i) =>
+                  i.type == PlanType.bill &&
+                  !i.done &&
+                  i.date != null &&
+                  !app.planPastMaturity(i),
+            )
             .toList()
           ..sort((a, b) => a.date!.compareTo(b.date!));
     if (upcoming.isEmpty) return const SizedBox.shrink();
@@ -53,7 +59,11 @@ class _UpcomingBillsCard extends StatelessWidget {
                         children: [
                           Text(b.title, style: K.title),
                           Text(
-                            b.note.isEmpty ? 'Scheduled bill' : b.note,
+                            b.isTransfer
+                                ? 'Scheduled transfer'
+                                : b.note.isEmpty
+                                ? 'Scheduled bill'
+                                : b.note,
                             style: K.small,
                           ),
                         ],
@@ -65,7 +75,13 @@ class _UpcomingBillsCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           MoneyLabel(
-                            app.showBalance ? '-${money(b.amount)}' : '₹ ••••',
+                            !app.showBalance
+                                ? '₹ ••••'
+                                : b.payment.variableAmount
+                                ? (b.amount > 0
+                                      ? 'Est. ${money(b.amount)}'
+                                      : 'Amount due')
+                                : '-${money(b.amount)}',
                             style: K.amount.copyWith(color: K.destructive),
                           ),
                           Text(

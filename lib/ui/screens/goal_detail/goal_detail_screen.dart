@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/ledger.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/app_scope.dart';
 import '../../common/detail_row.dart';
 import '../../common/k_card.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
+import '../account_detail/account_detail_screen.dart';
+import '../record_editor/transaction_details.dart';
+import 'goal_purchases.dart';
 
 class GoalDetailScreen extends StatelessWidget {
   const GoalDetailScreen({
@@ -33,6 +37,23 @@ class GoalDetailScreen extends StatelessWidget {
     final weekly = goal.weeklyTargetPaise(DateTime.now());
     final dates = MaterialLocalizations.of(context);
     final percent = '${(goal.progress * 100).floor()}%';
+    final contributions = app.goalContributions(goal);
+    final accounts = workspace == 'me'
+        ? app.ledger.accountsFor('me')
+        : const <LedgerAccount>[];
+    final linkedPlans = app
+        .itemsFor(workspace)
+        .where((item) => app.goalForPlan(item) == goal.id);
+    final fundingAccountIds = {
+      for (final contribution in contributions) contribution.link.toAccountId,
+      for (final plan in linkedPlans) plan.destinationAccount,
+    };
+    final fundingAccounts = accounts.where(
+      (a) => fundingAccountIds.contains(a.id),
+    );
+    String nameFor(String id) =>
+        accounts.where((a) => a.id == id).firstOrNull?.name ??
+        'Account unavailable';
     return SubPage(
       title: goal.title,
       eyebrow: goal.completed
@@ -96,6 +117,49 @@ class GoalDetailScreen extends StatelessWidget {
             ],
           ),
         ),
+        if (fundingAccounts.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text('Funding accounts', style: K.bodyStrong),
+          for (final account in fundingAccounts)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(account.name),
+              subtitle: Text(switch (app.depositPayout(account)) {
+                final payout? =>
+                  'Payout received in ${nameFor(payout.postings.firstWhere((p) => p.amountPaise > 0).accountId)}',
+                null when app.isMatured(account) => 'Awaiting deposit payout',
+                null when app.accountMaturity(account) != null =>
+                  'Matures ${dates.formatMediumDate(app.accountMaturity(account)!)}',
+                _ => 'Linked to this goal',
+              }),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => AccountDetailScreen(
+                    accountId: account.id,
+                    workspaceId: workspace,
+                  ),
+                ),
+              ),
+            ),
+        ],
+        if (contributions.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text('Contribution history', style: K.bodyStrong),
+          for (final entry in contributions)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(entry.transfer.title),
+              subtitle: Text(
+                '${dates.formatMediumDate(entry.transfer.date)} · ${nameFor(entry.link.toAccountId)}',
+              ),
+              trailing: app.showBalance
+                  ? Text(money(entry.transfer.amountPaise, showPaise: true))
+                  : null,
+              onTap: () => showTransactionDetails(context, entry.transfer),
+            ),
+        ],
+        if (goal.completed && workspace == 'me') GoalPurchases(goal: goal),
         if (!goal.completed) ...[
           const SizedBox(height: 16),
           if (goal.active)

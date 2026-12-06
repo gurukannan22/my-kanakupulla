@@ -98,6 +98,49 @@ flowchart TD
 | Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV export stay available; personal backup and sync controls are hidden | Verify on Android and decide the storage and security model before retiring device persistence |
 | MCP | A no-hosting-cost [local companion is available on a separate development branch](https://github.com/gurukannan22/my-kanakupulla/blob/dot/local-mcp/docs/mcp.md) | Not on `main`. It does not provide live phone access, Together access, or automatic SMS capture |
 
+### Plan bills, purchases and savings
+
+Open **More → Planned payments → Add payment** and choose a preset. The same
+list shows rent, subscriptions, purchases and savings transfers as they come due.
+
+- **SIP, RD, FD and digital gold** send a planned transfer to an account you
+  track. Use a one-time FD transfer for each new deposit, and link a savings
+  transfer to a personal goal when it is part of that goal.
+- **Mobile recharge, OTT, gym, rent, utilities and insurance** record expenses.
+  Use **Every N days** for recharges that repeat on a fixed day count. Enable
+  **Amount can change** for bills you confirm with the actual amount.
+- **Furniture, electronics and instalments** support one-off purchases and
+  finite schedules. Use **Credit card EMI** to pay down a card balance after
+  recording the original purchase.
+- **Refundable deposit** moves money to a tracked deposit account. Record its
+  return as a transfer back to the account that receives it.
+- **Jewellery savings plan** moves each instalment to a **Jewellery advance**
+  account. On Account Detail, apply all or part of that balance to the actual
+  purchase and enter any extra amount paid.
+
+When recording a personal payment, you can select an existing Activity entry
+for the matching amount near the due date. A reminder applies to the selected
+due date and can be set again after a repeating payment advances.
+
+### Fund a goal through a deposit
+
+1. Add a personal Bank or Investment account for the RD and select its maturity
+   date. You can also set the date on Account Detail.
+2. In **Planned payments**, choose the **Recurring deposit (RD)** preset, choose
+   its repeat schedule, and select **Link to goal**. Confirm each transfer or
+   match the relevant entries already in Activity.
+3. Open **Goals → Reached** after the target is met to see the date reached,
+   contribution history, and funding accounts. An already-recorded purchase
+   can also be linked from the goal.
+4. Open **Accounts → Matured** to see the deposit and its payout status. On
+   receipt, record the actual amount or match an existing Activity credit.
+   Only the amount above the deposit's ledger balance counts as interest
+   income. The payout leaves goal progress unchanged.
+
+Goal links track allocations in the app. They do not initiate bank payments
+or restrict how money can be spent. Payouts below the recorded deposit balance
+and rollovers need manual reconciliation.
+
 ### Correct an account balance
 
 Open an account from **Home** or **More → Accounts** and tap the pencil next to

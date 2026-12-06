@@ -10,7 +10,9 @@ class _WalletAccountsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final accounts = app.activeAccounts;
+    final accounts = app.activeAccounts
+        .where((a) => !app.isMatured(a))
+        .toList();
     final transactions = app.transactions;
     final workspaceId = app.workspace;
     String? bankFor(LedgerAccount account) {

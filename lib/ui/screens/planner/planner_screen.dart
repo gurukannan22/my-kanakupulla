@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/ledger.dart';
+import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/app_scope.dart';
@@ -10,6 +11,7 @@ import '../../common/k_card.dart';
 import '../../common/sub_page.dart';
 import '../plan_editor/plan_editor.dart';
 import 'plan_presentation.dart';
+import 'record_planned_payment_button.dart';
 
 class PlannerScreen extends StatelessWidget {
   const PlannerScreen(this.type, {super.key});
@@ -23,6 +25,11 @@ class PlannerScreen extends StatelessWidget {
         (a, b) =>
             (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999)),
       );
+    bool closed(PlannerItem item) => item.done || app.planPastMaturity(item);
+    final upcoming = items.where((i) => !closed(i));
+    final completed = items.where(closed);
+    final estimates = upcoming.where((i) => i.payment.variableAmount).length;
+    final total = upcoming.fold(0, (sum, i) => sum + i.amount);
     void edit([PlannerItem? item]) => Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => PlanEditor(type, existing: item)),
@@ -33,7 +40,9 @@ class PlannerScreen extends StatelessWidget {
       children: [
         if (type == PlanType.bill)
           Text(
-            'Outstanding next payments · ${planAmount(items.where((i) => !i.done).fold(0, (s, i) => s + i.amount))}',
+            app.showBalance
+                ? '${estimates == 0 ? 'Next payments' : 'Known and estimated amounts'} · ${planAmount(total)}'
+                : 'Next payments',
           ),
         if (items.isEmpty)
           EmptyState(
@@ -41,10 +50,15 @@ class PlannerScreen extends StatelessWidget {
             message:
                 'Add your first item in ${planLabels[type]!.toLowerCase()} to track it here.',
             icon: Icons.event_note_outlined,
-            actionLabel: 'Add entry',
+            actionLabel: type == PlanType.bill ? 'Add payment' : 'Add entry',
             onAction: () => edit(),
           ),
-        for (final item in items)
+        if (type == PlanType.bill && estimates > 0)
+          Text(
+            '$estimates payment${estimates == 1 ? '' : 's'} to confirm the amount for',
+          ),
+        for (final item
+            in type == PlanType.bill ? [...upcoming, ...completed] : items)
           KCard(
             padding: EdgeInsets.zero,
             child: Column(
@@ -65,13 +79,33 @@ class PlannerScreen extends StatelessWidget {
                       if (item.date != null)
                         '${type == PlanType.card ? 'Due ' : ''}${calendarDate(item.date!)}',
                       if (item.isTransfer) 'Transfer',
-                      if (item.amount != 0) planAmount(item.amount),
+                      if (item.payment.preset != PaymentPreset.custom &&
+                          item.title != item.payment.preset.label)
+                        item.payment.preset.label,
+                      if (item.payment.everyDays > 0)
+                        'Every ${item.payment.everyDays} days',
+                      if (!item.done)
+                        if (item.payment.paymentsLeft case final left?)
+                          '$left left',
+                      if (app.goalForPlan(item) case final goalId?)
+                        if (app.goals.where((g) => g.id == goalId).firstOrNull
+                            case final goal?)
+                          'Goal · ${goal.title}',
+                      if (type == PlanType.bill && item.payment.variableAmount)
+                        app.showBalance && item.amount > 0
+                            ? 'Est. ${planAmount(item.amount)}'
+                            : 'Amount to confirm'
+                      else if (item.amount != 0 &&
+                          (type != PlanType.bill || app.showBalance))
+                        planAmount(item.amount),
                       if (type == PlanType.investment)
                         'Gain / loss ${planAmount(item.amount - item.basis)}',
                       if (type == PlanType.loan)
                         'Principal ${planAmount(item.amount)} · Interest ${planAmount(item.basis)}',
                       if (item.note.isNotEmpty) item.note,
                       if (item.done) 'Completed',
+                      if (!item.done && app.planPastMaturity(item))
+                        'Deposit term ended',
                     ].join(' · '),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
@@ -79,6 +113,7 @@ class PlannerScreen extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                 ),
                 if (!item.done &&
+                    !app.planPastMaturity(item) &&
                     item.date != null &&
                     [
                       PlanType.bill,
@@ -282,34 +317,11 @@ class PlannerScreen extends StatelessWidget {
                     value: item.done,
                     onChanged: (_) => app.saveItem(item.advance()),
                   ),
-                if ((type == PlanType.bill && !item.done) ||
+                if ((type == PlanType.bill &&
+                        !item.done &&
+                        !app.planPastMaturity(item)) ||
                     type == PlanType.template)
-                  TextButton(
-                    onPressed: () {
-                      final ok = app.recordPlan(item);
-                      if (ok && type == PlanType.bill) {
-                        device?.cancelReminder(item).catchError((_) {});
-                      }
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            ok
-                                ? (item.isTransfer
-                                      ? 'Transfer recorded'
-                                      : 'Expense recorded')
-                                : 'Check the payment accounts',
-                          ),
-                        ),
-                      );
-                    },
-                    child: Text(
-                      item.isTransfer
-                          ? 'Record transfer'
-                          : type == PlanType.bill
-                          ? 'Record payment'
-                          : 'Use template',
-                    ),
-                  ),
+                  RecordPlannedPaymentButton(item: item),
               ],
             ),
           ),
@@ -317,7 +329,7 @@ class PlannerScreen extends StatelessWidget {
           FilledButton.icon(
             onPressed: () => edit(),
             icon: const Icon(Icons.add),
-            label: const Text('Add entry'),
+            label: Text(type == PlanType.bill ? 'Add payment' : 'Add entry'),
           ),
       ],
     );

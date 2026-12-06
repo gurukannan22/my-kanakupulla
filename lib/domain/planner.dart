@@ -1,3 +1,5 @@
+import 'planned_payment.dart';
+
 enum PlanType {
   bill,
   shopping,
@@ -29,6 +31,7 @@ class PlannerItem {
     this.recordId,
     this.cycleStart,
     this.basis = 0,
+    this.payment = const PlannedPayment(),
   });
   final String id, workspace, title, note, account, destinationAccount;
   bool get isTransfer => type == PlanType.bill && destinationAccount.isNotEmpty;
@@ -43,26 +46,40 @@ class PlannerItem {
   final bool done, autoPost;
   final String? attachment, recordId;
   final DateTime? cycleStart;
+  final PlannedPayment payment;
+  bool get repeats => interval > 0 || payment.everyDays > 0;
   PlannerItem advance() {
     final d = date;
-    final repeats = d != null && interval > 0;
+    final repeating = d != null && repeats;
     final effectiveAnchor = anchorDay == 0 && d != null ? d.day : anchorDay;
-    final next = repeats ? nextMonth(d, interval, effectiveAnchor) : d;
+    final next = !repeating
+        ? d
+        : payment.everyDays > 0
+        ? DateTime(d.year, d.month, d.day + payment.everyDays)
+        : nextMonth(d, interval, effectiveAnchor);
+    final remaining = payment.afterPayment();
+    final ends = remaining.endDate;
+    final exhausted =
+        remaining.paymentsLeft == 0 ||
+        (ends != null &&
+            next != null &&
+            paymentDay(next).isAfter(paymentDay(ends)));
     return PlannerItem(
       id: id,
       workspace: workspace,
       type: type,
       title: title,
       amount: amount,
-      date: next,
+      date: exhausted ? d : next,
       note: note,
       account: account,
       destinationAccount: destinationAccount,
       interval: interval,
-      anchorDay: repeats ? effectiveAnchor : anchorDay,
-      done: repeats ? false : !done,
+      anchorDay: repeating ? effectiveAnchor : anchorDay,
+      done: exhausted || (!repeating && !done),
       autoPost: autoPost,
       basis: basis,
+      payment: remaining,
       attachment: attachment,
       recordId: recordId,
       cycleStart: cycleStart,
@@ -87,6 +104,7 @@ class PlannerItem {
     'attachment': attachment,
     'recordId': recordId,
     'cycleStart': cycleStart?.toIso8601String(),
+    if (!payment.isDefault) 'payment': payment.toJson(),
   };
   factory PlannerItem.fromJson(Map<String, dynamic> j) => PlannerItem(
     id: (j['id'] ?? '').toString(),
@@ -109,6 +127,7 @@ class PlannerItem {
     attachment: j['attachment'] as String?,
     recordId: j['recordId'] as String?,
     cycleStart: DateTime.tryParse((j['cycleStart'] ?? '').toString()),
+    payment: PlannedPayment.fromJson(j['payment']),
   );
 }
 

@@ -8,6 +8,7 @@ IconData accountIcon(String key) => switch (key) {
   'card' => Icons.credit_card_rounded,
   'invest' => Icons.trending_up_rounded,
   'gold' => Icons.diamond_outlined,
+  'jewellery' => Icons.diamond_outlined,
   'loan' => Icons.request_quote_outlined,
   _ => Icons.account_balance_outlined,
 };

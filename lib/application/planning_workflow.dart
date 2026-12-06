@@ -2,8 +2,25 @@ part of 'app_controller.dart';
 
 enum _PlanRecordResult { unchanged, recovered, recorded }
 
-mixin _PlanningWorkflow on _BookState {
-  void saveItem(PlannerItem item) {
+mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
+  void saveItem(PlannerItem item, {String? goalId}) {
+    if (item.workspace != workspace) throw StateError('Workspace changed');
+    if (goalId != null) {
+      if (goalId.isNotEmpty &&
+          (!item.isTransfer ||
+              item.workspace != 'me' ||
+              item.autoPost ||
+              !_repo.goalsFor('me').any((g) => g.id == goalId))) {
+        throw StateError('Choose a personal goal and confirm each transfer.');
+      }
+      if (item.workspace == 'me') {
+        if (goalId.isEmpty) {
+          _savings.goalByPlan.remove(item.id);
+        } else {
+          _savings.goalByPlan[item.id] = goalId;
+        }
+      }
+    }
     _storeItem(item);
     _notifyDurable();
   }
@@ -16,6 +33,7 @@ mixin _PlanningWorkflow on _BookState {
 
   void removeItem(String id) {
     _items.removeWhere((i) => i.workspace == workspace && i.id == id);
+    if (workspace == 'me') _savings.goalByPlan.remove(id);
     _notifyDurable();
   }
 
@@ -123,7 +141,11 @@ mixin _PlanningWorkflow on _BookState {
       final due = _items
           .where(
             (i) =>
-                i.workspace == space && i.type == PlanType.bill && i.autoPost,
+                i.workspace == space &&
+                i.type == PlanType.bill &&
+                i.autoPost &&
+                goalForPlan(i) == null &&
+                !i.payment.variableAmount,
           )
           .toList();
       for (final initial in due) {
@@ -147,17 +169,144 @@ mixin _PlanningWorkflow on _BookState {
     if (changed) _notifyDurable();
   }
 
-  bool recordPlan(PlannerItem item) {
-    final result = _recordPlanInSpace(item, workspace);
-    if (result != _PlanRecordResult.unchanged) _notifyDurable();
-    return result == _PlanRecordResult.recorded;
+  static String _occurrenceId(PlannerItem item) =>
+      'bill-${item.id}-${item.date!.toIso8601String()}';
+
+  bool needsPlanConfirmation(PlannerItem item) =>
+      item.type == PlanType.bill &&
+      (goalForPlan(item) != null || !item.payment.isDefault);
+
+  List<LedgerTransaction> plannedTransferMatches(
+    PlannerItem item, {
+    int? paidAmount,
+  }) {
+    if (!needsPlanConfirmation(item) ||
+        item.date == null ||
+        item.workspace != 'me') {
+      return const [];
+    }
+    final amount = paidAmount ?? item.amount;
+    final date = item.date!;
+    final occurrence = _occurrenceId(item);
+    final due = DateTime.utc(date.year, date.month, date.day);
+    return _repo.transactionsFor(item.workspace).where((record) {
+      final day = DateTime.utc(
+        record.date.year,
+        record.date.month,
+        record.date.day,
+      );
+      if (record.id == occurrence ||
+          _savings.fundingByTransfer.containsKey(record.id) ||
+          _savings.paymentOccurrences.containsKey(record.id) ||
+          record.amountPaise != amount ||
+          day.difference(due).inDays.abs() > 7 ||
+          savingsDay(record.date).compareTo(savingsDay(DateTime.now())) > 0) {
+        return false;
+      }
+      if (!item.isTransfer) {
+        return record.kind == TransactionKind.expense &&
+            record.refundOf == null &&
+            record.postings.length == 2 &&
+            record.postings.any(
+              (p) => p.accountId == item.account && p.amountPaise == -amount,
+            );
+      }
+      return _isTransferBetween(
+            record,
+            item.account,
+            item.destinationAccount,
+          ) ||
+          (record.id.startsWith('import-${item.account}-') &&
+              record.kind == TransactionKind.expense &&
+              record.refundOf == null &&
+              record.split == null &&
+              refundable(record) == record.amountPaise &&
+              record.postings.length == 2 &&
+              record.postings.any(
+                (p) => p.accountId == item.account && p.amountPaise == -amount,
+              ) &&
+              record.postings.any(
+                (p) => p.accountId == 'expense' && p.amountPaise == amount,
+              )) ||
+          _isImportedGoalCredit(record, item, amount);
+    }).toList();
   }
 
-  _PlanRecordResult _recordPlanInSpace(PlannerItem item, String space) {
+  bool _isImportedGoalCredit(
+    LedgerTransaction record,
+    PlannerItem item,
+    int amount,
+  ) =>
+      record.id.startsWith('import-${item.destinationAccount}-') &&
+      record.kind == TransactionKind.income &&
+      record.postings.length == 2 &&
+      record.postings.any(
+        (p) =>
+            p.accountId == item.destinationAccount && p.amountPaise == amount,
+      ) &&
+      record.postings.any(
+        (p) => p.accountId == 'income' && p.amountPaise == -amount,
+      );
+
+  List<LedgerTransaction> plannedTransferOtherSide(
+    PlannerItem item,
+    LedgerTransaction match, {
+    int? paidAmount,
+  }) => plannedTransferMatches(item, paidAmount: paidAmount)
+      .where(
+        (record) =>
+            item.isTransfer &&
+            savingsDay(record.date) == savingsDay(match.date) &&
+            (_isImportedGoalCredit(match, item, paidAmount ?? item.amount)
+                ? record.kind == TransactionKind.expense
+                : _isImportedGoalCredit(
+                    record,
+                    item,
+                    paidAmount ?? item.amount,
+                  )),
+      )
+      .toList();
+
+  bool recordPlan(
+    PlannerItem item, {
+    LedgerTransaction? match,
+    LedgerTransaction? otherSide,
+    DateTime? paidOn,
+    int? paidAmount,
+    bool recordSeparately = false,
+  }) {
+    final result = _recordPlanInSpace(
+      item,
+      workspace,
+      match: match,
+      otherSide: otherSide,
+      paidOn: paidOn,
+      paidAmount: paidAmount,
+      recordSeparately: recordSeparately,
+    );
+    if (result != _PlanRecordResult.unchanged) _notifyDurable();
+    return result == _PlanRecordResult.recorded ||
+        (needsPlanConfirmation(item) && result == _PlanRecordResult.recovered);
+  }
+
+  _PlanRecordResult _recordPlanInSpace(
+    PlannerItem item,
+    String space, {
+    LedgerTransaction? match,
+    LedgerTransaction? otherSide,
+    DateTime? paidOn,
+    int? paidAmount,
+    bool recordSeparately = false,
+  }) {
     final current = _items
         .where((i) => i.workspace == space && i.id == item.id)
         .firstOrNull;
-    if (!identical(current, item) || item.done || item.amount <= 0) {
+    final amount = paidAmount ?? item.amount;
+    if (!identical(current, item) ||
+        item.done ||
+        item.payment.paymentsLeft == 0 ||
+        amount <= 0 ||
+        (paidAmount != null && !needsPlanConfirmation(item))) {
       return _PlanRecordResult.unchanged;
     }
     final spaceAccounts = activeAccountsFor(space);
@@ -176,31 +325,130 @@ mixin _PlanningWorkflow on _BookState {
             destination.id == account.id)) {
       return _PlanRecordResult.unchanged;
     }
+    if (item.payment.preset == PaymentPreset.jewellery &&
+        (destination?.icon != 'jewellery' ||
+            destination?.kind != AccountKind.asset ||
+            account.kind != AccountKind.asset)) {
+      return _PlanRecordResult.unchanged;
+    }
+    if (item.payment.preset == PaymentPreset.creditCardEmi &&
+        (account.kind != AccountKind.asset ||
+            destination?.kind != AccountKind.liability ||
+            destination?.icon != 'card')) {
+      return _PlanRecordResult.unchanged;
+    }
+    if (item.payment.preset.transfer &&
+        item.payment.preset != PaymentPreset.creditCardEmi &&
+        (account.kind != AccountKind.asset ||
+            destination?.kind != AccountKind.asset)) {
+      return _PlanRecordResult.unchanged;
+    }
     final bill = item.type == PlanType.bill;
     if (!bill && item.type != PlanType.template) {
       return _PlanRecordResult.unchanged;
     }
     if (bill && item.date == null) return _PlanRecordResult.unchanged;
     final date = bill ? item.date! : DateTime.now();
+    final actualDate = match?.date ?? paidOn ?? date;
+    final goalId = goalForPlan(item);
+    final confirmed = needsPlanConfirmation(item);
+    final occurrence = bill ? '${item.id}@${savingsDay(date)}' : '';
+    final paymentEnd = item.payment.endDate;
+    if ((confirmed &&
+            paymentDay(actualDate).isAfter(paymentDay(DateTime.now()))) ||
+        (paymentEnd != null &&
+            paymentDay(date).isAfter(paymentDay(paymentEnd)))) {
+      return _PlanRecordResult.unchanged;
+    }
+    final maturity = destination == null ? null : accountMaturity(destination);
+    if (maturity != null &&
+        (savingsDay(date).compareTo(savingsDay(maturity)) > 0 ||
+            savingsDay(actualDate).compareTo(savingsDay(maturity)) > 0)) {
+      return _PlanRecordResult.unchanged;
+    }
+    if (goalId != null &&
+        (account.kind != AccountKind.asset ||
+            destination?.kind != AccountKind.asset ||
+            !_repo.goalsFor(space).any((g) => g.id == goalId) ||
+            savingsDay(actualDate).compareTo(savingsDay(DateTime.now())) > 0)) {
+      return _PlanRecordResult.unchanged;
+    }
     final id = bill
-        ? 'bill-${item.id}-${date.toIso8601String()}'
+        ? _occurrenceId(item)
         : 'template-${DateTime.now().microsecondsSinceEpoch}';
-    if (_repo.transactionsFor(space).any((t) => t.id == id)) {
+    void advance() {
+      var next = item.advance();
+      if (maturity != null &&
+          savingsDay(next.date!).compareTo(savingsDay(maturity)) > 0) {
+        next = PlannerItem.fromJson({
+          ...next.toJson(),
+          'date': date.toIso8601String(),
+          'done': true,
+        });
+      }
+      _items.removeWhere((i) => i.workspace == space && i.id == item.id);
+      _items.add(next);
+    }
+
+    GoalFunding funding() => GoalFunding(
+      goalId: goalId!,
+      planId: item.id,
+      dueDay: savingsDay(date),
+      fromAccountId: account.id,
+      toAccountId: destination!.id,
+    );
+    final recovered = _repo
+        .transactionsFor(space)
+        .where((t) => t.id == id)
+        .firstOrNull;
+    if (recovered != null) {
       if (bill) {
-        final next = item.advance();
-        _items.removeWhere((i) => i.workspace == space && i.id == item.id);
-        _items.add(next);
+        if (goalId != null &&
+            _isTransferBetween(recovered, account.id, destination!.id)) {
+          _savings.fundingByTransfer.putIfAbsent(id, funding);
+        }
+        advance();
         // A restored schedule can lag the ledger. Advance it without reposting
         // the existing payment, and let catch-up continue with later dates.
         return _PlanRecordResult.recovered;
       }
       return _PlanRecordResult.unchanged;
     }
+    if (goalId != null &&
+        _savings.fundingByTransfer.values.any(
+          (link) => link.planId == item.id && link.dueDay == savingsDay(date),
+        )) {
+      advance();
+      return _PlanRecordResult.recovered;
+    }
+    if (confirmed &&
+        space == 'me' &&
+        _savings.paymentOccurrences.containsValue(occurrence)) {
+      advance();
+      return _PlanRecordResult.recovered;
+    }
+    final candidates = confirmed
+        ? plannedTransferMatches(item, paidAmount: amount)
+        : const <LedgerTransaction>[];
+    if (match != null
+        ? !candidates.contains(match)
+        : !recordSeparately && candidates.isNotEmpty) {
+      return _PlanRecordResult.unchanged;
+    }
+    if (otherSide != null &&
+        (match == null ||
+            !plannedTransferOtherSide(
+              item,
+              match,
+              paidAmount: amount,
+            ).contains(otherSide))) {
+      return _PlanRecordResult.unchanged;
+    }
     final record = LedgerTransaction(
-      id: id,
+      id: match?.id ?? id,
       workspaceId: space,
-      title: item.title,
-      date: date,
+      title: match?.title ?? item.title,
+      date: paidOn == null && match == null ? date : actualDate,
       kind: destination == null
           ? TransactionKind.expense
           : TransactionKind.transfer,
@@ -211,26 +459,147 @@ mixin _PlanningWorkflow on _BookState {
           ? account.name
           : '${account.name} → ${destination.name}',
       status: RecordStatus.verified,
+      labels: match?.labels ?? const [],
+      foreignAmount: match?.foreignAmount,
       postings: [
-        Posting(account.id, -item.amount),
-        Posting(destination?.id ?? 'expense', item.amount),
+        Posting(account.id, -amount),
+        Posting(destination?.id ?? 'expense', amount),
       ],
     );
-    _repo.addTransaction(record);
+    if (match == null ||
+        (item.isTransfer && match.kind != TransactionKind.transfer)) {
+      if (match != null) _repo.removeTransaction(space, match.id);
+      _repo.addTransaction(record);
+    }
+    if (otherSide != null) {
+      _repo.removeTransaction(space, otherSide.id);
+      matchedImports.updateAll(
+        (key, id) => id == otherSide.id ? record.id : id,
+      );
+      matchedImports[otherSide.id] = record.id;
+      audit(space, 'Matched transfer statement entry', otherSide);
+    }
+    if (goalId != null) _savings.fundingByTransfer[record.id] = funding();
+    if (confirmed && space == 'me') {
+      _savings.paymentOccurrences[record.id] = occurrence;
+    }
     audit(
       space,
-      destination != null
+      match != null
+          ? (item.isTransfer
+                ? 'Matched planned transfer'
+                : 'Matched planned payment')
+          : destination != null
           ? 'Transfer recorded'
           : bill
           ? 'Bill recorded'
           : 'Template used',
       record,
     );
-    if (bill) {
-      final next = item.advance();
-      _items.removeWhere((i) => i.workspace == space && i.id == item.id);
-      _items.add(next);
-    }
+    if (bill) advance();
     return _PlanRecordResult.recorded;
+  }
+
+  List<LedgerTransaction> jewelleryTopUpMatches(
+    LedgerAccount source,
+    DateTime date,
+    int amount,
+  ) => _repo
+      .transactionsFor('me')
+      .where(
+        (record) =>
+            record.kind == TransactionKind.expense &&
+            record.refundOf == null &&
+            record.split == null &&
+            record.postings.length == 2 &&
+            paymentDay(record.date) == paymentDay(date) &&
+            record.postings.any(
+              (p) => p.accountId == source.id && p.amountPaise == -amount,
+            ) &&
+            record.postings.any(
+              (p) => p.accountId == 'expense' && p.amountPaise == amount,
+            ) &&
+            !_savings.paymentOccurrences.containsKey(record.id),
+      )
+      .toList();
+
+  bool redeemJewelleryAdvance(
+    LedgerAccount advance, {
+    required int applied,
+    required DateTime date,
+    LedgerAccount? paidFrom,
+    int topUp = 0,
+    LedgerTransaction? match,
+    bool recordTopUpSeparately = false,
+  }) {
+    final accounts = activeAccountsFor('me');
+    if (workspace != 'me' ||
+        !accounts.contains(advance) ||
+        advance.icon != 'jewellery' ||
+        advance.kind != AccountKind.asset ||
+        applied <= 0 ||
+        topUp < 0 ||
+        paymentDay(date).isAfter(paymentDay(DateTime.now()))) {
+      return false;
+    }
+    if (topUp > 0 &&
+        (paidFrom == null ||
+            !accounts.contains(paidFrom) ||
+            paidFrom.id == advance.id ||
+            paidFrom.kind != AccountKind.asset ||
+            paidFrom.icon == 'jewellery')) {
+      return false;
+    }
+    final available = accountBalance(advance, transactions);
+    final balanceOnPurchase = accountBalance(
+      advance,
+      transactions.where((t) => !paymentDay(t.date).isAfter(paymentDay(date))),
+    );
+    if (applied > available || applied > balanceOnPurchase) return false;
+    final matches = topUp > 0
+        ? jewelleryTopUpMatches(paidFrom!, date, topUp)
+        : const <LedgerTransaction>[];
+    if (match != null
+        ? !matches.contains(match)
+        : !recordTopUpSeparately && matches.isNotEmpty) {
+      return false;
+    }
+    final purchase = LedgerTransaction(
+      id: 'jewellery-${DateTime.now().microsecondsSinceEpoch}',
+      workspaceId: 'me',
+      title: '${advance.name} redemption',
+      date: date,
+      kind: TransactionKind.expense,
+      category: 'Jewellery',
+      accountLabel: advance.name,
+      status: RecordStatus.verified,
+      postings: [Posting(advance.id, -applied), Posting('expense', applied)],
+    );
+    _repo.addTransaction(purchase);
+    audit('me', 'Jewellery advance redeemed', purchase);
+    if (topUp > 0) {
+      final extra =
+          match?.revised(
+            category: 'Jewellery',
+            status: RecordStatus.verified,
+          ) ??
+          LedgerTransaction(
+            id: '${purchase.id}-top-up',
+            workspaceId: 'me',
+            title: '${advance.name} purchase · Extra paid',
+            date: date,
+            kind: TransactionKind.expense,
+            category: 'Jewellery',
+            accountLabel: paidFrom!.name,
+            status: RecordStatus.verified,
+            postings: [Posting(paidFrom.id, -topUp), Posting('expense', topUp)],
+          );
+      if (match != null) _repo.removeTransaction('me', match.id);
+      _repo.addTransaction(extra);
+      _savings.paymentOccurrences[extra.id] = purchase.id;
+      audit('me', 'Jewellery purchase top-up', extra);
+    }
+    _notifyDurable();
+    return true;
   }
 }

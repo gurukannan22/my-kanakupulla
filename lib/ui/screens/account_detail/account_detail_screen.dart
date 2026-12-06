@@ -21,6 +21,8 @@ import '../../common/pill_choices.dart';
 import '../../common/tx_row.dart';
 import '../../theme.dart';
 import '../add_sheet/add_sheet.dart';
+import 'deposit_maturity_card.dart';
+import 'jewellery_advance_card.dart';
 
 part 'adjust_option.dart';
 part 'balance_history.dart';
@@ -32,6 +34,7 @@ String accountTypeLabel(LedgerAccount account) => switch (account.icon) {
   'card' => 'Credit card',
   'invest' => 'Investment',
   'gold' => 'Gold',
+  'jewellery' => 'Jewellery advance',
   'loan' => 'Loan',
   _ =>
     account.kind == AccountKind.liability
@@ -272,6 +275,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                         'card': 'Credit card',
                         'invest': 'Investments',
                         'gold': 'Gold',
+                        if (account.icon == 'jewellery')
+                          'jewellery': 'Jewellery advance',
                         'loan': 'Loan',
                         // Preserve an older account type unless the owner chooses another.
                         if (!const {
@@ -710,6 +715,19 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                  ],
+                  if (widget.workspaceId == 'me' &&
+                      account.icon == 'jewellery') ...[
+                    JewelleryAdvanceCard(account: account),
+                    const SizedBox(height: 20),
+                  ],
+                  if (widget.workspaceId == 'me' &&
+                      account.kind == AccountKind.asset &&
+                      (account.icon == 'bank' ||
+                          account.icon == 'invest' ||
+                          app.accountMaturity(account) != null)) ...[
+                    DepositMaturityCard(account: account),
+                    const SizedBox(height: 20),
                   ],
                   if (txs.isEmpty)
                     emptyAccount

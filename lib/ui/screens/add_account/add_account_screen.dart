@@ -4,6 +4,7 @@ import '../../../domain/ledger.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/app_scope.dart';
 import '../../common/bank_fields.dart';
+import '../../common/calendar_date_field.dart';
 import '../../common/card_fields.dart';
 import '../../common/creation_fields.dart';
 import '../../common/form_page.dart';
@@ -11,15 +12,19 @@ import '../../common/ledger_icons.dart';
 import '../../common/space_picker.dart';
 import '../../theme.dart';
 
-Future<void> openAddAccount(BuildContext context) => Navigator.of(context).push(
+Future<void> openAddAccount(
+  BuildContext context, {
+  String initialType = 'bank',
+}) => Navigator.of(context).push(
   MaterialPageRoute(
     fullscreenDialog: true,
-    builder: (_) => const AddAccountScreen(),
+    builder: (_) => AddAccountScreen(initialType: initialType),
   ),
 );
 
 class AddAccountScreen extends StatefulWidget {
-  const AddAccountScreen({super.key});
+  const AddAccountScreen({super.key, this.initialType = 'bank'});
+  final String initialType;
   @override
   State<AddAccountScreen> createState() => _AddAccountScreenState();
 }
@@ -31,6 +36,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     'card': 'Credit card',
     'invest': 'Investment',
     'gold': 'Gold',
+    'jewellery': 'Jewellery advance',
     'loan': 'Loan',
   };
 
@@ -42,9 +48,10 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
 
   /// The name filled in from the picked bank, replaced if another is picked.
   String? _autoName;
-  String _type = 'bank';
+  late String _type = widget.initialType;
   int? _colorValue;
   bool? _together;
+  DateTime? _maturity;
 
   bool get _owed => _type == 'card' || _type == 'loan';
 
@@ -76,6 +83,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             ? _bank.build()
             : null,
       ),
+      maturity: _supportsMaturity && !together ? _maturity : null,
     );
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
@@ -85,6 +93,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final together = app.linked && (_together ?? app.together);
     return FormPage(
       formKey: _form,
       eyebrow: 'New account',
@@ -100,13 +109,14 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
           runSpacing: 8,
           children: [
             for (final MapEntry(key: k, value: label) in _types.entries)
-              ChoiceChip(
-                avatar: Icon(accountIcon(k), size: 18),
-                label: Text(label),
-                selected: _type == k,
-                showCheckmark: false,
-                onSelected: (_) => setState(() => _type = k),
-              ),
+              if (k != 'jewellery' || !together)
+                ChoiceChip(
+                  avatar: Icon(accountIcon(k), size: 18),
+                  label: Text(label),
+                  selected: _type == k,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _type = k),
+                ),
           ],
         ),
         const SizedBox(height: 20),
@@ -154,7 +164,10 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         if (app.linked)
           SpacePicker(
             together: _together ?? app.together,
-            onChanged: (v) => setState(() => _together = v),
+            onChanged: (v) => setState(() {
+              _together = v;
+              if (v && _type == 'jewellery') _type = 'bank';
+            }),
           ),
         const SizedBox(height: 18),
         Text('Tile color', style: K.label),
@@ -184,7 +197,18 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
               ),
           ],
         ),
+        if (_supportsMaturity && !together) ...[
+          const SizedBox(height: 16),
+          CalendarDateField(
+            label: 'Deposit maturity date (optional)',
+            value: _maturity,
+            onSelected: (value) => setState(() => _maturity = value),
+            onClear: () => setState(() => _maturity = null),
+          ),
+        ],
       ],
     );
   }
+
+  bool get _supportsMaturity => _type == 'bank' || _type == 'invest';
 }

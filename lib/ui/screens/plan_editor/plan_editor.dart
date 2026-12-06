@@ -3,13 +3,17 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../domain/ledger.dart';
 import '../../../domain/money.dart' show parseRupees;
 import '../../../domain/planner.dart';
+import '../../../domain/planned_payment.dart';
 import '../../common/app_scope.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/device_scope.dart';
+import '../add_account/add_account_screen.dart';
 import '../planner/plan_presentation.dart';
+import 'payment_schedule_fields.dart';
 
 class PlanEditor extends StatefulWidget {
   const PlanEditor(this.type, {super.key, this.existing});
@@ -27,7 +31,11 @@ class _PlanEditorState extends State<PlanEditor> {
   String decimal(int? n) =>
       n == null ? '' : '${n ~/ 100}.${(n % 100).toString().padLeft(2, '0')}';
   late final amount = TextEditingController(
-    text: decimal(widget.existing?.amount),
+    text:
+        widget.existing?.payment.variableAmount == true &&
+            widget.existing?.amount == 0
+        ? ''
+        : decimal(widget.existing?.amount),
   );
   late final basis = TextEditingController(
     text: decimal(widget.existing?.basis),
@@ -36,9 +44,22 @@ class _PlanEditorState extends State<PlanEditor> {
   late DateTime date = widget.existing?.date ?? DateTime.now();
   late bool autoPost = widget.existing?.autoPost ?? false;
   late int interval = widget.existing?.interval ?? 0;
+  late PaymentPreset preset =
+      widget.existing?.payment.preset ?? PaymentPreset.custom;
+  late final days = TextEditingController(
+    text: widget.existing?.payment.everyDays.toString(),
+  );
+  late final count = TextEditingController(
+    text: widget.existing?.payment.paymentsLeft?.toString(),
+  );
+  late DateTime? ends = widget.existing?.payment.endDate;
+  late bool variable = widget.existing?.payment.variableAmount ?? false;
+  late bool daily = (widget.existing?.payment.everyDays ?? 0) > 0;
   String? account, record;
   late String destinationAccount = widget.existing?.destinationAccount ?? '';
   late bool transfer = widget.existing?.isTransfer ?? false;
+  String? goalId;
+  bool goalInitialized = false;
   String? _photo;
   Uint8List? _photoBytes;
   DateTime? cycle;
@@ -66,10 +87,35 @@ class _PlanEditorState extends State<PlanEditor> {
 
   @override
   void dispose() {
-    for (final c in [title, amount, basis, note]) {
+    for (final c in [title, amount, basis, note, days, count]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  void _usePreset(PaymentPreset value) {
+    setState(() {
+      final previous = preset;
+      if (title.text.trim().isEmpty || title.text == previous.label) {
+        title.text = value == PaymentPreset.custom ? '' : value.label;
+      }
+      if (note.text.trim().isEmpty || note.text == previous.category) {
+        note.text = value.category ?? '';
+      }
+      if (previous != value) {
+        destinationAccount = '';
+        goalId = null;
+      }
+      preset = value;
+      transfer = value.transfer;
+      if (value == PaymentPreset.custom) return;
+      interval = value.monthly
+          ? 1
+          : (value == PaymentPreset.insurance ? 12 : 0);
+      daily = false;
+      variable = value.variable;
+      autoPost = false;
+    });
   }
 
   Future<void> scan() async {
@@ -105,6 +151,12 @@ class _PlanEditorState extends State<PlanEditor> {
   Widget build(BuildContext context) {
     final device = DeviceScope.maybeOf(context)?.services;
     final app = AppScope.of(context), type = widget.type;
+    if (!goalInitialized) {
+      goalId = widget.existing == null
+          ? null
+          : app.goalForPlan(widget.existing!);
+      goalInitialized = true;
+    }
     final payment = type == PlanType.bill || type == PlanType.template;
     final hasDate = [
       PlanType.bill,
@@ -119,9 +171,41 @@ class _PlanEditorState extends State<PlanEditor> {
         type != PlanType.warranty &&
         type != PlanType.shopping;
     final hasBasis = type == PlanType.investment || type == PlanType.loan;
+    final sources = app.activeAccounts.where(
+      (a) =>
+          !preset.transfer ||
+          (a.kind == AccountKind.asset && a.icon != 'jewellery'),
+    );
     final selected = account == null || account!.isEmpty
-        ? app.activeAccounts.firstOrNull
-        : app.activeAccounts.where((a) => a.id == account).firstOrNull;
+        ? sources.firstOrNull
+        : sources.where((a) => a.id == account).firstOrNull;
+    final destinations = app.activeAccounts.where((a) {
+      if (a.id == selected?.id) return false;
+      return switch (preset) {
+        PaymentPreset.jewellery => a.icon == 'jewellery',
+        PaymentPreset.creditCardEmi =>
+          a.kind == AccountKind.liability && a.icon == 'card',
+        PaymentPreset.sip ||
+        PaymentPreset.rd ||
+        PaymentPreset.fd ||
+        PaymentPreset.digitalGold ||
+        PaymentPreset.refundableDeposit =>
+          a.kind == AccountKind.asset && a.icon != 'jewellery',
+        _ => true,
+      };
+    });
+    final target = destinations
+        .where((a) => a.id == destinationAccount)
+        .firstOrNull;
+    final canLinkGoal =
+        transfer &&
+        !app.together &&
+        selected?.kind == AccountKind.asset &&
+        target?.kind == AccountKind.asset;
+    final availableGoals = app.goals.where((g) => g.active || g.id == goalId);
+    final linkedGoal = canLinkGoal && availableGoals.any((g) => g.id == goalId)
+        ? goalId
+        : null;
     return Scaffold(
       appBar: AppBar(title: Text(planLabels[type]!)),
       body: Form(
@@ -129,6 +213,32 @@ class _PlanEditorState extends State<PlanEditor> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (type == PlanType.bill) ...[
+              DropdownButtonFormField<PaymentPreset>(
+                isExpanded: true,
+                initialValue: preset,
+                menuMaxHeight: 400,
+                decoration: const InputDecoration(labelText: 'Payment preset'),
+                items: [
+                  for (final option in PaymentPreset.values)
+                    if (!app.together || !option.transfer)
+                      DropdownMenuItem(
+                        value: option,
+                        child: Text(option.label),
+                      ),
+                ],
+                onChanged: (value) => _usePreset(value ?? PaymentPreset.custom),
+              ),
+              if (preset == PaymentPreset.creditCardEmi)
+                const Text(
+                  'Use when the original card purchase is already in Activity.',
+                ),
+              if (preset == PaymentPreset.jewellery)
+                const Text(
+                  'Build up a store advance here. Record the purchase when you redeem it.',
+                ),
+              const SizedBox(height: 12),
+            ],
             TextFormField(
               controller: title,
               decoration: InputDecoration(
@@ -185,12 +295,21 @@ class _PlanEditorState extends State<PlanEditor> {
                     PlanType.investment => 'Current value (₹)',
                     PlanType.loan => 'Outstanding principal (₹)',
                     PlanType.card => 'Statement balance (₹)',
+                    PlanType.bill when variable =>
+                      'Estimated amount (optional, ₹)',
                     _ => 'Amount (₹)',
                   },
                 ),
-                validator: (v) => parseRupees(v ?? '') == null
-                    ? 'Enter a positive amount'
-                    : null,
+                validator: (v) {
+                  if (type == PlanType.bill &&
+                      variable &&
+                      (v ?? '').trim().isEmpty) {
+                    return null;
+                  }
+                  return parseRupees(v ?? '') == null
+                      ? 'Enter a positive amount'
+                      : null;
+                },
               ),
             if (hasBasis)
               TextFormField(
@@ -242,8 +361,9 @@ class _PlanEditorState extends State<PlanEditor> {
                 ],
                 onChanged: (v) => account = v,
               ),
-            if (type == PlanType.bill && !app.together)
+            if (type == PlanType.bill && !app.together && !preset.transfer)
               DropdownButtonFormField<bool>(
+                key: ValueKey(preset),
                 isExpanded: true,
                 initialValue: transfer,
                 decoration: const InputDecoration(labelText: 'Plan type'),
@@ -261,7 +381,7 @@ class _PlanEditorState extends State<PlanEditor> {
                   labelText: transfer ? 'From account' : 'Payment account',
                 ),
                 items: [
-                  for (final a in app.activeAccounts)
+                  for (final a in sources)
                     DropdownMenuItem(
                       value: a.id,
                       child: Text(
@@ -277,26 +397,60 @@ class _PlanEditorState extends State<PlanEditor> {
               ),
             if (transfer)
               DropdownButtonFormField<String>(
-                key: ValueKey(selected?.id),
+                key: ValueKey((selected?.id, preset)),
                 isExpanded: true,
-                initialValue:
-                    app.activeAccounts.any(
-                      (a) => a.id == destinationAccount && a.id != selected?.id,
-                    )
-                    ? destinationAccount
-                    : null,
-                decoration: const InputDecoration(labelText: 'To account'),
+                initialValue: target?.id,
+                decoration: InputDecoration(
+                  labelText: preset == PaymentPreset.jewellery
+                      ? 'Jewellery advance account'
+                      : 'To account',
+                ),
                 items: [
-                  for (final a in app.activeAccounts)
-                    if (a.id != selected?.id)
-                      DropdownMenuItem(
-                        value: a.id,
-                        child: Text(a.name, overflow: TextOverflow.ellipsis),
-                      ),
+                  for (final a in destinations)
+                    DropdownMenuItem(
+                      value: a.id,
+                      child: Text(a.name, overflow: TextOverflow.ellipsis),
+                    ),
                 ],
-                onChanged: (value) => destinationAccount = value ?? '',
+                onChanged: (value) =>
+                    setState(() => destinationAccount = value ?? ''),
                 validator: (value) =>
                     value == null ? 'Choose a different active account' : null,
+              ),
+            if (transfer && preset.transfer && target == null)
+              TextButton.icon(
+                icon: const Icon(Icons.add),
+                label: Text(
+                  preset == PaymentPreset.jewellery
+                      ? 'Add jewellery advance account'
+                      : 'Add destination account',
+                ),
+                onPressed: () => openAddAccount(
+                  context,
+                  initialType: switch (preset) {
+                    PaymentPreset.jewellery => 'jewellery',
+                    PaymentPreset.digitalGold => 'gold',
+                    PaymentPreset.sip => 'invest',
+                    PaymentPreset.creditCardEmi => 'card',
+                    _ => 'bank',
+                  },
+                ),
+              ),
+            if (canLinkGoal && availableGoals.isNotEmpty)
+              DropdownButtonFormField<String>(
+                key: ValueKey(('goal', selected?.id, destinationAccount)),
+                isExpanded: true,
+                initialValue: linkedGoal ?? '',
+                decoration: const InputDecoration(labelText: 'Link to goal'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('None')),
+                  for (final goal in availableGoals)
+                    DropdownMenuItem(value: goal.id, child: Text(goal.title)),
+                ],
+                onChanged: (value) => setState(() {
+                  goalId = value;
+                  if (value != null && value.isNotEmpty) autoPost = false;
+                }),
               ),
             if (hasDate) ...[
               const SizedBox(height: 14),
@@ -305,13 +459,18 @@ class _PlanEditorState extends State<PlanEditor> {
                     ? 'Warranty expires'
                     : type == PlanType.investment
                     ? 'Valuation date'
+                    : type == PlanType.bill
+                    ? 'Due date'
                     : 'Date',
                 value: date,
                 onSelected: (value) => setState(() => date = value),
               ),
               const SizedBox(height: 14),
             ],
-            if (type == PlanType.bill)
+            if (type == PlanType.bill &&
+                linkedGoal == null &&
+                !variable &&
+                preset == PaymentPreset.custom)
               SwitchListTile(
                 title: const Text('Record automatically when due'),
                 subtitle: const Text(
@@ -321,31 +480,26 @@ class _PlanEditorState extends State<PlanEditor> {
                 onChanged: (v) => setState(() => autoPost = v),
               ),
             if (type == PlanType.bill)
-              DropdownButtonFormField<int>(
-                isExpanded: true,
-                key: const ValueKey('bill-interval'),
-                initialValue: interval,
-                items: [
-                  for (final e in {
-                    0: 'Once',
-                    1: 'Monthly',
-                    3: 'Quarterly',
-                    12: 'Yearly',
-                    if (widget.existing case final previous?)
-                      if (!const {0, 1, 3, 12}.contains(previous.interval))
-                        previous.interval:
-                            '${previous.interval} months (existing)',
-                  }.entries)
-                    DropdownMenuItem(
-                      value: e.key,
-                      child: Text(
-                        e.value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (v) => setState(() => interval = v ?? 0),
+              PaymentScheduleFields(
+                repeat: daily ? -1 : interval,
+                days: days,
+                count: count,
+                ends: ends,
+                due: date,
+                variable: variable,
+                finished: widget.existing?.done ?? false,
+                onRepeat: (value) => setState(() {
+                  daily = value == -1;
+                  interval = daily ? 0 : value;
+                  if (daily && (int.tryParse(days.text) ?? 0) == 0) {
+                    days.text = '28';
+                  }
+                }),
+                onEnds: (value) => setState(() => ends = value),
+                onVariable: (value) => setState(() {
+                  variable = value;
+                  if (value) autoPost = false;
+                }),
               ),
             if (type == PlanType.receipt) ...[
               if (_photoBytes case final bytes?)
@@ -386,6 +540,34 @@ class _PlanEditorState extends State<PlanEditor> {
                   ? null
                   : () {
                       if (!form.currentState!.validate()) return;
+                      if (type == PlanType.bill &&
+                          (daily || interval > 0) &&
+                          ends != null &&
+                          paymentDay(ends!).isBefore(paymentDay(date))) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'End the schedule on or after the due date.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      final maturity = target == null
+                          ? null
+                          : app.accountMaturity(target);
+                      if (transfer &&
+                          maturity != null &&
+                          DateUtils.dateOnly(date).isAfter(maturity)) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Choose a date on or before maturity.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       if (type == PlanType.investment &&
                           account != null &&
                           account!.isNotEmpty &&
@@ -416,7 +598,24 @@ class _PlanEditorState extends State<PlanEditor> {
                           date: hasDate ? date : null,
                           note: note.text.trim(),
                           interval: interval,
-                          autoPost: autoPost,
+                          autoPost:
+                              preset == PaymentPreset.custom &&
+                              linkedGoal == null &&
+                              !variable &&
+                              autoPost,
+                          payment: type != PlanType.bill
+                              ? const PlannedPayment()
+                              : PlannedPayment(
+                                  preset: preset,
+                                  everyDays: daily
+                                      ? int.parse(days.text.trim())
+                                      : 0,
+                                  paymentsLeft: daily || interval > 0
+                                      ? int.tryParse(count.text.trim())
+                                      : null,
+                                  endDate: daily || interval > 0 ? ends : null,
+                                  variableAmount: variable,
+                                ),
                           anchorDay: old?.date == date
                               ? old!.anchorDay
                               : date.day,
@@ -431,6 +630,7 @@ class _PlanEditorState extends State<PlanEditor> {
                           recordId: record,
                           cycleStart: cycle,
                         ),
+                        goalId: type == PlanType.bill ? linkedGoal ?? '' : null,
                       );
                       if (type == PlanType.bill && autoPost) {
                         app.recordDueBills(DateTime.now());

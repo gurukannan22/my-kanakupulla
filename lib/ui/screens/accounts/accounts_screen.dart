@@ -39,12 +39,16 @@ class AccountsScreen extends StatelessWidget {
       title: 'Accounts',
       children: [
         for (final (name, workspaceId, accounts, tx) in groups)
-          for (final archived in [false, true])
-            if (!archived || accounts.any((a) => a.archived)) ...[
+          for (final (label, selected) in [
+            (name, accounts.where((a) => !a.archived && !app.isMatured(a))),
+            ('Matured', accounts.where((a) => !a.archived && app.isMatured(a))),
+            ('$name · Archived', accounts.where((a) => a.archived)),
+          ])
+            if (label == name || selected.isNotEmpty) ...[
               MenuGroup(
-                title: archived ? '$name · Archived' : name,
+                title: label,
                 children: [
-                  for (final a in accounts.where((a) => a.archived == archived))
+                  for (final a in selected)
                     MenuRow(
                       icon: accountIcon(a.icon),
                       color: accountTileColor(a, accounts.indexOf(a)),

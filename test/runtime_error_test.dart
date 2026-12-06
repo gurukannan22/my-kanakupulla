@@ -247,7 +247,7 @@ void main() {
     final routes = <(String, String)>[
       ('Accounts', 'Accounts'),
       ('Budgets', 'Budgets'),
-      ('Bills & subscriptions', 'Bills & subscriptions'),
+      ('Planned payments', 'Planned payments'),
       ('SMS review', 'Review bank messages'),
       ('Import bank statement', 'Review a statement'),
       ('Reports', 'Monthly cash flow'),

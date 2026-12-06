@@ -89,8 +89,8 @@ class MoreScreen extends StatelessWidget {
               icon: Icons.event_repeat_outlined,
               tone: K.blue,
               color: const Color(0xff8e6bd8),
-              title: 'Bills & subscriptions',
-              subtitle: 'Recurring bills and transfers',
+              title: 'Planned payments',
+              subtitle: 'Bills, subscriptions and transfers',
               onTap: () =>
                   pushPage(context, const PlannerScreen(PlanType.bill)),
             ),

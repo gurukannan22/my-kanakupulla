@@ -12,13 +12,14 @@ import '../domain/debt.dart';
 import '../domain/ledger.dart';
 import '../domain/money.dart';
 import '../domain/planner.dart';
+import '../domain/planned_payment.dart';
 import 'in_memory_ledger.dart';
 
 /// Persists and retrieves the authenticated user's personal book in Supabase
 /// Postgres (`personal_book_meta`, `accounts`, `transactions`, `postings`,
 /// `goals`, `budgets`, `planner_items`, `debts`).
 ///
-/// Uses single-call atomic RPCs (`sync_personal_book` / `get_personal_book`)
+/// Uses atomic RPCs to sync and read the personal book
 /// and tracks an in-memory payload digest so unchanged books trigger zero
 /// Postgres reads or writes.
 class SupabaseDbService {
@@ -148,6 +149,7 @@ class SupabaseDbService {
         'profile_name': book.profileName,
         'hidden_sections': book.hiddenSections.toList()..sort(),
         'matched_imports': book.matchedImports,
+        'savings_planning': book.savingsPlanning,
       },
       'accounts': accountRows,
       'transactions': txRows,
@@ -193,6 +195,7 @@ class SupabaseDbService {
                 ? null
                 : await _uuidFor('acct', i.account),
             'destination_account': i.destinationAccount,
+            if (!i.payment.isDefault) 'payment_details': i.payment.toJson(),
             'interval_months': i.interval,
             'anchor_day': i.anchorDay,
             'done': i.done,
@@ -365,6 +368,7 @@ class SupabaseDbService {
         : <String, String>{};
 
     restored.hydrateFromDb(
+      savingsPlanning: metaJson?['savings_planning'],
       visible: metaJson?['visible'] != false,
       lock: book.lockEnabled,
       smsEnabled: metaJson?['auto_sms'] == true,
@@ -394,6 +398,7 @@ class SupabaseDbService {
             note: (i['note'] as String?) ?? '',
             account: (i['account_id'] as String?) ?? '',
             destinationAccount: (i['destination_account'] as String?) ?? '',
+            payment: PlannedPayment.fromJson(i['payment_details']),
             interval: (i['interval_months'] as num).toInt(),
             anchorDay: (i['anchor_day'] as num).toInt(),
             done: i['done'] == true,
@@ -441,11 +446,35 @@ class SupabaseDbService {
     final digest = jsonEncode(payload);
     if (digest == _lastSyncedDigest) return false;
 
-    await db.rpc(
-      'sync_personal_book',
-      params: {'p_workspace_id': space, 'p_payload': payload},
-    );
+    final params = {'p_workspace_id': space, 'p_payload': payload};
+    try {
+      await db.rpc('sync_personal_book_with_plans', params: params);
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202' ||
+          (payload['planner_items'] as List).any(
+            (item) => (item as Map).containsKey('payment_details'),
+          )) {
+        rethrow;
+      }
+      await _pushOlderBook(db, params, payload);
+    }
     _lastSyncedDigest = digest;
     return true;
+  }
+
+  Future<void> _pushOlderBook(
+    SupabaseClient db,
+    Map<String, dynamic> params,
+    Map<String, dynamic> payload,
+  ) async {
+    try {
+      await db.rpc('sync_personal_book_with_savings', params: params);
+    } on PostgrestException catch (error) {
+      // Older servers can still sync books with no savings metadata.
+      // A book with goal links must not appear successfully backed up there.
+      final savings = (payload['meta'] as Map)['savings_planning'] as Map;
+      if (error.code != 'PGRST202' || savings.isNotEmpty) rethrow;
+      await db.rpc('sync_personal_book', params: params);
+    }
   }
 }

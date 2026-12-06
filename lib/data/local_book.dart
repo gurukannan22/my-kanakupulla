@@ -80,6 +80,7 @@ String encodeBook(AppController app) => jsonEncode({
   ],
   'items': app.itemsFor('me').map((i) => i.toJson()).toList(),
   'debts': app.debtsFor('me').map((d) => d.toJson()).toList(),
+  'savingsPlanning': app.savingsPlanning,
 });
 
 AppController decodeBook(String? raw, String name) {
@@ -199,5 +200,6 @@ AppController decodeBook(String? raw, String name) {
       }
     }
   }
+  app.loadSavingsPlanning(j['savingsPlanning']);
   return app;
 }

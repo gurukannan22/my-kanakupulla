@@ -4,7 +4,7 @@ import '../../../domain/planner.dart';
 import '../../theme.dart';
 
 const planLabels = {
-  PlanType.bill: 'Bills & subscriptions',
+  PlanType.bill: 'Planned payments',
   PlanType.shopping: 'Shopping list',
   PlanType.warranty: 'Warranties',
   PlanType.investment: 'Investment valuations',

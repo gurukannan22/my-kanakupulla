@@ -1,0 +1,85 @@
+import 'package:flutter/material.dart';
+
+import '../../../domain/ledger.dart';
+import '../../common/app_scope.dart';
+import '../../common/k_card.dart';
+import '../../theme.dart';
+import '../planner/planned_transfer_dialog.dart';
+import 'jewellery_redemption_dialog.dart';
+
+class JewelleryAdvanceCard extends StatelessWidget {
+  const JewelleryAdvanceCard({super.key, required this.account});
+  final LedgerAccount account;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final balance = accountBalance(account, app.ledger.transactionsFor('me'));
+    final sources = app
+        .activeAccountsFor('me')
+        .where((a) => a.kind == AccountKind.asset && a.icon != 'jewellery')
+        .toList();
+    return KCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Jewellery advance', style: K.bodyStrong),
+          if (app.showBalance) Text(money(balance, showPaise: true)),
+          if (balance > 0 && !account.archived)
+            OutlinedButton(
+              onPressed: () async {
+                final entry = await showDialog<JewelleryRedemption>(
+                  context: context,
+                  builder: (_) => JewelleryRedemptionDialog(
+                    balance: balance,
+                    sources: sources,
+                    showAmount: app.showBalance,
+                  ),
+                );
+                if (entry == null || !context.mounted) return;
+                LedgerTransaction? match;
+                var separately = false;
+                if (entry.source case final source? when entry.topUp > 0) {
+                  final matches = app.jewelleryTopUpMatches(
+                    source,
+                    entry.date,
+                    entry.topUp,
+                  );
+                  if (matches.isNotEmpty) {
+                    final choice = await showDialog<PlannedTransferChoice>(
+                      context: context,
+                      builder: (_) => PlannedTransferDialog(
+                        matches: matches,
+                        showAmounts: app.showBalance,
+                        transfer: false,
+                      ),
+                    );
+                    if (choice == null || !context.mounted) return;
+                    match = choice.match;
+                    separately = match == null;
+                  }
+                }
+                final saved = app.redeemJewelleryAdvance(
+                  account,
+                  applied: entry.advance,
+                  date: entry.date,
+                  paidFrom: entry.source,
+                  topUp: entry.topUp,
+                  match: match,
+                  recordTopUpSeparately: separately,
+                );
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      saved ? 'Jewellery purchase recorded.' : 'Check the available advance, purchase date and payment account.',
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Apply advance to a purchase'),
+            ),
+        ],
+      ),
+    );
+  }
+}

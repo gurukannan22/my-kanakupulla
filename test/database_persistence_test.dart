@@ -12,6 +12,7 @@ import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/money.dart';
 import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -143,6 +144,61 @@ class _InMemoryTransaction extends _InMemoryExecutor implements Transaction {
 void main() {
   setUp(() => kUseGoogleFonts = false);
 
+  test(
+    'SQLite book retains goal transfer links and deposit maturity',
+    () async {
+      final db = LocalDatabase.withDatabase(_InMemoryDatabase());
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+      final due = DateTime(2025, 3, 1);
+      app.addAccount(
+        const LedgerAccount(
+          id: 'rd',
+          name: 'RD',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+        ),
+        maturity: due,
+      );
+      app.addGoal(
+        const Goal(
+          id: 'goal',
+          workspaceId: 'me',
+          title: 'Laptop',
+          savedPaise: 0,
+          targetPaise: 5000,
+          detail: '',
+        ),
+      );
+      final plan = PlannerItem(
+        id: 'plan',
+        workspace: 'me',
+        type: PlanType.bill,
+        title: 'Deposit',
+        date: due,
+        amount: 5000,
+        account: 'cash',
+        destinationAccount: 'rd',
+      );
+      app.saveItem(plan, goalId: 'goal');
+      expect(app.recordPlan(plan), isTrue);
+      await db.saveBook(app);
+
+      final restored = (await db.loadBookWithStatus('Fixture')).app;
+      addTearDown(restored.dispose);
+      expect(restored.goals.single.savedPaise, 5000);
+      expect(restored.goals.single.reachedDate, due);
+      expect(restored.goalContributions(restored.goals.single), hasLength(1));
+      expect(restored.goalForPlan(restored.items.single), 'goal');
+      expect(
+        restored.accountMaturity(
+          restored.accounts.singleWhere((a) => a.id == 'rd'),
+        ),
+        due,
+      );
+    },
+  );
+
   test('LocalDatabase persists and retrieves all book slices in one read snapshot', () async {
     final memDb = _InMemoryDatabase();
     final localDb = LocalDatabase.withDatabase(memDb);
@@ -229,6 +285,22 @@ void main() {
       ),
     );
 
+    app.saveItem(
+      PlannerItem(
+        id: 'recharge',
+        workspace: 'me',
+        type: PlanType.bill,
+        title: 'Recharge',
+        amount: 29900,
+        account: 'cash',
+        date: DateTime(2026, 12, 1),
+        payment: const PlannedPayment(
+          preset: PaymentPreset.mobile,
+          everyDays: 84,
+          paymentsLeft: 4,
+        ),
+      ),
+    );
     final written = await localDb.saveBook(app);
     expect(written, isNotEmpty);
 
@@ -241,6 +313,12 @@ void main() {
     expect(memDb.transactionCalls, 1);
 
     final loadedApp = restored.app;
+    final recharge = loadedApp.items.singleWhere(
+      (item) => item.id == 'recharge',
+    );
+    expect(recharge.payment.preset, PaymentPreset.mobile);
+    expect(recharge.payment.everyDays, 84);
+    expect(recharge.payment.paymentsLeft, 4);
     expect(loadedApp.profileName, 'Balli');
     expect(loadedApp.showBalance, isFalse);
     expect(loadedApp.lockEnabled, isTrue);
@@ -263,7 +341,13 @@ void main() {
     expect(loadedTx.foreignAmount?.minorUnits, 999);
     expect(loadedTx.labels, ['work']);
     expect(loadedApp.budgetsFor('me').single.title, 'Dining');
-    expect(loadedApp.itemsFor('me').single.destinationAccount, 'card-1');
+    expect(
+      loadedApp
+          .itemsFor('me')
+          .singleWhere((i) => i.id == 'tpl-sip')
+          .destinationAccount,
+      'card-1',
+    );
     expect(loadedApp.debtsFor('me').single.person, 'Arun');
   });
 
