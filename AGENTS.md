@@ -18,7 +18,7 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 | Screens, navigation, theme | `lib/ui/screens/`, `lib/ui/shell.dart`, `lib/ui/theme.dart`; read through `LedgerReader` and use application interfaces for services |
 | Device plugins, SMS, PDF, logos | `lib/data/platform_device_services.dart`, `sms_review.dart`, `statements.dart`, `bank_logo_cache.dart` and `bank_logo_sources.dart`; native SMS and PDF channels under `android/app/src/main/kotlin/` |
 | Google auth, cloud book and Together | `lib/data/supabase_*.dart`; wire adapters in `lib/bootstrap/bootstrap.dart`; schema and RLS in `supabase/migrations/` |
-| Regression tests | `test/`; `architecture_boundaries_test.dart` checks allowed imports and `book_session_test.dart` checks save and reopen ordering |
+| Regression tests | `test/`; `architecture_boundaries_test.dart` checks allowed imports and `book_session_test.dart` checks save and reopen ordering, including a failed write followed by a newer edit |
 
 ## Guardrails
 
@@ -42,8 +42,8 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 
 ## Recent changes
 
+- 2026-12-06: Kept newer queued edits from being dropped when an earlier book write fails (`lib/application/book_session.dart`, `test/book_session_test.dart`). No device or cloud changes.
 - 2026-12-06: Fixed recurring bills stalling after an already-posted payment; catch-up resumes without duplicates and saves the updated schedule (`lib/application/planning_workflow.dart`, `test/personal_book_test.dart`). Not deployed.
 - 2026-12-06: Removed the unused bank-logo PNGs and bucket migration. Bank logos now use the pinned CDN and device cache (`docs/bank-logos.md`).
 - 2026-12-06: Simplified the logo downloader and dropped a timing-dependent widget test (`bank_logo_cache.dart`, `bank_logo_test.dart`).
 - 2026-12-06: Switched logos to pinned jsDelivr SVGs, kept the device cache, and used monograms for nine incompatible SVGs (`bank_logo_sources.dart`, `bank_logo_cache.dart`, `bank_logo.dart`, `docs/bank-logos.md`). Pinned assets rendered locally. Live CDN fetch remains unverified.
-- 2026-12-06: Shortened the shared guide and added rolling history (`AGENTS.md`, `docs/change-log.md`).

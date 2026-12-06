@@ -2,6 +2,7 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-06: Shortened the shared guide and added rolling history (`AGENTS.md`, `docs/change-log.md`).
 - 2026-12-06: Separated Dart workflows, Flutter UI, storage/device/cloud adapters and startup wiring (`lib/`, `android/`, `docs/architecture.md`). Verified 251 Flutter tests and five Android SMS parser tests.
 - 2026-12-06: Added `AGENTS.md` and pointed `CLAUDE.md` at it.
 - 2026-12-06: Added 54 bank logo PNGs and upload instructions (`supabase/bank-logos/`, `docs/bank-logos.md`).
