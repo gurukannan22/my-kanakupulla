@@ -66,6 +66,58 @@ void main() {
     expect(second.status, BookSessionStatus.ready);
   });
 
+  test('a newer edit still saves if the preceding write fails', () async {
+    final firstWriteStarted = Completer<void>();
+    final failFirstWrite = Completer<void>();
+    final saved = <(int, bool)>[];
+    final events = <String>[];
+    final book = newBook();
+    var attempts = 0;
+    final first = BookSession(
+      open: () async => OpenBook(
+        controller: book,
+        save: (controller) async {
+          final snapshot = (controller.durableRevision, controller.lockEnabled);
+          if (++attempts == 1) {
+            firstWriteStarted.complete();
+            await failFirstWrite.future;
+            throw StateError('temporary write failure');
+          }
+          saved.add(snapshot);
+          events.add('saved');
+        },
+        close: () async => events.add('closed'),
+      ),
+      onStatusChanged: () {},
+    );
+
+    await first.load();
+    book.setAppearance('dark');
+    await firstWriteStarted.future;
+    book.setLock(true);
+    first.dispose();
+
+    final reopened = BookSession(
+      open: () async {
+        events.add('reopened');
+        return OpenBook(
+          controller: newBook(),
+          save: (_) async {},
+          close: () async {},
+        );
+      },
+      onStatusChanged: () {},
+    );
+    addTearDown(reopened.dispose);
+    final opening = reopened.load();
+    failFirstWrite.complete();
+    await opening;
+
+    expect(saved, [(2, true)]);
+    expect(attempts, 2);
+    expect(events, ['saved', 'closed', 'reopened']);
+  });
+
   test('a disposed session closes a late open before the next one', () async {
     final openingStarted = Completer<void>();
     final allowOpen = Completer<void>();

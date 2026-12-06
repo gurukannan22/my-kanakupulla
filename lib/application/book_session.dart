@@ -87,7 +87,17 @@ class BookSession {
           _saveRequested = false;
           final revision = book.controller.durableRevision;
           if (revision == _lastSavedRevision) continue;
-          await book.save(book.controller);
+          try {
+            await book.save(book.controller);
+          } catch (_) {
+            // A newer edit may have queued while this write was in flight.
+            // Save that snapshot before closing; without a newer revision,
+            // surface the failure rather than retrying indefinitely.
+            if (_saveRequested && book.controller.durableRevision > revision) {
+              continue;
+            }
+            rethrow;
+          }
           _lastSavedRevision = revision;
         } while (_saveRequested);
         _setStatus(BookSessionStatus.ready);
