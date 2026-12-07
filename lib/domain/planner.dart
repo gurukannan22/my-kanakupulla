@@ -47,7 +47,27 @@ class PlannerItem {
   final String? attachment, recordId;
   final DateTime? cycleStart;
   final PlannedPayment payment;
-  bool get repeats => interval > 0 || payment.everyDays > 0;
+  bool get repeats =>
+      payment.preset != PaymentPreset.fd &&
+      (interval > 0 || payment.everyDays > 0);
+
+  PlannerItem once() {
+    if (interval == 0 &&
+        payment.everyDays == 0 &&
+        payment.paymentsLeft == null &&
+        payment.endDate == null) {
+      return this;
+    }
+    return PlannerItem.fromJson({
+      ...toJson(),
+      'interval': 0,
+      'payment': PlannedPayment(
+        preset: payment.preset,
+        variableAmount: payment.variableAmount,
+      ).toJson(),
+    });
+  }
+
   PlannerItem advance() {
     final d = date;
     final repeating = d != null && repeats;

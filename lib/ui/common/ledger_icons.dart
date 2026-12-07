@@ -4,10 +4,12 @@ import '../../domain/ledger.dart';
 import '../theme.dart';
 
 IconData accountIcon(String key) => switch (key) {
-  'cash' => Icons.payments_outlined,
+  'cash' => Icons.wallet_outlined,
   'card' => Icons.credit_card_rounded,
-  'invest' => Icons.trending_up_rounded,
-  'gold' => Icons.diamond_outlined,
+  'invest' || 'rd' || 'fd' => Icons.trending_up_rounded,
+  'gold' ||
+  'digital-gold' ||
+  'gold-etf' ||
   'jewellery' => Icons.diamond_outlined,
   'loan' => Icons.request_quote_outlined,
   _ => Icons.account_balance_outlined,
@@ -17,6 +19,7 @@ IconData goalIcon(String key) => switch (key) {
   'shield' => Icons.shield_outlined,
   'travel' => Icons.flight_takeoff_rounded,
   'laptop' => Icons.laptop_mac_rounded,
+  'gold' => Icons.diamond_outlined,
   'home' => Icons.home_outlined,
   _ => Icons.flag_outlined,
 };

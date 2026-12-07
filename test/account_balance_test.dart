@@ -78,7 +78,11 @@ void main() {
     await _openAccount(tester, app);
     expect(find.widgetWithText(FittedBox, '₹22.22'), findsOneWidget);
     await _choose(tester, 'Record balance adjustment');
-    expect(find.text('No change to save.'), findsOneWidget);
+    expect(find.text('Enter a different balance to save.'), findsOneWidget);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+      isEmpty,
+    );
     expect(
       tester
           .widget<FilledButton>(

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../common/account_identity.dart';
+
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../common/calendar_date_field.dart';
@@ -91,7 +93,10 @@ class _JewelleryRedemptionDialogState extends State<JewelleryRedemptionDialog> {
                 decoration: const InputDecoration(labelText: 'Extra paid from'),
                 items: [
                   for (final account in widget.sources)
-                    DropdownMenuItem(value: account, child: Text(account.name)),
+                    DropdownMenuItem(
+                      value: account,
+                      child: AccountLabel(account),
+                    ),
                 ],
                 onChanged: (value) => source = value,
                 validator: (value) =>

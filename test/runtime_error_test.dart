@@ -91,7 +91,7 @@ void main() {
       await tester.tap(find.byTooltip('Edit account'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), 'Unsaved');
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(app.accounts.last.name, 'Old savings');
       expect(tester.takeException(), isNull);

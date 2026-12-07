@@ -64,6 +64,9 @@ class InMemoryLedger implements LedgerRepository {
   }
 
   @override
+  void removeAccount(LedgerAccount account) => _accounts.remove(account);
+
+  @override
   void addAccount(LedgerAccount account) => _accounts.add(account);
 
   @override

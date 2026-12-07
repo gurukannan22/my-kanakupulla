@@ -1,57 +1,92 @@
 import 'package:flutter/material.dart' hide Visibility;
 
+import '../../../domain/gold_investment.dart';
+import '../../../domain/investment_funding.dart';
 import '../../../domain/ledger.dart';
-import '../../common/account_tile_color.dart';
+import '../../../domain/term_deposit.dart';
+import '../../common/account_type_field.dart';
 import '../../common/app_scope.dart';
 import '../../common/bank_fields.dart';
-import '../../common/calendar_date_field.dart';
 import '../../common/card_fields.dart';
 import '../../common/creation_fields.dart';
+import '../../common/deposit_fields.dart';
 import '../../common/form_page.dart';
-import '../../common/ledger_icons.dart';
+import '../../common/gold_investment_fields.dart';
+import '../../common/investment_funding_fields.dart';
 import '../../common/space_picker.dart';
-import '../../theme.dart';
 
 Future<void> openAddAccount(
   BuildContext context, {
   String initialType = 'bank',
+  bool fromPlannedPayment = false,
 }) => Navigator.of(context).push(
   MaterialPageRoute(
     fullscreenDialog: true,
-    builder: (_) => AddAccountScreen(initialType: initialType),
+    builder: (_) => AddAccountScreen(
+      initialType: initialType,
+      fromPlannedPayment: fromPlannedPayment,
+    ),
   ),
 );
 
 class AddAccountScreen extends StatefulWidget {
-  const AddAccountScreen({super.key, this.initialType = 'bank'});
+  const AddAccountScreen({
+    super.key,
+    this.initialType = 'bank',
+    this.fromPlannedPayment = false,
+  });
   final String initialType;
+  final bool fromPlannedPayment;
   @override
   State<AddAccountScreen> createState() => _AddAccountScreenState();
 }
 
 class _AddAccountScreenState extends State<AddAccountScreen> {
-  static const _types = {
-    'bank': 'Bank',
-    'cash': 'Cash',
-    'card': 'Credit card',
-    'invest': 'Investment',
-    'gold': 'Gold',
-    'jewellery': 'Jewellery advance',
-    'loan': 'Loan',
-  };
-
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _balance = TextEditingController();
   final _card = CardDetailsDraft();
   final _bank = BankDetailsDraft();
+  late final _funding = InvestmentFundingDraft()
+    ..enabled = _depositType == TermDepositType.recurring;
+
+  String get _accountIcon => _type == 'gold' ? _goldType?.icon ?? _type : _type;
+  bool get _once => _depositType == TermDepositType.fixed;
+  String? get _suggestedName => suggestedInvestmentName(
+    _accountIcon,
+    bank: _bank.bankName,
+    jeweller: _goldDetails.jeweller,
+  );
+
+  bool _canSchedule(bool together) =>
+      !widget.fromPlannedPayment &&
+      !together &&
+      investmentFundingPreset(_accountIcon) != null;
+
+  List<Goal> _fundingGoals(Iterable<Goal> goals) => goals
+      .where(
+        (g) =>
+            g.workspaceId == 'me' && g.active && (!g.isGold || _type == 'gold'),
+      )
+      .toList();
 
   /// The name filled in from the picked bank, replaced if another is picked.
   String? _autoName;
-  late String _type = widget.initialType;
-  int? _colorValue;
-  bool? _together;
+  bool get _fromOfflinePlan =>
+      widget.initialType == GoldInvestmentType.offlinePlan.icon;
+  late GoldInvestmentType? _goldType = GoldInvestmentType.fromIcon(
+    widget.initialType,
+  );
+  late String _type = _goldType == null ? widget.initialType : 'gold';
+  bool get _offlinePlan =>
+      _type == 'gold' && _goldType == GoldInvestmentType.offlinePlan;
+  OfflineGoldPlanDetails _goldDetails = const OfflineGoldPlanDetails();
+  TermDepositType? get _depositType => TermDepositType.fromIcon(_type);
+  late bool? _together = _depositType == null && !_fromOfflinePlan
+      ? null
+      : false;
   DateTime? _maturity;
+  String _annualRate = '';
 
   bool get _owed => _type == 'card' || _type == 'loan';
 
@@ -67,8 +102,14 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     final app = AppScope.of(context);
     final together = app.linked && (_together ?? app.together);
     final paise = optionalRupees(_balance.text)!;
-    final name = _name.text.trim();
-    app.addAccount(
+    final typedName = _name.text.trim();
+    final suggested = _suggestedName;
+    final name =
+        suggested != null && (typedName.isEmpty || typedName == _autoName)
+        ? suggested
+        : typedName;
+    final depositType = !together ? _depositType : null;
+    final saved = app.addAccount(
       LedgerAccount(
         id: newFormId('a'),
         name: name,
@@ -76,16 +117,38 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
         ownerId: 'me',
         visibility: together ? Visibility.shared : Visibility.private,
         openingPaise: _owed ? -paise : paise,
-        icon: _type,
-        colorValue: _colorValue,
+        icon: _accountIcon,
         cardDetails: _type == 'card' ? _card.build() : null,
-        bankDetails: _type == 'bank' && !_bank.build().isEmpty
-            ? _bank.build()
+        bankDetails: _type == 'bank'
+            ? (_bank.build().isEmpty ? null : _bank.build())
+            : depositType != null && _bank.bankName.trim().isNotEmpty
+            ? _bank.build(includeType: false)
             : null,
       ),
-      maturity: _supportsMaturity && !together ? _maturity : null,
+      offlineGoldPlan: _offlinePlan ? _goldDetails : null,
+      funding: _canSchedule(together)
+          ? _funding.build(
+              sources: app.investmentFundingSources.toList(),
+              once: _once,
+              goals: _fundingGoals(app.allGoals),
+            )
+          : null,
+      depositTerms: depositType == null
+          ? null
+          : DepositTerms(
+              maturity: _maturity,
+              annualRateBasisPoints: parseDepositRate(_annualRate),
+            ),
     );
     final messenger = ScaffoldMessenger.of(context);
+    if (!saved) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Check the payment account and due date.'),
+        ),
+      );
+      return;
+    }
     Navigator.pop(context);
     messenger.showSnackBar(SnackBar(content: Text('$name added.')));
   }
@@ -97,36 +160,60 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     return FormPage(
       formKey: _form,
       eyebrow: 'New account',
-      title: 'Add an account.',
-      subtitle: 'A place your money lives, or money you owe.',
-      saveLabel: 'Add account',
+      title: _fromOfflinePlan ? 'Add offline gold plan' : 'Add an account.',
+      subtitle: _fromOfflinePlan
+          ? 'Track instalments you pay to the jeweller before purchase.'
+          : 'A place your money lives, or money you owe.',
+      saveLabel: _fromOfflinePlan ? 'Add plan' : 'Add account',
       onSave: _save,
       children: [
-        Text('Type', style: K.label),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final MapEntry(key: k, value: label) in _types.entries)
-              if (k != 'jewellery' || !together)
-                ChoiceChip(
-                  avatar: Icon(accountIcon(k), size: 18),
-                  label: Text(label),
-                  selected: _type == k,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _type = k),
-                ),
-          ],
-        ),
-        const SizedBox(height: 20),
+        if (!_fromOfflinePlan) ...[
+          AccountTypeField(
+            value: _type,
+            personal: !together,
+            onChanged: (type) => setState(() {
+              final wasRecurring = _depositType == TermDepositType.recurring;
+              _type = type;
+              if (wasRecurring != (_depositType == TermDepositType.recurring)) {
+                _funding.enabled = _depositType == TermDepositType.recurring;
+                if (_funding.enabled) _funding.interval = 1;
+              }
+            }),
+          ),
+          const SizedBox(height: 20),
+        ],
+        if (_type == 'gold' && !_fromOfflinePlan) ...[
+          GoldTypeField(
+            type: _goldType,
+            personal: !together,
+            onChanged: (type) => setState(() => _goldType = type),
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_depositType != null) ...[
+          BankFields(
+            draft: _bank,
+            bankOnly: true,
+            onChanged: () => setState(() {}),
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_offlinePlan) ...[
+          OfflineGoldPlanFields(
+            details: _goldDetails,
+            onChanged: (details) => setState(() => _goldDetails = details),
+          ),
+          const SizedBox(height: 14),
+        ],
         TextFormField(
           controller: _name,
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(
             labelText: _type == 'card' ? 'Card name' : 'Account name',
+            hintText: _suggestedName,
           ),
-          validator: (v) => (v == null || v.trim().isEmpty)
+          validator: (v) =>
+              _suggestedName == null && (v == null || v.trim().isEmpty)
               ? 'Give the account a name'
               : null,
         ),
@@ -135,7 +222,11 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
           controller: _balance,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
-            labelText: _owed ? 'Amount you owe now' : 'Current balance',
+            labelText: _owed
+                ? 'Amount you owe now'
+                : investmentFundingPreset(_accountIcon) != null
+                ? 'Starting value (optional)'
+                : 'Current balance',
             prefixText: '₹ ',
             helperText: 'Leave empty to start at ₹0',
           ),
@@ -143,6 +234,26 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
               ? 'Enter an amount like 2500 or 99.50'
               : null,
         ),
+        if (_depositType != null && !together) ...[
+          const SizedBox(height: 16),
+          DepositFields(
+            maturity: _maturity,
+            annualRate: _annualRate,
+            onMaturity: (date) => setState(() => _maturity = date),
+            onAnnualRate: (rate) => _annualRate = rate,
+          ),
+        ],
+        if (_canSchedule(together)) ...[
+          const SizedBox(height: 16),
+          InvestmentFundingFields(
+            draft: _funding,
+            sources: app.investmentFundingSources.toList(),
+            goals: _fundingGoals(app.allGoals),
+            ends: _offlinePlan ? _goldDetails.maturity : _maturity,
+            once: _once,
+            recurringDeposit: _depositType == TermDepositType.recurring,
+          ),
+        ],
         if (_type == 'card') ...[
           const SizedBox(height: 18),
           CardFields(draft: _card, onChanged: () => setState(() {})),
@@ -161,54 +272,18 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             },
           ),
         ],
-        if (app.linked)
+        if (app.linked && !_fromOfflinePlan)
           SpacePicker(
             together: _together ?? app.together,
             onChanged: (v) => setState(() {
               _together = v;
-              if (v && _type == 'jewellery') _type = 'bank';
+              if (v && _offlinePlan) _goldType = null;
+              if (v && _depositType != null) {
+                _type = 'bank';
+              }
             }),
           ),
-        const SizedBox(height: 18),
-        Text('Tile color', style: K.label),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final col in walletTileColors)
-              InkWell(
-                onTap: () => setState(() => _colorValue = col.toARGB32()),
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: col,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: _colorValue == col.toARGB32()
-                          ? K.text
-                          : Colors.transparent,
-                      width: 2.5,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        if (_supportsMaturity && !together) ...[
-          const SizedBox(height: 16),
-          CalendarDateField(
-            label: 'Deposit maturity date (optional)',
-            value: _maturity,
-            onSelected: (value) => setState(() => _maturity = value),
-            onClear: () => setState(() => _maturity = null),
-          ),
-        ],
       ],
     );
   }
-
-  bool get _supportsMaturity => _type == 'bank' || _type == 'invest';
 }

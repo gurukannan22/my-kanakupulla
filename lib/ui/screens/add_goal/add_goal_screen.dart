@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/gold_weight.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart' show parseRupees;
 import '../../common/app_scope.dart';
@@ -10,15 +11,17 @@ import '../../common/ledger_icons.dart';
 import '../../common/space_picker.dart';
 import '../../theme.dart';
 
-Future<void> openAddGoal(BuildContext context) => Navigator.of(context).push(
-  MaterialPageRoute(
-    fullscreenDialog: true,
-    builder: (_) => const AddGoalScreen(),
-  ),
-);
+Future<void> openAddGoal(BuildContext context, {Goal? existing}) =>
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => AddGoalScreen(existing: existing),
+      ),
+    );
 
 class AddGoalScreen extends StatefulWidget {
-  const AddGoalScreen({super.key});
+  const AddGoalScreen({super.key, this.existing});
+  final Goal? existing;
   @override
   State<AddGoalScreen> createState() => _AddGoalScreenState();
 }
@@ -33,13 +36,22 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
   };
 
   final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _target = TextEditingController();
+  late final _name = TextEditingController(text: widget.existing?.title);
+  late final _target = TextEditingController(text: _initialTarget());
   final _saved = TextEditingController();
-  final _note = TextEditingController();
-  String _icon = 'flag';
-  DateTime? targetDate;
+  late final _note = TextEditingController(text: widget.existing?.detail);
+  late String _icon = widget.existing?.icon ?? 'flag';
+  late DateTime? targetDate = widget.existing?.targetDate;
   bool? _together;
+  late bool _gold = widget.existing?.isGold ?? false;
+
+  String? _initialTarget() {
+    final goal = widget.existing;
+    if (goal == null) return null;
+    return goal.isGold
+        ? goldWeight(goal.targetUnits).split(' ').first
+        : '${goal.targetPaise ~/ 100}.${(goal.targetPaise % 100).toString().padLeft(2, '0')}';
+  }
 
   @override
   void dispose() {
@@ -54,32 +66,68 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
     final app = AppScope.of(context);
     final together = app.linked && (_together ?? app.together);
     final name = _name.text.trim();
-    app.addGoal(
-      Goal(
-        id: newFormId('g'),
-        workspaceId: together ? 'together' : 'me',
+    final target = _gold
+        ? parseGoldWeight(_target.text)!
+        : parseRupees(_target.text)!;
+    final existing = widget.existing;
+    if (existing != null) {
+      final saved = app.editGoal(
+        existing,
         title: name,
-        targetPaise: parseRupees(_target.text)!,
-        savedPaise: optionalRupees(_saved.text)!,
-        detail: _note.text.trim().isEmpty ? _icons[_icon]! : _note.text.trim(),
+        target: target,
+        note: _note.text,
         icon: _icon,
         targetDate: targetDate,
-      ),
-    );
+      );
+      if (!saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The goal changed. Reopen it to edit.')),
+        );
+        return;
+      }
+    } else {
+      app.addGoal(
+        Goal(
+          id: newFormId('g'),
+          workspaceId: together ? 'together' : 'me',
+          title: name,
+          targetPaise: _gold ? 0 : target,
+          savedPaise: _gold ? 0 : optionalRupees(_saved.text)!,
+          targetGoldMg: _gold ? target : null,
+          savedGoldMg: _gold
+              ? parseGoldWeight(_saved.text, allowZero: true) ?? 0
+              : 0,
+          detail: _note.text.trim().isEmpty
+              ? _icons[_icon] ?? ''
+              : _note.text.trim(),
+          icon: _gold ? 'gold' : _icon,
+          targetDate: targetDate,
+        ),
+      );
+    }
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    messenger.showSnackBar(SnackBar(content: Text('Goal "$name" created.')));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          existing == null ? 'Goal "$name" created.' : 'Goal updated.',
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final editing = widget.existing != null;
     return FormPage(
       formKey: _form,
-      eyebrow: 'New goal',
-      title: "What's next?",
-      subtitle: 'Set a target and track your progress towards it.',
-      saveLabel: 'Create goal',
+      eyebrow: editing ? null : 'New goal',
+      title: editing ? 'Edit goal' : "What's next?",
+      subtitle: editing
+          ? null
+          : 'Set a target and track your progress towards it.',
+      saveLabel: editing ? 'Save changes' : 'Create goal',
       onSave: _save,
       children: [
         TextFormField(
@@ -97,35 +145,64 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
           onClear: () => setState(() => targetDate = null),
         ),
         const SizedBox(height: 14),
+        if (!editing && (!app.linked || !(_together ?? app.together))) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Track gold in grams'),
+            value: _gold,
+            onChanged: (gold) => setState(() {
+              _gold = gold;
+              _target.clear();
+              _saved.clear();
+            }),
+          ),
+          const SizedBox(height: 12),
+        ],
         TextFormField(
           controller: _target,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Target amount',
-            prefixText: '₹ ',
+          decoration: InputDecoration(
+            labelText: _gold ? 'Target weight (g)' : 'Target amount',
+            prefixText: _gold ? null : '₹ ',
           ),
-          validator: (v) =>
-              parseRupees(v ?? '') == null ? 'Enter a target like 50000' : null,
+          validator: (v) => _gold
+              ? parseGoldWeight(v ?? '') == null
+                    ? 'Enter a weight like 100 or 2.75'
+                    : null
+              : parseRupees(v ?? '') == null
+              ? 'Enter a target like 50000'
+              : null,
         ),
-        const SizedBox(height: 14),
-        TextFormField(
-          controller: _saved,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Saved so far',
-            prefixText: '₹ ',
-            helperText: 'Optional',
+        if (!editing) ...[
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: _saved,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: _gold ? 'Gold saved so far (g)' : 'Saved so far',
+              prefixText: _gold ? null : '₹ ',
+              helperText: 'Optional',
+            ),
+            validator: (v) {
+              final raw = (v ?? '').trim();
+              final saved = _gold
+                  ? (raw.isEmpty ? 0 : parseGoldWeight(raw, allowZero: true))
+                  : optionalRupees(raw);
+              if (saved == null) {
+                return _gold
+                    ? 'Enter a weight like 2.75'
+                    : 'Enter an amount like 2500 or 99.50';
+              }
+              final target = _gold
+                  ? parseGoldWeight(_target.text)
+                  : parseRupees(_target.text);
+              if (target != null && saved > target) {
+                return 'Saved cannot exceed target';
+              }
+              return null;
+            },
           ),
-          validator: (v) {
-            final saved = optionalRupees(v ?? '');
-            if (saved == null) return 'Enter an amount like 2500 or 99.50';
-            final target = parseRupees(_target.text);
-            if (target != null && saved > target) {
-              return 'Saved cannot exceed target';
-            }
-            return null;
-          },
-        ),
+        ],
         const SizedBox(height: 14),
         TextFormField(
           controller: _note,
@@ -135,27 +212,36 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
             helperText: 'Optional',
           ),
         ),
-        const SizedBox(height: 20),
-        Text('Icon', style: K.label),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final MapEntry(key: k, value: label) in _icons.entries)
-              ChoiceChip(
-                avatar: Icon(goalIcon(k), size: 18),
-                label: Text(label),
-                selected: _icon == k,
-                showCheckmark: false,
-                onSelected: (_) => setState(() => _icon = k),
-              ),
-          ],
-        ),
-        if (app.linked)
+        if (!editing || !_gold) ...[
+          const SizedBox(height: 20),
+          Text('Icon', style: K.label),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final MapEntry(key: k, value: label) in _icons.entries)
+                ChoiceChip(
+                  avatar: Icon(goalIcon(k), size: 18),
+                  label: Text(label),
+                  selected: _icon == k,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _icon = k),
+                ),
+            ],
+          ),
+        ],
+        if (!editing && app.linked)
           SpacePicker(
             together: _together ?? app.together,
-            onChanged: (v) => setState(() => _together = v),
+            onChanged: (v) => setState(() {
+              _together = v;
+              if (v && _gold) {
+                _gold = false;
+                _target.clear();
+                _saved.clear();
+              }
+            }),
           ),
       ],
     );

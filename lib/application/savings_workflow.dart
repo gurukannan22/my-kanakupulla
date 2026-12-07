@@ -2,17 +2,38 @@ part of 'app_controller.dart';
 
 typedef GoalContribution = ({LedgerTransaction transfer, GoalFunding link});
 
+typedef DepositInstalment = ({LedgerTransaction record, int principalPaise});
+
+typedef DepositProgress = ({
+  List<DepositInstalment> instalments,
+  int principalPaise,
+  int? interestPaise,
+});
+
 mixin _SavingsWorkflow on _BookState {
   @override
   List<Goal> _goalsFor(String space) {
-    final goals = _repo.goalsFor(space);
-    if (space != 'me' || _savings.fundingByTransfer.isEmpty) return goals;
+    final goals = [
+      ..._repo.goalsFor(space),
+      if (space == 'me') ..._savings.goldGoals.values,
+    ];
+    if (space != 'me' ||
+        (_savings.fundingByTransfer.isEmpty &&
+            _savings.goalByFundedDeposit.isEmpty)) {
+      return goals;
+    }
+    final deposits = _repo.accountsFor('me');
     final byGoal = <String, List<GoalContribution>>{};
     for (final contribution in _contributions()) {
       (byGoal[contribution.link.goalId] ??= []).add(contribution);
     }
     return [
-      for (final goal in goals) _withFunding(goal, byGoal[goal.id] ?? const []),
+      for (final goal in goals)
+        _withFunding(
+          goal,
+          byGoal[goal.id] ?? const [],
+          deposits.where((account) => goalForFundedDeposit(account) == goal.id),
+        ),
     ];
   }
 
@@ -24,24 +45,38 @@ mixin _SavingsWorkflow on _BookState {
         )
         .firstOrNull;
     if (current == null ||
-        current.savedPaise != requested.savedPaise ||
+        current.savedUnits != requested.savedUnits ||
         current.completed != requested.completed ||
         current.paused != requested.paused) {
       return null;
     }
+    if (current.isGold) return _savings.goldGoals[current.id];
     return _repo
         .goalsFor(requested.workspaceId)
         .where((g) => g.id == requested.id)
         .firstOrNull;
   }
 
-  Goal _withFunding(Goal goal, List<GoalContribution> contributions) {
-    if (contributions.isEmpty) return goal;
-    var total = goal.savedPaise;
+  Goal _withFunding(
+    Goal goal,
+    List<GoalContribution> contributions,
+    Iterable<LedgerAccount> fundedDeposits,
+  ) {
+    if (contributions.isEmpty && fundedDeposits.isEmpty) return goal;
+    var total = goal.savedUnits;
+    for (final account in fundedDeposits) {
+      final counted = contributions
+          .where((item) => item.link.toAccountId == account.id)
+          .fold(0, (sum, item) => sum + item.transfer.amountPaise);
+      final principal = fundedFixedDepositPrincipal(account);
+      if (principal > counted) total += principal - counted;
+    }
     var reached = goal.reachedDate;
     for (final contribution in contributions.reversed) {
-      total += contribution.transfer.amountPaise;
-      if (total >= goal.targetPaise) reached ??= contribution.transfer.date;
+      total += goal.isGold
+          ? contribution.link.goldMg ?? 0
+          : contribution.transfer.amountPaise;
+      if (total >= goal.targetUnits) reached ??= contribution.transfer.date;
     }
     return goal.withProgress(saved: total, reachedDate: reached);
   }
@@ -66,10 +101,88 @@ mixin _SavingsWorkflow on _BookState {
       ? _contributions().where((c) => c.link.goalId == goal.id).toList()
       : const [];
 
+  Goal? linkedGoalForPlan(PlannerItem item) {
+    final id = goalForPlan(item);
+    return id == null
+        ? null
+        : _goalsFor('me').where((goal) => goal.id == id).firstOrNull;
+  }
+
   String? goalForPlan(PlannerItem item) =>
       item.workspace == 'me' && item.isTransfer
       ? _savings.goalByPlan[item.id]
       : null;
+
+  String? goalForFundedDeposit(LedgerAccount account) =>
+      account.termDepositType == TermDepositType.fixed &&
+          account.visibility == Visibility.private
+      ? _savings.goalByFundedDeposit[account.id]
+      : null;
+
+  int fundedFixedDepositPrincipal(LedgerAccount account) {
+    if (account.termDepositType != TermDepositType.fixed ||
+        account.visibility != Visibility.private) {
+      return 0;
+    }
+    final sourceIds = _repo
+        .accountsFor('me')
+        .where((source) => source.isFinancialAccount && source.id != account.id)
+        .map((source) => source.id)
+        .toSet();
+    final today = paymentDay(DateTime.now());
+    return _repo.transactionsFor('me').fold(account.openingPaise, (
+      sum,
+      record,
+    ) {
+      if (paymentDay(record.date).isAfter(today) ||
+          !sourceIds.any(
+            (from) => _isTransferBetween(record, from, account.id),
+          )) {
+        return sum;
+      }
+      return sum + record.amountPaise;
+    });
+  }
+
+  bool linkFundedDeposit(
+    LedgerAccount account,
+    Goal goal, {
+    required int expectedPrincipal,
+    required List<PlannerItem> expectedPayments,
+  }) {
+    if (!_repo.accountsFor('me').contains(account) ||
+        account.archived ||
+        expectedPrincipal <= 0 ||
+        fundedFixedDepositPrincipal(account) != expectedPrincipal ||
+        goal.workspaceId != 'me' ||
+        goal.isGold ||
+        !goal.active ||
+        _editableGoal(goal) == null) {
+      return false;
+    }
+    final linked = goalForFundedDeposit(account);
+    final payments = investmentPayments(account);
+    if ((linked != null && linked != goal.id) ||
+        payments.length != expectedPayments.length ||
+        !payments.every(expectedPayments.contains) ||
+        payments.any(
+          (item) => goalForPlan(item) != null && goalForPlan(item) != goal.id,
+        ) ||
+        _contributions().any(
+          (entry) =>
+              entry.link.toAccountId == account.id &&
+              entry.link.goalId != goal.id,
+        )) {
+      return false;
+    }
+    _savings.goalByFundedDeposit[account.id] = goal.id;
+    for (final item in payments) {
+      _items.remove(item);
+      _items.add(item.once().advance());
+    }
+    _notifyDurable();
+    return true;
+  }
 
   List<LedgerTransaction> goalPurchases(Goal goal) => goal.workspaceId == 'me'
       ? _repo
@@ -84,7 +197,9 @@ mixin _SavingsWorkflow on _BookState {
       : const [];
 
   List<LedgerTransaction> availableGoalPurchases(Goal goal) {
-    if (goal.workspaceId != 'me' || !goal.completed) return const [];
+    if (goal.workspaceId != 'me' || goal.isGold || !goal.completed) {
+      return const [];
+    }
     return _repo
         .transactionsFor('me')
         .where(
@@ -122,13 +237,41 @@ mixin _SavingsWorkflow on _BookState {
 
   DateTime? accountMaturity(LedgerAccount account) =>
       account.visibility == Visibility.private &&
-          account.kind == AccountKind.asset
+          account.kind == AccountKind.asset &&
+          !account.isGoldInvestment
       ? _savings.maturityByAccount[account.id]
       : null;
 
+  @override
+  bool isInvestmentHolding(LedgerAccount account) =>
+      account.isInvestmentAccount || accountMaturity(account) != null;
+
+  DateTime? investmentPaymentEndDate(LedgerAccount account) =>
+      offlineGoldPlanDetails(account)?.maturity ?? accountMaturity(account);
+
+  List<PlannerItem> investmentPayments(LedgerAccount account) =>
+      _items
+          .where(
+            (item) =>
+                item.workspace == 'me' &&
+                item.isTransfer &&
+                item.destinationAccount == account.id &&
+                !item.done &&
+                !planPastMaturity(item),
+          )
+          .toList()
+        ..sort(
+          (a, b) =>
+              (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999)),
+        );
+
   bool planPastMaturity(PlannerItem item) {
     if (!item.isTransfer || item.date == null) return false;
-    final maturity = _savings.maturityByAccount[item.destinationAccount];
+    final account = _repo
+        .accountsFor(item.workspace)
+        .where((a) => a.id == item.destinationAccount)
+        .firstOrNull;
+    final maturity = account == null ? null : investmentPaymentEndDate(account);
     return maturity != null &&
         savingsDay(item.date!).compareTo(savingsDay(maturity)) > 0;
   }
@@ -139,22 +282,67 @@ mixin _SavingsWorkflow on _BookState {
         savingsDay(maturity).compareTo(savingsDay(on ?? DateTime.now())) <= 0;
   }
 
-  bool setAccountMaturity(LedgerAccount account, DateTime? maturity) {
-    if (account.kind != AccountKind.asset ||
-        !_repo.accountsFor('me').contains(account)) {
-      return false;
+  int? depositAnnualRate(LedgerAccount account) =>
+      account.termDepositType != null &&
+          account.visibility == Visibility.private
+      ? _savings.annualRateByAccount[account.id]
+      : null;
+
+  @override
+  bool _hasDepositPayout(LedgerAccount account) =>
+      depositPayout(account) != null;
+
+  DepositProgress recurringDepositProgress(
+    LedgerAccount account,
+    DateTime today,
+  ) {
+    final through = paymentDay(today);
+    final maturity = accountMaturity(account);
+    final interestThrough =
+        maturity != null && paymentDay(maturity).isBefore(through)
+        ? paymentDay(maturity)
+        : through;
+    final accounts = _repo.accountsFor('me');
+    final sources = {
+      for (final source in accounts)
+        if (source.kind == AccountKind.asset && source.id != account.id)
+          source.id,
+    };
+    final instalments = <DepositInstalment>[];
+    var principal = account.openingPaise;
+    final rate = depositAnnualRate(account);
+    var estimatedInterest = 0;
+    for (final record in _repo.transactionsFor('me')) {
+      if (account.termDepositType != TermDepositType.recurring ||
+          account.visibility != Visibility.private ||
+          record.kind != TransactionKind.transfer ||
+          record.status != RecordStatus.verified ||
+          record.postings.length != 2 ||
+          paymentDay(record.date).isAfter(through) ||
+          !record.postings.any(
+            (p) => p.amountPaise < 0 && sources.contains(p.accountId),
+          )) {
+        continue;
+      }
+      final deposit = record.postings
+          .where((p) => p.accountId == account.id && p.amountPaise > 0)
+          .firstOrNull;
+      if (deposit == null) continue;
+      instalments.add((record: record, principalPaise: deposit.amountPaise));
+      principal += deposit.amountPaise;
+      if (rate != null) {
+        estimatedInterest += simpleDepositInterestPaise(
+          deposit.amountPaise,
+          rate,
+          interestThrough.difference(paymentDay(record.date)).inDays,
+        );
+      }
     }
-    if (maturity == null) {
-      _savings.maturityByAccount.remove(account.id);
-    } else {
-      _savings.maturityByAccount[account.id] = DateTime(
-        maturity.year,
-        maturity.month,
-        maturity.day,
-      );
-    }
-    _notifyDurable();
-    return true;
+    return (
+      instalments: instalments,
+      principalPaise: principal,
+      interestPaise: rate == null ? null : estimatedInterest,
+    );
   }
 
   /// A full payout is a real transfer of the remaining deposit balance to an

@@ -8,21 +8,22 @@ import '../../../domain/account_credit.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
+import '../../../domain/term_deposit.dart';
 import '../../common/account_tile_color.dart';
+import '../../common/account_identity.dart';
 import '../../common/app_scope.dart';
-import '../../common/bank_fields.dart';
-import '../../common/bank_logo.dart';
-import '../../common/card_fields.dart';
 import '../../common/glass_app_bar.dart';
 import '../../common/k_card.dart';
-import '../../common/ledger_icons.dart';
 import '../../common/liquid_backdrop.dart';
 import '../../common/pill_choices.dart';
 import '../../common/tx_row.dart';
 import '../../theme.dart';
 import '../add_sheet/add_sheet.dart';
 import 'deposit_maturity_card.dart';
+import 'edit_account_screen.dart';
 import 'jewellery_advance_card.dart';
+import 'rd_progress_card.dart';
+import 'investment_payments_card.dart';
 
 part 'adjust_option.dart';
 part 'balance_history.dart';
@@ -33,8 +34,11 @@ String accountTypeLabel(LedgerAccount account) => switch (account.icon) {
   'cash' => 'Cash',
   'card' => 'Credit card',
   'invest' => 'Investment',
+  'rd' || 'fd' => account.termDepositType?.label ?? 'Investment',
   'gold' => 'Gold',
-  'jewellery' => 'Jewellery advance',
+  'digital-gold' ||
+  'gold-etf' ||
+  'jewellery' => account.goldInvestmentType?.label ?? 'Gold',
   'loan' => 'Loan',
   _ =>
     account.kind == AccountKind.liability
@@ -95,9 +99,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     );
     if (mode == null || !context.mounted) return;
     final recording = mode == BalanceAdjustmentMode.record;
-    final magnitude = currentPaise.abs();
-    var input =
-        '${magnitude ~/ 100}.${(magnitude % 100).toString().padLeft(2, '0')}';
+    var input = '';
     var negative = currentPaise < 0;
     String? conflict;
     final formKey = GlobalKey<FormState>();
@@ -145,12 +147,13 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                   const SizedBox(height: 12),
                   TextFormField(
                     initialValue: input,
+                    selectAllOnFocus: true,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
-                      labelText: 'Target current balance',
+                      labelText: 'New current balance',
                       prefixText: '₹ ',
                     ),
                     onChanged: (value) => setState(() => input = value),
@@ -159,8 +162,10 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                         : null,
                   ),
                   const SizedBox(height: 12),
-                  if (delta == 0)
-                    const Text('No change to save.')
+                  if (input.trim().isEmpty)
+                    const Text('Enter a different balance to save.')
+                  else if (delta == 0)
+                    const Text('The balance is unchanged.')
                   else if (delta != null) ...[
                     Text('New current balance: ${exact(target!)}'),
                     if (recording) ...[
@@ -192,7 +197,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: delta == 0 || conflict != null
+                onPressed:
+                    input.trim().isEmpty || delta == 0 || conflict != null
                     ? null
                     : () {
                         if (!formKey.currentState!.validate()) return;
@@ -232,157 +238,12 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
 
   Future<void> _editAccountDetails(
     BuildContext context,
-    AppController app,
     LedgerAccount account,
   ) async {
-    var newName = account.name;
-    var icon = account.icon;
-    var colorValue = account.colorValue;
-    var archived = account.archived;
-    final card = CardDetailsDraft(account.cardDetails);
-    final bank = BankDetailsDraft(account.bankDetails);
-    final key = GlobalKey<FormState>();
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, setState) => AlertDialog(
-          title: const Text('Edit account'),
-          content: Form(
-            key: key,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextFormField(
-                    initialValue: newName,
-                    onChanged: (value) => newName = value,
-                    decoration: InputDecoration(
-                      labelText: icon == 'card' ? 'Card name' : 'Account name',
-                    ),
-                    validator: (s) =>
-                        (s ?? '').trim().isEmpty ? 'Enter a name' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: icon,
-                    decoration: const InputDecoration(labelText: 'Type'),
-                    items: [
-                      for (final type in {
-                        'bank': 'Bank / Savings',
-                        'cash': 'Cash',
-                        'card': 'Credit card',
-                        'invest': 'Investments',
-                        'gold': 'Gold',
-                        if (account.icon == 'jewellery')
-                          'jewellery': 'Jewellery advance',
-                        'loan': 'Loan',
-                        // Preserve an older account type unless the owner chooses another.
-                        if (!const {
-                          'bank',
-                          'cash',
-                          'card',
-                          'invest',
-                          'gold',
-                          'loan',
-                        }.contains(account.icon))
-                          account.icon: 'Existing type',
-                      }.entries)
-                        DropdownMenuItem(
-                          value: type.key,
-                          child: Text(
-                            type.value,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => icon = v ?? icon),
-                  ),
-                  const SizedBox(height: 14),
-                  if (account.kind == AccountKind.liability &&
-                      icon == 'card') ...[
-                    CardFields(draft: card, onChanged: () => setState(() {})),
-                    const SizedBox(height: 14),
-                  ],
-                  if (account.kind == AccountKind.asset && icon == 'bank') ...[
-                    BankFields(draft: bank, onChanged: () => setState(() {})),
-                    const SizedBox(height: 14),
-                  ],
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Archive account'),
-                    subtitle: const Text(
-                      'Keep history; hide from new records.',
-                    ),
-                    value: archived,
-                    onChanged: (value) => setState(() => archived = value),
-                  ),
-                  Text('Tile color', style: K.label),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final col in walletTileColors)
-                        InkWell(
-                          onTap: () =>
-                              setState(() => colorValue = col.toARGB32()),
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: col,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: colorValue == col.toARGB32()
-                                    ? K.text
-                                    : Colors.transparent,
-                                width: 2.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (key.currentState!.validate()) Navigator.pop(c, true);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
+    final deleted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => EditAccountScreen(account: account)),
     );
-    if (save == true && context.mounted) {
-      app.editAccount(
-        account,
-        newName,
-        account.openingPaise,
-        icon: icon,
-        colorValue: colorValue,
-        archived: archived,
-        cardDetails: account.kind == AccountKind.liability && icon == 'card'
-            ? card.build()
-            : null,
-        // Leaving the Bank type removes the details; an empty draft clears.
-        bankDetails: account.kind == AccountKind.asset && icon == 'bank'
-            ? bank.build()
-            : const BankDetails(),
-      );
-    }
+    if (deleted == true && context.mounted) Navigator.pop(context);
   }
 
   @override
@@ -461,12 +322,16 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         : '${monthPercent > 0 ? '+' : ''}${monthPercent.toStringAsFixed(0)}%';
 
     const figures = [FontFeature.tabularFigures()];
+    final investment = app.isInvestmentHolding(account);
     final bankDetails =
-        account.kind == AccountKind.asset && account.icon == 'bank'
+        !investment &&
+            account.kind == AccountKind.asset &&
+            account.icon == 'bank'
         ? account.bankDetails
         : null;
     final kindLabel =
         card?.providerBank ??
+        account.termDepositType?.label ??
         [
           ?bankDetails?.bankName,
           ?bankDetails?.accountType,
@@ -496,22 +361,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
       children: [
         Row(
           children: [
-            if (bankDetails?.bankName case final bank?)
-              BankLogo(bank, size: 40, radius: 12)
-            else
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  accountIcon(account.icon),
-                  color: Colors.white,
-                  size: 22,
-                ),
-              ),
+            AccountBadge(account, size: 40, radius: 12, color: color),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -546,19 +396,20 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                 ),
               ),
             ),
-            Tooltip(
-              message: 'Adjust balance',
-              child: TextButton.icon(
-                onPressed: () =>
-                    _showBalanceAdjustModal(context, app, account, balance),
-                icon: const Icon(Icons.tune, size: 18),
-                label: const Text('Adjust'),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(44, 44),
-                  foregroundColor: K.text,
+            if (!investment)
+              Tooltip(
+                message: 'Adjust balance',
+                child: TextButton.icon(
+                  onPressed: () =>
+                      _showBalanceAdjustModal(context, app, account, balance),
+                  icon: const Icon(Icons.tune, size: 18),
+                  label: const Text('Adjust'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(44, 44),
+                    foregroundColor: K.text,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
         if (app.showBalance)
@@ -655,16 +506,20 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
           Text('No records yet', style: K.title, textAlign: TextAlign.center),
           const SizedBox(height: 4),
           Text(
-            'Records you add to ${account.name} appear here, with its balance history.',
+            investment
+                ? 'Confirmed funding and other investment records will appear here.'
+                : 'Records you add to ${account.name} appear here, with its balance history.',
             style: K.small.copyWith(color: K.muted),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: () => showAddSheet(context),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Add record'),
-          ),
+          if (!investment) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () => showAddSheet(context),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add record'),
+            ),
+          ],
         ],
       ),
     );
@@ -678,7 +533,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             IconButton(
               tooltip: 'Edit account',
               icon: const Icon(Icons.edit_outlined),
-              onPressed: () => _editAccountDetails(context, app, account),
+              onPressed: () => _editAccountDetails(context, account),
             ),
           ],
         ),
@@ -703,18 +558,27 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                   if (bankDetails != null) ...[
                     _BankDetailsCard(details: bankDetails),
                     const SizedBox(height: 20),
-                  ] else if (account.kind == AccountKind.asset &&
+                  ] else if (!investment &&
+                      account.kind == AccountKind.asset &&
                       account.icon == 'bank') ...[
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
-                        onPressed: () =>
-                            _editAccountDetails(context, app, account),
+                        onPressed: () => _editAccountDetails(context, account),
                         icon: const Icon(Icons.add, size: 18),
                         label: const Text('Add bank details'),
                       ),
                     ),
                     const SizedBox(height: 12),
+                  ],
+                  if (!app.together &&
+                      widget.workspaceId == 'me' &&
+                      !account.archived &&
+                      (!app.isMatured(account) ||
+                          app.fundedFixedDepositPrincipal(account) > 0) &&
+                      investment) ...[
+                    InvestmentPaymentsCard(account: account),
+                    const SizedBox(height: 20),
                   ],
                   if (widget.workspaceId == 'me' &&
                       account.icon == 'jewellery') ...[
@@ -722,11 +586,17 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                     const SizedBox(height: 20),
                   ],
                   if (widget.workspaceId == 'me' &&
-                      account.kind == AccountKind.asset &&
-                      (account.icon == 'bank' ||
-                          account.icon == 'invest' ||
+                      (account.termDepositType != null ||
                           app.accountMaturity(account) != null)) ...[
-                    DepositMaturityCard(account: account),
+                    DepositMaturityCard(
+                      account: account,
+                      onEdit: () => _editAccountDetails(context, account),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                  if (widget.workspaceId == 'me' &&
+                      account.termDepositType == TermDepositType.recurring) ...[
+                    RdProgressCard(account: account),
                     const SizedBox(height: 20),
                   ],
                   if (txs.isEmpty)

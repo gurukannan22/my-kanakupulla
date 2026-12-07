@@ -1,18 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/ledger.dart';
+import '../../common/account_identity.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/app_scope.dart';
-import '../../common/calendar_date_field.dart';
+import '../../common/deposit_fields.dart';
 import '../../common/detail_row.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
 import 'deposit_payout_dialog.dart';
 
 class DepositMaturityCard extends StatelessWidget {
-  const DepositMaturityCard({super.key, required this.account});
+  const DepositMaturityCard({
+    super.key,
+    required this.account,
+    required this.onEdit,
+  });
 
   final LedgerAccount account;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -32,9 +38,15 @@ class DepositMaturityCard extends StatelessWidget {
               app.accountMaturity(a) == null,
         )
         .toList();
-    String nameFor(String id) =>
-        accounts.where((a) => a.id == id).firstOrNull?.name ??
-        'Receiving account';
+    final receivingAccount = payout == null
+        ? null
+        : accounts
+              .where(
+                (a) => payout.postings.any(
+                  (p) => p.accountId == a.id && p.amountPaise > 0,
+                ),
+              )
+              .firstOrNull;
 
     return KCard(
       child: Column(
@@ -42,14 +54,17 @@ class DepositMaturityCard extends StatelessWidget {
         children: [
           Text('Deposit maturity', style: K.bodyStrong),
           const SizedBox(height: 8),
-          CalendarDateField(
-            label: 'Maturity date',
-            value: maturity,
-            onSelected: (date) => app.setAccountMaturity(account, date),
-            onClear: payout == null && maturity != null
-                ? () => app.setAccountMaturity(account, null)
-                : null,
+          DetailRow(
+            'Maturity date',
+            maturity == null ? 'Not set' : dates.formatMediumDate(maturity),
           ),
+          if (app.depositAnnualRate(account) case final rate?)
+            DetailRow('Annual interest rate', '${depositRateText(rate)}%'),
+          if (account.termDepositType == null)
+            OutlinedButton(
+              onPressed: onEdit,
+              child: const Text('Choose RD or FD'),
+            ),
           if (maturity != null) ...[
             if (app.showBalance)
               DetailRow(
@@ -65,11 +80,10 @@ class DepositMaturityCard extends StatelessWidget {
               DetailRow('Paid on', dates.formatMediumDate(payout.date)),
               DetailRow(
                 'Received by',
-                nameFor(
-                  payout.postings
-                      .firstWhere((p) => p.amountPaise > 0)
-                      .accountId,
-                ),
+                receivingAccount?.name ?? 'Receiving account',
+                valueLeading: receivingAccount == null
+                    ? null
+                    : AccountBadge(receivingAccount),
               ),
               if (app.showBalance)
                 DetailRow('Payout', money(payout.amountPaise, showPaise: true)),

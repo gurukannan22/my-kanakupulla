@@ -1,9 +1,5 @@
 part of 'home_screen.dart';
 
-final _catalogBankSlugs = {
-  for (final banks in indianBanks.values) ...banks.map(bankSlug),
-};
-
 class _WalletAccountsGrid extends StatelessWidget {
   const _WalletAccountsGrid();
 
@@ -12,21 +8,13 @@ class _WalletAccountsGrid extends StatelessWidget {
     final app = AppScope.of(context);
     final accounts = app.activeAccounts
         .where((a) => !app.isMatured(a))
-        .toList();
+        .indexed
+        .where((entry) {
+          final (_, account) = entry;
+          return !app.isInvestmentHolding(account);
+        });
     final transactions = app.transactions;
     final workspaceId = app.workspace;
-    String? bankFor(LedgerAccount account) {
-      for (final name in [
-        account.bankDetails?.bankName,
-        account.cardDetails?.providerBank,
-      ]) {
-        if (name != null && name.trim().isNotEmpty) return name.trim();
-      }
-      return _catalogBankSlugs.contains(bankSlug(account.name))
-          ? account.name
-          : null;
-    }
-
     return LayoutBuilder(
       builder: (context, constraints) {
         // Reference grid: three columns, 5dp gutters, tiles ~2.8:1.
@@ -41,14 +29,18 @@ class _WalletAccountsGrid extends StatelessWidget {
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final (i, account) in accounts.indexed)
+            for (final (i, account) in accounts)
               _AccountTile(
                 width: tileWidth,
                 height: tileHeight,
                 label: account.name,
-                bank: bankFor(account),
+                badge: switch (bankNameForAccount(account)) {
+                  final bank? => BankLogo(bank, size: 22),
+                  null when account.icon == 'cash' => const _CashBadge(),
+                  null => null,
+                },
                 icon: accountIcon(account.icon),
-                color: accountTileColor(account, i),
+                color: homeAccountTileColor(account, i),
                 balance: app.showBalance
                     ? money(accountBalance(account, transactions))
                     : '₹ ••••',
@@ -78,4 +70,20 @@ class _WalletAccountsGrid extends StatelessWidget {
       },
     );
   }
+}
+
+class _CashBadge extends StatelessWidget {
+  const _CashBadge();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .22),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: const SizedBox.square(
+      dimension: 22,
+      child: Icon(Icons.currency_rupee_rounded, color: Colors.white, size: 15),
+    ),
+  );
 }

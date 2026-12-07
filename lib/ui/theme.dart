@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart' show CupertinoThemeData;
 import 'package:google_fonts/google_fonts.dart';
 
 import '../domain/money.dart';
+import 'common/screenshot_gesture_guard.dart';
 
 /// Use platform fonts by default, avoiding a first-launch font download.
 bool kUseGoogleFonts = false;
@@ -312,9 +313,15 @@ class FinanceScrollBehavior extends MaterialScrollBehavior {
           getPlatform(context) == TargetPlatform.iOS);
 
   @override
-  ScrollPhysics getScrollPhysics(BuildContext context) => _usesBounce(context)
-      ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
-      : const ClampingScrollPhysics();
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      screenshotScrollPhysics(
+        context,
+        _usesBounce(context)
+            ? const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              )
+            : const ClampingScrollPhysics(),
+      );
 
   @override
   Widget buildOverscrollIndicator(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../domain/gold_weight.dart';
 import '../../domain/ledger.dart';
 import '../screens/goal_detail/goal_detail_screen.dart';
 import '../theme.dart';
@@ -127,13 +128,13 @@ class GoalCard extends StatelessWidget {
               AdaptivePair(
                 primary: Text(
                   app.showBalance
-                      ? 'Saved: ${money(goal.savedPaise, showPaise: true)}'
+                      ? 'Saved: ${goal.isGold ? goldWeight(goal.savedGoldMg) : money(goal.savedPaise, showPaise: true)}'
                       : 'Amounts hidden',
                   style: TextStyle(color: green, fontSize: 15),
                 ),
                 secondary: app.showBalance
                     ? Text(
-                        'Goal: ${money(goal.targetPaise, showPaise: true)}',
+                        'Goal: ${goal.isGold ? goldWeight(goal.targetGoldMg!) : money(goal.targetPaise, showPaise: true)}',
                         style: TextStyle(color: K.muted, fontSize: 15),
                       )
                     : const SizedBox.shrink(),

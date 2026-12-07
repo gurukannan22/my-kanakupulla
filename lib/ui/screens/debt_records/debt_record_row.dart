@@ -71,7 +71,14 @@ class _DebtRecordRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(record.category, style: K.title),
-                  Text(record.accountLabel, style: K.body),
+                  AccountCaption(
+                    accounts: accountsOnRecord(
+                      AppScope.of(context).ledger
+                          .accountsFor(record.workspaceId),
+                      record,
+                    ),
+                    caption: Text(record.accountLabel, style: K.body),
+                  ),
                   Text(
                     note,
                     style: K.small.copyWith(fontStyle: FontStyle.italic),

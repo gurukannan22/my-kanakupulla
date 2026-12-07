@@ -15,7 +15,8 @@ class FormPage extends StatelessWidget {
     required this.children,
   });
   final GlobalKey<FormState> formKey;
-  final String eyebrow, title, subtitle, saveLabel;
+  final String title, saveLabel;
+  final String? eyebrow, subtitle;
   final VoidCallback onSave;
   final List<Widget> children;
 

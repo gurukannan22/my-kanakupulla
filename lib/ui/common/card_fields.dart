@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/account_credit.dart';
+import '../../domain/bank_details.dart';
 import '../../domain/money.dart';
 import '../theme.dart';
+import 'bank_fields.dart' show otherBank, showBankPicker;
+import 'bank_logo.dart';
 import 'billing_day_field.dart';
 import 'calendar_date_field.dart';
 
@@ -13,6 +16,7 @@ class CardDetailsDraft {
     : limit = _decimal(details?.limitPaise),
       low = _decimal(details?.lowAvailablePaise),
       providerBank = details?.providerBank ?? '',
+      customProviderBank = _isCustomBank(details?.providerBank),
       billingDay = details?.billingDay,
       due = details?.paymentDue,
       availableFirst = details?.showAvailableFirst ?? false;
@@ -20,7 +24,14 @@ class CardDetailsDraft {
   String limit, low, providerBank;
   int? billingDay;
   DateTime? due;
-  bool availableFirst;
+  bool availableFirst, customProviderBank;
+
+  int _providerSelection = 0;
+
+  static bool _isCustomBank(String? name) =>
+      name != null &&
+      name.trim().isNotEmpty &&
+      !indianBanks.values.any((group) => group.contains(name));
 
   static String _decimal(int? value) =>
       value == null ? '' : money(value, showPaise: true).substring(1);
@@ -50,18 +61,78 @@ class CardFields extends StatelessWidget {
     return '${words[0].toUpperCase()}${words.substring(1)}';
   }
 
+  Future<void> _pickProvider(BuildContext context) async {
+    final selected = await showBankPicker(
+      context,
+      selected: draft.providerBank,
+    );
+    if (selected == null || !context.mounted) return;
+    final custom = selected.startsWith(otherBank);
+    final name = custom
+        ? selected.substring(otherBank.length).trim()
+        : selected;
+    if (!custom || name.isNotEmpty || !draft.customProviderBank) {
+      draft.providerBank = name;
+    }
+    draft.customProviderBank = custom;
+    draft._providerSelection++;
+    onChanged();
+  }
+
+  void _clearProvider() {
+    draft.providerBank = '';
+    draft.customProviderBank = false;
+    onChanged();
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text('Credit card details', style: K.h3),
       const SizedBox(height: 8),
-      TextFormField(
-        initialValue: draft.providerBank,
-        textCapitalization: TextCapitalization.words,
-        decoration: const InputDecoration(labelText: 'Provider bank'),
-        onChanged: (value) => draft.providerBank = value,
+      InkWell(
+        key: const ValueKey('provider-bank-picker'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _pickProvider(context),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: 'Provider bank',
+            prefixIcon: draft.providerBank.trim().isEmpty
+                ? const Icon(Icons.account_balance_outlined)
+                : Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: BankLogo(draft.providerBank.trim(), size: 28),
+                  ),
+            suffixIcon: draft.providerBank.isEmpty && !draft.customProviderBank
+                ? const Icon(Icons.expand_more)
+                : IconButton(
+                    tooltip: 'Clear provider bank',
+                    icon: const Icon(Icons.close),
+                    onPressed: _clearProvider,
+                  ),
+          ),
+          child: Text(
+            draft.customProviderBank
+                ? 'Other bank'
+                : draft.providerBank.isEmpty
+                ? 'Choose a bank'
+                : draft.providerBank,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ),
+      if (draft.customProviderBank) ...[
+        const SizedBox(height: 12),
+        TextFormField(
+          key: ValueKey(('custom-provider-bank', draft._providerSelection)),
+          initialValue: draft.providerBank,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Bank name'),
+          onChanged: (name) => draft.providerBank = name,
+        ),
+      ],
       const SizedBox(height: 12),
       BillingDayField(
         value: draft.billingDay,

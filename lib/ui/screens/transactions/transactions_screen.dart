@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/account_credit.dart';
 import '../../../domain/ledger.dart';
+import '../../common/account_identity.dart';
 import '../../common/app_scope.dart';
 import '../../common/demo_footer.dart';
 import '../../common/empty_state.dart';
@@ -81,14 +82,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         child: Text('All accounts'),
                       ),
                       for (final a in accounts)
-                        DropdownMenuItem(
-                          value: a.id,
-                          child: Text(
-                            a.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                        DropdownMenuItem(value: a.id, child: AccountLabel(a)),
                     ],
                     onChanged: (v) =>
                         setSheet(() => accountFilter = v == '' ? null : v),
@@ -390,6 +384,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   children: [
                     if (filteredAccount != null)
                       InputChip(
+                        avatar: AccountBadge(filteredAccount),
                         label: Text(
                           filteredAccount.name,
                           maxLines: 2,

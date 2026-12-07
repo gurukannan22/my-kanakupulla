@@ -13,14 +13,16 @@ class SubPage extends StatelessWidget {
     required this.children,
     this.eyebrow,
     this.subtitle,
+    this.actions,
   });
   final String title;
   final String? eyebrow, subtitle;
   final List<Widget> children;
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: glassAppBar(),
+    appBar: glassAppBar(actions: actions),
     body: LiquidBackdrop(
       child: SafeArea(
         top: false,

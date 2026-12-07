@@ -49,3 +49,18 @@ app.*.map.json
 
 # Local Supabase CLI state
 /supabase/.temp/
+
+# Local agent tooling and attachments
+.codex/
+.codex-attachments/
+.claude/
+.agents/
+.gemini/
+skills-lock.json
+
+# Environment files and local secrets
+.env
+.env.*
+
+# Temporary local audit directories
+wallet-audit-*/

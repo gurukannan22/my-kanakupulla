@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
+import '../../common/account_identity.dart';
 import '../../common/app_scope.dart';
 import '../../common/device_scope.dart';
 import '../../common/full_date.dart';
@@ -243,11 +244,7 @@ class _DebtFormPageState extends State<DebtFormPage> {
                   for (final a in accounts)
                     DropdownMenuItem<String?>(
                       value: a.id,
-                      child: Text(
-                        a.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: AccountLabel(a),
                     ),
                 ],
                 onChanged: (v) => setState(() => _accountId = v),

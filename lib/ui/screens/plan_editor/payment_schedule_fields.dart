@@ -15,6 +15,7 @@ class PaymentScheduleFields extends StatelessWidget {
     required this.onEnds,
     required this.onVariable,
     this.finished = false,
+    this.once = false,
   });
 
   final int repeat;
@@ -22,7 +23,7 @@ class PaymentScheduleFields extends StatelessWidget {
   final DateTime? ends;
   final DateTime due;
   final bool variable;
-  final bool finished;
+  final bool finished, once;
   final ValueChanged<int> onRepeat;
   final ValueChanged<DateTime?> onEnds;
   final ValueChanged<bool> onVariable;
@@ -41,17 +42,23 @@ class PaymentScheduleFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DropdownButtonFormField<int>(
-          isExpanded: true,
-          key: const ValueKey('bill-interval'),
-          initialValue: repeat,
-          decoration: const InputDecoration(labelText: 'Repeat'),
-          items: [
-            for (final option in choices.entries)
-              DropdownMenuItem(value: option.key, child: Text(option.value)),
-          ],
-          onChanged: (value) => onRepeat(value ?? 0),
-        ),
+        if (once)
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('One-time payment'),
+          )
+        else
+          DropdownButtonFormField<int>(
+            isExpanded: true,
+            key: const ValueKey('bill-interval'),
+            initialValue: repeat,
+            decoration: const InputDecoration(labelText: 'Repeat'),
+            items: [
+              for (final option in choices.entries)
+                DropdownMenuItem(value: option.key, child: Text(option.value)),
+            ],
+            onChanged: (value) => onRepeat(value ?? 0),
+          ),
         if (repeat == -1)
           TextFormField(
             controller: days,
@@ -93,15 +100,16 @@ class PaymentScheduleFields extends StatelessWidget {
             onClear: () => onEnds(null),
           ),
         ],
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Amount can change'),
-          subtitle: const Text(
-            'Enter the actual amount when you record each payment.',
+        if (!once)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Amount can change'),
+            subtitle: const Text(
+              'Enter the actual amount when you record each payment.',
+            ),
+            value: variable,
+            onChanged: onVariable,
           ),
-          value: variable,
-          onChanged: onVariable,
-        ),
       ],
     );
   }

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../domain/bank_details.dart';
 import '../../../domain/budget.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
+import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/app_scope.dart';
@@ -13,6 +13,8 @@ import '../../common/goal_card.dart';
 import '../../common/k_card.dart';
 import '../../common/k_progress.dart';
 import '../../common/ledger_icons.dart';
+import '../../common/menu_group.dart';
+import '../../common/menu_row.dart';
 import '../../common/money_label.dart';
 import '../../common/personal_sync_scope.dart';
 import '../../common/sub_page.dart';
@@ -38,6 +40,7 @@ part 'account_tile.dart';
 part 'box_icon_button.dart';
 part 'budget_line.dart';
 part 'dash_card.dart';
+part 'home_investments.dart';
 part 'promo_card.dart';
 part 'upcoming_bills_card.dart';
 part 'wallet_accounts_grid.dart';
@@ -219,6 +222,7 @@ class _HomeScreenState extends State<HomeScreen>
                       onPressed: () => widget.onTab(1),
                     ),
                   ),
+                  const _HomeInvestments(),
                   const SizedBox(height: 12),
                   Divider(height: 1, color: K.divider),
                   const SizedBox(height: 12),

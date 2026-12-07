@@ -1,3 +1,6 @@
+import 'gold_investment.dart';
+import 'ledger.dart';
+
 /// A confirmed plan occurrence backed by an existing ledger transfer.
 class GoalFunding {
   const GoalFunding({
@@ -6,16 +9,19 @@ class GoalFunding {
     required this.dueDay,
     required this.fromAccountId,
     required this.toAccountId,
+    this.goldMg,
   });
 
   final String goalId, planId, dueDay, fromAccountId, toAccountId;
+  final int? goldMg;
 
-  Map<String, String> toJson() => {
+  Map<String, Object> toJson() => {
     'goal': goalId,
     'plan': planId,
     'due': dueDay,
     'from': fromAccountId,
     'to': toAccountId,
+    'goldMg': ?goldMg,
   };
 
   static GoalFunding? fromJson(Object? value) {
@@ -39,6 +45,9 @@ class GoalFunding {
         dueDay: due,
         fromAccountId: from,
         toAccountId: to,
+        goldMg: value['goldMg'] is int && (value['goldMg'] as int) > 0
+            ? value['goldMg'] as int
+            : null,
       );
     }
     return null;
@@ -54,14 +63,33 @@ String savingsDay(DateTime date) => DateTime(
 class SavingsPlanning {
   SavingsPlanning();
 
+  final goalByFundedDeposit = <String, String>{};
   final goalByPlan = <String, String>{};
+  final goldGoals = <String, Goal>{};
   final fundingByTransfer = <String, GoalFunding>{};
   final maturityByAccount = <String, DateTime>{};
+  final annualRateByAccount = <String, int>{};
+  final offlineGoldPlans = <String, OfflineGoldPlanDetails>{};
   final goalByPurchase = <String, String>{};
   final paymentOccurrences = <String, String>{};
 
   Map<String, Object> toJson() => {
+    if (goalByFundedDeposit.isNotEmpty) 'fundedDeposits': goalByFundedDeposit,
     if (goalByPlan.isNotEmpty) 'plans': goalByPlan,
+    if (goldGoals.isNotEmpty)
+      'goldGoals': goldGoals.map(
+        (id, goal) => MapEntry(id, {
+          'title': goal.title,
+          'detail': goal.detail,
+          'icon': goal.icon,
+          'target': goal.targetGoldMg,
+          'saved': goal.savedGoldMg,
+          'paused': goal.paused,
+          if (goal.targetDate case final date?) 'targetDate': savingsDay(date),
+          if (goal.reachedDate case final date?)
+            'reachedDate': savingsDay(date),
+        }),
+      ),
     if (fundingByTransfer.isNotEmpty)
       'funding': fundingByTransfer.map(
         (id, funding) => MapEntry(id, funding.toJson()),
@@ -69,6 +97,11 @@ class SavingsPlanning {
     if (maturityByAccount.isNotEmpty)
       'maturity': maturityByAccount.map(
         (id, date) => MapEntry(id, savingsDay(date)),
+      ),
+    if (annualRateByAccount.isNotEmpty) 'annualRates': annualRateByAccount,
+    if (offlineGoldPlans.isNotEmpty)
+      'offlineGoldPlans': offlineGoldPlans.map(
+        (id, details) => MapEntry(id, details.toJson()),
       ),
     if (goalByPurchase.isNotEmpty) 'purchases': goalByPurchase,
     if (paymentOccurrences.isNotEmpty) 'payments': paymentOccurrences,
@@ -91,6 +124,7 @@ class SavingsPlanning {
       }
     }
 
+    readGoalLinks(raw['fundedDeposits'], value.goalByFundedDeposit);
     readGoalLinks(plans, value.goalByPlan);
     readGoalLinks(purchases, value.goalByPurchase);
     readGoalLinks(raw['payments'], value.paymentOccurrences);
@@ -106,6 +140,55 @@ class SavingsPlanning {
         final date = day is String ? DateTime.tryParse(day) : null;
         if (id is String && date != null) {
           value.maturityByAccount[id] = date;
+        }
+      }
+    }
+    if (raw['annualRates'] case final Map rates) {
+      for (final entry in rates.entries) {
+        final id = entry.key, rate = entry.value;
+        if (id is String && rate is int && rate >= 0 && rate <= 10000) {
+          value.annualRateByAccount[id] = rate;
+        }
+      }
+    }
+    if (raw['goldGoals'] case final Map goals) {
+      for (final entry in goals.entries) {
+        if (entry.key is! String) continue;
+        if (entry.value
+            case {
+              'title': final String title,
+              'target': final int target,
+              'saved': final int saved,
+            }
+            when title.isNotEmpty && target > 0 && saved >= 0) {
+          final goal = entry.value as Map;
+          DateTime? date(String key) => goal[key] is String
+              ? DateTime.tryParse(goal[key] as String)
+              : null;
+          final id = entry.key as String;
+          value.goldGoals[id] = Goal(
+            id: id,
+            workspaceId: 'me',
+            title: title,
+            savedPaise: 0,
+            targetPaise: 0,
+            savedGoldMg: saved,
+            targetGoldMg: target,
+            detail: goal['detail'] is String ? goal['detail'] as String : '',
+            icon: goal['icon'] is String ? goal['icon'] as String : 'gold',
+            paused: goal['paused'] == true,
+            targetDate: date('targetDate'),
+            reachedDate: date('reachedDate'),
+          );
+        }
+      }
+    }
+    if (raw['offlineGoldPlans'] case final Map plans) {
+      for (final entry in plans.entries) {
+        final id = entry.key;
+        final details = OfflineGoldPlanDetails.fromJson(entry.value);
+        if (id is String && details != null) {
+          value.offlineGoldPlans[id] = details;
         }
       }
     }

@@ -114,9 +114,9 @@ list shows rent, subscriptions, purchases and savings transfers as they come due
   recording the original purchase.
 - **Refundable deposit** moves money to a tracked deposit account. Record its
   return as a transfer back to the account that receives it.
-- **Jewellery savings plan** moves each instalment to a **Jewellery advance**
-  account. On Account Detail, apply all or part of that balance to the actual
-  purchase and enter any extra amount paid.
+- **Offline Gold Plan** moves each instalment to an advance tracked under
+  **Investments → Gold**. In Account Detail, apply all or part of the balance
+  to the purchase and enter any extra amount paid.
 
 When recording a personal payment, you can select an existing Activity entry
 for the matching amount near the due date. A reminder applies to the selected
@@ -124,27 +124,84 @@ due date and can be set again after a repeating payment advances.
 
 ### Fund a goal through a deposit
 
-1. Add a personal Bank or Investment account for the RD and select its maturity
-   date. You can also set the date on Account Detail.
-2. In **Planned payments**, choose the **Recurring deposit (RD)** preset, choose
-   its repeat schedule, and select **Link to goal**. Confirm each transfer or
-   match the relevant entries already in Activity.
-3. Open **Goals → Reached** after the target is met to see the date reached,
+1. In **Add account → Account type**, choose **Recurring deposit (RD)** or
+   **Fixed deposit (FD)**. Both appear under **Investment accounts** on the
+   Accounts page. Choose a maturity date 3 months, 6 months, or 1 year
+   from today, or pick a custom date. Enter an optional annual interest rate.
+   Edit these details from Account Detail. If you already have a saved deposit,
+   use **Choose RD or FD** to classify it and keep its history.
+2. Select the bank to suggest a name such as **HDFC Bank · RD**. For an
+   Offline Gold Plan, the app suggests a name using the jeweller. You can
+   enter a custom name if you want.
+3. In Add account, turn on payment scheduling and choose the paying account,
+   amount, and first due date. An FD only offers one funding date. Saved
+   schedules appear in **Planned payments** and on Account Detail. You can
+   also start or edit a schedule from Account Detail, then link a goal from
+   the plan editor. Confirm each transfer or match it in Activity.
+4. Open **Goals → Reached** after the target is met to see the date reached,
    contribution history, and funding accounts. An already-recorded purchase
    can also be linked from the goal.
-4. Open **Accounts → Matured** to see the deposit and its payout status. On
+5. Open **Accounts → Matured** to see the deposit and its payout status. On
    receipt, record the actual amount or match an existing Activity credit.
    Only the amount above the deposit's ledger balance counts as interest
-   income. The payout leaves goal progress unchanged.
+   income. The saved annual rate is for reference. The payout leaves goal
+   progress unchanged.
 
 Goal links track allocations in the app. They do not initiate bank payments
 or restrict how money can be spent. Payouts below the recorded deposit balance
 and rollovers need manual reconciliation.
 
+### Track instalments and gold goals
+
+- RD setup opens with the monthly amount and first due date. Turn scheduling
+  off if you only want to import or track an existing account. Account Detail
+  shows confirmed instalments and a timeline. When a rate is set, it estimates
+  the current value using simple interest on each dated payment. The estimate
+  does not change the ledger.
+- Open an investment and choose **Link to goal**, or open a personal goal and
+  choose **Link investment**. For a funded FD, confirm its recorded principal
+  to link it directly. This creates no transfer and marks any pending funding
+  plans for that FD complete. For an unfunded FD, enter the principal and
+  funding date in the one-time payment form. For other investments, review or
+  set up the planned payment with the goal selected.
+  To save towards a weight target such as 100 g, choose **Track gold in grams**
+  when creating a goal. Link a gold investment to the goal and record the
+  actual grams acquired when confirming a payment, or add weight in Goal Detail.
+  A rupee transfer does not automatically turn into grams.
+- On Goal Detail, tap the pencil to edit the name, target, date or note.
+  Saved progress and investment links stay on the goal. A reached goal reopens
+  if you raise its target above its saved progress.
+
+### View accounts
+
+Accounts lists financial accounts such as Cash, bank accounts, and credit cards.
+Home shows investment holdings in **Investments**, separate from the everyday
+account grid. Under **Gold**, choose **Digital Gold**, **Gold ETF** (including
+Gold BeES), or **Offline Gold Plan**. An offline plan can store the jeweller,
+policy or reference number, and maturity date. Create it under Gold or from
+the **Offline Gold Plan** payment preset. Existing jewellery advances appear
+as offline plans with their account history intact.
+Income and Expense stay in the ledger for reports. Identified banks and card
+issuers use the same logo across account lists, details, selectors, and record
+captions. If a logo is unavailable, the app shows the bank initials. Cash and
+unidentified banks use their account type icon. Home uses the brand colour
+for recognised banks and card issuers. The account forms have no colour picker.
+Investment details focus on funding and maturity where applicable. Deposits
+can keep an optional provider bank for the name and logo.
+
+### Edit or delete an account
+
+Open Account Detail and tap the pencil to open the full edit screen. The
+**Delete account** button removes an unused personal account and its opening
+balance after confirmation. For an unused investment, the confirmation also
+lists any pending incoming funding plans that will be removed. Archive an
+account with recorded activity or other links to keep its history. The default Cash account and shared accounts cannot be deleted here.
+
 ### Correct an account balance
 
-Open an account from **Home** or **More → Accounts** and tap the pencil next to
-**Current balance**. Enter the correct current balance and review the preview.
+Open an everyday account from **Home** or **More → Accounts** and tap **Adjust**
+next to the balance. The amount field starts blank. Enter the correct current
+balance and review the preview.
 
 - **Record balance adjustment** adds a dated entry for the difference without
   counting it as income or spending.
@@ -152,6 +209,10 @@ Open an account from **Home** or **More → Accounts** and tap the pencil next t
   totals without rewriting any entries or creating a new one.
 
 ### Credit cards and account records
+
+Use **Provider bank** when adding or editing a credit card to search the same
+bank list used for bank accounts. Choose **Other bank** for an unlisted issuer,
+or leave the field blank.
 
 Edit a credit card to set an optional credit limit, a due date, and a low
 available-credit threshold. The due date and threshold are shown in the app;

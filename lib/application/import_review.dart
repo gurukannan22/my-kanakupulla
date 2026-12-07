@@ -350,6 +350,10 @@ mixin _ImportReview on _BookState {
   // Session-only account choices, private to this book. Never guess from an
   // account name or default to Cash when a bank alert requires a mapping.
   final Map<String, String> _hdfcSmsAccounts = {};
+
+  @override
+  void _clearSmsAccountSelection(String accountId) =>
+      _hdfcSmsAccounts.removeWhere((_, selected) => selected == accountId);
   List<LedgerAccount> get smsBankAccounts => activeAccountsFor('me')
       .where(
         (a) =>

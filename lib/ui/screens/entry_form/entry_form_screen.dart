@@ -9,8 +9,8 @@ import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
 import '../../common/account_tile_color.dart';
+import '../../common/account_identity.dart';
 import '../../common/app_scope.dart';
-import '../../common/bank_logo.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/notice.dart';
 import '../../common/segmented.dart';
@@ -353,18 +353,12 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
           for (final (i, a) in list.indexed)
             if (a.id != not)
               ListTile(
-                leading: switch (a.bankDetails?.bankName) {
-                  final bank? => BankLogo(bank, size: 36, radius: 18),
-                  null => CircleAvatar(
-                    radius: 18,
-                    backgroundColor: accountTileColor(a, i),
-                    child: Icon(
-                      accountIcon(a.icon),
-                      size: 18,
-                      color: Colors.white,
-                    ),
-                  ),
-                },
+                leading: AccountBadge(
+                  a,
+                  size: 36,
+                  radius: 18,
+                  color: accountTileColor(a, i),
+                ),
                 title: Text(a.name),
                 onTap: () => Navigator.pop(context, a.id),
               ),
@@ -387,7 +381,12 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
 
   Color get _barColor => Color.lerp(_pageColor, Colors.black, .2)!;
 
-  Widget _picker(String label, String value, VoidCallback? onTap) => InkWell(
+  Widget _picker(
+    String label,
+    String value,
+    VoidCallback? onTap, {
+    LedgerAccount? account,
+  }) => InkWell(
     onTap: onTap,
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -401,17 +400,28 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            value.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              letterSpacing: .3,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (account != null) ...[
+                AccountBadge(account, size: 18),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  value.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: .3,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -441,8 +451,8 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     final transfer = _entry == EntryKind.transfer;
     final from = _pick(_from, list);
     final to = _pick(_to, list, not: from);
-    String nameOf(String? id) =>
-        list.where((a) => a.id == id).firstOrNull?.name ?? 'Choose';
+    LedgerAccount? accountFor(String? id) =>
+        list.where((a) => a.id == id).firstOrNull;
     const white70 = Color(0xb3ffffff);
     final keypadHeight = (MediaQuery.sizeOf(context).height * .42).clamp(
       250.0,
@@ -617,7 +627,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                                 Expanded(
                                   child: _picker(
                                     transfer ? 'From account' : 'Account',
-                                    nameOf(from),
+                                    accountFor(from)?.name ?? 'Choose',
                                     () async {
                                       final id = await _chooseAccount(
                                         list,
@@ -627,13 +637,14 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                                         setState(() => _from = id);
                                       }
                                     },
+                                    account: accountFor(from),
                                   ),
                                 ),
                                 Expanded(
                                   child: transfer
                                       ? _picker(
                                           'To account',
-                                          nameOf(to),
+                                          accountFor(to)?.name ?? 'Choose',
                                           () async {
                                             final id = await _chooseAccount(
                                               list,
@@ -644,6 +655,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                                               setState(() => _to = id);
                                             }
                                           },
+                                          account: accountFor(to),
                                         )
                                       : _picker(
                                           'Category',

@@ -9,7 +9,7 @@ class _AccountTile extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.icon,
-    this.bank,
+    this.badge,
     this.color,
     this.balance,
   });
@@ -18,7 +18,7 @@ class _AccountTile extends StatelessWidget {
   final double height;
   final String label;
   final IconData? icon;
-  final String? bank;
+  final Widget? badge;
   final Color? color;
   final String? balance;
   final VoidCallback onTap;
@@ -61,8 +61,8 @@ class _AccountTile extends StatelessWidget {
                   )
                 : Row(
                     children: [
-                      if (bank case final name?) ...[
-                        BankLogo(name, size: 22),
+                      if (badge case final leading?) ...[
+                        leading,
                         const SizedBox(width: 4),
                       ],
                       Expanded(
@@ -72,7 +72,7 @@ class _AccountTile extends StatelessWidget {
                           children: [
                             Row(
                               children: [
-                                if (bank == null) ...[
+                                if (badge == null) ...[
                                   Icon(icon, size: 11, color: Colors.white),
                                   const SizedBox(width: 3),
                                 ],

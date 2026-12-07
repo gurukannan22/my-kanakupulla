@@ -1,6 +1,8 @@
 import 'account_credit.dart';
 import 'bank_details.dart';
+import 'gold_investment.dart';
 import 'money.dart';
+import 'term_deposit.dart';
 
 /// Values are signed integer paise; postings in a transaction must sum to zero.
 enum AccountKind { asset, liability, income, expense, equity }
@@ -29,7 +31,7 @@ class LedgerAccount {
   });
   final String id, name, ownerId;
 
-  /// Display hint: 'bank', 'cash', 'card', 'invest', 'gold' or 'loan'.
+  /// Account presentation type, including 'rd' and 'fd' for term deposits.
   final String icon;
   final int? colorValue;
   final CardDetails? cardDetails;
@@ -39,6 +41,16 @@ class LedgerAccount {
   final Visibility visibility;
   bool get isFinancialAccount =>
       kind == AccountKind.asset || kind == AccountKind.liability;
+
+  TermDepositType? get termDepositType =>
+      kind == AccountKind.asset ? TermDepositType.fromIcon(icon) : null;
+  GoldInvestmentType? get goldInvestmentType =>
+      kind == AccountKind.asset ? GoldInvestmentType.fromIcon(icon) : null;
+  bool get isGoldInvestment =>
+      kind == AccountKind.asset &&
+      (icon == 'gold' || goldInvestmentType != null);
+  bool get isInvestmentAccount =>
+      icon == 'invest' || isGoldInvestment || termDepositType != null;
 
   /// Signed opening balance: assets positive, liabilities negative.
   final int openingPaise;
@@ -263,9 +275,18 @@ class Goal {
     this.targetDate,
     this.paused = false,
     this.reachedDate,
-  }) : assert(targetPaise > 0);
+    this.targetGoldMg,
+    this.savedGoldMg = 0,
+  }) : assert(targetGoldMg == null ? targetPaise > 0 : targetGoldMg > 0);
+
   final String id, workspaceId, title, detail, icon;
-  final int savedPaise, targetPaise;
+  final int savedPaise, targetPaise, savedGoldMg;
+  final int? targetGoldMg;
+  bool get isGold => targetGoldMg != null;
+  int get targetUnits => targetGoldMg ?? targetPaise;
+  int get savedUnits => isGold ? savedGoldMg : savedPaise;
+  int get remainingUnits =>
+      targetUnits <= 0 ? 0 : (targetUnits - savedUnits).clamp(0, targetUnits);
   final DateTime? targetDate, reachedDate;
   final bool paused;
   bool get active => !paused && !completed;
@@ -274,7 +295,9 @@ class Goal {
     id: id,
     workspaceId: workspaceId,
     title: title,
-    savedPaise: saved ?? savedPaise,
+    savedPaise: isGold ? savedPaise : saved ?? savedPaise,
+    targetGoldMg: targetGoldMg,
+    savedGoldMg: isGold ? saved ?? savedGoldMg : savedGoldMg,
     targetPaise: targetPaise,
     detail: detail,
     icon: icon,
@@ -284,7 +307,7 @@ class Goal {
   );
 
   int? weeklyTargetPaise(DateTime today) {
-    if (!active || targetDate == null) return null;
+    if (isGold || !active || targetDate == null) return null;
     final date = targetDate!;
     final days = DateTime.utc(
       date.year,
@@ -297,9 +320,9 @@ class Goal {
   }
 
   double get progress =>
-      targetPaise <= 0 ? 0 : (savedPaise / targetPaise).clamp(0, 1).toDouble();
+      targetUnits <= 0 ? 0 : (savedUnits / targetUnits).clamp(0, 1).toDouble();
   bool get completed =>
-      reachedDate != null || (targetPaise > 0 && savedPaise >= targetPaise);
+      reachedDate != null || (targetUnits > 0 && savedUnits >= targetUnits);
   int get remainingPaise => targetPaise <= 0
       ? 0
       : (targetPaise - savedPaise).clamp(0, targetPaise).toInt();
@@ -410,6 +433,7 @@ abstract interface class LedgerRepository implements LedgerReader {
   void addSettlement(Settlement settlement);
   void addAccount(LedgerAccount account);
   void updateAccount(LedgerAccount account);
+  void removeAccount(LedgerAccount account);
   void addGoal(Goal goal);
   void updateGoal(Goal goal);
   void removeTransaction(String space, String id);

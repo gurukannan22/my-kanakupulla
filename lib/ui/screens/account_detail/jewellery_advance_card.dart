@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/app_scope.dart';
+import '../../common/detail_row.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
 import '../planner/planned_transfer_dialog.dart';
@@ -15,6 +16,8 @@ class JewelleryAdvanceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final balance = accountBalance(account, app.ledger.transactionsFor('me'));
+    final details = app.offlineGoldPlanDetails(account);
+    final dates = MaterialLocalizations.of(context);
     final sources = app
         .activeAccountsFor('me')
         .where((a) => a.kind == AccountKind.asset && a.icon != 'jewellery')
@@ -23,7 +26,15 @@ class JewelleryAdvanceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Jewellery advance', style: K.bodyStrong),
+          Text('Offline Gold Plan', style: K.bodyStrong),
+          if (details != null) ...[
+            if (details.jeweller.isNotEmpty)
+              DetailRow('Jeweller', details.jeweller),
+            if (details.reference.isNotEmpty)
+              DetailRow('Policy or reference number', details.reference),
+            if (details.maturity case final date?)
+              DetailRow('Plan maturity date', dates.formatMediumDate(date)),
+          ],
           if (app.showBalance) Text(money(balance, showPaise: true)),
           if (balance > 0 && !account.archived)
             OutlinedButton(

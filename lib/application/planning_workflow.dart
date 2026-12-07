@@ -6,12 +6,20 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
   void saveItem(PlannerItem item, {String? goalId}) {
     if (item.workspace != workspace) throw StateError('Workspace changed');
     if (goalId != null) {
-      if (goalId.isNotEmpty &&
-          (!item.isTransfer ||
-              item.workspace != 'me' ||
-              item.autoPost ||
-              !_repo.goalsFor('me').any((g) => g.id == goalId))) {
-        throw StateError('Choose a personal goal and confirm each transfer.');
+      if (goalId.isNotEmpty) {
+        final goal = _goalsFor('me').where((g) => g.id == goalId).firstOrNull;
+        final targetIsGold = _repo
+            .accountsFor('me')
+            .any((a) => a.id == item.destinationAccount && a.isGoldInvestment);
+        if (!item.isTransfer ||
+            item.workspace != 'me' ||
+            item.autoPost ||
+            goal == null ||
+            (goal.isGold && !targetIsGold)) {
+          throw StateError(
+            'Choose a compatible personal goal and confirm each transfer.',
+          );
+        }
       }
       if (item.workspace == 'me') {
         if (goalId.isEmpty) {
@@ -21,7 +29,20 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
         }
       }
     }
-    _storeItem(item);
+    final isFixedDeposit =
+        item.isTransfer &&
+        _repo
+            .accountsFor(item.workspace)
+            .any(
+              (a) =>
+                  a.id == item.destinationAccount &&
+                  a.termDepositType == TermDepositType.fixed,
+            );
+    _storeItem(
+      isFixedDeposit || item.payment.preset == PaymentPreset.fd
+          ? item.once()
+          : item,
+    );
     _notifyDurable();
   }
 
@@ -273,6 +294,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     LedgerTransaction? otherSide,
     DateTime? paidOn,
     int? paidAmount,
+    int? goldMg,
     bool recordSeparately = false,
   }) {
     final result = _recordPlanInSpace(
@@ -282,6 +304,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       otherSide: otherSide,
       paidOn: paidOn,
       paidAmount: paidAmount,
+      goldMg: goldMg,
       recordSeparately: recordSeparately,
     );
     if (result != _PlanRecordResult.unchanged) _notifyDurable();
@@ -296,6 +319,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     LedgerTransaction? otherSide,
     DateTime? paidOn,
     int? paidAmount,
+    int? goldMg,
     bool recordSeparately = false,
   }) {
     final current = _items
@@ -325,6 +349,11 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
             destination.id == account.id)) {
       return _PlanRecordResult.unchanged;
     }
+    if (destination != null &&
+        goalForFundedDeposit(destination) != null &&
+        fundedFixedDepositPrincipal(destination) > 0) {
+      return _PlanRecordResult.unchanged;
+    }
     if (item.payment.preset == PaymentPreset.jewellery &&
         (destination?.icon != 'jewellery' ||
             destination?.kind != AccountKind.asset ||
@@ -350,7 +379,11 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     if (bill && item.date == null) return _PlanRecordResult.unchanged;
     final date = bill ? item.date! : DateTime.now();
     final actualDate = match?.date ?? paidOn ?? date;
+    final goal = linkedGoalForPlan(item);
     final goalId = goalForPlan(item);
+    if (goldMg != null && (goldMg <= 0 || goal?.isGold != true)) {
+      return _PlanRecordResult.unchanged;
+    }
     final confirmed = needsPlanConfirmation(item);
     final occurrence = bill ? '${item.id}@${savingsDay(date)}' : '';
     final paymentEnd = item.payment.endDate;
@@ -360,7 +393,9 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
             paymentDay(date).isAfter(paymentDay(paymentEnd)))) {
       return _PlanRecordResult.unchanged;
     }
-    final maturity = destination == null ? null : accountMaturity(destination);
+    final maturity = destination == null
+        ? null
+        : investmentPaymentEndDate(destination);
     if (maturity != null &&
         (savingsDay(date).compareTo(savingsDay(maturity)) > 0 ||
             savingsDay(actualDate).compareTo(savingsDay(maturity)) > 0)) {
@@ -369,7 +404,8 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     if (goalId != null &&
         (account.kind != AccountKind.asset ||
             destination?.kind != AccountKind.asset ||
-            !_repo.goalsFor(space).any((g) => g.id == goalId) ||
+            goal == null ||
+            (goal.isGold && destination?.isGoldInvestment != true) ||
             savingsDay(actualDate).compareTo(savingsDay(DateTime.now())) > 0)) {
       return _PlanRecordResult.unchanged;
     }
@@ -377,7 +413,12 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
         ? _occurrenceId(item)
         : 'template-${DateTime.now().microsecondsSinceEpoch}';
     void advance() {
-      var next = item.advance();
+      var next =
+          (destination?.termDepositType == TermDepositType.fixed ||
+                      item.payment.preset == PaymentPreset.fd
+                  ? item.once()
+                  : item)
+              .advance();
       if (maturity != null &&
           savingsDay(next.date!).compareTo(savingsDay(maturity)) > 0) {
         next = PlannerItem.fromJson({
@@ -396,6 +437,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       dueDay: savingsDay(date),
       fromAccountId: account.id,
       toAccountId: destination!.id,
+      goldMg: goldMg,
     );
     final recovered = _repo
         .transactionsFor(space)

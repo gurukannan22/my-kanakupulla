@@ -1,4 +1,5 @@
 import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/ui/common/calendar_date_field.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
@@ -38,7 +39,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Credit card'));
+      await tap(tester, find.byType(AccountTypeField));
+      await tap(tester, find.text('Credit card').last);
       await tester.enterText(find.byType(TextFormField).first, 'Card fixture');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();

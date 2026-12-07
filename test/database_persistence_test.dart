@@ -9,10 +9,12 @@ import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
+import 'package:finance_app/domain/gold_investment.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/money.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/planned_payment.dart';
+import 'package:finance_app/domain/term_deposit.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -144,58 +146,94 @@ class _InMemoryTransaction extends _InMemoryExecutor implements Transaction {
 void main() {
   setUp(() => kUseGoogleFonts = false);
 
+  test('SQLite book retains goal transfer links and deposit terms', () async {
+    final db = LocalDatabase.withDatabase(_InMemoryDatabase());
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    final due = DateTime(2025, 3, 1);
+    app.addAccount(
+      const LedgerAccount(
+        id: 'rd',
+        name: 'RD',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+        icon: 'rd',
+      ),
+      depositTerms: DepositTerms(maturity: due, annualRateBasisPoints: 725),
+    );
+    app.addGoal(
+      const Goal(
+        id: 'goal',
+        workspaceId: 'me',
+        title: 'Laptop',
+        savedPaise: 0,
+        targetPaise: 5000,
+        detail: '',
+      ),
+    );
+    final plan = PlannerItem(
+      id: 'plan',
+      workspace: 'me',
+      type: PlanType.bill,
+      title: 'Deposit',
+      date: due,
+      amount: 5000,
+      account: 'cash',
+      destinationAccount: 'rd',
+    );
+    app.saveItem(plan, goalId: 'goal');
+    expect(app.recordPlan(plan), isTrue);
+    await db.saveBook(app);
+
+    final restored = (await db.loadBookWithStatus('Fixture')).app;
+    addTearDown(restored.dispose);
+    expect(restored.goals.single.savedPaise, 5000);
+    expect(restored.goals.single.reachedDate, due);
+    expect(restored.goalContributions(restored.goals.single), hasLength(1));
+    expect(restored.goalForPlan(restored.items.single), 'goal');
+    final restoredDeposit = restored.accounts.singleWhere((a) => a.id == 'rd');
+    expect(restoredDeposit.termDepositType, TermDepositType.recurring);
+    expect(restored.accountMaturity(restoredDeposit), due);
+    expect(restored.depositAnnualRate(restoredDeposit), 725);
+  });
+
   test(
-    'SQLite book retains goal transfer links and deposit maturity',
+    'SQLite retains offline gold plan details without a deposit payout date',
     () async {
       final db = LocalDatabase.withDatabase(_InMemoryDatabase());
       final app = decodeBook(null, 'Fixture');
       addTearDown(app.dispose);
-      final due = DateTime(2025, 3, 1);
-      app.addAccount(
-        const LedgerAccount(
-          id: 'rd',
-          name: 'RD',
-          kind: AccountKind.asset,
-          ownerId: 'me',
+      final plan = LedgerAccount(
+        id: 'store',
+        name: 'Store savings',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+        icon: GoldInvestmentType.offlinePlan.icon,
+        openingPaise: 50000,
+      );
+      app.addAccount(plan);
+      app.editAccount(
+        plan,
+        plan.name,
+        plan.openingPaise,
+        offlineGoldPlan: OfflineGoldPlanDetails(
+          jeweller: '  Local Jeweller  ',
+          reference: 'PL-713',
+          maturity: DateTime(2025, 9, 3),
         ),
-        maturity: due,
       );
-      app.addGoal(
-        const Goal(
-          id: 'goal',
-          workspaceId: 'me',
-          title: 'Laptop',
-          savedPaise: 0,
-          targetPaise: 5000,
-          detail: '',
-        ),
-      );
-      final plan = PlannerItem(
-        id: 'plan',
-        workspace: 'me',
-        type: PlanType.bill,
-        title: 'Deposit',
-        date: due,
-        amount: 5000,
-        account: 'cash',
-        destinationAccount: 'rd',
-      );
-      app.saveItem(plan, goalId: 'goal');
-      expect(app.recordPlan(plan), isTrue);
       await db.saveBook(app);
-
       final restored = (await db.loadBookWithStatus('Fixture')).app;
       addTearDown(restored.dispose);
-      expect(restored.goals.single.savedPaise, 5000);
-      expect(restored.goals.single.reachedDate, due);
-      expect(restored.goalContributions(restored.goals.single), hasLength(1));
-      expect(restored.goalForPlan(restored.items.single), 'goal');
-      expect(
-        restored.accountMaturity(
-          restored.accounts.singleWhere((a) => a.id == 'rd'),
-        ),
-        due,
-      );
+      final account = restored.accounts.singleWhere((a) => a.id == plan.id);
+      final details = restored.offlineGoldPlanDetails(account)!;
+      expect(account.goldInvestmentType, GoldInvestmentType.offlinePlan);
+      expect(account.openingPaise, 50000);
+      expect(details.jeweller, 'Local Jeweller');
+      expect(details.reference, 'PL-713');
+      expect(details.maturity, DateTime(2025, 9, 3));
+      expect(restored.accountMaturity(account), isNull);
+      expect(restored.isMatured(account), isFalse);
     },
   );
 

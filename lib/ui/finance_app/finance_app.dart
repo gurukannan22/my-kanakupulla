@@ -7,6 +7,7 @@ import '../../application/together_repository.dart';
 import '../common/app_scope.dart';
 import '../common/auth_scope.dart';
 import '../common/device_scope.dart';
+import '../common/screenshot_gesture_guard.dart';
 import '../common/together_scope.dart';
 import '../screens/sign_in/auth_gate.dart';
 import '../shell/shell.dart';
@@ -93,6 +94,10 @@ class _FinanceAppState extends State<FinanceApp> with WidgetsBindingObserver {
       child: MaterialApp(
         title: 'Kanakupulla',
         scrollBehavior: const FinanceScrollBehavior(),
+        builder: (context, child) =>
+            Theme.of(context).platform == TargetPlatform.android
+            ? ScreenshotGestureGuard(child: child!)
+            : child!,
         debugShowCheckedModeBanner: false,
         theme: buildTheme(K.light ? Brightness.light : Brightness.dark),
         themeAnimationDuration: Duration.zero,
