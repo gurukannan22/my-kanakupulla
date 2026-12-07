@@ -22,15 +22,15 @@ const _drawerIconColors = <String, Color>{
   'Settings': Color(0xff9aa5b5),
 };
 
-class _WalletMenu extends StatelessWidget {
+class _WalletMenu extends ConsumerWidget {
   const _WalletMenu({required this.selected, required this.onTab});
 
   final int selected;
   final ValueChanged<int> onTab;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final nav = Navigator.of(context);
     void page(Widget screen) {
       nav.pop();

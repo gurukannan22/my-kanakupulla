@@ -7,8 +7,9 @@ import 'package:finance_app/data/bank_logo_cache.dart';
 import 'package:finance_app/data/bank_logo_sources.dart';
 import 'package:finance_app/domain/bank_details.dart';
 import 'package:finance_app/ui/common/bank_logo.dart';
-import 'package:finance_app/ui/common/device_scope.dart';
+import 'package:finance_app/ui/common/app_services.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -207,7 +208,7 @@ void main() {
   });
 }
 
-Widget logoApp(BankLogoCache source, String bank) => DeviceScope(
-  bankLogos: source,
+Widget logoApp(BankLogoCache source, String bank) => ProviderScope(
+  overrides: [bankLogoSourceProvider.overrideWithValue(source)],
   child: MaterialApp(home: Center(child: BankLogo(bank))),
 );

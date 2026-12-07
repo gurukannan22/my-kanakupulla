@@ -1,6 +1,6 @@
 part of 'debt_records_page.dart';
 
-class _DebtRecordRow extends StatelessWidget {
+class _DebtRecordRow extends ConsumerWidget {
   const _DebtRecordRow({
     required this.record,
     required this.signed,
@@ -15,7 +15,7 @@ class _DebtRecordRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tone = categoryTone(record.category);
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final stackAmount = MediaQuery.sizeOf(context).width < 310 * textScale;
@@ -73,7 +73,10 @@ class _DebtRecordRow extends StatelessWidget {
                   Text(record.category, style: K.title),
                   AccountCaption(
                     accounts: accountsOnRecord(
-                      AppScope.of(context).ledger
+                      ref
+                          .watch(bookStateProvider)
+                          .controller
+                          .ledger
                           .accountsFor(record.workspaceId),
                       record,
                     ),

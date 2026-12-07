@@ -1,13 +1,14 @@
-import 'package:finance_app/ui/common/device_scope.dart';
+import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/sms_review.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
 import 'package:finance_app/ui/screens/import_review/import_review.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -183,9 +184,13 @@ void main() {
       addTearDown(tester.view.reset);
       final app = _book();
       await tester.pumpWidget(
-        DeviceScope(
-          services: const PlatformDeviceServices(),
-          child: AppScope(
+        ProviderScope(
+          overrides: [
+            deviceServicesProvider.overrideWithValue(
+              const PlatformDeviceServices(),
+            ),
+          ],
+          child: BookScope(
             controller: app,
             child: MaterialApp(
               theme: buildTheme(),

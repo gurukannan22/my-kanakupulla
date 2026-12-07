@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/planner.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
@@ -18,7 +19,7 @@ Future<void> showAddSheet(BuildContext context) => showModalBottomSheet<void>(
   builder: (_) => const _AddSheet(),
 );
 
-class _AddSheet extends StatelessWidget {
+class _AddSheet extends ConsumerWidget {
   const _AddSheet();
 
   void _then(BuildContext context, Future<void> Function(BuildContext) open) {
@@ -34,8 +35,8 @@ class _AddSheet extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final tiles = [
       (EntryKind.expense, Icons.north_east_rounded, 'Expense', K.peach),
       (EntryKind.income, Icons.south_west_rounded, 'Income', K.sage),

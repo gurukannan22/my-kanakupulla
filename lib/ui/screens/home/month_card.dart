@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/eyebrow.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
 
-class MonthCard extends StatelessWidget {
+class MonthCard extends ConsumerWidget {
   const MonthCard({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final s = summarize(app.transactions, app.month);
     final hidden = !app.showBalance;
     String v(int p) => hidden ? '₹ ••••' : money(p);

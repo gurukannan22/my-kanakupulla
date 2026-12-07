@@ -4,9 +4,9 @@ import 'package:finance_app/data/bank_logo_sources.dart';
 import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/account_tile_color.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/bank_logo.dart';
-import 'package:finance_app/ui/common/device_scope.dart';
+import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/menu_group.dart';
 import 'package:finance_app/ui/finance_app/finance_app.dart';
 import 'package:finance_app/data/local_book.dart';
@@ -17,6 +17,7 @@ import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,9 +42,13 @@ Future<void> tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Widget host(AppController app, Widget home) => DeviceScope(
-  bankLogos: BankLogoCache.test(MemoryStore(), (_) async => null),
-  child: AppScope(
+Widget host(AppController app, Widget home) => ProviderScope(
+  overrides: [
+    bankLogoSourceProvider.overrideWithValue(
+      BankLogoCache.test(MemoryStore(), (_) async => null),
+    ),
+  ],
+  child: BookScope(
     controller: app,
     child: MaterialApp(theme: buildTheme(), home: home),
   ),
@@ -373,9 +378,9 @@ void main() {
     }
     final logos = BankLogoCache.test(MemoryStore(), (_) async => svgBytes);
     await tester.pumpWidget(
-      DeviceScope(
-        bankLogos: logos,
-        child: AppScope(
+      ProviderScope(
+        overrides: [bankLogoSourceProvider.overrideWithValue(logos)],
+        child: BookScope(
           controller: app,
           child: MaterialApp(theme: buildTheme(), home: const AccountsScreen()),
         ),

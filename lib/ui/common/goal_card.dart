@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/gold_weight.dart';
 import '../../domain/ledger.dart';
 import '../screens/goal_detail/goal_detail_screen.dart';
 import '../theme.dart';
 import 'adaptive_pair.dart';
-import 'app_scope.dart';
+import 'book_scope.dart';
 import 'ledger_icons.dart';
 
 /// Goal tile in the Figma style: tinted card, symbol, badge, progress.
@@ -18,14 +19,16 @@ const goalCircleColors = [
   Color(0xffd0609a),
 ];
 
-class GoalCard extends StatelessWidget {
+class GoalCard extends ConsumerWidget {
   const GoalCard(this.goal, {super.key, this.toneIndex = 0});
   final Goal goal;
   final int toneIndex;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showBalance = ref.watch(
+      bookStateProvider.select((book) => book.controller.showBalance),
+    );
     final tone = [K.sage, K.blue, K.lilac][toneIndex % 3];
     final circle = goalCircleColors[toneIndex % goalCircleColors.length];
     final date = goal.completed ? goal.reachedDate : goal.targetDate;
@@ -100,7 +103,7 @@ class GoalCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              if (app.showBalance) ...[
+              if (showBalance) ...[
                 Semantics(
                   label: 'Goal progress',
                   value: '${(goal.progress * 100).round()}%',
@@ -127,12 +130,12 @@ class GoalCard extends StatelessWidget {
               ],
               AdaptivePair(
                 primary: Text(
-                  app.showBalance
+                  showBalance
                       ? 'Saved: ${goal.isGold ? goldWeight(goal.savedGoldMg) : money(goal.savedPaise, showPaise: true)}'
                       : 'Amounts hidden',
                   style: TextStyle(color: green, fontSize: 15),
                 ),
-                secondary: app.showBalance
+                secondary: showBalance
                     ? Text(
                         'Goal: ${goal.isGold ? goldWeight(goal.targetGoldMg!) : money(goal.targetPaise, showPaise: true)}',
                         style: TextStyle(color: K.muted, fontSize: 15),

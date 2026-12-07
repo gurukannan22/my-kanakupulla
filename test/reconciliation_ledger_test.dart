@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/budget.dart';
@@ -321,7 +321,7 @@ void main() {
     addTearDown(reopened.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: AppScope(
+        home: BookScope(
           controller: reopened,
           child: ImportReview(
             loadStatement: () async =>
@@ -354,7 +354,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: AppScope(
+          home: BookScope(
             controller: app,
             child: ImportReview(
               loadStatement: () async => (lines: b, source: 'b.csv'),

@@ -1,10 +1,10 @@
 part of 'couple_mode_screen.dart';
 
-class _Inviting extends StatelessWidget {
+class _Inviting extends ConsumerWidget {
   const _Inviting();
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final link = app.link;
     final code = link.code;
     if (code == null) return const SizedBox.shrink();

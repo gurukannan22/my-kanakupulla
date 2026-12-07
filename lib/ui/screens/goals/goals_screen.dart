@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/chip_row.dart';
 import '../../common/empty_state.dart';
 import '../../common/goal_card.dart';
 import '../../theme.dart';
 
-class GoalsScreen extends StatefulWidget {
+class GoalsScreen extends ConsumerStatefulWidget {
   const GoalsScreen({super.key});
   @override
-  State<GoalsScreen> createState() => _GoalsScreenState();
+  ConsumerState<GoalsScreen> createState() => _GoalsScreenState();
 }
 
-class _GoalsScreenState extends State<GoalsScreen>
+class _GoalsScreenState extends ConsumerState<GoalsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 3, vsync: this)
     ..addListener(() {
@@ -28,10 +29,12 @@ class _GoalsScreenState extends State<GoalsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final linked = ref.watch(
+      bookStateProvider.select((book) => book.controller.linked),
+    );
     final filter = _GoalStatus.values[_tabs.index];
-    final workspace = app.linked ? _workspace : 'All';
-    final shown = app.allGoals.where((goal) {
+    final workspace = linked ? _workspace : 'All';
+    final shown = ref.watch(bookGoalsProvider).where((goal) {
       if (workspace == 'Personal' && goal.workspaceId != 'me') return false;
       if (workspace == 'Shared' && goal.workspaceId != 'together') return false;
       return switch (filter) {
@@ -66,7 +69,7 @@ class _GoalsScreenState extends State<GoalsScreen>
           child: ListView(
             padding: const EdgeInsets.fromLTRB(9, 9, 9, 96),
             children: [
-              if (app.linked) ...[
+              if (linked) ...[
                 ChipRow(
                   options: const ['All', 'Personal', 'Shared'],
                   selected: workspace,

@@ -1,12 +1,12 @@
 part of 'couple_mode_screen.dart';
 
-class _EnterCodeDialog extends StatefulWidget {
+class _EnterCodeDialog extends ConsumerStatefulWidget {
   const _EnterCodeDialog();
   @override
-  State<_EnterCodeDialog> createState() => _EnterCodeDialogState();
+  ConsumerState<_EnterCodeDialog> createState() => _EnterCodeDialogState();
 }
 
-class _EnterCodeDialogState extends State<_EnterCodeDialog> {
+class _EnterCodeDialogState extends ConsumerState<_EnterCodeDialog> {
   final _controller = TextEditingController();
   String? _error;
 
@@ -17,7 +17,7 @@ class _EnterCodeDialogState extends State<_EnterCodeDialog> {
   }
 
   void _submit() {
-    final r = AppScope.of(context).joinWithCode(_controller.text);
+    final r = ref.read(bookControllerProvider).joinWithCode(_controller.text);
     switch (r) {
       case Joined():
         Navigator.pop(context, r);

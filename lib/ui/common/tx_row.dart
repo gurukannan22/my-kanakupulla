@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart' hide Visibility;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/ledger.dart';
 import '../screens/record_editor/transaction_details.dart';
 import '../theme.dart';
 import 'account_identity.dart';
-import 'app_scope.dart';
+import 'book_scope.dart';
 import 'ledger_icons.dart';
 import 'money_label.dart';
 import 'record_label_chip.dart';
@@ -13,7 +14,7 @@ import 'record_presentation.dart';
 /// A record row: category circle, heading, account and date, note and
 /// labels on the left; the signed amount and the balance after it on the
 /// right, sharing one right edge.
-class TxRow extends StatelessWidget {
+class TxRow extends ConsumerWidget {
   const TxRow(this.t, {super.key, this.showDivider = true, this.balanceAfter});
   final LedgerTransaction t;
   final bool showDivider;
@@ -24,8 +25,8 @@ class TxRow extends StatelessWidget {
   static const _figures = [FontFeature.tabularFigures()];
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final shared = t.visibility == Visibility.shared;
     final review = t.status == RecordStatus.needsReview;
     final transfer =

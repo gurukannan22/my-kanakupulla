@@ -1,24 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
 import '../../../application/device_services.dart';
 import '../../../domain/ledger.dart' hide Visibility;
 import '../../../domain/statement_line.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
-import '../../common/device_scope.dart';
+import '../../common/book_scope.dart';
+import '../../common/app_services.dart';
 import '../../common/notice.dart';
 import '../../common/section_title.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 
-class ImportReview extends StatefulWidget {
+class ImportReview extends ConsumerStatefulWidget {
   const ImportReview({super.key, this.sms = false, this.loadStatement});
   final bool sms;
   final Future<({List<StatementLine> lines, String source})?> Function()?
   loadStatement;
   @override
-  State<ImportReview> createState() => _ImportReviewState();
+  ConsumerState<ImportReview> createState() => _ImportReviewState();
 }
 
 Future<PickedStatement?> _unavailableStatement() async =>
@@ -38,7 +39,7 @@ class _StatementPreview {
   final List<StatementLine> lines;
 }
 
-class _ImportReviewState extends State<ImportReview> {
+class _ImportReviewState extends ConsumerState<ImportReview> {
   List<StatementLine> lines = [];
   String? account, error;
   AppController? _statementAccountApp;
@@ -65,13 +66,13 @@ class _ImportReviewState extends State<ImportReview> {
       !busy &&
       token != null &&
       identical(preview, token) &&
-      identical(AppScope.of(context), app) &&
+      identical(ref.read(bookControllerProvider), app) &&
       _selectedAccount(app)?.id == accountId;
 
   Future<bool> read() async {
     if (busy) return false;
-    final app = AppScope.of(context);
-    final device = DeviceScope.maybeOf(context)?.services;
+    final app = ref.read(bookControllerProvider);
+    final device = ref.read(deviceServicesProvider);
     final selectedId = widget.sms ? null : _selectedAccount(app)?.id;
     if (!widget.sms && selectedId == null) return false;
     setState(() {
@@ -84,7 +85,9 @@ class _ImportReviewState extends State<ImportReview> {
         lines =
             await (device?.readSms(askPermission: true) ??
                 Future.error(const ImportUnavailable()));
-        if (!mounted || !identical(AppScope.of(context), app)) return false;
+        if (!mounted || !identical(ref.read(bookControllerProvider), app)) {
+          return false;
+        }
         app.setSmsReview(app.autoSms, lines);
       } else {
         final statement =
@@ -92,7 +95,7 @@ class _ImportReviewState extends State<ImportReview> {
                 device?.pickStatement ??
                 _unavailableStatement)();
         if (statement == null || !mounted) return false;
-        if (!identical(AppScope.of(context), app) ||
+        if (!identical(ref.read(bookControllerProvider), app) ||
             _selectedAccount(app)?.id != selectedId) {
           preview = null;
           return false;
@@ -216,7 +219,7 @@ class _ImportReviewState extends State<ImportReview> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final accounts = widget.sms
         ? app.activeAccountsFor('me')
         : app.ledger.accountsFor('me');

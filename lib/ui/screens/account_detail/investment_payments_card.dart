@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
 import '../planner/investment_goal_link.dart';
 
-class InvestmentPaymentsCard extends StatelessWidget {
+class InvestmentPaymentsCard extends ConsumerWidget {
   const InvestmentPaymentsCard({super.key, required this.account});
 
   final LedgerAccount account;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final planned = app.investmentPayments(account);
     final funded = app.fundedFixedDepositPrincipal(account) > 0;
     final linkedId = app.goalForFundedDeposit(account);
@@ -51,7 +52,8 @@ class InvestmentPaymentsCard extends StatelessWidget {
             Text('Linked to ${linkedGoal.title}')
           else
             OutlinedButton.icon(
-              onPressed: () => linkInvestmentGoal(context, investment: account),
+              onPressed: () =>
+                  linkInvestmentGoal(context, ref, investment: account),
               icon: const Icon(Icons.link),
               label: const Text('Link to goal'),
             ),

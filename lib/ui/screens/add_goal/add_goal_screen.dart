@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/gold_weight.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart' show parseRupees;
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/creation_fields.dart';
 import '../../common/form_page.dart';
@@ -19,14 +20,14 @@ Future<void> openAddGoal(BuildContext context, {Goal? existing}) =>
       ),
     );
 
-class AddGoalScreen extends StatefulWidget {
+class AddGoalScreen extends ConsumerStatefulWidget {
   const AddGoalScreen({super.key, this.existing});
   final Goal? existing;
   @override
-  State<AddGoalScreen> createState() => _AddGoalScreenState();
+  ConsumerState<AddGoalScreen> createState() => _AddGoalScreenState();
 }
 
-class _AddGoalScreenState extends State<AddGoalScreen> {
+class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
   static const _icons = {
     'flag': 'General',
     'shield': 'Safety net',
@@ -63,7 +64,7 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
 
   void _save() {
     if (!_form.currentState!.validate()) return;
-    final app = AppScope.of(context);
+    final app = ref.read(bookControllerProvider);
     final together = app.linked && (_together ?? app.together);
     final name = _name.text.trim();
     final target = _gold
@@ -118,7 +119,7 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final editing = widget.existing != null;
     return FormPage(
       formKey: _form,

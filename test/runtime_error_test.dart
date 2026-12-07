@@ -1,5 +1,5 @@
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -20,7 +20,7 @@ Future<void> _page(WidgetTester tester, AppController app, Widget page) async {
   kUseGoogleFonts = false;
   addTearDown(app.dispose);
   await tester.pumpWidget(
-    AppScope(
+    BookScope(
       controller: app,
       child: MaterialApp(theme: buildTheme(), home: page),
     ),

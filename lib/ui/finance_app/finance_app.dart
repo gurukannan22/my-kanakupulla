@@ -1,19 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/app_controller.dart';
 import '../../application/auth_service.dart';
 import '../../application/device_services.dart';
 import '../../application/together_repository.dart';
-import '../common/app_scope.dart';
-import '../common/auth_scope.dart';
-import '../common/device_scope.dart';
+import '../common/app_services.dart';
+import '../common/book_scope.dart';
 import '../common/screenshot_gesture_guard.dart';
-import '../common/together_scope.dart';
 import '../screens/sign_in/auth_gate.dart';
 import '../shell/shell.dart';
 import '../theme.dart';
 
-class FinanceApp extends StatefulWidget {
+class FinanceApp extends StatelessWidget {
   const FinanceApp({
     super.key,
     required this.controller,
@@ -32,13 +31,42 @@ class FinanceApp extends StatefulWidget {
   final TogetherRepository? together;
 
   @override
-  State<FinanceApp> createState() => _FinanceAppState();
+  Widget build(BuildContext context) {
+    final book = BookScope(
+      controller: controller,
+      overrides: [
+        deviceServicesProvider.overrideWithValue(services),
+        bankLogoSourceProvider.overrideWithValue(bankLogos),
+        togetherRepositoryProvider.overrideWithValue(together),
+      ],
+      child: const _FinanceView(),
+    );
+    final auth = this.auth;
+    return auth == null
+        ? book
+        : ProviderScope(
+            overrides: [authServiceProvider.overrideWithValue(auth)],
+            child: book,
+          );
+  }
 }
 
-class _FinanceAppState extends State<FinanceApp> with WidgetsBindingObserver {
-  AppController get _controller => widget.controller;
+final _appearanceProvider = Provider.autoDispose(
+  (ref) =>
+      ref.watch(bookStateProvider.select((book) => book.controller.appearance)),
+  dependencies: [bookStateProvider],
+);
 
-  Brightness get _brightness => switch (_controller.appearance) {
+class _FinanceView extends ConsumerStatefulWidget {
+  const _FinanceView();
+
+  @override
+  ConsumerState<_FinanceView> createState() => _FinanceViewState();
+}
+
+class _FinanceViewState extends ConsumerState<_FinanceView>
+    with WidgetsBindingObserver {
+  Brightness _brightness(String appearance) => switch (appearance) {
     'light' => Brightness.light,
     'dark' => Brightness.dark,
     _ => WidgetsBinding.instance.platformDispatcher.platformBrightness,
@@ -48,73 +76,49 @@ class _FinanceAppState extends State<FinanceApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _controller.addListener(_syncBrightness);
-    K.light = _brightness == Brightness.light;
   }
 
-  /// Design tokens are read statically, so a scheme change rebuilds every
-  /// element in place (keeping state) once the tokens have switched.
-  void _syncBrightness() {
-    final light = _brightness == Brightness.light;
-    if (light == K.light || !mounted) return;
+  /// Design tokens are static, so a scheme change also rebuilds descendants
+  /// that don't independently subscribe to the Flutter theme.
+  void _applyBrightness(Brightness brightness) {
+    final light = brightness == Brightness.light;
+    if (light == K.light) return;
     K.light = light;
-    setState(() {});
-    void visit(Element e) {
-      e.markNeedsBuild();
-      e.visitChildren(visit);
+    void refresh(Element element) {
+      element.markNeedsBuild();
+      element.visitChildren(refresh);
     }
 
-    WidgetsBinding.instance.rootElement?.visitChildren(visit);
+    (context as Element).visitChildren(refresh);
   }
 
   @override
-  void didChangePlatformBrightness() => _syncBrightness();
-
-  @override
-  void didUpdateWidget(covariant FinanceApp oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.controller != oldWidget.controller) {
-      oldWidget.controller.removeListener(_syncBrightness);
-      _controller.addListener(_syncBrightness);
-      _syncBrightness();
-    }
+  void didChangePlatformBrightness() {
+    if (ref.read(_appearanceProvider) == 'system') setState(() {});
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _controller.removeListener(_syncBrightness);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope(
-      controller: _controller,
-      child: MaterialApp(
-        title: 'Kanakupulla',
-        scrollBehavior: const FinanceScrollBehavior(),
-        builder: (context, child) =>
-            Theme.of(context).platform == TargetPlatform.android
-            ? ScreenshotGestureGuard(child: child!)
-            : child!,
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(K.light ? Brightness.light : Brightness.dark),
-        themeAnimationDuration: Duration.zero,
-        home: widget.auth == null
-            ? const Shell()
-            : AuthGate(auth: widget.auth!, child: const Shell()),
-      ),
-    );
-    final auth = widget.auth;
-    final together = widget.together;
-    final child = auth == null ? app : AuthScope(auth: auth, child: app);
-    return DeviceScope(
-      services: widget.services,
-      bankLogos: widget.bankLogos,
-      child: together == null
-          ? child
-          : TogetherScope(repository: together, child: child),
+    final brightness = _brightness(ref.watch(_appearanceProvider));
+    _applyBrightness(brightness);
+    final auth = ref.watch(authServiceProvider);
+    return MaterialApp(
+      title: 'Kanakupulla',
+      scrollBehavior: const FinanceScrollBehavior(),
+      builder: (context, child) =>
+          Theme.of(context).platform == TargetPlatform.android
+          ? ScreenshotGestureGuard(child: child!)
+          : child!,
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(brightness),
+      themeAnimationDuration: Duration.zero,
+      home: auth == null ? const Shell() : const AuthGate(child: Shell()),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/budget.dart';
 import '../../../domain/ledger.dart';
@@ -6,7 +7,7 @@ import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/adaptive_pair.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/bank_logo.dart';
 import '../../common/demo_footer.dart';
 import '../../common/goal_card.dart';
@@ -16,9 +17,8 @@ import '../../common/ledger_icons.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
 import '../../common/money_label.dart';
-import '../../common/personal_sync_scope.dart';
 import '../../common/sub_page.dart';
-import '../../common/together_scope.dart';
+import '../../common/app_services.dart';
 import '../../common/tx_row.dart';
 import '../../common/workspace_switch.dart';
 import '../../theme.dart';
@@ -45,13 +45,13 @@ part 'promo_card.dart';
 part 'upcoming_bills_card.dart';
 part 'wallet_accounts_grid.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key, required this.onTab, required this.onAdd});
   final ValueChanged<int> onTab;
   final VoidCallback onAdd;
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
 /// Stored hidden-section keys mapped to the titles shown on Home.
@@ -63,7 +63,7 @@ const homeCardTitles = {
   'Monthly summary': 'Cash flow',
 };
 
-class _HomeScreenState extends State<HomeScreen>
+class _HomeScreenState extends ConsumerState<HomeScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 2, vsync: this)
     ..addListener(() {
@@ -83,10 +83,10 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final tx = app.transactions;
     final goals = app.goals.where((g) => g.active).take(2).toList();
-    final togetherRepository = TogetherScope.maybeOf(context);
+    final togetherRepository = ref.watch(togetherRepositoryProvider);
     final review = app.together ? 0 : app.pendingReviewCount;
     bool shown(String key) => !app.hiddenSections.contains(key);
     VoidCallback hide(String key) =>
@@ -107,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen>
           child: RefreshIndicator(
             onRefresh: () async {
               app.recordDueBills(DateTime.now());
-              final sync = SyncScope.of(context);
+              final sync = ref.read(personalSyncControlProvider);
               if (sync != null && sync.enabled && !sync.busy) {
                 await sync.sync();
               }
@@ -394,34 +394,37 @@ class _HomeScreenState extends State<HomeScreen>
     showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) {
-      final app = AppScope.of(context);
-      return SafeArea(
-        top: false,
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          children: [
-            ListTile(title: Text('Dashboard cards', style: K.h2)),
-            for (final card in homeCardTitles.entries)
+    builder: (context) => Consumer(
+      builder: (context, ref, _) {
+        final app = ref.watch(bookStateProvider).controller;
+        return SafeArea(
+          top: false,
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              ListTile(title: Text('Dashboard cards', style: K.h2)),
+              for (final card in homeCardTitles.entries)
+                SwitchListTile(
+                  title: Text(card.value),
+                  value: !app.hiddenSections.contains(card.key),
+                  onChanged: (visible) => app.setHidden(card.key, !visible),
+                ),
               SwitchListTile(
-                title: Text(card.value),
-                value: !app.hiddenSections.contains(card.key),
-                onChanged: (visible) => app.setHidden(card.key, !visible),
+                title: const Text('Warranty tip'),
+                value: !app.hiddenSections.contains('Warranty promo'),
+                onChanged: (visible) =>
+                    app.setHidden('Warranty promo', !visible),
               ),
-            SwitchListTile(
-              title: const Text('Warranty tip'),
-              value: !app.hiddenSections.contains('Warranty promo'),
-              onChanged: (visible) => app.setHidden('Warranty promo', !visible),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Done'),
-            ),
-          ],
-        ),
-      );
-    },
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
   );
 }

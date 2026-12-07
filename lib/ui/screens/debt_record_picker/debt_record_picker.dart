@@ -1,26 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/full_date.dart';
 import '../../common/money_label.dart';
 import '../../theme.dart';
 
 /// Lists every record so one can be chosen to prefill a debt.
-class DebtRecordPicker extends StatefulWidget {
+class DebtRecordPicker extends ConsumerStatefulWidget {
   const DebtRecordPicker({super.key});
 
   @override
-  State<DebtRecordPicker> createState() => _DebtRecordPickerState();
+  ConsumerState<DebtRecordPicker> createState() => _DebtRecordPickerState();
 }
 
-class _DebtRecordPickerState extends State<DebtRecordPicker> {
+class _DebtRecordPickerState extends ConsumerState<DebtRecordPicker> {
   String _query = '';
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final records =
         app.transactions
             .where(

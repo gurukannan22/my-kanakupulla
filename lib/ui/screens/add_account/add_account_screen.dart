@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart' hide Visibility;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/gold_investment.dart';
 import '../../../domain/investment_funding.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/term_deposit.dart';
 import '../../common/account_type_field.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/bank_fields.dart';
 import '../../common/card_fields.dart';
 import '../../common/creation_fields.dart';
@@ -29,7 +30,7 @@ Future<void> openAddAccount(
   ),
 );
 
-class AddAccountScreen extends StatefulWidget {
+class AddAccountScreen extends ConsumerStatefulWidget {
   const AddAccountScreen({
     super.key,
     this.initialType = 'bank',
@@ -38,10 +39,10 @@ class AddAccountScreen extends StatefulWidget {
   final String initialType;
   final bool fromPlannedPayment;
   @override
-  State<AddAccountScreen> createState() => _AddAccountScreenState();
+  ConsumerState<AddAccountScreen> createState() => _AddAccountScreenState();
 }
 
-class _AddAccountScreenState extends State<AddAccountScreen> {
+class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _balance = TextEditingController();
@@ -99,7 +100,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
 
   void _save() {
     if (!_form.currentState!.validate()) return;
-    final app = AppScope.of(context);
+    final app = ref.read(bookControllerProvider);
     final together = app.linked && (_together ?? app.together);
     final paise = optionalRupees(_balance.text)!;
     final typedName = _name.text.trim();
@@ -155,7 +156,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final together = app.linked && (_together ?? app.together);
     return FormPage(
       formKey: _form,

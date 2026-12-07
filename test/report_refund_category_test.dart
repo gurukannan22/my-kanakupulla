@@ -1,4 +1,4 @@
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/ui/screens/reports/reports_screen.dart';
@@ -49,7 +49,7 @@ void main() {
         app.addTransaction(expense('other', 20000));
         app.revise(purchase, purchase.revised(category: 'Groceries'));
         await tester.pumpWidget(
-          AppScope(
+          BookScope(
             controller: app,
             child: MaterialApp(
               theme: buildTheme(),

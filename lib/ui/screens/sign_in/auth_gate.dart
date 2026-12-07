@@ -1,43 +1,32 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
-import '../../../application/auth_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../common/app_services.dart';
 import 'sign_in_screen.dart';
 
 /// Shows [child] once signed in (or once the person chose to stay offline),
 /// otherwise the sign-in screen.
-class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.auth, required this.child});
-  final AuthService auth;
+class AuthGate extends ConsumerStatefulWidget {
+  const AuthGate({super.key, required this.child});
   final Widget child;
+
   @override
-  State<AuthGate> createState() => _AuthGateState();
+  ConsumerState<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
-  late final StreamSubscription<void> _sub;
+class _AuthGateState extends ConsumerState<AuthGate> {
   bool _offline = false;
 
   @override
-  void initState() {
-    super.initState();
-    _sub = widget.auth.changes.listen((_) {
-      if (mounted) setState(() {});
-    });
+  Widget build(BuildContext context) {
+    final auth = ref.watch(authServiceProvider);
+    ref.watch(authChangesProvider);
+    return auth == null || auth.signedIn || _offline
+        ? widget.child
+        : SignInScreen(
+            auth: auth,
+            onSkip: () => setState(() => _offline = true),
+          );
   }
-
-  @override
-  void dispose() {
-    _sub.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.auth.signedIn || _offline
-      ? widget.child
-      : SignInScreen(
-          auth: widget.auth,
-          onSkip: () => setState(() => _offline = true),
-        );
 }

@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/planner.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../theme.dart';
 
-Future<PlannerItem?> chooseTransactionTemplate(BuildContext context) {
-  final templates = AppScope.of(context).items
+Future<PlannerItem?> chooseTransactionTemplate(
+  BuildContext context,
+  WidgetRef ref,
+) {
+  final templates = ref
+      .read(bookControllerProvider)
+      .items
       .where((item) => item.type == PlanType.template && item.amount > 0)
       .toList();
   return showModalBottomSheet<PlannerItem>(

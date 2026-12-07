@@ -1,12 +1,13 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../application/device_services.dart';
 import '../../domain/bank_details.dart';
 import '../../domain/ledger.dart';
-import 'device_scope.dart';
+import 'app_services.dart';
 
 /// Stable key for a bank in the logo catalog, e.g. "hdfc-bank".
 String bankSlug(String bank) {
@@ -149,30 +150,20 @@ String bankMonogram(String bank) {
 
 /// A bank's logo on a white tile once it is cached, otherwise its monogram
 /// in the bank's colour.
-class BankLogo extends StatefulWidget {
+class BankLogo extends ConsumerStatefulWidget {
   const BankLogo(this.bank, {super.key, this.size = 36, this.radius});
   final String bank;
   final double size;
   final double? radius;
 
   @override
-  State<BankLogo> createState() => _BankLogoState();
+  ConsumerState<BankLogo> createState() => _BankLogoState();
 }
 
-class _BankLogoState extends State<BankLogo> {
+class _BankLogoState extends ConsumerState<BankLogo> {
   Uint8List? _bytes;
   BankLogoSource? _source;
   int _request = 0;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final source = DeviceScope.maybeOf(context)?.bankLogos;
-    if (!identical(source, _source)) {
-      _source = source;
-      _load();
-    }
-  }
 
   @override
   void didUpdateWidget(BankLogo old) {
@@ -195,6 +186,11 @@ class _BankLogoState extends State<BankLogo> {
 
   @override
   Widget build(BuildContext context) {
+    final source = ref.watch(bankLogoSourceProvider);
+    if (!identical(source, _source)) {
+      _source = source;
+      _load();
+    }
     final size = widget.size;
     final r = BorderRadius.circular(widget.radius ?? size * .3);
     if (_bytes case final bytes?) {

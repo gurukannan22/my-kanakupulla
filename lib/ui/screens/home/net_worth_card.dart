@@ -1,17 +1,18 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../theme.dart';
 
-class NetWorthCard extends StatelessWidget {
+class NetWorthCard extends ConsumerWidget {
   const NetWorthCard({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final accounts = app.accounts;
     final tx = app.transactions;
     final now = netWorth(accounts, tx);

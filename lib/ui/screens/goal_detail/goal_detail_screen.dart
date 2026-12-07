@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/gold_weight.dart';
 import '../../../domain/ledger.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/detail_row.dart';
 import '../../common/gold_weight_dialog.dart';
 import '../../common/k_card.dart';
@@ -16,7 +17,7 @@ import '../record_editor/transaction_details.dart';
 import '../planner/investment_goal_link.dart';
 import 'goal_purchases.dart';
 
-class GoalDetailScreen extends StatelessWidget {
+class GoalDetailScreen extends ConsumerWidget {
   const GoalDetailScreen({
     super.key,
     required this.id,
@@ -28,9 +29,10 @@ class GoalDetailScreen extends StatelessWidget {
   final Tone tone;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
-    final goal = app.allGoals
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
+    final goal = ref
+        .watch(bookGoalsProvider)
         .where((goal) => goal.id == id && goal.workspaceId == workspace)
         .firstOrNull;
     if (goal == null) {
@@ -133,7 +135,7 @@ class GoalDetailScreen extends StatelessWidget {
         if (goal.workspaceId == 'me' && goal.active) ...[
           const SizedBox(height: 16),
           OutlinedButton.icon(
-            onPressed: () => linkInvestmentGoal(context, goal: goal),
+            onPressed: () => linkInvestmentGoal(context, ref, goal: goal),
             icon: const Icon(Icons.link),
             label: const Text('Link investment'),
           ),

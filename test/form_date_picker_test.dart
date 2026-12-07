@@ -1,4 +1,4 @@
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/ui/common/calendar_date_field.dart';
@@ -25,7 +25,7 @@ void main() {
       final app = decodeBook(null, 'Fixture');
       addTearDown(app.dispose);
       await tester.pumpWidget(
-        AppScope(
+        BookScope(
           controller: app,
           child: MaterialApp(
             theme: buildTheme(),

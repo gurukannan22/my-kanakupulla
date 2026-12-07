@@ -1,4 +1,4 @@
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/ledger.dart';
@@ -57,7 +57,7 @@ void main() {
       entry('later period', 200000, DateTime(now.year, now.month + 1, 20)),
     );
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: MaterialApp(theme: buildTheme(), home: const BudgetsScreen()),
       ),

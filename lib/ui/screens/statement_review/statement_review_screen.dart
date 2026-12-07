@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/adaptive_pair.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_badge.dart';
 import '../../common/k_card.dart';
@@ -12,7 +13,7 @@ import '../../theme.dart';
 import '../import_review/import_review.dart';
 
 /// Parsed bank statement lines shown before anything is imported.
-class StatementReviewScreen extends StatelessWidget {
+class StatementReviewScreen extends ConsumerWidget {
   const StatementReviewScreen({super.key});
 
   static const _lines = [
@@ -22,7 +23,8 @@ class StatementReviewScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => AppScope.of(context).local
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(bookStateProvider).controller.local
       ? const ImportReview()
       : SubPage(
           eyebrow: 'Statement review',

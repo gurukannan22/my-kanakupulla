@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/budget.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/demo_footer.dart';
 import '../../theme.dart';
 import '../budget_editor/budget_editor.dart';
 
-class BudgetsScreen extends StatefulWidget {
+class BudgetsScreen extends ConsumerStatefulWidget {
   const BudgetsScreen({super.key});
   @override
-  State<BudgetsScreen> createState() => _BudgetsScreenState();
+  ConsumerState<BudgetsScreen> createState() => _BudgetsScreenState();
 }
 
-class _BudgetsScreenState extends State<BudgetsScreen> {
+class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   static const _periodLabels = {1: 'Monthly', 3: 'Quarterly', 12: 'Yearly'};
 
   /// Tab key for budgets that cover one date range and do not repeat.
@@ -38,7 +39,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final periods = {
       ..._periodLabels,
       for (final budget in app.budgets)

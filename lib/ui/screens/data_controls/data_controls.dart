@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
-import '../../common/app_scope.dart';
-import '../../common/device_scope.dart';
+import '../../common/book_scope.dart';
+import '../../common/app_services.dart';
 import '../../common/notice.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 
-class DataControls extends StatefulWidget {
+class DataControls extends ConsumerStatefulWidget {
   const DataControls({super.key});
   @override
-  State<DataControls> createState() => _DataControlsState();
+  ConsumerState<DataControls> createState() => _DataControlsState();
 }
 
-class _DataControlsState extends State<DataControls> {
+class _DataControlsState extends ConsumerState<DataControls> {
   bool busy = false;
   String message = '';
   Future<void> run(Future<void> Function() fn) async {
@@ -109,8 +110,8 @@ class _DataControlsState extends State<DataControls> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
-    final device = DeviceScope.maybeOf(context)?.services;
+    final app = ref.watch(bookStateProvider).controller;
+    final device = ref.watch(deviceServicesProvider);
     final history = app.history.reversed
         .where((e) => e['workspace'] == app.workspace)
         .toList();

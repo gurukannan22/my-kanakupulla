@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/detail_row.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
 import '../planner/planned_transfer_dialog.dart';
 import 'jewellery_redemption_dialog.dart';
 
-class JewelleryAdvanceCard extends StatelessWidget {
+class JewelleryAdvanceCard extends ConsumerWidget {
   const JewelleryAdvanceCard({super.key, required this.account});
   final LedgerAccount account;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final balance = accountBalance(account, app.ledger.transactionsFor('me'));
     final details = app.offlineGoldPlanDetails(account);
     final dates = MaterialLocalizations.of(context);

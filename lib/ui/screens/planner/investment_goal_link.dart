@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
-import '../../common/device_scope.dart';
+import '../../common/book_scope.dart';
+import '../../common/app_services.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
 
 Future<void> linkInvestmentGoal(
-  BuildContext context, {
+  BuildContext context,
+  WidgetRef ref, {
   LedgerAccount? investment,
   Goal? goal,
 }) async {
-  final app = AppScope.of(context);
+  final app = ref.read(bookControllerProvider);
   bool compatible(LedgerAccount account, Goal target) =>
       !target.isGold || account.isGoldInvestment;
   void showMessage(String message) {
@@ -74,7 +76,7 @@ Future<void> linkInvestmentGoal(
       showMessage('This fixed deposit is already linked to this goal.');
       return;
     }
-    final device = DeviceScope.maybeOf(context)?.services;
+    final device = ref.read(deviceServicesProvider);
     final amount = app.showBalance
         ? ' of ${money(principal, showPaise: true)}'
         : '';

@@ -3,7 +3,7 @@ import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Visibility;
@@ -209,7 +209,7 @@ void main() {
     final book = decodeBook(null, 'Fixture');
     addTearDown(book.dispose);
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: book,
         child: MaterialApp(
           theme: buildTheme(),
@@ -270,7 +270,7 @@ void main() {
     final book = decodeBook(null, 'Fixture');
     addTearDown(book.dispose);
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: book,
         child: MaterialApp(
           theme: buildTheme(),

@@ -1,25 +1,26 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/together_repository.dart';
 import '../../../domain/couple_link.dart';
 import '../../../domain/ledger.dart' show summarize;
 import '../../common/amount_dialog.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/notice.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 
-class OnlineCoupleScreen extends StatefulWidget {
+class OnlineCoupleScreen extends ConsumerStatefulWidget {
   const OnlineCoupleScreen({super.key, required this.repository});
 
   final TogetherRepository repository;
   @override
-  State<OnlineCoupleScreen> createState() => _OnlineCoupleScreenState();
+  ConsumerState<OnlineCoupleScreen> createState() => _OnlineCoupleScreenState();
 }
 
-class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
+class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   TogetherOverview? overview;
   TogetherRepository get repository => widget.repository;
   bool busy = true;
@@ -203,7 +204,7 @@ class _OnlineCoupleScreenState extends State<OnlineCoupleScreen> {
             ),
             OutlinedButton(
               onPressed: () => run(() async {
-                final app = AppScope.of(context),
+                final app = ref.read(bookControllerProvider),
                     now = DateTime.now(),
                     summary = summarize(app.ledger.transactionsFor('me'), now);
                 final month = DateTime(

@@ -1,8 +1,8 @@
-import 'package:finance_app/ui/common/device_scope.dart';
+import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -30,6 +30,7 @@ import 'package:finance_app/ui/screens/statement_review/statement_review_screen.
 import 'package:finance_app/ui/screens/transactions/transactions_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -165,9 +166,13 @@ Future<void> _mount(
   final app = _fixture();
   addTearDown(app.dispose);
   await tester.pumpWidget(
-    DeviceScope(
-      services: const PlatformDeviceServices(),
-      child: AppScope(
+    ProviderScope(
+      overrides: [
+        deviceServicesProvider.overrideWithValue(
+          const PlatformDeviceServices(),
+        ),
+      ],
+      child: BookScope(
         controller: app,
         child: MaterialApp(theme: buildTheme(), home: child),
       ),
@@ -219,7 +224,10 @@ void main() {
           find.text(money(_record.amountPaise, showPaise: true)),
           findsWidgets,
         );
-        AppScope.of(tester.element(find.byType(ReportsScreen))).toggleBalance();
+        ProviderScope.containerOf(
+          tester.element(find.byType(ReportsScreen)),
+          listen: false,
+        ).read(bookControllerProvider).toggleBalance();
         await tester.pumpAndSettle();
         expect(
           find.text(money(_record.amountPaise, showPaise: true)),

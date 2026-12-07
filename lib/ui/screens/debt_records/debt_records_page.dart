@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/money_label.dart';
@@ -25,13 +26,13 @@ int debtRecordSigned(LedgerTransaction t) => switch (t.kind) {
 };
 
 /// Every record tied to one debt, with its running total.
-class DebtRecordsPage extends StatelessWidget {
+class DebtRecordsPage extends ConsumerWidget {
   const DebtRecordsPage({super.key, required this.debtId});
   final String debtId;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final debt = app.debts.where((d) => d.id == debtId).firstOrNull;
     if (debt == null) {
       return Scaffold(

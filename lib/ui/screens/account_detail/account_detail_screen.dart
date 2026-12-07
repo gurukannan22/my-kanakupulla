@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 
 import '../../../application/app_controller.dart';
@@ -11,7 +12,7 @@ import '../../../domain/money.dart';
 import '../../../domain/term_deposit.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/glass_app_bar.dart';
 import '../../common/k_card.dart';
 import '../../common/liquid_backdrop.dart';
@@ -46,7 +47,7 @@ String accountTypeLabel(LedgerAccount account) => switch (account.icon) {
         : 'Savings account',
 };
 
-class AccountDetailScreen extends StatefulWidget {
+class AccountDetailScreen extends ConsumerStatefulWidget {
   const AccountDetailScreen({
     super.key,
     required this.accountId,
@@ -55,10 +56,11 @@ class AccountDetailScreen extends StatefulWidget {
   final String accountId, workspaceId;
 
   @override
-  State<AccountDetailScreen> createState() => _AccountDetailScreenState();
+  ConsumerState<AccountDetailScreen> createState() =>
+      _AccountDetailScreenState();
 }
 
-class _AccountDetailScreenState extends State<AccountDetailScreen> {
+class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
   AccountRecordRange _range = AccountRecordRange.all;
 
   Future<void> _showBalanceAdjustModal(
@@ -248,7 +250,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final accounts = widget.workspaceId == 'together' && !app.linked
         ? const <LedgerAccount>[]
         : app.ledger.accountsFor(widget.workspaceId);

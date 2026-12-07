@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -233,7 +233,7 @@ void main() {
       var picks = 0;
       await _screen(
         tester,
-        AppScope(
+        BookScope(
           controller: _fixture(),
           child: MaterialApp(
             theme: buildTheme(),

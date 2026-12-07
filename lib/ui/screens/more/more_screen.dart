@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/couple_link.dart';
 import '../../../domain/planner.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/demo_footer.dart';
 import '../../common/k_card.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
 import '../../common/page_heading.dart';
 import '../../common/push_page.dart';
-import '../../common/together_scope.dart';
+import '../../common/app_services.dart';
 import '../../theme.dart';
 import '../accounts/accounts_screen.dart';
 import '../budgets/budgets_screen.dart';
@@ -24,13 +25,13 @@ import '../settings/settings_screen.dart';
 import '../shared_expenses/shared_expenses_screen.dart';
 import '../statement_review/statement_review_screen.dart';
 
-class MoreScreen extends StatelessWidget {
+class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final togetherRepository = TogetherScope.maybeOf(context);
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final togetherRepository = ref.watch(togetherRepositoryProvider);
+    final app = ref.watch(bookStateProvider).controller;
     final link = app.link;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 92),
