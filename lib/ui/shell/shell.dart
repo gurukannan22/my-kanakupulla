@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/planner.dart';
-import '../common/app_scope.dart';
+import '../common/book_scope.dart';
 import '../common/appearance_picker.dart';
 import '../screens/accounts/accounts_screen.dart';
 import '../screens/add_goal/add_goal_screen.dart';
@@ -41,15 +42,16 @@ SpringSimulation _newShellSpring() => SpringSimulation(
   snapToEnd: true,
 );
 
-class Shell extends StatefulWidget {
+class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
   @override
-  State<Shell> createState() => _ShellState();
+  ConsumerState<Shell> createState() => _ShellState();
 }
 
 const _shellTitles = ['Home', 'Records', 'Goals', 'Others'];
 
-class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
+class _ShellState extends ConsumerState<Shell>
+    with SingleTickerProviderStateMixin {
   int _tab = 0;
   bool _reducedMotion = false;
   final _visited = <int>{0};
@@ -168,7 +170,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final template = app.items
         .where((item) => item.type == PlanType.template && item.amount > 0)
         .firstOrNull;
@@ -270,7 +272,10 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                   Icons.bookmarks_outlined,
                   K.sand,
                   () async {
-                    final picked = await chooseTransactionTemplate(context);
+                    final picked = await chooseTransactionTemplate(
+                      context,
+                      ref,
+                    );
                     if (context.mounted && picked != null) {
                       await openTransactionComposer(context, template: picked);
                     }

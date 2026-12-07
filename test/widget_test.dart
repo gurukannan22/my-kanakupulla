@@ -1,7 +1,7 @@
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/main.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/common/tx_row.dart';
@@ -9,6 +9,7 @@ import 'package:finance_app/ui/theme.dart';
 import 'package:finance_app/ui/common/chip_row.dart';
 import 'package:finance_app/ui/common/segmented.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> _start(WidgetTester tester) async {
@@ -116,7 +117,10 @@ void main() {
     tester,
   ) async {
     await _start(tester);
-    final app = AppScope.of(tester.element(find.byType(Scaffold).first));
+    final app = ProviderScope.containerOf(
+      tester.element(find.byType(Scaffold).first),
+      listen: false,
+    ).read(bookControllerProvider);
     final before = app.transactions.length;
     final account = app.activeAccounts.first;
     app.saveItem(
@@ -149,7 +153,10 @@ void main() {
     'calculator currency is optional and uses INR for ledger postings',
     (tester) async {
       await _start(tester);
-      final app = AppScope.of(tester.element(find.byType(Scaffold).first));
+      final app = ProviderScope.containerOf(
+        tester.element(find.byType(Scaffold).first),
+        listen: false,
+      ).read(bookControllerProvider);
       await tester.tap(find.byTooltip('Add transaction'));
       await tester.pumpAndSettle();
       await _tapText(tester, 'New record');
@@ -270,7 +277,13 @@ void main() {
       find.descendant(of: _workspaceSwitch, matching: find.text('Together')),
     );
     await tester.pumpAndSettle();
-    expect(AppScope.of(tester.element(_workspaceSwitch)).together, isTrue);
+    expect(
+      ProviderScope.containerOf(
+        tester.element(_workspaceSwitch),
+        listen: false,
+      ).read(bookControllerProvider).together,
+      isTrue,
+    );
     await _tab(tester, 'Records');
     expect(find.text('"Weekly groceries"'), findsOneWidget);
     expect(privateGroceries, findsNothing);

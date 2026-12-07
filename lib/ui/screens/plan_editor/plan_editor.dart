@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/gold_investment.dart';
 import '../../../domain/investment_funding.dart';
@@ -11,15 +12,15 @@ import '../../../domain/planner.dart';
 import '../../../domain/term_deposit.dart';
 import '../../../domain/planned_payment.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/confirm_removal.dart';
-import '../../common/device_scope.dart';
+import '../../common/app_services.dart';
 import '../add_account/add_account_screen.dart';
 import '../planner/plan_presentation.dart';
 import 'payment_schedule_fields.dart';
 
-class PlanEditor extends StatefulWidget {
+class PlanEditor extends ConsumerStatefulWidget {
   const PlanEditor(
     this.type, {
     super.key,
@@ -32,10 +33,10 @@ class PlanEditor extends StatefulWidget {
   final LedgerAccount? fundingAccount;
   final String? initialGoalId;
   @override
-  State<PlanEditor> createState() => _PlanEditorState();
+  ConsumerState<PlanEditor> createState() => _PlanEditorState();
 }
 
-class _PlanEditorState extends State<PlanEditor> {
+class _PlanEditorState extends ConsumerState<PlanEditor> {
   static const _receiptUnavailable =
       'Receipt image unavailable. You can attach it again.';
   final form = GlobalKey<FormState>();
@@ -139,8 +140,7 @@ class _PlanEditorState extends State<PlanEditor> {
   Future<void> scan() async {
     setState(() => processing = true);
     try {
-      final receipt = await DeviceScope.maybeOf(context)?.services
-          ?.scanReceipt();
+      final receipt = await ref.read(deviceServicesProvider)?.scanReceipt();
       if (!mounted || receipt == null) return;
       setState(() {
         _photo = base64Encode(receipt.bytes);
@@ -167,8 +167,8 @@ class _PlanEditorState extends State<PlanEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final device = DeviceScope.maybeOf(context)?.services;
-    final app = AppScope.of(context), type = widget.type;
+    final device = ref.watch(deviceServicesProvider);
+    final app = ref.watch(bookStateProvider).controller, type = widget.type;
     if (!goalInitialized) {
       goalId =
           widget.initialGoalId ??

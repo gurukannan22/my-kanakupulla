@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/account_credit.dart';
 import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/demo_footer.dart';
 import '../../common/empty_state.dart';
 import '../../common/k_card.dart';
@@ -15,14 +16,14 @@ import '../../common/workspace_switch.dart';
 import '../../theme.dart';
 import '../add_sheet/add_sheet.dart';
 
-class TransactionsScreen extends StatefulWidget {
+class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key, this.onAdd});
   final VoidCallback? onAdd;
   @override
-  State<TransactionsScreen> createState() => _TransactionsScreenState();
+  ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
 }
 
-class _TransactionsScreenState extends State<TransactionsScreen> {
+class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   String _kind = 'All';
   String _query = '';
   final _search = TextEditingController();
@@ -43,7 +44,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   Future<void> _openFilters() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final app = AppScope.of(context);
+    final app = ref.read(bookControllerProvider);
     final accounts = app.accounts;
     final labels = _availableLabels(app.transactions);
     var label = labels.contains(_label) ? _label : null;
@@ -217,7 +218,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final q = _query.trim().toLowerCase();
     final filteredAccount = app.accounts
         .where((a) => a.id == account)
@@ -660,7 +661,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Future<void> _categorize(List<LedgerTransaction> records) async {
-    final app = AppScope.of(context);
+    final app = ref.read(bookControllerProvider);
     var category = '';
     String? categoryError;
     final v = await showDialog<String>(

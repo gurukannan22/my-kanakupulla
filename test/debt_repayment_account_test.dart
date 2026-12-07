@@ -1,4 +1,4 @@
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart';
@@ -46,7 +46,7 @@ void main() {
         );
         app.addDebt(debt);
         await tester.pumpWidget(
-          AppScope(
+          BookScope(
             controller: app,
             child: const MaterialApp(home: DebtRecordsPage(debtId: 'loan')),
           ),

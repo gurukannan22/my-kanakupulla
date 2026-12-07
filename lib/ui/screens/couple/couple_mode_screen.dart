@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 
 import '../../../domain/couple_link.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/eyebrow.dart';
 import '../../common/k_badge.dart';
 import '../../common/k_card.dart';
@@ -22,12 +23,12 @@ part 'solo.dart';
 
 /// Opt-in pairing: one person generates a code, the other enters it.
 /// Either person can leave at any time.
-class CoupleModeScreen extends StatelessWidget {
+class CoupleModeScreen extends ConsumerWidget {
   const CoupleModeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final link = app.link;
     return SubPage(
       eyebrow: 'Couple mode',

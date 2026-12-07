@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
-import '../../common/device_scope.dart';
+import '../../common/book_scope.dart';
+import '../../common/app_services.dart';
 import '../../common/full_date.dart';
 import '../../theme.dart';
 import 'amount_calculator_dialog.dart';
@@ -25,16 +26,16 @@ DateTime _today() {
 }
 
 /// The "I Lent" / "I Borrowed" form.
-class DebtFormPage extends StatefulWidget {
+class DebtFormPage extends ConsumerStatefulWidget {
   const DebtFormPage({super.key, required this.kind, this.record});
   final DebtKind kind;
   final LedgerTransaction? record;
 
   @override
-  State<DebtFormPage> createState() => _DebtFormPageState();
+  ConsumerState<DebtFormPage> createState() => _DebtFormPageState();
 }
 
-class _DebtFormPageState extends State<DebtFormPage> {
+class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   final _name = TextEditingController();
   late final _note = TextEditingController(text: widget.record?.title ?? '');
   String? _accountId;
@@ -52,7 +53,11 @@ class _DebtFormPageState extends State<DebtFormPage> {
     _accountResolved = true;
     final record = widget.record;
     if (record == null) return;
-    final ids = AppScope.of(context).activeAccounts.map((a) => a.id).toSet();
+    final ids = ref
+        .read(bookControllerProvider)
+        .activeAccounts
+        .map((a) => a.id)
+        .toSet();
     _accountId = record.postings
         .map((p) => p.accountId)
         .where(ids.contains)
@@ -67,7 +72,7 @@ class _DebtFormPageState extends State<DebtFormPage> {
   }
 
   Future<void> _pickContact() async {
-    final picked = await DeviceScope.maybeOf(context)?.services?.pickContact();
+    final picked = await ref.read(deviceServicesProvider)?.pickContact();
     if (picked == null) return;
     if (!mounted) return;
     if (picked.name != null) {
@@ -124,7 +129,7 @@ class _DebtFormPageState extends State<DebtFormPage> {
       );
       return;
     }
-    final app = AppScope.of(context);
+    final app = ref.read(bookControllerProvider);
     final record = widget.record;
     final debt = Debt(
       id: record == null
@@ -158,7 +163,7 @@ class _DebtFormPageState extends State<DebtFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final accounts = app.activeAccounts;
     final valueStyle = K.body.copyWith(fontSize: 17, color: K.text);
     final hintStyle = valueStyle.copyWith(color: K.faint);

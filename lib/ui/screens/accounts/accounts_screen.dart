@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
@@ -14,12 +15,12 @@ import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
 import '../add_account/add_account_screen.dart';
 
-class AccountsScreen extends StatelessWidget {
+class AccountsScreen extends ConsumerWidget {
   const AccountsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     List<LedgerAccount> financialAccounts(String workspaceId) => app.ledger
         .accountsFor(workspaceId)
         .where((account) => account.isFinancialAccount)

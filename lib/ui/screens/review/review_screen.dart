@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/empty_state.dart';
 import '../../common/k_card.dart';
 import '../../common/sub_page.dart';
@@ -8,12 +9,13 @@ import '../../common/tx_row.dart';
 import '../import_review/import_review.dart';
 
 /// Records detected from SMS that the person has not confirmed yet.
-class ReviewScreen extends StatelessWidget {
+class ReviewScreen extends ConsumerWidget {
   const ReviewScreen({super.key});
   @override
-  Widget build(BuildContext context) {
-    if (AppScope.of(context).local) return const ImportReview(sms: true);
-    final items = AppScope.of(context).needsReview;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
+    if (app.local) return const ImportReview(sms: true);
+    final items = app.needsReview;
     return SubPage(
       eyebrow: 'SMS review',
       title: 'A quick look, then done.',

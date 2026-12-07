@@ -1,25 +1,26 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/adaptive_pair.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/empty_state.dart';
 import '../../common/eyebrow.dart';
 import '../../common/k_card.dart';
 import '../../common/money_label.dart';
 import '../../theme.dart';
 
-class SpendingCard extends StatelessWidget {
+class SpendingCard extends ConsumerWidget {
   const SpendingCard({super.key, this.framed = true});
 
   /// False when a parent card already supplies the frame.
   final bool framed;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final transactions = app.transactions;
     final shares = expenseShares(transactions);
     final categories = expenseCategories(transactions);

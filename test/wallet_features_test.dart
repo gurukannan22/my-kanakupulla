@@ -2,7 +2,7 @@ import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/debt.dart';
@@ -184,7 +184,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: const MaterialApp(home: DebtsScreen()),
       ),
@@ -227,7 +227,7 @@ void main() {
     expect(app.recordsForDebt(app.debts.first), hasLength(2));
 
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: const MaterialApp(home: DebtsScreen()),
       ),
@@ -266,7 +266,7 @@ void main() {
       );
     final app = AppController(repo: repo, local: true);
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: const MaterialApp(
           home: AccountDetailScreen(accountId: 'kotak', workspaceId: 'me'),

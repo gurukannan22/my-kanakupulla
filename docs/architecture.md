@@ -15,6 +15,20 @@ ledger through `LedgerReader` and make changes through `AppController`.
 Screens also receive device services and Together operations through application
 interfaces. The architecture test checks import boundaries across these layers.
 
+## Shared Flutter state
+
+Riverpod connects the Flutter UI to the open book. A provider scope is keyed
+by the book controller so changing books disposes the previous scope and its
+subscriptions. The controller stays owned by `BookSession`. A book revision
+provider observes controller notifications, including changes that do not need
+a save. Screens can watch the full book state or select individual settings.
+The Goals list and detail share a read-only goal snapshot.
+
+Provider overrides supply auth, device services and the Together repository.
+The auth stream drives identity changes, and `BookSession` still orders opening,
+saving and closing books. Widgets call `AppController` to make ledger changes.
+Keep form drafts, tab selection and animations local to their widgets.
+
 Each route lives in its own folder under [screens](../lib/ui/screens). Keep
 screen-specific widgets in separate Dart files alongside their screen, with
 their state or painter in the same file. Private widgets can use a Dart part

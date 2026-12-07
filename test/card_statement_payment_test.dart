@@ -1,5 +1,5 @@
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planner.dart';
@@ -93,7 +93,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: MaterialApp(
           theme: buildTheme(),

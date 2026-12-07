@@ -1,4 +1,4 @@
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/ui/screens/data_controls/data_controls.dart';
@@ -13,7 +13,7 @@ void main() {
     addTearDown(app.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: AppScope(controller: app, child: const DataControls()),
+        home: BookScope(controller: app, child: const DataControls()),
       ),
     );
     expect(find.text('Net worth'), findsOneWidget);
@@ -52,7 +52,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: AppScope(controller: app, child: const DataControls()),
+        home: BookScope(controller: app, child: const DataControls()),
       ),
     );
     await tester.tap(find.text('Transaction history'));

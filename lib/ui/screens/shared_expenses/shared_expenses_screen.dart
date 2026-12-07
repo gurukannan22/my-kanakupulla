@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/amount_dialog.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/empty_state.dart';
 import '../../common/k_card.dart';
 import '../../common/notice.dart';
@@ -11,11 +12,16 @@ import '../../common/sub_page.dart';
 import '../../common/tx_row.dart';
 import '../../theme.dart';
 
-class SharedExpensesScreen extends StatelessWidget {
+class SharedExpensesScreen extends ConsumerWidget {
   const SharedExpensesScreen({super.key});
 
-  Future<void> _settle(BuildContext context, int net, String partner) async {
-    final app = AppScope.of(context);
+  Future<void> _settle(
+    BuildContext context,
+    WidgetRef ref,
+    int net,
+    String partner,
+  ) async {
+    final app = ref.read(bookControllerProvider);
     final amount = await amountDialog(
       context,
       net > 0 ? 'Payment from $partner' : 'Payment to $partner',
@@ -25,8 +31,8 @@ class SharedExpensesScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     if (!app.linked) {
       return const SubPage(
         title: 'Shared expenses.',
@@ -74,7 +80,7 @@ class SharedExpensesScreen extends StatelessWidget {
               if (net != 0) ...[
                 const SizedBox(height: 14),
                 TextButton(
-                  onPressed: () => _settle(context, net, partner),
+                  onPressed: () => _settle(context, ref, net, partner),
                   style: TextButton.styleFrom(
                     foregroundColor: K.green,
                     padding: EdgeInsets.zero,

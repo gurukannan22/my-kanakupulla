@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/debt.dart';
 import '../../common/adaptive_pair.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/k_card.dart';
 import '../../common/money_label.dart';
@@ -14,14 +15,14 @@ import 'repay_debt_dialog.dart';
 part 'debt_list.dart';
 part 'dial_pill.dart';
 
-class DebtsScreen extends StatefulWidget {
+class DebtsScreen extends ConsumerStatefulWidget {
   const DebtsScreen({super.key});
 
   @override
-  State<DebtsScreen> createState() => _DebtsScreenState();
+  ConsumerState<DebtsScreen> createState() => _DebtsScreenState();
 }
 
-class _DebtsScreenState extends State<DebtsScreen> {
+class _DebtsScreenState extends ConsumerState<DebtsScreen> {
   bool _menuOpen = false;
   bool _searching = false;
   String _query = '';
@@ -38,7 +39,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     bool matches(Debt d) =>
         _query.isEmpty ||
         d.person.toLowerCase().contains(_query) ||

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/account_group.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/appearance_picker.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
@@ -11,11 +12,11 @@ import '../../theme.dart';
 import '../couple/couple_mode_screen.dart';
 import '../data_controls/data_controls.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     return SubPage(
       title: 'Settings',
       children: [

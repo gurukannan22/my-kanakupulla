@@ -1,10 +1,10 @@
 part of 'couple_mode_screen.dart';
 
-class _Linked extends StatelessWidget {
+class _Linked extends ConsumerWidget {
   const _Linked();
 
-  Future<void> _leave(BuildContext context) async {
-    final app = AppScope.of(context);
+  Future<void> _leave(BuildContext context, WidgetRef ref) async {
+    final app = ref.read(bookControllerProvider);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -30,8 +30,8 @@ class _Linked extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final link = app.link;
     final since = link.linkedAt!;
     return Column(
@@ -94,7 +94,7 @@ class _Linked extends StatelessWidget {
         ),
         const SizedBox(height: 22),
         OutlinedButton.icon(
-          onPressed: () => _leave(context),
+          onPressed: () => _leave(context, ref),
           style: OutlinedButton.styleFrom(foregroundColor: K.destructive),
           icon: const Icon(Icons.logout_rounded, size: 18),
           label: const Text('Leave couple mode'),

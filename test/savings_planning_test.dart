@@ -6,7 +6,7 @@ import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/term_deposit.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/calendar_date_field.dart';
 import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
@@ -152,7 +152,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: MaterialApp(
           theme: buildTheme(),
@@ -233,7 +233,7 @@ void main() {
     );
     app.addAccount(fd);
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: MaterialApp(
           theme: buildTheme(),
@@ -318,7 +318,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final app = decodeBook(null, 'Fixture');
       addTearDown(app.dispose);
-      Widget host(Widget child) => AppScope(
+      Widget host(Widget child) => BookScope(
         controller: app,
         child: MaterialApp(theme: buildTheme(), home: child),
       );
@@ -373,7 +373,7 @@ void main() {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: MaterialApp(theme: buildTheme(), home: const AccountsScreen()),
       ),
@@ -516,7 +516,7 @@ void main() {
   ) async {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
-    Widget host(Widget screen) => AppScope(
+    Widget host(Widget screen) => BookScope(
       controller: app,
       child: MaterialApp(theme: buildTheme(), home: screen),
     );
@@ -555,7 +555,7 @@ void main() {
     final app = book();
     expect(app.recordPlan(monthly), isTrue);
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: MaterialApp(
           theme: buildTheme(),
@@ -654,7 +654,7 @@ void main() {
       isTrue,
     );
 
-    Widget host(Widget screen) => AppScope(
+    Widget host(Widget screen) => BookScope(
       controller: app,
       child: MaterialApp(theme: buildTheme(), home: screen),
     );
@@ -721,7 +721,7 @@ void main() {
       reason: 'Removing a plan needs confirmation',
     );
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: MaterialApp(theme: buildTheme(), home: const AccountsScreen()),
       ),
@@ -926,7 +926,7 @@ void main() {
       final app = book();
       app.recordPlan(monthly);
       app.recordPlan(app.items.single);
-      Widget host(Widget child) => AppScope(
+      Widget host(Widget child) => BookScope(
         controller: app,
         child: MaterialApp(theme: buildTheme(), home: child),
       );

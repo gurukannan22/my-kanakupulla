@@ -1,11 +1,11 @@
 part of 'home_screen.dart';
 
-class _WalletAccountsGrid extends StatelessWidget {
+class _WalletAccountsGrid extends ConsumerWidget {
   const _WalletAccountsGrid();
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final accounts = app.activeAccounts
         .where((a) => !app.isMatured(a))
         .indexed

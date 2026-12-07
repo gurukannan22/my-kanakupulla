@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Visibility;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
 import '../../../domain/ledger.dart';
@@ -6,7 +7,7 @@ import '../../../domain/money.dart' show parseRupees;
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/amount_dialog.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/record_label_chip.dart';
 import '../../theme.dart';
@@ -47,15 +48,15 @@ bool canCloneRecord(LedgerTransaction record, AppController app) {
   };
 }
 
-class RecordEditor extends StatefulWidget {
+class RecordEditor extends ConsumerStatefulWidget {
   const RecordEditor(this.record, {super.key, this.copy = false});
   final bool copy;
   final LedgerTransaction record;
   @override
-  State<RecordEditor> createState() => _RecordEditorState();
+  ConsumerState<RecordEditor> createState() => _RecordEditorState();
 }
 
-class _RecordEditorState extends State<RecordEditor> {
+class _RecordEditorState extends ConsumerState<RecordEditor> {
   late final t = widget.record;
   late final title = TextEditingController(text: t.title);
   late final category = TextEditingController(text: t.category);
@@ -164,7 +165,7 @@ class _RecordEditorState extends State<RecordEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final accounts = app.ledger.accountsFor(t.workspaceId);
     final financial = accounts.where((a) => a.isFinancialAccount).toList();
     final accountsById = {for (final a in financial) a.id: a};

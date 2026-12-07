@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/budget.dart';
 import '../../../domain/money.dart' show parseRupees;
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../theme.dart';
 
-class BudgetEditor extends StatefulWidget {
+class BudgetEditor extends ConsumerStatefulWidget {
   const BudgetEditor({super.key, this.existing, this.initialPeriod = 1});
   final int initialPeriod;
   final Budget? existing;
   @override
-  State<BudgetEditor> createState() => _BudgetEditorState();
+  ConsumerState<BudgetEditor> createState() => _BudgetEditorState();
 }
 
-class _BudgetEditorState extends State<BudgetEditor> {
+class _BudgetEditorState extends ConsumerState<BudgetEditor> {
   late int period = widget.existing == null
       ? widget.initialPeriod
       : widget.existing!.oneTime
@@ -165,7 +166,7 @@ class _BudgetEditorState extends State<BudgetEditor> {
           FilledButton(
             onPressed: () {
               if (!form.currentState!.validate()) return;
-              final app = AppScope.of(context);
+              final app = ref.read(bookControllerProvider);
               app.saveBudget(
                 Budget(
                   id:
@@ -189,7 +190,9 @@ class _BudgetEditorState extends State<BudgetEditor> {
           if (widget.existing != null)
             TextButton(
               onPressed: () {
-                AppScope.of(context).deleteBudget(widget.existing!.id);
+                ref
+                    .read(bookControllerProvider)
+                    .deleteBudget(widget.existing!.id);
                 Navigator.pop(context);
               },
               child: const Text('Delete budget'),

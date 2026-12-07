@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/detail_row.dart';
 import '../../theme.dart';
 import '../record_editor/transaction_details.dart';
 
-class GoalPurchases extends StatelessWidget {
+class GoalPurchases extends ConsumerWidget {
   const GoalPurchases({super.key, required this.goal});
   final Goal goal;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final purchases = app.goalPurchases(goal);
     final available = app.availableGoalPurchases(goal);
     if (purchases.isEmpty && available.isEmpty) return const SizedBox.shrink();

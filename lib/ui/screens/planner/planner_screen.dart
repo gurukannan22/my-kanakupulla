@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
-import '../../common/device_scope.dart';
+import '../../common/book_scope.dart';
+import '../../common/app_services.dart';
 import '../../common/empty_state.dart';
 import '../../common/k_card.dart';
 import '../../common/sub_page.dart';
@@ -14,13 +15,13 @@ import '../plan_editor/plan_editor.dart';
 import 'plan_presentation.dart';
 import 'record_planned_payment_button.dart';
 
-class PlannerScreen extends StatelessWidget {
+class PlannerScreen extends ConsumerWidget {
   const PlannerScreen(this.type, {super.key});
   final PlanType type;
   @override
-  Widget build(BuildContext context) {
-    final device = DeviceScope.maybeOf(context)?.services;
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final device = ref.watch(deviceServicesProvider);
+    final app = ref.watch(bookStateProvider).controller;
     final items = app.items.where((i) => i.type == type).toList()
       ..sort(
         (a, b) =>

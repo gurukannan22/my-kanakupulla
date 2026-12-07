@@ -1,12 +1,12 @@
 part of 'home_screen.dart';
 
-class _UpcomingBillsCard extends StatelessWidget {
+class _UpcomingBillsCard extends ConsumerWidget {
   const _UpcomingBillsCard({required this.onHide});
   final VoidCallback onHide;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final upcoming =
         app.items
             .where(

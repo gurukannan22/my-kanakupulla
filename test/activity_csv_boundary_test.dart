@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -71,7 +71,7 @@ void main() {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
     await tester.pumpWidget(
-      AppScope(
+      BookScope(
         controller: app,
         child: MaterialApp(
           theme: buildTheme(),

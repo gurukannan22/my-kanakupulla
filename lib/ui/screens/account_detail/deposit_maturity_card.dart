@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
 import '../../common/amount_dialog.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/deposit_fields.dart';
 import '../../common/detail_row.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
 import 'deposit_payout_dialog.dart';
 
-class DepositMaturityCard extends StatelessWidget {
+class DepositMaturityCard extends ConsumerWidget {
   const DepositMaturityCard({
     super.key,
     required this.account,
@@ -21,8 +22,8 @@ class DepositMaturityCard extends StatelessWidget {
   final VoidCallback onEdit;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final maturity = app.accountMaturity(account);
     final matured = app.isMatured(account);
     final payout = app.depositPayout(account);

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../common/adaptive_pair.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/money_label.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
@@ -11,11 +12,11 @@ import '../planner/plan_presentation.dart';
 
 part 'report_value.dart';
 
-class ReportsScreen extends StatelessWidget {
+class ReportsScreen extends ConsumerWidget {
   const ReportsScreen({super.key});
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     String amount(int paise) => app.showBalance ? planAmount(paise) : '₹ ••••';
     final transactions = app.transactions;
     final shares = expenseShares(transactions);

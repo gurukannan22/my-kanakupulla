@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/detail_row.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
 import '../record_editor/transaction_details.dart';
 
-class RdProgressCard extends StatelessWidget {
+class RdProgressCard extends ConsumerWidget {
   const RdProgressCard({super.key, required this.account});
 
   final LedgerAccount account;
@@ -29,8 +30,8 @@ class RdProgressCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     final progress = app.recurringDepositProgress(account, DateTime.now());
     final paid = progress.instalments.length;
     final dates = MaterialLocalizations.of(context);

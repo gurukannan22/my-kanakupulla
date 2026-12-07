@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Visibility;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/bank_details.dart';
 import '../../../domain/gold_investment.dart';
@@ -7,24 +8,24 @@ import '../../../domain/ledger.dart';
 import '../../../domain/term_deposit.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_type_field.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/bank_fields.dart';
 import '../../common/card_fields.dart';
 import '../../common/deposit_fields.dart';
-import '../../common/device_scope.dart';
+import '../../common/app_services.dart';
 import '../../common/form_page.dart';
 import '../../common/gold_investment_fields.dart';
 
-class EditAccountScreen extends StatefulWidget {
+class EditAccountScreen extends ConsumerStatefulWidget {
   const EditAccountScreen({super.key, required this.account});
 
   final LedgerAccount account;
 
   @override
-  State<EditAccountScreen> createState() => _EditAccountScreenState();
+  ConsumerState<EditAccountScreen> createState() => _EditAccountScreenState();
 }
 
-class _EditAccountScreenState extends State<EditAccountScreen> {
+class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
   final _form = GlobalKey<FormState>();
   LedgerAccount get account => widget.account;
   late String _name = account.name;
@@ -50,7 +51,7 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_loadedTerms) return;
-    final app = AppScope.of(context);
+    final app = ref.read(bookControllerProvider);
     _maturity = app.accountMaturity(account);
     _goldDetails =
         app.offlineGoldPlanDetails(account) ?? const OfflineGoldPlanDetails();
@@ -71,39 +72,42 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
 
   void _save() {
     if (!_form.currentState!.validate()) return;
-    AppScope.of(context).editAccount(
-      account,
-      _suggestedName != null &&
-              (_name.trim().isEmpty || _name.trim() == _originalSuggestedName)
-          ? _suggestedName!
-          : _name,
-      account.openingPaise,
-      icon: _accountIcon,
-      archived: _archived,
-      cardDetails: account.kind == AccountKind.liability && _icon == 'card'
-          ? _card.build()
-          : null,
-      bankDetails: account.kind == AccountKind.asset && _icon == 'bank'
-          ? _bank.build()
-          : _depositType != null
-          ? _bank.build(includeType: false)
-          : _icon == 'gold'
-          ? null
-          : const BankDetails(),
-      offlineGoldPlan: _offlinePlan ? _goldDetails : null,
-      depositTerms: _depositType == null
-          ? null
-          : DepositTerms(
-              maturity: _maturity,
-              annualRateBasisPoints: parseDepositRate(_annualRate),
-            ),
-    );
+    ref
+        .read(bookControllerProvider)
+        .editAccount(
+          account,
+          _suggestedName != null &&
+                  (_name.trim().isEmpty ||
+                      _name.trim() == _originalSuggestedName)
+              ? _suggestedName!
+              : _name,
+          account.openingPaise,
+          icon: _accountIcon,
+          archived: _archived,
+          cardDetails: account.kind == AccountKind.liability && _icon == 'card'
+              ? _card.build()
+              : null,
+          bankDetails: account.kind == AccountKind.asset && _icon == 'bank'
+              ? _bank.build()
+              : _depositType != null
+              ? _bank.build(includeType: false)
+              : _icon == 'gold'
+              ? null
+              : const BankDetails(),
+          offlineGoldPlan: _offlinePlan ? _goldDetails : null,
+          depositTerms: _depositType == null
+              ? null
+              : DepositTerms(
+                  maturity: _maturity,
+                  annualRateBasisPoints: parseDepositRate(_annualRate),
+                ),
+        );
     Navigator.pop(context);
   }
 
   Future<void> _delete() async {
-    final app = AppScope.of(context);
-    final device = DeviceScope.maybeOf(context)?.services;
+    final app = ref.read(bookControllerProvider);
+    final device = ref.read(deviceServicesProvider);
     final pending = app.pendingFundingPlansForDeletion(account);
     final planNotice = switch (pending.length) {
       0 => '',
@@ -145,7 +149,10 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final reason = AppScope.of(context).accountDeletionBlock(account);
+    final reason = ref
+        .watch(bookStateProvider)
+        .controller
+        .accountDeletionBlock(account);
     final legacyDeposit = _icon == 'bank' && _maturity != null;
     return FormPage(
       formKey: _form,

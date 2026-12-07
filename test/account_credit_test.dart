@@ -1,6 +1,6 @@
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
-import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/account_credit.dart';
@@ -42,7 +42,7 @@ Future<void> show(WidgetTester tester, AppController app, Widget page) async {
   addTearDown(tester.view.reset);
   addTearDown(app.dispose);
   await tester.pumpWidget(
-    AppScope(
+    BookScope(
       controller: app,
       child: MaterialApp(theme: buildTheme(), home: page),
     ),

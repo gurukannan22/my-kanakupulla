@@ -1,10 +1,10 @@
 part of 'couple_mode_screen.dart';
 
-class _Solo extends StatelessWidget {
+class _Solo extends ConsumerWidget {
   const _Solo();
 
-  Future<void> _enterCode(BuildContext context) async {
-    final app = AppScope.of(context);
+  Future<void> _enterCode(BuildContext context, WidgetRef ref) async {
+    final app = ref.read(bookControllerProvider);
     final result = await showDialog<JoinResult>(
       context: context,
       builder: (context) => const _EnterCodeDialog(),
@@ -19,8 +19,8 @@ class _Solo extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -31,7 +31,7 @@ class _Solo extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
-          onPressed: () => _enterCode(context),
+          onPressed: () => _enterCode(context, ref),
           icon: const Icon(Icons.keyboard_outlined, size: 20),
           label: const Text("Enter partner's code"),
         ),

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Split, Visibility;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 
 import '../../../application/app_controller.dart';
@@ -10,7 +11,7 @@ import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/account_identity.dart';
-import '../../common/app_scope.dart';
+import '../../common/book_scope.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/notice.dart';
 import '../../common/segmented.dart';
@@ -46,15 +47,15 @@ Future<void> openEntryForm(
   );
 }
 
-class EntryFormScreen extends StatefulWidget {
+class EntryFormScreen extends ConsumerStatefulWidget {
   const EntryFormScreen({super.key, required this.entry, this.template});
   final PlannerItem? template;
   final EntryKind entry;
   @override
-  State<EntryFormScreen> createState() => _EntryFormScreenState();
+  ConsumerState<EntryFormScreen> createState() => _EntryFormScreenState();
 }
 
-class _EntryFormScreenState extends State<EntryFormScreen> {
+class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   final _title = TextEditingController();
   final _calculator = AmountCalculator();
   bool _details = false;
@@ -95,7 +96,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
   }
 
   Future<void> _pickTemplate() async {
-    final template = await chooseTransactionTemplate(context);
+    final template = await chooseTransactionTemplate(context, ref);
     if (mounted && template != null) setState(() => _applyTemplate(template));
   }
 
@@ -123,7 +124,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
       }
       return;
     }
-    final app = AppScope.of(context);
+    final app = ref.read(bookControllerProvider);
     final shared =
         _entry == EntryKind.shared ||
         (app.together && _entry != EntryKind.transfer);
@@ -874,7 +875,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
+    final app = ref.watch(bookStateProvider).controller;
     final shared =
         _entry == EntryKind.shared ||
         (app.together && _entry != EntryKind.transfer);

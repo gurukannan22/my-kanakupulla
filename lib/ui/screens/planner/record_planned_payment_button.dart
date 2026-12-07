@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../common/amount_dialog.dart';
-import '../../common/app_scope.dart';
-import '../../common/device_scope.dart';
+import '../../common/book_scope.dart';
+import '../../common/app_services.dart';
 import '../../common/gold_weight_dialog.dart';
 import 'planned_transfer_dialog.dart';
 
-class RecordPlannedPaymentButton extends StatelessWidget {
+class RecordPlannedPaymentButton extends ConsumerWidget {
   const RecordPlannedPaymentButton({super.key, required this.item});
   final PlannerItem item;
 
   @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
-    final device = DeviceScope.maybeOf(context)?.services;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
+    final device = ref.watch(deviceServicesProvider);
     final confirm = app.needsPlanConfirmation(item);
     final transfer = item.isTransfer;
     final label = transfer
