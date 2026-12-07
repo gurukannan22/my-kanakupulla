@@ -1,0 +1,16 @@
+name: Jira key
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a KANA key in the pull request title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$TITLE" | grep -Eq '(^|[^A-Za-z0-9])KANA-[1-9][0-9]*([^0-9]|$)' && exit 0
+          echo "::error::Put a Jira key such as KANA-13 in the pull request title."
+          exit 1

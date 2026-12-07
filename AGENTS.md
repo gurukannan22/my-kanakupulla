@@ -6,6 +6,7 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 
 - Check `git status --short`. Trace the affected path with `rg` and open its tests. Read linked docs only for the area you are changing.
 - Before finishing **every change**, update the affected guidance, status, or paths here and add one dated line under **Recent changes**. Name the affected files and any pending verification or deployment. Keep five entries here and move older lines to [the archive](docs/change-log.md).
+- Work is tracked in Jira project `KANA`. Name the work item in every branch, commit subject and PR title (`KANA-13 Make one add sheet`); ask which item if none fits. `.githooks/commit-msg` and `.github/workflows/jira-key.yml` check this; run `git config core.hooksPath .githooks` once per clone.
 - Add or update tests for behavior changes. Run `flutter analyze` and `flutter test` before calling work complete. Record any verification blocker.
 
 ## Where to edit
@@ -42,8 +43,8 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 
 ## Recent changes
 
+- 2026-12-07: Required Jira `KANA` keys in commit subjects and PR titles (`.githooks/commit-msg`, `.github/workflows/jira-key.yml`, `AGENTS.md`). Hook tested locally. GitHub for Atlassian lists `my-kanakupulla` as connected with backfill finished. KANA-16 tracks the end-to-end check of the commit and PR link.
 - 2026-12-06: Added payment presets, repeat-by-day and finite schedules, variable amounts, Activity matching, and jewellery advance redemption (`planned_payment.dart`, `planning_workflow.dart`, `lib/ui/screens/`, `planned_payment_presets_test.dart`). Analysis, the bundle build and 270 Flutter tests passed. Android and hosted Supabase verification are pending.
 - 2026-12-06: Linked confirmed planned transfers to personal goals, added contribution and purchase history, and separated deposit maturity from payout (`savings_workflow.dart`, `planning_workflow.dart`, `lib/ui/screens/`, `test/savings_planning_test.dart`). Analysis, the bundle build and 265 Flutter tests passed. Gradle blocked Android verification. Hosted savings sync migration and verification are pending.
 - 2026-12-06: Restored IndusInd Bank, City Union Bank and other banks without usable logos to the picker. Home also shows initials for identified banks without logos (`bank_picker.dart`, `bank_logo.dart`, `wallet_accounts_grid.dart`, `bank_details_test.dart`). Analysis, the bundle build and 260 Flutter tests passed. Android device verification is pending.
 - 2026-12-06: Split Flutter routes into screen folders, moved reusable widgets and scopes into `lib/ui/common/`, and updated app and test imports (`lib/ui/`, `lib/bootstrap/`, `test/`, `docs/architecture.md`).
-- 2026-12-06: Kept newer queued edits from being dropped when an earlier book write fails (`lib/application/book_session.dart`, `test/book_session_test.dart`). No device or cloud changes.

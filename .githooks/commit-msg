@@ -1,0 +1,10 @@
+#!/bin/sh
+# Every commit must name its Jira work item, e.g. "KANA-13 Make one add sheet".
+# Enable once per clone: git config core.hooksPath .githooks
+subject=$(grep -v '^#' "$1" | head -n 1)
+case "$subject" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*) exit 0 ;;
+esac
+printf '%s\n' "$subject" | grep -Eq '(^|[^A-Za-z0-9])KANA-[1-9][0-9]*([^0-9]|$)' && exit 0
+echo "Commit rejected: put a Jira key such as KANA-13 in the first line." >&2
+exit 1
