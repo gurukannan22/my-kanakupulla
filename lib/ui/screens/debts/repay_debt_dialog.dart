@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../common/account_identity.dart';
+
 import '../../../application/app_controller.dart';
 import '../../../domain/debt.dart';
 import '../../../domain/money.dart';
@@ -73,14 +75,7 @@ Future<void> repayDebtDialog(
                     decoration: const InputDecoration(labelText: 'Account'),
                     items: [
                       for (final a in accounts)
-                        DropdownMenuItem(
-                          value: a.id,
-                          child: Text(
-                            a.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                        DropdownMenuItem(value: a.id, child: AccountLabel(a)),
                     ],
                     onChanged: (v) => setState(() => accountId = v),
                     validator: (v) =>

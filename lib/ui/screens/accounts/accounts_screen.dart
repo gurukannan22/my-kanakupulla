@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/account_tile_color.dart';
+import '../../common/account_identity.dart';
 import '../../common/app_scope.dart';
-import '../../common/bank_logo.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
@@ -20,18 +20,23 @@ class AccountsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    List<LedgerAccount> financialAccounts(String workspaceId) => app.ledger
+        .accountsFor(workspaceId)
+        .where((account) => account.isFinancialAccount)
+        .toList();
+
     final groups = [
       (
         'Personal',
         'me',
-        app.ledger.accountsFor('me'),
+        financialAccounts('me'),
         app.ledger.transactionsFor('me'),
       ),
       if (app.linked)
         (
           'Together',
           'together',
-          app.ledger.accountsFor('together'),
+          financialAccounts('together'),
           app.ledger.transactionsFor('together'),
         ),
     ];
@@ -40,7 +45,33 @@ class AccountsScreen extends StatelessWidget {
       children: [
         for (final (name, workspaceId, accounts, tx) in groups)
           for (final (label, selected) in [
-            (name, accounts.where((a) => !a.archived && !app.isMatured(a))),
+            (
+              name,
+              accounts.where(
+                (a) =>
+                    !a.archived &&
+                    !app.isMatured(a) &&
+                    !app.isInvestmentHolding(a),
+              ),
+            ),
+            (
+              workspaceId == 'me'
+                  ? 'Investment accounts'
+                  : '$name · Investment accounts',
+              accounts.where(
+                (a) =>
+                    !a.archived &&
+                    !app.isMatured(a) &&
+                    app.isInvestmentHolding(a) &&
+                    !a.isGoldInvestment,
+              ),
+            ),
+            (
+              workspaceId == 'me'
+                  ? 'Investment accounts · Gold'
+                  : '$name · Gold',
+              accounts.where((a) => !a.archived && a.isGoldInvestment),
+            ),
             ('Matured', accounts.where((a) => !a.archived && app.isMatured(a))),
             ('$name · Archived', accounts.where((a) => a.archived)),
           ])
@@ -51,12 +82,16 @@ class AccountsScreen extends StatelessWidget {
                   for (final a in selected)
                     MenuRow(
                       icon: accountIcon(a.icon),
-                      color: accountTileColor(a, accounts.indexOf(a)),
-                      leading: switch (a.bankDetails?.bankName) {
-                        final bank? => BankLogo(bank, size: 34, radius: 10),
-                        null => null,
-                      },
+                      leading: AccountBadge(
+                        a,
+                        size: 34,
+                        radius: 10,
+                        color: accountTileColor(a, accounts.indexOf(a)),
+                      ),
                       title: a.name,
+                      subtitle:
+                          a.termDepositType?.label ??
+                          a.goldInvestmentType?.label,
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(

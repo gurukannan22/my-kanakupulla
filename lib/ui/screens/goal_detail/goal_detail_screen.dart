@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/gold_weight.dart';
 import '../../../domain/ledger.dart';
 import '../../common/amount_dialog.dart';
+import '../../common/account_identity.dart';
 import '../../common/app_scope.dart';
 import '../../common/detail_row.dart';
+import '../../common/gold_weight_dialog.dart';
 import '../../common/k_card.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
+import '../add_goal/add_goal_screen.dart';
 import '../record_editor/transaction_details.dart';
+import '../planner/investment_goal_link.dart';
 import 'goal_purchases.dart';
 
 class GoalDetailScreen extends StatelessWidget {
@@ -47,6 +52,8 @@ class GoalDetailScreen extends StatelessWidget {
     final fundingAccountIds = {
       for (final contribution in contributions) contribution.link.toAccountId,
       for (final plan in linkedPlans) plan.destinationAccount,
+      for (final account in accounts)
+        if (app.goalForFundedDeposit(account) == goal.id) account.id,
     };
     final fundingAccounts = accounts.where(
       (a) => fundingAccountIds.contains(a.id),
@@ -54,8 +61,17 @@ class GoalDetailScreen extends StatelessWidget {
     String nameFor(String id) =>
         accounts.where((a) => a.id == id).firstOrNull?.name ??
         'Account unavailable';
+    String quantity(int amount) =>
+        goal.isGold ? goldWeight(amount) : money(amount, showPaise: true);
     return SubPage(
       title: goal.title,
+      actions: [
+        IconButton(
+          tooltip: 'Edit goal',
+          icon: const Icon(Icons.edit_outlined),
+          onPressed: () => openAddGoal(context, existing: goal),
+        ),
+      ],
       eyebrow: goal.completed
           ? 'Reached'
           : goal.paused
@@ -96,13 +112,10 @@ class GoalDetailScreen extends StatelessWidget {
                 const Text('Amounts hidden'),
               const SizedBox(height: 16),
               if (app.showBalance) ...[
-                DetailRow('Saved', money(goal.savedPaise, showPaise: true)),
-                DetailRow('Target', money(goal.targetPaise, showPaise: true)),
+                DetailRow('Saved', quantity(goal.savedUnits)),
+                DetailRow('Target', quantity(goal.targetUnits)),
                 if (!goal.completed)
-                  DetailRow(
-                    'Remaining',
-                    money(goal.remainingPaise, showPaise: true),
-                  ),
+                  DetailRow('Remaining', quantity(goal.remainingUnits)),
                 if (weekly != null)
                   DetailRow(
                     'Weekly savings target',
@@ -117,12 +130,21 @@ class GoalDetailScreen extends StatelessWidget {
             ],
           ),
         ),
+        if (goal.workspaceId == 'me' && goal.active) ...[
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => linkInvestmentGoal(context, goal: goal),
+            icon: const Icon(Icons.link),
+            label: const Text('Link investment'),
+          ),
+        ],
         if (fundingAccounts.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text('Funding accounts', style: K.bodyStrong),
           for (final account in fundingAccounts)
             ListTile(
               contentPadding: EdgeInsets.zero,
+              leading: AccountBadge(account, size: 32),
               title: Text(account.name),
               subtitle: Text(switch (app.depositPayout(account)) {
                 final payout? =>
@@ -150,28 +172,38 @@ class GoalDetailScreen extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(entry.transfer.title),
-              subtitle: Text(
-                '${dates.formatMediumDate(entry.transfer.date)} · ${nameFor(entry.link.toAccountId)}',
+              subtitle: AccountCaption(
+                accounts: accounts.where((a) => a.id == entry.link.toAccountId),
+                caption: Text(
+                  '${dates.formatMediumDate(entry.transfer.date)} · ${nameFor(entry.link.toAccountId)}',
+                ),
               ),
               trailing: app.showBalance
-                  ? Text(money(entry.transfer.amountPaise, showPaise: true))
+                  ? Text(
+                      goal.isGold && entry.link.goldMg != null
+                          ? goldWeight(entry.link.goldMg!)
+                          : money(entry.transfer.amountPaise, showPaise: true),
+                    )
                   : null,
               onTap: () => showTransactionDetails(context, entry.transfer),
             ),
         ],
-        if (goal.completed && workspace == 'me') GoalPurchases(goal: goal),
+        if (goal.completed && !goal.isGold && workspace == 'me')
+          GoalPurchases(goal: goal),
         if (!goal.completed) ...[
           const SizedBox(height: 16),
           if (goal.active)
             FilledButton.icon(
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add savings'),
+              label: Text(goal.isGold ? 'Add gold' : 'Add savings'),
               onPressed: () async {
-                final amount = await amountDialog(
-                  context,
-                  'Add savings',
-                  maximum: goal.remainingPaise,
-                );
+                final amount = goal.isGold
+                    ? await goldWeightDialog(context, optional: false)
+                    : await amountDialog(
+                        context,
+                        'Add savings',
+                        maximum: goal.remainingPaise,
+                      );
                 if (amount != null && context.mounted) {
                   app.contribute(goal, amount);
                 }

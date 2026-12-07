@@ -2,6 +2,7 @@ import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
 import 'package:finance_app/ui/theme.dart';
@@ -198,6 +199,67 @@ void main() {
     expect(book.transactions.single.kind, TransactionKind.transfer);
     expect(summarize(book.transactions, jan31).expensePaise, 0);
     expect(book.items.single.payment.paymentsLeft, 2);
+  });
+
+  testWidgets('the jewellery plan has its own advance creation flow', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final book = decodeBook(null, 'Fixture');
+    addTearDown(book.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        controller: book,
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const PlanEditor(PlanType.bill),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<PaymentPreset>));
+    await tester.pumpAndSettle();
+    final jewellery = find.text('Offline Gold Plan').last;
+    await tester.ensureVisible(jewellery);
+    await tester.tap(jewellery);
+    await tester.pumpAndSettle();
+    final add = find.text('Add offline gold plan');
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text('Add offline gold plan'), findsOneWidget);
+    expect(find.byType(AccountTypeField), findsNothing);
+    expect(find.text('Schedule investment payments'), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Jeweller name'),
+      'Local jeweller',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Policy or reference number'),
+      'GOLD-010',
+    );
+    expect(find.text('Plan maturity date'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Add plan'));
+    await tester.pumpAndSettle();
+
+    final account = book.accounts.singleWhere(
+      (a) => a.name == 'Local jeweller · Offline Gold Plan',
+    );
+    expect(account.icon, 'jewellery');
+    expect(account.visibility, Visibility.private);
+    final details = book.offlineGoldPlanDetails(account)!;
+    expect(details.jeweller, 'Local jeweller');
+    expect(details.reference, 'GOLD-010');
+    final destination = find.widgetWithText(
+      DropdownButtonFormField<String>,
+      'Offline Gold Plan',
+    );
+    await tester.ensureVisible(destination);
+    await tester.tap(destination);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Local jeweller · Offline Gold Plan').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Add offline gold plan'), findsNothing);
   });
 
   testWidgets('a mobile recharge preset saves a 28-day schedule', (

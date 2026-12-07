@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Visibility;
 import '../../domain/ledger.dart';
 import '../screens/record_editor/transaction_details.dart';
 import '../theme.dart';
+import 'account_identity.dart';
 import 'app_scope.dart';
 import 'ledger_icons.dart';
 import 'money_label.dart';
@@ -30,10 +31,11 @@ class TxRow extends StatelessWidget {
     final transfer =
         t.kind == TransactionKind.transfer && t.balanceAdjustmentPaise == null;
     final heading = recordHeading(t);
-    final names = {
-      for (final a in app.ledger.accountsFor(t.workspaceId)) a.id: a.name,
+    final accounts = {
+      for (final a in app.ledger.accountsFor(t.workspaceId))
+        if (a.isFinancialAccount) a.id: a,
     };
-    final route = recordRoute(t, names);
+    final route = recordRoute(t, accounts.map((id, a) => MapEntry(id, a.name)));
     final date = dayMonth(t.date.toLocal());
     final note = t.title.trim();
     final repeats = {
@@ -133,11 +135,14 @@ class TxRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    route.isEmpty ? date : '$route · $date',
-                    style: secondary,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  AccountCaption(
+                    accounts: accountsOnRecord(accounts.values, t),
+                    caption: Text(
+                      route.isEmpty ? date : '$route · $date',
+                      style: secondary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   if (showNote) ...[
                     const SizedBox(height: 2),

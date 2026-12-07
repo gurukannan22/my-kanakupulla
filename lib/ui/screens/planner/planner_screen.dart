@@ -4,6 +4,7 @@ import '../../../domain/ledger.dart';
 import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
 import '../../common/amount_dialog.dart';
+import '../../common/account_identity.dart';
 import '../../common/app_scope.dart';
 import '../../common/device_scope.dart';
 import '../../common/empty_state.dart';
@@ -66,49 +67,55 @@ class PlannerScreen extends StatelessWidget {
                 ListTile(
                   onTap: () => edit(item),
                   title: Text(item.title),
-                  subtitle: Text(
-                    [
-                      if (item.repaymentCardId case final cardId?)
-                        app.activeAccounts
-                                .where((a) => a.id == cardId)
-                                .firstOrNull
-                                ?.name ??
-                            'Credit card unavailable',
-                      if (item.cycleStart != null)
-                        'Cycle from ${calendarDate(item.cycleStart!)}',
-                      if (item.date != null)
-                        '${type == PlanType.card ? 'Due ' : ''}${calendarDate(item.date!)}',
-                      if (item.isTransfer) 'Transfer',
-                      if (item.payment.preset != PaymentPreset.custom &&
-                          item.title != item.payment.preset.label)
-                        item.payment.preset.label,
-                      if (item.payment.everyDays > 0)
-                        'Every ${item.payment.everyDays} days',
-                      if (!item.done)
-                        if (item.payment.paymentsLeft case final left?)
-                          '$left left',
-                      if (app.goalForPlan(item) case final goalId?)
-                        if (app.goals.where((g) => g.id == goalId).firstOrNull
-                            case final goal?)
-                          'Goal · ${goal.title}',
-                      if (type == PlanType.bill && item.payment.variableAmount)
-                        app.showBalance && item.amount > 0
-                            ? 'Est. ${planAmount(item.amount)}'
-                            : 'Amount to confirm'
-                      else if (item.amount != 0 &&
-                          (type != PlanType.bill || app.showBalance))
-                        planAmount(item.amount),
-                      if (type == PlanType.investment)
-                        'Gain / loss ${planAmount(item.amount - item.basis)}',
-                      if (type == PlanType.loan)
-                        'Principal ${planAmount(item.amount)} · Interest ${planAmount(item.basis)}',
-                      if (item.note.isNotEmpty) item.note,
-                      if (item.done) 'Completed',
-                      if (!item.done && app.planPastMaturity(item))
-                        'Deposit term ended',
-                    ].join(' · '),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
+                  subtitle: AccountCaption(
+                    accounts: app.activeAccounts.where(
+                      (a) => a.id == item.repaymentCardId,
+                    ),
+                    caption: Text(
+                      [
+                        if (item.repaymentCardId case final cardId?)
+                          app.activeAccounts
+                                  .where((a) => a.id == cardId)
+                                  .firstOrNull
+                                  ?.name ??
+                              'Credit card unavailable',
+                        if (item.cycleStart != null)
+                          'Cycle from ${calendarDate(item.cycleStart!)}',
+                        if (item.date != null)
+                          '${type == PlanType.card ? 'Due ' : ''}${calendarDate(item.date!)}',
+                        if (item.isTransfer) 'Transfer',
+                        if (item.payment.preset != PaymentPreset.custom &&
+                            item.title != item.payment.preset.label)
+                          item.payment.preset.label,
+                        if (item.payment.everyDays > 0)
+                          'Every ${item.payment.everyDays} days',
+                        if (!item.done)
+                          if (item.payment.paymentsLeft case final left?)
+                            '$left left',
+                        if (app.goalForPlan(item) case final goalId?)
+                          if (app.goals.where((g) => g.id == goalId).firstOrNull
+                              case final goal?)
+                            'Goal · ${goal.title}',
+                        if (type == PlanType.bill &&
+                            item.payment.variableAmount)
+                          app.showBalance && item.amount > 0
+                              ? 'Est. ${planAmount(item.amount)}'
+                              : 'Amount to confirm'
+                        else if (item.amount != 0 &&
+                            (type != PlanType.bill || app.showBalance))
+                          planAmount(item.amount),
+                        if (type == PlanType.investment)
+                          'Gain / loss ${planAmount(item.amount - item.basis)}',
+                        if (type == PlanType.loan)
+                          'Principal ${planAmount(item.amount)} · Interest ${planAmount(item.basis)}',
+                        if (item.note.isNotEmpty) item.note,
+                        if (item.done) 'Completed',
+                        if (!item.done && app.planPastMaturity(item))
+                          'Deposit term ended',
+                      ].join(' · '),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   trailing: const Icon(Icons.chevron_right),
                 ),
@@ -228,18 +235,17 @@ class PlannerScreen extends StatelessWidget {
                                     for (final a in assets)
                                       DropdownMenuItem(
                                         value: a.id,
-                                        child: Text(
-                                          a.name,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                                        child: AccountLabel(a, maxLines: 2),
                                       ),
                                   ],
                                   onChanged: (v) => update(() => from = v),
                                 ),
                                 const SizedBox(height: 12),
                                 if (boundCard != null)
-                                  Text('Credit card: ${boundCard.name}')
+                                  AccountLabel(
+                                    boundCard,
+                                    label: 'Credit card: ${boundCard.name}',
+                                  )
                                 else
                                   DropdownButtonFormField<String>(
                                     isExpanded: true,
@@ -253,11 +259,7 @@ class PlannerScreen extends StatelessWidget {
                                       for (final a in liabilities)
                                         DropdownMenuItem(
                                           value: a.id,
-                                          child: Text(
-                                            a.name,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
+                                          child: AccountLabel(a, maxLines: 2),
                                         ),
                                     ],
                                     onChanged: (v) => update(() => to = v),

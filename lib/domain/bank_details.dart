@@ -101,8 +101,6 @@ const bankAccountTypes = [
   'Salary',
   'NRE',
   'NRO',
-  'Fixed deposit',
-  'Recurring deposit',
   'Joint',
 ];
 

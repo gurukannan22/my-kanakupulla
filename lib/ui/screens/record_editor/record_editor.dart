@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Visibility;
 import '../../../application/app_controller.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart' show parseRupees;
+import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/app_scope.dart';
@@ -166,7 +167,7 @@ class _RecordEditorState extends State<RecordEditor> {
     final app = AppScope.of(context);
     final accounts = app.ledger.accountsFor(t.workspaceId);
     final financial = accounts.where((a) => a.isFinancialAccount).toList();
-    final names = {for (final a in accounts) a.id: a.name};
+    final accountsById = {for (final a in financial) a.id: a};
     final transfer = t.kind == TransactionKind.transfer;
     final adjustment = t.balanceAdjustmentPaise != null;
     final account = t.postings
@@ -176,13 +177,11 @@ class _RecordEditorState extends State<RecordEditor> {
     final bar = account == null
         ? K.transfer
         : accountTileColor(financial[account], account);
-    String nameOf(bool outgoing) =>
-        t.postings
-            .where((p) => outgoing ? p.amountPaise < 0 : p.amountPaise > 0)
-            .map((p) => names[p.accountId])
-            .nonNulls
-            .firstOrNull ??
-        t.accountLabel;
+    LedgerAccount? accountOnSide(bool outgoing) => t.postings
+        .where((p) => outgoing ? p.amountPaise < 0 : p.amountPaise > 0)
+        .map((p) => accountsById[p.accountId])
+        .nonNulls
+        .firstOrNull;
     final used = {
       for (final r in app.transactions)
         if (r.kind == t.kind && r.category.trim().isNotEmpty) r.category.trim(),
@@ -275,14 +274,19 @@ class _RecordEditorState extends State<RecordEditor> {
                     enabled: false,
                   ),
                 if (transfer && !adjustment) ...[
-                  _LineValue(label: 'From account', value: nameOf(true)),
-                  _LineValue(label: 'To account', value: nameOf(false)),
+                  for (final outgoing in [true, false])
+                    _LineValue(
+                      label: outgoing ? 'From account' : 'To account',
+                      value: accountOnSide(outgoing)?.name ?? t.accountLabel,
+                      account: accountOnSide(outgoing),
+                    ),
                 ] else
                   _LineValue(
                     label: 'Account',
                     value: account == null
                         ? t.accountLabel
                         : financial[account].name,
+                    account: account == null ? null : financial[account],
                   ),
                 pair(
                   TextFormField(

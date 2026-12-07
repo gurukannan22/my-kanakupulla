@@ -4,6 +4,7 @@ import '../../../application/app_controller.dart';
 import '../../../application/device_services.dart';
 import '../../../domain/ledger.dart' hide Visibility;
 import '../../../domain/statement_line.dart';
+import '../../common/account_identity.dart';
 import '../../common/app_scope.dart';
 import '../../common/device_scope.dart';
 import '../../common/notice.dart';
@@ -255,10 +256,9 @@ class _ImportReviewState extends State<ImportReview> {
             for (final a in accounts)
               DropdownMenuItem(
                 value: a.id,
-                child: Text(
-                  a.archived ? '${a.name} (archived)' : a.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: AccountLabel(
+                  a,
+                  label: a.archived ? '${a.name} (archived)' : a.name,
                 ),
               ),
           ],
@@ -339,14 +339,7 @@ class _ImportReviewState extends State<ImportReview> {
                 decoration: InputDecoration(labelText: 'HDFC •$suffix'),
                 items: [
                   for (final a in app.smsBankAccounts)
-                    DropdownMenuItem(
-                      value: a.id,
-                      child: Text(
-                        a.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                    DropdownMenuItem(value: a.id, child: AccountLabel(a)),
                 ],
                 onChanged: busy
                     ? null

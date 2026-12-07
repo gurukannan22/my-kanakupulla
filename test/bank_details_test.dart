@@ -2,14 +2,18 @@ import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/data/bank_logo_cache.dart';
 import 'package:finance_app/data/bank_logo_sources.dart';
 import 'package:finance_app/domain/account_credit.dart';
+import 'package:finance_app/ui/common/account_type_field.dart';
+import 'package:finance_app/ui/common/account_tile_color.dart';
 import 'package:finance_app/ui/common/app_scope.dart';
 import 'package:finance_app/ui/common/bank_logo.dart';
 import 'package:finance_app/ui/common/device_scope.dart';
+import 'package:finance_app/ui/common/menu_group.dart';
 import 'package:finance_app/ui/finance_app/finance_app.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/bank_details.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
+import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -84,6 +88,10 @@ void main() {
     await tester.pumpWidget(host(app, const AddAccountScreen()));
     await tester.pumpAndSettle();
 
+    await tap(tester, find.byType(AccountTypeField));
+    expect(find.text('Jewellery advance'), findsNothing);
+    await tap(tester, find.text('Bank').last);
+
     await tap(tester, find.byKey(const ValueKey('bank-picker')));
     await tester.enterText(
       find.widgetWithText(TextField, 'Search banks'),
@@ -93,6 +101,9 @@ void main() {
     await tap(tester, find.text('HDFC Bank'));
     expect(find.widgetWithText(TextFormField, 'HDFC Bank'), findsOneWidget);
 
+    await tap(tester, find.byKey(const ValueKey('bank-account-type')));
+    expect(find.text('Fixed deposit'), findsNothing);
+    expect(find.text('Recurring deposit'), findsNothing);
     await tap(tester, find.text('Savings'));
     await tester.enterText(
       find.byKey(const ValueKey('bank-account-number')),
@@ -152,6 +163,26 @@ void main() {
       find.widgetWithText(TextFormField, 'Tamil Nadu Grama Bank'),
       findsOneWidget,
     );
+  });
+
+  test('Home takes the bank colour over a previously saved tile colour', () {
+    const hdfc = LedgerAccount(
+      id: 'bank',
+      ownerId: 'me',
+      name: 'Savings account',
+      kind: AccountKind.asset,
+      colorValue: 0xFFFFDD00,
+      bankDetails: BankDetails(bankName: 'hdfc'),
+    );
+    expect(homeAccountTileColor(hdfc, 0), bankColor('HDFC Bank'));
+    const brighter = LedgerAccount(
+      id: 'bright',
+      ownerId: 'me',
+      name: 'Bank of Baroda',
+      kind: AccountKind.asset,
+    );
+    final luminance = homeAccountTileColor(brighter, 0).computeLuminance();
+    expect(1.05 / (luminance + .05), greaterThanOrEqualTo(4.5));
   });
 
   testWidgets('Home grid uses logos and monograms for identified banks', (
@@ -215,7 +246,7 @@ void main() {
           .map((logo) => logo.bank),
       unorderedEquals([
         'HDFC Bank',
-        'Tamilnadu Grama Bank',
+        'Tamil Nadu Grama Bank',
         'ICICI Bank',
         'IndusInd Bank',
         'City Union Bank',
@@ -225,7 +256,158 @@ void main() {
     expect(find.text('CUB'), findsOneWidget);
     expect(logos.peek(tamilNaduGramaBankSlug), svgBytes);
     expect(find.text('Cash'), findsOneWidget);
+    expect(find.byIcon(Icons.currency_rupee_rounded), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home shows investments apart from everyday accounts', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    await tester.binding.setSurfaceSize(const Size(420, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    for (final (icon, name) in [
+      ('bank', 'Spending bank'),
+      ('invest', 'Index fund'),
+      ('rd', 'Monthly deposit'),
+      ('fd', 'Fixed deposit'),
+      ('gold', 'Gold holding'),
+      ('jewellery', 'Jeweller advance'),
+    ]) {
+      app.addAccount(
+        LedgerAccount(
+          id: icon,
+          ownerId: 'me',
+          name: name,
+          kind: AccountKind.asset,
+          icon: icon,
+        ),
+      );
+    }
+    await tester.pumpWidget(FinanceApp(controller: app));
+    await tester.pumpAndSettle();
+
+    final investments = find.byWidgetPredicate(
+      (widget) => widget is MenuGroup && widget.title == 'Investments',
+    );
+    expect(investments, findsOneWidget);
+    for (final name in [
+      'Index fund',
+      'Monthly deposit',
+      'Fixed deposit',
+      'Gold holding',
+    ]) {
+      expect(find.text(name), findsOneWidget);
+      expect(
+        find.descendant(of: investments, matching: find.text(name)),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('Spending bank'), findsOneWidget);
+    expect(
+      find.descendant(of: investments, matching: find.text('Spending bank')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: investments, matching: find.text('Gold')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: investments, matching: find.text('Jeweller advance')),
+      findsOneWidget,
+    );
+    await tap(tester, find.text('Fixed deposit'));
+    expect(find.text('Account Detail'), findsOneWidget);
+  });
+
+  testWidgets('Gold has separate Digital Gold, ETF and offline plan types', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    await tester.pumpWidget(host(app, const AddAccountScreen()));
+    await tester.pumpAndSettle();
+
+    await tap(tester, find.byType(AccountTypeField));
+    await tap(tester, find.text('Gold').last);
+    await tap(tester, find.text('Gold type'));
+    expect(find.text('Digital Gold'), findsOneWidget);
+    expect(find.text('Offline Gold Plan'), findsOneWidget);
+    expect(find.text('Gold BeES'), findsNothing);
+    await tap(tester, find.text('Gold ETF').last);
+    expect(find.text('Policy or reference number'), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Account name'),
+      'ETF holding',
+    );
+    await tap(tester, find.widgetWithText(FilledButton, 'Add account'));
+    expect(app.accounts.last.icon, 'gold-etf');
+  });
+
+  testWidgets('Accounts hides ledger categories and shows bank logos', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    for (final (name, kind, icon) in [
+      ('Income', AccountKind.income, 'bank'),
+      ('Expenses', AccountKind.expense, 'bank'),
+      ('Opening equity', AccountKind.equity, 'bank'),
+      ('hdfc', AccountKind.asset, 'bank'),
+      ('HDFC BANK', AccountKind.asset, 'bank'),
+      ('ICICI', AccountKind.liability, 'card'),
+    ]) {
+      app.addAccount(
+        LedgerAccount(
+          id: name,
+          ownerId: 'me',
+          name: name,
+          kind: kind,
+          icon: icon,
+        ),
+      );
+    }
+    final logos = BankLogoCache.test(MemoryStore(), (_) async => svgBytes);
+    await tester.pumpWidget(
+      DeviceScope(
+        bankLogos: logos,
+        child: AppScope(
+          controller: app,
+          child: MaterialApp(theme: buildTheme(), home: const AccountsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Income'), findsNothing);
+    expect(find.text('Expenses'), findsNothing);
+    expect(find.text('Opening equity'), findsNothing);
+    expect(find.text('Cash'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<BankLogo>(find.byType(BankLogo))
+          .map((logo) => logo.bank),
+      unorderedEquals(['HDFC Bank', 'HDFC Bank', 'ICICI Bank']),
+    );
+    expect(logos.peek('hdfc-bank'), svgBytes);
+    expect(logos.peek('icici-bank'), svgBytes);
+    expect(app.ledger.accountsFor('me'), hasLength(7));
+
+    await tap(tester, find.text('HDFC BANK'));
+    expect(find.text('Account Detail'), findsOneWidget);
+    expect(tester.widget<BankLogo>(find.byType(BankLogo)).bank, 'HDFC Bank');
+    await tap(tester, find.byTooltip('Edit account'));
+    expect(tester.widget<BankLogo>(find.byType(BankLogo)).bank, 'HDFC Bank');
+    await tap(tester, find.byTooltip('Close'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tap(tester, find.text('ICICI'));
+    expect(tester.widget<BankLogo>(find.byType(BankLogo)).bank, 'ICICI Bank');
   });
 
   testWidgets('Other bank lets the owner type the name', (tester) async {

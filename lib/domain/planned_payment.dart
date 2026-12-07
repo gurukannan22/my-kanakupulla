@@ -3,8 +3,8 @@ enum PaymentPreset {
   sip('SIP', monthly: true, transfer: true),
   rd('Recurring deposit (RD)', monthly: true, transfer: true),
   fd('Fixed deposit (FD)', transfer: true),
-  digitalGold('Digital gold', transfer: true),
-  jewellery('Jewellery savings plan', monthly: true, transfer: true),
+  digitalGold('Digital Gold', transfer: true),
+  jewellery('Offline Gold Plan', monthly: true, transfer: true),
   mobile('Mobile recharge', category: 'Utilities'),
   ott('OTT subscription', monthly: true, category: 'Subscriptions'),
   subscription('Other subscription', monthly: true, category: 'Subscriptions'),
@@ -21,7 +21,8 @@ enum PaymentPreset {
   insurance('Insurance', category: 'Insurance'),
   refundableDeposit('Refundable deposit', transfer: true),
   creditCardEmi('Credit card EMI', monthly: true, transfer: true),
-  instalment('Instalment', monthly: true);
+  instalment('Instalment', monthly: true),
+  goldEtf('Gold ETF', monthly: true, transfer: true);
 
   const PaymentPreset(
     this.label, {

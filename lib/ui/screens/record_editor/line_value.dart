@@ -6,9 +6,11 @@ class _LineValue extends StatelessWidget {
     required this.label,
     required this.value,
     this.onTap,
+    this.account,
     this.enabled = true,
   });
   final String label, value;
+  final LedgerAccount? account;
   final VoidCallback? onTap;
   final bool enabled;
 
@@ -22,10 +24,18 @@ class _LineValue extends StatelessWidget {
             ? null
             : Icon(Icons.arrow_drop_down, color: K.text),
       ),
-      child: Text(
-        value,
-        style: K.body.copyWith(fontSize: 18, color: enabled ? K.text : K.faint),
-      ),
+      child: switch (account) {
+        final selected? => AccountLabel(
+              selected,
+              label: value,
+              maxLines: 2,
+              style: _valueStyle,
+            ),
+        null => Text(value, style: _valueStyle),
+      },
     ),
   );
+
+  TextStyle get _valueStyle =>
+      K.body.copyWith(fontSize: 18, color: enabled ? K.text : K.faint);
 }

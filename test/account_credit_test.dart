@@ -1,6 +1,7 @@
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -335,11 +336,86 @@ void main() {
       await tap(tester, find.byTooltip('Edit account'));
       await tester.ensureVisible(find.byKey(limitKey));
       await tester.enterText(find.byKey(limitKey), '100');
-      await tap(tester, find.text('Cancel'));
+      expect(find.byType(AlertDialog), findsNothing);
+      await tap(tester, find.byTooltip('Close'));
       expect(app.accounts.last.cardDetails?.limitPaise, 12000000);
       expect(app.transactions, isEmpty);
     },
   );
+
+  testWidgets('edit card supports other provider banks and clearing them', (
+    tester,
+  ) async {
+    final app = decodeBook(null, 'Fixture')..addAccount(sampleCard);
+    await show(
+      tester,
+      app,
+      const AccountDetailScreen(accountId: 'card-sample', workspaceId: 'me'),
+    );
+    await tap(tester, find.byTooltip('Edit account'));
+    await tap(tester, find.byKey(const ValueKey('provider-bank-picker')));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search banks'),
+      'Example Co-operative Bank',
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Other bank'));
+    expect(find.text('Example Co-operative Bank'), findsOneWidget);
+    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(
+      app.accounts.last.cardDetails?.providerBank,
+      'Example Co-operative Bank',
+    );
+
+    await tap(tester, find.byTooltip('Edit account'));
+    expect(find.text('Example Co-operative Bank'), findsOneWidget);
+    await tap(tester, find.byTooltip('Clear provider bank'));
+    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(app.accounts.last.cardDetails?.providerBank, isNull);
+    expect(
+      app.accounts.last.cardDetails?.limitPaise,
+      sampleCard.cardDetails?.limitPaise,
+    );
+  });
+
+  testWidgets('deleting an unused card returns to Accounts', (tester) async {
+    final app = decodeBook(null, 'Fixture')..addAccount(sampleCard);
+    await show(tester, app, const AccountsScreen());
+    await tap(tester, find.text(sampleCard.name));
+    await tap(tester, find.byTooltip('Edit account'));
+    await tap(tester, find.text('Delete account'));
+    await tap(tester, find.text('Cancel'));
+    expect(app.accounts, contains(sampleCard));
+    await tap(tester, find.text('Delete account'));
+    await tap(tester, find.text('Delete'));
+
+    expect(find.text('Accounts'), findsOneWidget);
+    expect(find.text(sampleCard.name), findsNothing);
+    expect(app.accounts, isNot(contains(sampleCard)));
+    final restored = decodeBook(encodeBook(app), 'Fixture');
+    addTearDown(restored.dispose);
+    expect(restored.accounts.any((a) => a.id == sampleCard.id), isFalse);
+  });
+
+  test('deletion preserves records and planned payment account links', () {
+    final app = decodeBook(null, 'Fixture')..addAccount(sampleCard);
+    addTearDown(app.dispose);
+    final plan = PlannerItem(
+      id: 'scheduled-card-payment',
+      workspace: 'me',
+      type: PlanType.bill,
+      title: 'Pay card',
+      account: 'cash',
+      destinationAccount: sampleCard.id,
+    );
+    app.saveItem(plan);
+    expect(app.deleteAccount(sampleCard), isFalse);
+    app.removeItem(plan.id);
+    app.addTransaction(expense('Card purchase', DateTime.now()));
+    expect(app.deleteAccount(sampleCard), isFalse);
+    expect(app.accounts, contains(sampleCard));
+    expect(app.transactions, hasLength(1));
+  });
 
   testWidgets(
     'filters account records and net movement without mutating balance',
@@ -448,12 +524,20 @@ void main() {
     (tester) async {
       final app = decodeBook(null, 'Fixture');
       await show(tester, app, const AddAccountScreen());
-      await tap(tester, find.text('Credit card'));
+      await tap(tester, find.byType(AccountTypeField));
+      await tap(tester, find.text('Credit card').last);
       await tester.enterText(
         find.byType(TextFormField).at(0),
         'Synthetic card',
       );
       await tester.enterText(find.byType(TextFormField).at(1), '515');
+      await tap(tester, find.byKey(const ValueKey('provider-bank-picker')));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search banks'),
+        'ICICI',
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('ICICI Bank'));
       await tester.ensureVisible(find.byKey(limitKey));
       await tester.enterText(find.byKey(limitKey), '1,20,000');
       await tap(tester, find.widgetWithText(FilledButton, 'Add account'));
@@ -462,6 +546,7 @@ void main() {
       expect(account.kind, AccountKind.liability);
       expect(account.visibility.name, 'private');
       expect(account.cardDetails?.limitPaise, 12000000);
+      expect(account.cardDetails?.providerBank, 'ICICI Bank');
       expect(account.openingPaise, -51500);
     },
   );

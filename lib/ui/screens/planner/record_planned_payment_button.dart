@@ -5,6 +5,7 @@ import '../../../domain/planner.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/app_scope.dart';
 import '../../common/device_scope.dart';
+import '../../common/gold_weight_dialog.dart';
 import 'planned_transfer_dialog.dart';
 
 class RecordPlannedPaymentButton extends StatelessWidget {
@@ -79,12 +80,19 @@ class RecordPlannedPaymentButton extends StatelessWidget {
             }
           }
         }
+        int? goldMg;
+        if (app.linkedGoalForPlan(item)?.isGold == true) {
+          final weight = await goldWeightDialog(context, optional: true);
+          if (weight == null || !context.mounted) return;
+          if (weight > 0) goldMg = weight;
+        }
         final ok = app.recordPlan(
           item,
           match: match,
           otherSide: otherSide,
           paidOn: paidOn,
           paidAmount: paidAmount,
+          goldMg: goldMg,
           recordSeparately: separately,
         );
         if (ok && item.type == PlanType.bill) {

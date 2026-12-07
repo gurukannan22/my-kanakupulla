@@ -41,7 +41,7 @@ class ReportsScreen extends StatelessWidget {
               while (!d.isAfter(end) && steps < 120) {
                 steps++;
                 due += bill.amount;
-                if (bill.interval <= 0) break;
+                if (!bill.repeats || bill.interval <= 0) break;
                 d = nextMonth(d, bill.interval, anchor);
               }
             }

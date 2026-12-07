@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../application/device_services.dart';
+import '../../domain/bank_details.dart';
+import '../../domain/ledger.dart';
 import 'device_scope.dart';
 
 /// Stable key for a bank in the logo catalog, e.g. "hdfc-bank".
@@ -15,6 +17,37 @@ String bankSlug(String bank) {
       .replaceAll(RegExp(r'^-|-$'), '');
   if (slug == 'tamilnadu-grama-bank') return 'tamil-nadu-grama-bank';
   return slug.replaceFirst(RegExp(r'^citi-union(?=-|$)'), 'city-union');
+}
+
+final _catalogBanksBySlug = {
+  for (final banks in indianBanks.values)
+    for (final bank in banks) bankSlug(bank): bank,
+};
+
+String? _catalogBankName(String name) {
+  final slug = bankSlug(name);
+  return _catalogBanksBySlug[slug] ??
+      switch (slug) {
+        'hdfc' => 'HDFC Bank',
+        'icici' => 'ICICI Bank',
+        'sbi' => 'State Bank of India',
+        _ => null,
+      };
+}
+
+/// Prefer saved bank details, then recognize the exact names or aliases used
+/// for accounts that were created without bank details.
+String? bankNameForAccount(LedgerAccount account) {
+  for (final name in [
+    account.bankDetails?.bankName,
+    account.cardDetails?.providerBank,
+  ]) {
+    if (name != null && name.trim().isNotEmpty) {
+      return _catalogBankName(name) ?? name.trim();
+    }
+  }
+  if (account.icon != 'bank' && account.icon != 'card') return null;
+  return _catalogBankName(account.name);
 }
 
 /// Brand colours for the monogram when no logo file is bundled.
@@ -49,6 +82,7 @@ const _brandColors = <String, int>{
   'Kotak Mahindra Bank': 0xFFED1C24,
   'RBL Bank': 0xFF21409A,
   'South Indian Bank': 0xFFA6192E,
+  'Tamil Nadu Grama Bank': 0xFF164F80,
   'Tamilnad Mercantile Bank': 0xFF003F87,
   'YES Bank': 0xFF0A3F8F,
   'AU Small Finance Bank': 0xFFEF6C00,

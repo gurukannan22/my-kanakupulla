@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../domain/ledger.dart';
+import 'bank_logo.dart';
 
-const walletTileColors = [
+const _walletTileColors = [
   Color(0xFFD9822B),
   Color(0xFF1F8A70),
   Color(0xFF1D70B8),
@@ -22,9 +22,22 @@ Color accountTileColor(LedgerAccount account, int index) {
   return switch (account.icon) {
     'cash' => const Color(0xFFD9822B),
     'card' => const Color(0xFF433878),
-    'invest' => const Color(0xFF2D6A4F),
+    'invest' || 'rd' || 'fd' => const Color(0xFF2D6A4F),
     'gold' => const Color(0xFFCA7A22),
     'loan' => const Color(0xFFB83B5E),
-    _ => walletTileColors[index % walletTileColors.length],
+    _ => _walletTileColors[index % _walletTileColors.length],
   };
+}
+
+/// Match the institution's brand even for accounts with a saved old colour.
+/// Darken bright logos' colours enough for the Home tile's white labels.
+Color homeAccountTileColor(LedgerAccount account, int index) {
+  final bank = bankNameForAccount(account);
+  if (bank == null) return accountTileColor(account, index);
+
+  var color = bankColor(bank);
+  while (color.computeLuminance() > (1.05 / 4.5) - .05) {
+    color = Color.lerp(color, Colors.black, .12)!;
+  }
+  return color;
 }

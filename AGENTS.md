@@ -1,6 +1,6 @@
 # Kanakupulla agent guide
 
-Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and opt-in Together sharing. Google sign-in is optional. Records come from manual entry, on-device SMS, and CSV/XLSX/PDF statements.
+Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and Together, a core opt-in feature for couples to plan expenses, income, investments and goals. Google sign-in is optional. Records come from manual entry, on-device SMS, and CSV/XLSX/PDF statements.
 
 ## Start here
 
@@ -33,18 +33,18 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 ## Open items
 
 - Hosted Supabase pending as of 2026-12-06. Apply the one-time budget, bank details, savings planning and planned payment migrations (`20261205120000`, `20261205130000`, `20261206140000`, `20261206150000`) in order.
-- Bank logos use pinned jsDelivr SVGs and the official Tamil Nadu Grama Bank emblem. The picker lists the full bank catalog, and the picker and Home use initials when a logo is unavailable.
+- Bank logos use pinned jsDelivr SVGs and the official Tamil Nadu Grama Bank emblem. The same searchable picker lists the full bank catalog for bank accounts and card providers. Account displays use the shared bank lookup and show initials when a logo is unavailable. Use `account_identity.dart` for account badges and labels. The Accounts list shows financial accounts only.
 - `supabase/patches/settlement_write_boundary.sql` awaits promotion to a migration.
 - Upstream logo permission is pending. Physical Android and live Supabase verification are open.
 
 ## Read on demand
 
-[User flows](README.md) · [Architecture and privacy](docs/architecture.md) · [Release checks](docs/backlog.md) · [Bank logo source and licence](docs/bank-logos.md) · [Archived changes](docs/change-log.md)
+[Product document and ideas board](https://gurukannan2000.atlassian.net/wiki/pages/viewpage.action?pageId=524289) (Confluence; keep it current when screens, features or data flow change) · [User flows](README.md) · [Architecture and privacy](docs/architecture.md) · [Release checks](docs/backlog.md) · [Bank logo source and licence](docs/bank-logos.md) · [Archived changes](docs/change-log.md)
 
 ## Recent changes
 
-- 2026-12-07: Required Jira `KANA` keys in commit subjects and PR titles (`.githooks/commit-msg`, `.github/workflows/jira-key.yml`, `AGENTS.md`). Hook tested locally. GitHub for Atlassian lists `my-kanakupulla` as connected with backfill finished. KANA-16 tracks the end-to-end check of the commit and PR link.
-- 2026-12-06: Added payment presets, repeat-by-day and finite schedules, variable amounts, Activity matching, and jewellery advance redemption (`planned_payment.dart`, `planning_workflow.dart`, `lib/ui/screens/`, `planned_payment_presets_test.dart`). Analysis, the bundle build and 270 Flutter tests passed. Android and hosted Supabase verification are pending.
-- 2026-12-06: Linked confirmed planned transfers to personal goals, added contribution and purchase history, and separated deposit maturity from payout (`savings_workflow.dart`, `planning_workflow.dart`, `lib/ui/screens/`, `test/savings_planning_test.dart`). Analysis, the bundle build and 265 Flutter tests passed. Gradle blocked Android verification. Hosted savings sync migration and verification are pending.
-- 2026-12-06: Restored IndusInd Bank, City Union Bank and other banks without usable logos to the picker. Home also shows initials for identified banks without logos (`bank_picker.dart`, `bank_logo.dart`, `wallet_accounts_grid.dart`, `bank_details_test.dart`). Analysis, the bundle build and 260 Flutter tests passed. Android device verification is pending.
-- 2026-12-06: Split Flutter routes into screen folders, moved reusable widgets and scopes into `lib/ui/common/`, and updated app and test imports (`lib/ui/`, `lib/bootstrap/`, `test/`, `docs/architecture.md`).
+- 2026-12-08: KANA-17 linked funded FDs using recorded principal, prevented duplicate funding, and clarified the one-time funding form (savings metadata and workflows, account and goal screens, planner and form, savings tests, README, Confluence, Jira). Analysis and 297 Flutter tests passed. Physical Android and hosted sync verification are pending.
+- 2026-12-08: KANA-17 added editing from Goal Detail while preserving recorded savings and investment links (goal form and detail screens, app controller, shared page widgets, savings planning tests, README, Confluence, Jira). Analysis and 294 Flutter tests passed. Physical Android verification and deployment are pending.
+- 2026-12-08: KANA-17 added goal-link actions to Investment Account Detail and Goal Detail, with a compatible account or goal picker and a prefilled planned payment (investment and goal screens, plan editor, savings planning widget test, README, Confluence, Jira). Analysis and 292 Flutter tests passed. Physical Android verification and deployment are pending.
+- 2026-12-08: KANA-17 simplified account forms and investment details, made unused investments with pending funding plans deletable after confirmation, cleared the adjustment input, and branded bank tiles on Home (account controller and screens, bank logo and tile colour helpers, account balance, bank details and savings tests, README, Confluence, Jira). Analysis and 291 Flutter tests passed. Physical Android verification and deployment are pending.
+- 2026-12-07: KANA-17 added monthly RD setup, instalment history and estimated value, gold goals in grams and linked funding, and kept Android screenshot gestures from scrolling (`lib/domain/`, accounts and goal workflows and forms, `rd_progress_card.dart`, `screenshot_gesture_guard.dart`, `theme.dart`, savings, balance and gesture tests, `README.md`, Confluence, Jira). Analysis and 288 Flutter tests passed. Physical Android and hosted verification are pending. Not deployed.

@@ -2,6 +2,7 @@ import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/common/app_scope.dart';
+import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/common/tx_row.dart';
 import 'package:finance_app/ui/theme.dart';
@@ -183,7 +184,9 @@ void main() {
     await tester.tap(find.text('Add account').hitTestable().last);
     await tester.pumpAndSettle();
     expect(find.text('Add an account.'), findsOneWidget);
-    await tester.tap(find.text('Cash'));
+    await tester.tap(find.byType(AccountTypeField));
+    await tester.pumpAndSettle();
+    await _tapText(tester, 'Cash');
     await tester.enterText(find.byType(TextFormField).at(0), 'Wallet');
     await tester.enterText(find.byType(TextFormField).at(1), '1,000');
     await tester.tap(find.text('Add account').last);

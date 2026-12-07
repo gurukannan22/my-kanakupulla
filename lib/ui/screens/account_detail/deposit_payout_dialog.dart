@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../common/account_identity.dart';
+
 import '../../../domain/ledger.dart';
 import '../../common/calendar_date_field.dart';
 
@@ -38,7 +40,7 @@ class _DepositPayoutDialogState extends State<DepositPayoutDialog> {
           decoration: const InputDecoration(labelText: 'Received in'),
           items: [
             for (final account in widget.accounts)
-              DropdownMenuItem(value: account, child: Text(account.name)),
+              DropdownMenuItem(value: account, child: AccountLabel(account)),
           ],
           onChanged: (account) => setState(() => _destination = account),
         ),
