@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../application/auth_service.dart';
+import '../../common/brand.dart';
 import '../../common/liquid_backdrop.dart';
 import '../../common/notice.dart';
 import '../../common/page_heading.dart';
@@ -45,14 +46,9 @@ class _SignInScreenState extends State<SignInScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
           children: [
-            Align(
+            const Align(
               alignment: Alignment.centerLeft,
-              child: Image.asset(
-                'assets/brand/logo.png',
-                width: 72,
-                height: 72,
-                semanticLabel: 'Kanakupulla',
-              ),
+              child: Brand(iconSize: 56, fontSize: 28),
             ),
             const SizedBox(height: 40),
             const PageHeading(

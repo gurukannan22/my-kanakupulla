@@ -23,9 +23,7 @@ Future<int?> amountDialog(
     builder: (dialog) => StatefulBuilder(
       builder: (ctx, set) {
         void submit() {
-          final parsed = allowZero && value.trim() == '0'
-              ? 0
-              : parseRupees(value);
+          final parsed = parseRupees(value, allowZero: allowZero);
           if (parsed == null || (maximum != null && parsed > maximum)) {
             set(
               () => error = maximum == null

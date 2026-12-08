@@ -7,10 +7,13 @@ import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/adaptive_pair.dart';
-import '../../common/book_scope.dart';
+import '../../common/app_services.dart';
 import '../../common/bank_logo.dart';
+import '../../common/book_scope.dart';
 import '../../common/demo_footer.dart';
+import '../../common/eyebrow.dart';
 import '../../common/goal_card.dart';
+import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
 import '../../common/k_progress.dart';
 import '../../common/ledger_icons.dart';
@@ -18,7 +21,6 @@ import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
 import '../../common/money_label.dart';
 import '../../common/sub_page.dart';
-import '../../common/app_services.dart';
 import '../../common/tx_row.dart';
 import '../../common/workspace_switch.dart';
 import '../../theme.dart';
@@ -26,12 +28,13 @@ import '../account_detail/account_detail_screen.dart';
 import '../accounts/accounts_screen.dart';
 import '../add_account/add_account_screen.dart';
 import '../add_goal/add_goal_screen.dart';
+import '../budget_editor/budget_editor.dart';
 import '../budgets/budgets_screen.dart';
 import '../debts/debts_screen.dart';
-import '../online_couple/online_couple_screen.dart';
+import '../import_review/import_review.dart';
+import '../planner/plan_hub.dart';
 import '../planner/planner_screen.dart';
 import '../reports/reports_screen.dart';
-import '../review/review_screen.dart';
 import 'month_card.dart';
 import 'net_worth_card.dart';
 import 'spending_card.dart';
@@ -86,15 +89,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final app = ref.watch(bookStateProvider).controller;
     final tx = app.transactions;
     final goals = app.goals.where((g) => g.active).take(2).toList();
-    final togetherRepository = ref.watch(togetherRepositoryProvider);
     final review = app.together ? 0 : app.pendingReviewCount;
+    final everydayAccounts = app.activeAccounts
+        .where((a) => !app.isMatured(a) && !app.isInvestmentHolding(a))
+        .toList();
+    final everydayBalance = everydayAccounts.fold<int>(
+      0,
+      (sum, a) => sum + accountBalance(a, tx),
+    );
     bool shown(String key) => !app.hiddenSections.contains(key);
     VoidCallback hide(String key) =>
         () => app.setHidden(key, true);
+
     return Column(
       children: [
-        Material(
-          color: K.appBar,
+        Container(
+          decoration: BoxDecoration(
+            color: K.appBar,
+            border: Border(bottom: BorderSide(color: K.divider)),
+          ),
           child: TabBar(
             controller: _tabs,
             tabs: const [
@@ -115,19 +128,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             child: ListView(
               key: PageStorageKey(_planning),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(10, 14, 10, 96),
+              padding: const EdgeInsets.fromLTRB(K.pad, 14, K.pad, 96),
               children: [
-                if (app.local && togetherRepository != null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.group_outlined),
-                      label: const Text('Together'),
-                      onPressed: () => _push(
-                        OnlineCoupleScreen(repository: togetherRepository),
-                      ),
-                    ),
-                  ),
                 const WorkspaceSwitch(),
                 if (_planning) ...[
                   _DashCard(
@@ -135,10 +137,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     onMore: () => _push(const BudgetsScreen()),
                     child: app.budgets.isEmpty
                         ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              'Set a limit for a category or your overall spending.',
-                              style: K.body,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Set a limit for a category or your overall spending.',
+                                    style: K.body,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  onPressed: () => _push(const BudgetEditor()),
+                                  child: const Text('Add budget'),
+                                ),
+                              ],
                             ),
                           )
                         : Column(
@@ -155,10 +168,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
                   _DashCard(
                     title: 'Goals',
-                    onMore: () => widget.onTab(2),
+                    onMore: () => openGoals(context),
                     child: goals.isEmpty
                         ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Row(
                               children: [
                                 Expanded(
@@ -167,6 +180,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                     style: K.body,
                                   ),
                                 ),
+                                const SizedBox(width: 8),
                                 TextButton(
                                   onPressed: () => openAddGoal(context),
                                   child: const Text('Create goal'),
@@ -185,15 +199,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
                 ] else ...[
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
-                        child: Text(
-                          'My accounts',
-                          style: TextStyle(
-                            color: K.text,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w400,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('My accounts', style: K.h2),
+                            if (everydayAccounts.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              MoneyLabel(
+                                app.showBalance
+                                    ? 'Total ${money(everydayBalance)} · ${everydayAccounts.length} active'
+                                    : 'Total ₹ •••• · ${everydayAccounts.length} active',
+                                style: K.small.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: K.muted,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                       _BoxIconButton(
@@ -203,42 +231,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   const _WalletAccountsGrid(),
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 36),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: const StadiumBorder(),
-                        foregroundColor: K.text,
-                        side: BorderSide(color: K.outline),
-                        textStyle: const TextStyle(fontSize: 13),
-                      ),
-                      icon: const Icon(Icons.format_list_bulleted, size: 16),
-                      label: const Text('Records'),
-                      onPressed: () => widget.onTab(1),
-                    ),
-                  ),
                   const _HomeInvestments(),
-                  const SizedBox(height: 12),
-                  Divider(height: 1, color: K.divider),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 8),
+                    child: Eyebrow('QUICK ACTIONS'),
+                  ),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
                         _shortcut(
+                          'Records',
+                          Icons.receipt_long_outlined,
+                          onTap: () => widget.onTab(1),
+                        ),
+                        _shortcut(
                           'Debts',
                           Icons.handshake_outlined,
-                          const DebtsScreen(),
+                          page: const DebtsScreen(),
                         ),
                         _shortcut(
                           'Spending',
                           Icons.pie_chart_outline_rounded,
-                          const SubPage(
+                          page: const SubPage(
                             title: 'Spending breakdown',
                             children: [SpendingCard()],
                           ),
@@ -246,7 +264,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         _shortcut(
                           'Shopping lists',
                           Icons.shopping_cart_outlined,
-                          const PlannerScreen(PlanType.shopping),
+                          page: const PlannerScreen(PlanType.shopping),
                         ),
                       ],
                     ),
@@ -262,18 +280,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: KCard(
+                        borderColor: K.border,
                         padding: const EdgeInsets.all(14),
-                        onTap: () => _push(const ReviewScreen()),
+                        onTap: () => _push(const ImportReview(sms: true)),
                         child: Row(
                           children: [
-                            CircleAvatar(
-                              radius: 20,
-                              backgroundColor: K.notice.bg,
-                              child: Icon(
-                                Icons.mark_email_unread_outlined,
-                                color: K.notice.fg,
-                                size: 20,
-                              ),
+                            IconSquare(
+                              Icons.mark_email_unread_outlined,
+                              tone: K.notice,
+                              size: 40,
+                              radius: 10,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -324,7 +340,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             TxRow(t, showDivider: i < 4 && i < tx.length - 1),
                           if (tx.isEmpty)
                             Padding(
-                              padding: const EdgeInsets.all(8),
+                              padding: const EdgeInsets.all(10),
                               child: TextButton.icon(
                                 onPressed: widget.onAdd,
                                 icon: const Icon(Icons.add_rounded, size: 18),
@@ -350,15 +366,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       title: homeCardTitles['Monthly summary']!,
                       onHide: hide('Monthly summary'),
                       padChild: false,
-                      child: const MonthCard(),
+                      child: const MonthCard(framed: false),
                     ),
                   const SizedBox(height: 4),
-                  OutlinedButton(
+                  OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
+                      backgroundColor: K.surface,
+                      side: BorderSide(color: K.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: () => _manageCards(context),
-                    child: const Text('Add more cards'),
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: const Text('Add more cards'),
                   ),
                 ],
                 const SizedBox(height: 28),
@@ -371,21 +393,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  Widget _shortcut(String label, IconData icon, Widget page) => Padding(
+  Widget _shortcut(
+    String label,
+    IconData icon, {
+    Widget? page,
+    VoidCallback? onTap,
+  }) => Padding(
     padding: const EdgeInsets.only(right: 8),
     child: OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 36),
+        minimumSize: const Size(0, 40),
         tapTargetSize: MaterialTapTargetSize.padded,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        backgroundColor: K.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         foregroundColor: K.text,
-        side: BorderSide(color: K.outline),
-        textStyle: const TextStyle(fontSize: 13),
+        side: BorderSide(color: K.border),
+        textStyle: K.bodyStrong.copyWith(fontSize: 13),
       ),
       icon: Icon(icon, size: 16, color: K.button),
       label: Text(label),
-      onPressed: () => _push(page),
+      onPressed: onTap ?? () => _push(page!),
     ),
   );
 

@@ -228,6 +228,8 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
+      errorMaxLines: 3,
+      helperMaxLines: 3,
       filled: true,
       fillColor: K.soft,
       labelStyle: K.label,

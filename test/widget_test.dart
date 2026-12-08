@@ -74,7 +74,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Transfer'), findsOneWidget);
       expect(find.text('Templates'), findsOneWidget);
-      await _tapText(tester, 'New record');
+      await _tapText(tester, 'Expense');
       expect(find.bySemanticsLabel('New expense'), findsOneWidget);
       await tester.tap(find.byTooltip('Save transaction'));
       await tester.pumpAndSettle();
@@ -159,7 +159,7 @@ void main() {
       ).read(bookControllerProvider);
       await tester.tap(find.byTooltip('Add transaction'));
       await tester.pumpAndSettle();
-      await _tapText(tester, 'New record');
+      await _tapText(tester, 'Expense');
       await tester.tap(find.byTooltip('Choose currency'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<String>));
@@ -187,7 +187,7 @@ void main() {
     await _start(tester);
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
-    await _tapText(tester, 'More add options');
+    expect(find.text('More add options'), findsNothing);
     await tester.tap(find.text('Add account').hitTestable().last);
     await tester.pumpAndSettle();
     expect(find.text('Add an account.'), findsOneWidget);
@@ -203,7 +203,7 @@ void main() {
     // Spend ₹250 from the new account.
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
-    await _tapText(tester, 'New record');
+    await _tapText(tester, 'Expense');
     expect(find.text('Wallet added.'), findsNothing);
     for (final key in ['2', '5', '0']) {
       await _tapText(tester, key);

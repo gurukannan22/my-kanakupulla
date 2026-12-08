@@ -19,6 +19,7 @@ class _UpcomingBillsCard extends ConsumerWidget {
             .toList()
           ..sort((a, b) => a.date!.compareTo(b.date!));
     if (upcoming.isEmpty) return const SizedBox.shrink();
+    final today = DateUtils.dateOnly(DateTime.now());
     void open() => Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -33,68 +34,110 @@ class _UpcomingBillsCard extends ConsumerWidget {
       child: Column(
         children: [
           for (final (i, b) in upcoming.take(4).indexed) ...[
-            if (i > 0) const Divider(height: 1, indent: 64),
-            InkWell(
-              onTap: open,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 20,
-                      backgroundColor: K.transfer,
-                      child: Icon(
-                        Icons.event_repeat_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
+            if (i > 0) Divider(height: 1, indent: 64, color: K.divider),
+            Builder(
+              builder: (context) {
+                final due = DateUtils.dateOnly(b.date!);
+                final isOverdue = due.isBefore(today);
+                final isDueToday = due == today;
+                final dueLabel = isOverdue
+                    ? 'Overdue · ${dayMonth(due)}'
+                    : isDueToday
+                    ? 'Due today'
+                    : dayMonth(due);
+                final account = b.account.isNotEmpty
+                    ? app.accounts.where((a) => a.id == b.account).firstOrNull
+                    : null;
+                return InkWell(
+                  onTap: open,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(b.title, style: K.title),
-                          Text(
+                    child: Row(
+                      children: [
+                        if (account != null)
+                          AccountBadge(account, size: 38, radius: 10)
+                        else
+                          IconSquare(
                             b.isTransfer
-                                ? 'Scheduled transfer'
-                                : b.note.isEmpty
-                                ? 'Scheduled bill'
-                                : b.note,
-                            style: K.small,
+                                ? Icons.swap_horiz_rounded
+                                : Icons.event_repeat_rounded,
+                            tone: b.isTransfer ? K.blue : K.notice,
+                            size: 38,
+                            radius: 10,
                           ),
-                        ],
-                      ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                b.title,
+                                style: K.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                b.isTransfer
+                                    ? 'Scheduled transfer'
+                                    : b.note.isEmpty
+                                    ? 'Scheduled bill'
+                                    : b.note,
+                                style: K.small,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              MoneyLabel(
+                                !app.showBalance
+                                    ? '₹ ••••'
+                                    : b.payment.variableAmount
+                                    ? (b.amount > 0
+                                          ? 'Est. ${money(b.amount)}'
+                                          : 'Amount due')
+                                    : '-${money(b.amount)}',
+                                style: K.amount.copyWith(
+                                  color: b.isTransfer
+                                      ? K.transfer
+                                      : K.destructive,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                dueLabel,
+                                style: K.small.copyWith(
+                                  color: isOverdue
+                                      ? K.destructive
+                                      : isDueToday
+                                      ? K.green
+                                      : K.muted,
+                                  fontWeight: isOverdue || isDueToday
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                                textAlign: TextAlign.end,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          MoneyLabel(
-                            !app.showBalance
-                                ? '₹ ••••'
-                                : b.payment.variableAmount
-                                ? (b.amount > 0
-                                      ? 'Est. ${money(b.amount)}'
-                                      : 'Amount due')
-                                : '-${money(b.amount)}',
-                            style: K.amount.copyWith(color: K.destructive),
-                          ),
-                          Text(
-                            dayMonth(b.date!),
-                            style: K.small,
-                            textAlign: TextAlign.end,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
           ],
         ],

@@ -2,7 +2,11 @@ import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
+import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/ui/common/k_card.dart';
+import 'package:finance_app/ui/screens/home/home_screen.dart';
+import 'package:finance_app/ui/screens/home/month_card.dart';
 import 'package:finance_app/ui/screens/home/spending_card.dart';
 import 'package:finance_app/ui/screens/import_review/import_review.dart';
 import 'package:finance_app/ui/screens/transactions/transactions_screen.dart';
@@ -289,6 +293,121 @@ void main() {
         scrollable: _scrollable.first,
       );
       expect(find.text('Filters'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'records screen groups by day, tracks date filter count, resets filters, and selects all',
+    (tester) async {
+      final app = _fixture();
+      final today = DateUtils.dateOnly(DateTime.now());
+      final yesterday = today.subtract(const Duration(days: 1));
+      app.addTransaction(_expense('t1', today, 1500, 'Coffee'));
+      app.addTransaction(_expense('t2', today, 2500, 'Snacks'));
+      app.addTransaction(_expense('y1', yesterday, 4000, 'Fuel'));
+      await _mount(tester, app, const TransactionsScreen());
+
+      expect(find.textContaining('TODAY ·'), findsOneWidget);
+      expect(find.text('2 records'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('YESTERDAY ·'),
+        150,
+        scrollable: _scrollable.first,
+      );
+      expect(find.textContaining('YESTERDAY ·'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Filters'),
+        -150,
+        scrollable: _scrollable.first,
+      );
+
+      await _tap(tester, find.text('Filters'));
+      await _tap(tester, find.text(AccountRecordRange.week.label));
+      await _tap(tester, find.text('Apply filters'));
+      expect(find.text('Filters · 1'), findsOneWidget);
+      expect(find.byTooltip('Remove date filter'), findsOneWidget);
+
+      await _tap(tester, find.text('Filters · 1'));
+      await _tap(tester, find.text('Reset'));
+      await _tap(tester, find.text('Apply filters'));
+      expect(find.text('Filters'), findsOneWidget);
+      expect(find.byTooltip('Remove date filter'), findsNothing);
+
+      await _tap(tester, find.byTooltip('Select records'));
+      expect(find.text('0 of 3 selected'), findsOneWidget);
+      await _tap(tester, find.text('Select all'));
+      expect(find.text('3 of 3 selected'), findsOneWidget);
+      expect(find.text('Categorize (3)'), findsOneWidget);
+      await tester.ensureVisible(find.text('Clear'));
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 3 selected'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byTooltip('Cancel selection'),
+        -150,
+        scrollable: _scrollable.first,
+      );
+      await tester.tap(find.byTooltip('Cancel selection'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'home screen shows everyday total, quick actions, unframed cash flow card, and budgets empty action',
+    (tester) async {
+      final app = _fixture();
+      var selectedTab = -1;
+      kUseGoogleFonts = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        BookScope(
+          controller: app,
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: Scaffold(
+              body: HomeScreen(
+                onTab: (tab) => selectedTab = tab,
+                onAdd: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('My accounts'), findsOneWidget);
+      expect(find.textContaining('Total '), findsOneWidget);
+      expect(find.text('QUICK ACTIONS'), findsOneWidget);
+      expect(find.text('Records'), findsOneWidget);
+      expect(find.text('Debts'), findsOneWidget);
+      expect(find.text('Spending'), findsOneWidget);
+      expect(find.text('Shopping lists'), findsOneWidget);
+
+      await tester.tap(find.text('Records'));
+      await tester.pumpAndSettle();
+      expect(selectedTab, 1);
+
+      await tester.scrollUntilVisible(
+        find.text('Cash flow'),
+        200,
+        scrollable: _scrollable.first,
+      );
+      final monthCard = find.byType(MonthCard);
+      expect(monthCard, findsOneWidget);
+      expect(
+        find.descendant(of: monthCard, matching: find.byType(KCard)),
+        findsNothing,
+      );
+
+      await tester.tap(find.text('Budgets & Goals'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add budget'), findsOneWidget);
+      expect(find.text('Create goal'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

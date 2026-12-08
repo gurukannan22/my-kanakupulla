@@ -1,5 +1,3 @@
--- Staged SQL. Install as a new migration after hardening using the Supabase CLI;
--- verify with supabase/tests/shared_finance.sql on a disposable database first.
 -- Keep the exposed API invoker-only and direct writes to settlements revoked.
 
 create function private.record_shared_settlement(p_expected bigint, p_amount bigint)

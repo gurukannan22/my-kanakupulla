@@ -5,9 +5,15 @@ import 'k_card.dart';
 
 /// Card of menu rows with an eyebrow above it.
 class MenuGroup extends StatelessWidget {
-  const MenuGroup({super.key, required this.title, required this.children});
+  const MenuGroup({
+    super.key,
+    required this.title,
+    required this.children,
+    this.borderColor = Colors.transparent,
+  });
   final String title;
   final List<Widget> children;
+  final Color borderColor;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -19,6 +25,7 @@ class MenuGroup extends StatelessWidget {
       ),
       KCard(
         padding: EdgeInsets.zero,
+        borderColor: borderColor,
         child: Column(
           children: [
             for (var i = 0; i < children.length; i++) ...[

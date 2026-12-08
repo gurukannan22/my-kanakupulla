@@ -8,20 +8,18 @@ class _PromoCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: KCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 4, 6),
+      borderColor: K.border,
+      padding: const EdgeInsets.fromLTRB(16, 14, 6, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: CircleAvatar(
-              radius: 22,
-              backgroundColor: K.blue.bg,
-              child: Icon(
-                Icons.verified_user_outlined,
-                color: K.button,
-                size: 22,
-              ),
+            child: IconSquare(
+              Icons.verified_user_outlined,
+              tone: K.blue,
+              size: 40,
+              radius: 10,
             ),
           ),
           const SizedBox(width: 14),
@@ -36,6 +34,7 @@ class _PromoCard extends StatelessWidget {
                   'what is still protected.',
                   style: K.small,
                 ),
+                const SizedBox(height: 2),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(

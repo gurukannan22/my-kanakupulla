@@ -99,7 +99,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   }
 
   void _save() {
-    if (!_form.currentState!.validate()) return;
+    if (!validateVisibleFields(_form)) return;
     final app = ref.read(bookControllerProvider);
     final together = app.linked && (_together ?? app.together);
     final paise = optionalRupees(_balance.text)!;

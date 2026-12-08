@@ -33,20 +33,24 @@ class PillChoices extends StatelessWidget {
                   child: Center(
                     child: Container(
                       height: 32,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: o == selected ? K.text : Colors.transparent,
+                        color: o == selected
+                            ? K.pick(const Color(0xff27344d), K.navy)
+                            : K.surface,
                         borderRadius: BorderRadius.circular(99),
                         border: Border.all(
-                          color: o == selected ? K.text : K.border,
+                          color: o == selected ? K.button : K.border,
                         ),
                       ),
                       child: Text(
                         o,
                         style: K.small.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: o == selected ? K.surface : K.muted,
+                          fontWeight: o == selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: o == selected ? K.text : K.muted,
                         ),
                       ),
                     ),

@@ -15,6 +15,7 @@ import '../planner/planner_screen.dart';
 Future<void> showAddSheet(BuildContext context) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   showDragHandle: true,
   builder: (_) => const _AddSheet(),
 );
@@ -37,6 +38,9 @@ class _AddSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
+    final template = app.items
+        .where((item) => item.type == PlanType.template && item.amount > 0)
+        .firstOrNull;
     final tiles = [
       (EntryKind.expense, Icons.north_east_rounded, 'Expense', K.peach),
       (EntryKind.income, Icons.south_west_rounded, 'Income', K.sage),
@@ -82,6 +86,16 @@ class _AddSheet extends ConsumerWidget {
             Wrap(
               spacing: 8,
               children: [
+                if (template != null)
+                  TextButton.icon(
+                    icon: const Icon(Icons.bookmark_outline),
+                    label: Text('Template: ${template.title}'),
+                    onPressed: () => _then(
+                      context,
+                      (context) =>
+                          openTransactionComposer(context, template: template),
+                    ),
+                  ),
                 TextButton.icon(
                   icon: const Icon(Icons.copy_outlined, size: 18),
                   label: const Text('Templates'),

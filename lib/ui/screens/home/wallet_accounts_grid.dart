@@ -17,14 +17,13 @@ class _WalletAccountsGrid extends ConsumerWidget {
     final workspaceId = app.workspace;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Reference grid: three columns, 5dp gutters, tiles ~2.8:1.
-        const gap = 5.0;
+        const gap = 8.0;
         final scale = MediaQuery.textScalerOf(context).scale(1);
-        final columns = scale > 1.6 ? 2 : 3;
+        final columns = (scale > 1.6 || constraints.maxWidth < 260) ? 1 : 2;
         final tileWidth =
             (constraints.maxWidth - gap * (columns - 1)) / columns;
-        final tileHeight =
-            (tileWidth * .36).clamp(38.0, 56.0) * scale.clamp(1.0, 1.6);
+        final baseHeight = columns == 1 ? 66.0 : (tileWidth * .44).clamp(68.0, 84.0);
+        final tileHeight = baseHeight * scale.clamp(1.0, 1.6);
         return Wrap(
           spacing: gap,
           runSpacing: gap,

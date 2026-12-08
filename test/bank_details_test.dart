@@ -110,6 +110,8 @@ void main() {
     expect(find.text('Fixed deposit'), findsNothing);
     expect(find.text('Recurring deposit'), findsNothing);
     await tap(tester, find.text('Savings'));
+    expect(find.byKey(const ValueKey('bank-ifsc')), findsNothing);
+    await tap(tester, find.text('Add optional bank details'));
     await tester.enterText(
       find.byKey(const ValueKey('bank-account-number')),
       '50100123456789',

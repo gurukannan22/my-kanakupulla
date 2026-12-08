@@ -9,7 +9,10 @@ import '../../common/k_card.dart';
 import '../../theme.dart';
 
 class MonthCard extends ConsumerWidget {
-  const MonthCard({super.key});
+  const MonthCard({super.key, this.framed = true});
+
+  /// False when a parent [_DashCard] already provides the outer card border.
+  final bool framed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,119 +42,125 @@ class MonthCard extends ConsumerWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(value, style: K.metric),
+            child: Text(
+              value,
+              style: K.metric.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
           const SizedBox(height: 4),
           Text(caption, style: K.small),
         ],
       ),
     );
-    final line = BorderSide(color: K.border);
-    return KCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+    final line = BorderSide(color: K.divider);
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Eyebrow('The month so far'),
+                    const SizedBox(height: 4),
+                    Text('Small steps. Clearer picture.', style: K.h3),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: K.soft,
+                  border: Border.all(color: K.border),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(monthYear(app.month), style: K.label),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(border: Border(top: line)),
+          child: IntrinsicHeight(
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Eyebrow('The month so far'),
-                      const SizedBox(height: 6),
-                      Text('Small steps. Clearer picture.', style: K.h3),
-                    ],
+                  child: metric(
+                    Icons.south_west_rounded,
+                    K.sage,
+                    'Income',
+                    v(s.incomePaise),
+                    'Money earned',
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+                VerticalDivider(width: 1, color: K.divider),
+                Expanded(
+                  child: metric(
+                    Icons.north_east_rounded,
+                    K.peach,
+                    'Expenses',
+                    v(s.expensePaise),
+                    'Money spent',
                   ),
-                  decoration: BoxDecoration(
-                    color: K.soft,
-                    border: Border.all(color: K.border),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(monthYear(app.month), style: K.label),
                 ),
               ],
             ),
           ),
-          Container(
-            decoration: BoxDecoration(border: Border(top: line)),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: metric(
-                      Icons.south_west_rounded,
-                      K.sage,
-                      'Income',
-                      v(s.incomePaise),
-                      'Money earned',
-                    ),
+        ),
+        Container(
+          decoration: BoxDecoration(border: Border(top: line)),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: metric(
+                    Icons.account_balance_wallet_outlined,
+                    K.blue,
+                    'Savings',
+                    v(s.savedPaise),
+                    'Income − expenses',
                   ),
-                  VerticalDivider(width: 1, color: K.border),
-                  Expanded(
-                    child: metric(
-                      Icons.north_east_rounded,
-                      K.peach,
-                      'Expenses',
-                      v(s.expensePaise),
-                      'Money spent',
-                    ),
+                ),
+                VerticalDivider(width: 1, color: K.divider),
+                Expanded(
+                  child: metric(
+                    Icons.eco_outlined,
+                    K.lilac,
+                    'Savings rate',
+                    s.incomePaise == 0
+                        ? '—'
+                        : '${(s.savingsRate * 100).round()}%',
+                    "Of this month's income",
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          Container(
-            decoration: BoxDecoration(border: Border(top: line)),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: metric(
-                      Icons.account_balance_wallet_outlined,
-                      K.blue,
-                      'Savings',
-                      v(s.savedPaise),
-                      'Income − expenses',
-                    ),
-                  ),
-                  VerticalDivider(width: 1, color: K.border),
-                  Expanded(
-                    child: metric(
-                      Icons.eco_outlined,
-                      K.lilac,
-                      'Savings rate',
-                      s.incomePaise == 0
-                          ? '—'
-                          : '${(s.savingsRate * 100).round()}%',
-                      "Of this month's income",
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          decoration: BoxDecoration(border: Border(top: line)),
+          child: Text(
+            "Transfers and investment contributions aren't spending.",
+            style: K.small,
           ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-            decoration: BoxDecoration(border: Border(top: line)),
-            child: Text(
-              "Transfers and investment contributions aren't spending.",
-              style: K.small,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
+    return framed
+        ? KCard(padding: EdgeInsets.zero, borderColor: K.border, child: body)
+        : body;
   }
 }

@@ -1,9 +1,12 @@
 package dev.local.finance_app
 
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.core.content.pm.PackageInfoCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
     private val smsChannel by lazy { SmsReviewChannel(this) }
@@ -21,6 +24,24 @@ class MainActivity : FlutterFragmentActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         smsChannel.register(messenger)
         StatementPdfChannel.register(this, messenger)
+        MethodChannel(messenger, "kanakupulla/app").setMethodCallHandler { call, result ->
+            if (call.method == "version") {
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getPackageInfo(
+                        packageName,
+                        PackageManager.PackageInfoFlags.of(0),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(packageName, 0)
+                }
+                val name = info.versionName ?: "1.0.0"
+                val code = PackageInfoCompat.getLongVersionCode(info)
+                result.success("$name ($code)")
+            } else {
+                result.notImplemented()
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(

@@ -98,6 +98,13 @@ flowchart TD
 | Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV export stay available; personal backup and sync controls are hidden | Verify on Android and decide the storage and security model before retiring device persistence |
 | MCP | A no-hosting-cost [local companion is available on a separate development branch](https://github.com/gurukannan22/my-kanakupulla/blob/dot/local-mcp/docs/mcp.md) | Not on `main`. It does not provide live phone access, Together access, or automatic SMS capture |
 
+### Add records and accounts
+
+Tap **+** on Home or Records to choose an expense, income, transfer, template,
+account or goal. Shared expenses appear after pairing. On Goals, **+** opens
+goal creation directly. When adding a bank account, choose **Add optional bank
+details** to enter the account number, IFSC or other identifiers.
+
 ### Plan bills, purchases and savings
 
 Open **More → Planned payments → Add payment** and choose a preset. The same
@@ -313,7 +320,7 @@ have the appropriate development environment:
 flutter test -d <android-device-id> integration_test/android_features_test.dart
 (cd android && ./gradlew :app:testDebugUnitTest)
 flutter build apk --debug
-# On a disposable database, install the migrations and staged settlement SQL first.
+# On a disposable database, install all migrations first.
 # Then verify with:
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_finance.sql
 ```

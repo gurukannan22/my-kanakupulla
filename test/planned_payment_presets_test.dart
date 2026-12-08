@@ -4,7 +4,10 @@ import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/menu_row.dart';
 import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
+import 'package:finance_app/ui/screens/planner/plan_hub.dart';
+import 'package:finance_app/ui/screens/planner/planner_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_test/flutter_test.dart';
@@ -201,6 +204,27 @@ void main() {
     expect(book.items.single.payment.paymentsLeft, 2);
   });
 
+  testWidgets('saving a long payment form reveals the missing name', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final book = decodeBook(null, 'Fixture');
+    addTearDown(book.dispose);
+    await tester.pumpWidget(
+      BookScope(
+        controller: book,
+        child: MaterialApp(home: const PlanEditor(PlanType.bill)),
+      ),
+    );
+    final save = find.widgetWithText(FilledButton, 'Save');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a name').hitTestable(), findsOneWidget);
+    expect(book.items, isEmpty);
+  });
+
   testWidgets('the jewellery plan has its own advance creation flow', (
     tester,
   ) async {
@@ -303,5 +327,110 @@ void main() {
     expect(book.items.single.payment.everyDays, 28);
     expect(book.items.single.amount, 29900);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'planned payments screen groups upcoming and completed items with summary and hidden balances',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final book = decodeBook(null, 'Fixture');
+      addTearDown(book.dispose);
+      book.addAccount(advance);
+      final today = DateUtils.dateOnly(DateTime.now());
+      book.saveItem(
+        PlannerItem(
+          id: 'overdue-bill',
+          workspace: 'me',
+          type: PlanType.bill,
+          title: 'Amazon Gold',
+          account: 'cash',
+          destinationAccount: advance.id,
+          amount: 100000,
+          date: today.subtract(const Duration(days: 3)),
+          interval: 1,
+          payment: const PlannedPayment(preset: PaymentPreset.jewellery),
+        ),
+      );
+      book.saveItem(
+        PlannerItem(
+          id: 'estimate-bill',
+          workspace: 'me',
+          type: PlanType.bill,
+          title: 'Power bill',
+          account: 'cash',
+          amount: 50000,
+          date: today.add(const Duration(days: 5)),
+          interval: 1,
+          payment: const PlannedPayment(
+            preset: PaymentPreset.utilities,
+            variableAmount: true,
+          ),
+        ),
+      );
+      book.saveItem(
+        PlannerItem(
+          id: 'done-bill',
+          workspace: 'me',
+          type: PlanType.bill,
+          title: 'Paid internet',
+          account: 'cash',
+          amount: 79900,
+          date: today.subtract(const Duration(days: 10)),
+          done: true,
+        ),
+      );
+
+      await tester.pumpWidget(
+        BookScope(
+          controller: book,
+          child: MaterialApp(
+            theme: buildTheme(Brightness.light),
+            home: const PlannerScreen(PlanType.bill),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Planned payments'), findsOneWidget);
+      expect(find.text('Known and estimated amounts'), findsOneWidget);
+      expect(find.text('2 upcoming'), findsOneWidget);
+      expect(find.text('₹1,500'), findsOneWidget);
+      expect(
+        find.text('1 payment to confirm the amount for'),
+        findsOneWidget,
+      );
+      expect(find.text('UPCOMING'), findsOneWidget);
+      expect(find.text('COMPLETED'), findsOneWidget);
+      expect(find.text('Completed'), findsOneWidget);
+      expect(find.textContaining('Overdue ·'), findsOneWidget);
+      expect(find.text('Est. ₹500'), findsOneWidget);
+      expect(find.textContaining('Cash → Jeweller account'), findsOneWidget);
+
+      book.toggleBalance();
+      await tester.pumpAndSettle();
+      expect(find.text('₹1,500'), findsNothing);
+      expect(find.text('Est. ₹500'), findsNothing);
+      expect(find.text('₹ ••••'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('PlanHub rows use distinct category icon colors', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(body: PlanHub()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final rows = tester.widgetList<MenuRow>(find.byType(MenuRow)).toList();
+    expect(rows, hasLength(9));
+    final colors = rows.map((row) => row.color).toList();
+    expect(colors.every((color) => color != null), isTrue);
+    expect(colors.toSet(), hasLength(9));
   });
 }

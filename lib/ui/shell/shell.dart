@@ -3,29 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
-import '../../domain/planner.dart';
 import '../common/book_scope.dart';
-import '../common/appearance_picker.dart';
-import '../screens/accounts/accounts_screen.dart';
-import '../screens/add_goal/add_goal_screen.dart';
+import '../common/brand.dart';
 import '../screens/add_sheet/add_sheet.dart';
-import '../screens/budgets/budgets_screen.dart';
-import '../screens/couple/couple_mode_screen.dart';
-import '../screens/debts/debts_screen.dart';
-import '../screens/entry_form/entry_form_screen.dart';
-import '../screens/entry_form/transaction_template_picker.dart';
-import '../screens/goals/goals_screen.dart';
 import '../screens/home/home_screen.dart';
+import '../screens/import_review/import_review.dart';
 import '../screens/more/more_screen.dart';
-import '../screens/planner/planner_screen.dart';
-import '../screens/reports/reports_screen.dart';
-import '../screens/review/review_screen.dart';
-import '../screens/settings/settings_screen.dart';
-import '../screens/statement_review/statement_review_screen.dart';
+import '../screens/planner/plan_hub.dart';
+import '../screens/online_couple/together_tab.dart';
 import '../screens/transactions/transactions_screen.dart';
 import '../theme.dart';
-
-part 'wallet_menu.dart';
 
 // Critically damped: quick acceleration without elastic overshoot at screen edges.
 final _shellSpring = SpringDescription.withDampingRatio(
@@ -48,7 +35,7 @@ class Shell extends ConsumerStatefulWidget {
   ConsumerState<Shell> createState() => _ShellState();
 }
 
-const _shellTitles = ['Home', 'Records', 'Goals', 'Others'];
+const _shellTitles = ['Home', 'Records', 'Plan', 'Together', 'More'];
 
 class _ShellState extends ConsumerState<Shell>
     with SingleTickerProviderStateMixin {
@@ -57,7 +44,6 @@ class _ShellState extends ConsumerState<Shell>
   final _visited = <int>{0};
   late final _tabMotion = AnimationController(vsync: this, value: 1);
   Animation<Offset> _tabOffset = const AlwaysStoppedAnimation(Offset.zero);
-  bool _quickAddOpen = false;
 
   @override
   void didChangeDependencies() {
@@ -75,7 +61,6 @@ class _ShellState extends ConsumerState<Shell>
     setState(() {
       _tab = i;
       _visited.add(i);
-      _quickAddOpen = false;
       _tabOffset = _reducedMotion
           ? const AlwaysStoppedAnimation(Offset.zero)
           : _tabMotion.drive(
@@ -95,72 +80,10 @@ class _ShellState extends ConsumerState<Shell>
   Widget _bodyFor(int index) => switch (index) {
     0 => HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
     1 => TransactionsScreen(onAdd: () => showAddSheet(context)),
-    2 => const GoalsScreen(),
+    2 => const PlanHub(),
+    3 => const TogetherTab(),
     _ => const MoreScreen(),
   };
-
-  /// Dark navy pill used by the speed-dial above the add button.
-  Widget _quickAction(
-    String label,
-    IconData icon,
-    Tone tone,
-    VoidCallback open,
-  ) => Padding(
-    padding: const EdgeInsets.only(bottom: 12, right: 6),
-    child: Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          setState(() => _quickAddOpen = false);
-          open();
-        },
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Material(
-                color: K.surface,
-                elevation: 2,
-                shape: const StadiumBorder(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: K.body.copyWith(
-                      color: K.text,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Material(
-              color: tone.bg,
-              elevation: 3,
-              shape: CircleBorder(
-                side: BorderSide(color: tone.fg.withValues(alpha: .25)),
-              ),
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: Icon(icon, color: tone.fg, size: 22),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 
   @override
   void dispose() {
@@ -171,38 +94,27 @@ class _ShellState extends ConsumerState<Shell>
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
-    final template = app.items
-        .where((item) => item.type == PlanType.template && item.amount > 0)
-        .firstOrNull;
     final pending = app.pendingReviewCount;
     return PopScope(
-      canPop: _tab == 0 && !_quickAddOpen,
+      canPop: _tab == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_quickAddOpen) {
-          setState(() => _quickAddOpen = false);
-        } else if (_tab != 0) {
+        if (_tab != 0) {
           _go(0);
         }
       },
       child: Scaffold(
-        drawer: _WalletMenu(selected: _tab, onTab: _go),
         appBar: AppBar(
-          title: Text(_shellTitles[_tab]),
-          leading: Builder(
-            builder: (context) => IconButton(
-              tooltip: 'Open menu',
-              icon: const Icon(Icons.menu_rounded),
-              onPressed: () => Scaffold.of(context).openDrawer(),
-            ),
-          ),
+          title: _tab == 0
+              ? const Brand(iconSize: 26, fontSize: 20)
+              : Text(_shellTitles[_tab]),
           actions: [
             IconButton(
               tooltip: pending > 0
                   ? 'Notifications, $pending to review'
                   : 'Notifications',
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const ReviewScreen()),
+                MaterialPageRoute<void>(builder: (_) => const ImportReview(sms: true)),
               ),
               icon: Badge(
                 isLabelVisible: pending > 0,
@@ -227,7 +139,7 @@ class _ShellState extends ConsumerState<Shell>
                   index: _tab,
                   sizing: StackFit.expand,
                   children: [
-                    for (var i = 0; i < 4; i++)
+                    for (var i = 0; i < _shellTitles.length; i++)
                       if (_visited.contains(i))
                         TickerMode(
                           enabled: _tab == i,
@@ -242,92 +154,23 @@ class _ShellState extends ConsumerState<Shell>
                 ),
               ),
             ),
-            if (_quickAddOpen)
-              ModalBarrier(
-                color: Colors.black54,
-                dismissible: true,
-                semanticsLabel: 'Close quick actions',
-                onDismiss: () => setState(() => _quickAddOpen = false),
-              ),
           ],
         ),
-        onDrawerChanged: (open) {
-          if (open && _quickAddOpen) setState(() => _quickAddOpen = false);
-        },
-        floatingActionButton: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (_quickAddOpen) ...[
-              if (template != null)
-                _quickAction(
-                  'Template: ${template.title}',
-                  Icons.bookmark_outline,
-                  K.sand,
-                  () => openTransactionComposer(context, template: template),
-                )
-              else
-                _quickAction(
-                  'Templates',
-                  Icons.bookmarks_outlined,
-                  K.sand,
-                  () async {
-                    final picked = await chooseTransactionTemplate(
-                      context,
-                      ref,
-                    );
-                    if (context.mounted && picked != null) {
-                      await openTransactionComposer(context, template: picked);
-                    }
-                  },
-                ),
-              if (!app.together)
-                _quickAction(
-                  'Transfer',
-                  Icons.swap_horiz,
-                  K.blue,
-                  () => openTransactionComposer(context, transfer: true),
-                ),
-              _quickAction(
-                'New record',
-                Icons.edit_note,
-                K.sage,
-                () => openTransactionComposer(context),
-              ),
-              _quickAction(
-                'More add options',
-                Icons.apps,
-                K.lilac,
-                () => showAddSheet(context),
-              ),
-            ],
-            SizedBox(
-              width: 60,
-              height: 60,
-              child: FloatingActionButton(
-                tooltip: _tab == 2 && !_quickAddOpen
-                    ? 'Add goal'
-                    : _quickAddOpen
-                    ? 'Close quick actions'
-                    : 'Add transaction',
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  if (_tab == 2 && !_quickAddOpen) {
-                    openAddGoal(context);
-                    return;
-                  }
-                  setState(() => _quickAddOpen = !_quickAddOpen);
-                },
-                child: AnimatedRotation(
-                  turns: _quickAddOpen ? .125 : 0,
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  child: const Icon(Icons.add_rounded, size: 30),
-                ),
-              ),
-            ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: _go,
+          destinations: [
+            for (final (i, icon) in const [
+              Icons.home_outlined, Icons.receipt_long_outlined,
+              Icons.event_note_outlined, Icons.people_outline, Icons.more_horiz,
+            ].indexed)
+              NavigationDestination(icon: Icon(icon), label: _shellTitles[i]),
           ],
+        ),
+        floatingActionButton: _tab > 1 ? null : FloatingActionButton(
+          tooltip: 'Add transaction',
+          onPressed: () => showAddSheet(context),
+          child: const Icon(Icons.add_rounded, size: 30),
         ),
       ),
     );

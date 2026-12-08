@@ -11,6 +11,7 @@ Future<int?> goldWeightDialog(
   return showDialog<int>(
     context: context,
     builder: (dialog) => AlertDialog(
+      scrollable: true,
       title: Text(optional ? 'Gold acquired' : 'Add gold'),
       content: Form(
         key: form,

@@ -67,6 +67,20 @@ class BankFields extends StatefulWidget {
 class _BankFieldsState extends State<BankFields> {
   BankDetailsDraft get draft => widget.draft;
 
+  bool detailsRequested = false;
+
+  bool get showDetails =>
+      detailsRequested ||
+      [
+        draft.holderName,
+        draft.accountNumber,
+        draft.ifsc,
+        draft.branch,
+        draft.upiId,
+        draft.customerId,
+        draft.crn,
+      ].any((value) => value.isNotEmpty);
+
   Future<void> _pickBank() async {
     final picked = await showBankPicker(context, selected: draft.bankName);
     if (picked == null || !mounted) return;
@@ -206,75 +220,83 @@ class _BankFieldsState extends State<BankFields> {
               widget.onChanged();
             },
           ),
-          _field(
-            label: 'Account holder name',
-            initial: draft.holderName,
-            caps: TextCapitalization.words,
-            onChanged: (v) => draft.holderName = v,
-          ),
-          _field(
-            key: const ValueKey('bank-account-number'),
-            label: 'Account number',
-            initial: draft.accountNumber,
-            keyboard: TextInputType.number,
-            formatters: [FilteringTextInputFormatter.digitsOnly],
-            onChanged: (v) => draft.accountNumber = v,
-            validator: (v) {
-              final n = (v ?? '').trim();
-              return n.isNotEmpty && (n.length < 6 || n.length > 18)
-                  ? 'Account numbers are 6 to 18 digits'
-                  : null;
-            },
-          ),
-          _field(
-            key: const ValueKey('bank-ifsc'),
-            label: 'IFSC',
-            initial: draft.ifsc,
-            helper: '11 characters, like HDFC0001234',
-            caps: TextCapitalization.characters,
-            formatters: [
-              FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-              LengthLimitingTextInputFormatter(11),
-              _UpperCase(),
-            ],
-            onChanged: (v) => draft.ifsc = v,
-            validator: (v) {
-              final code = (v ?? '').trim().toUpperCase();
-              return code.isNotEmpty && !ifscPattern.hasMatch(code)
-                  ? 'Enter a valid IFSC, like HDFC0001234'
-                  : null;
-            },
-          ),
-          _field(
-            label: 'Branch',
-            initial: draft.branch,
-            caps: TextCapitalization.words,
-            onChanged: (v) => draft.branch = v,
-          ),
-          _field(
-            key: const ValueKey('bank-upi'),
-            label: 'UPI ID',
-            initial: draft.upiId,
-            keyboard: TextInputType.emailAddress,
-            onChanged: (v) => draft.upiId = v,
-            validator: (v) {
-              final id = (v ?? '').trim();
-              return id.isNotEmpty && !upiPattern.hasMatch(id)
-                  ? 'Enter a UPI ID like name@okhdfcbank'
-                  : null;
-            },
-          ),
-          _field(
-            label: 'Customer ID',
-            initial: draft.customerId,
-            onChanged: (v) => draft.customerId = v,
-          ),
-          _field(
-            label: 'CRN',
-            initial: draft.crn,
-            helper: 'Customer reference number, if your bank uses one',
-            onChanged: (v) => draft.crn = v,
-          ),
+          if (!showDetails)
+            TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Add optional bank details'),
+              onPressed: () => setState(() => detailsRequested = true),
+            )
+          else ...[
+            _field(
+              label: 'Account holder name',
+              initial: draft.holderName,
+              caps: TextCapitalization.words,
+              onChanged: (v) => draft.holderName = v,
+            ),
+            _field(
+              key: const ValueKey('bank-account-number'),
+              label: 'Account number',
+              initial: draft.accountNumber,
+              keyboard: TextInputType.number,
+              formatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (v) => draft.accountNumber = v,
+              validator: (v) {
+                final n = (v ?? '').trim();
+                return n.isNotEmpty && (n.length < 6 || n.length > 18)
+                    ? 'Account numbers are 6 to 18 digits'
+                    : null;
+              },
+            ),
+            _field(
+              key: const ValueKey('bank-ifsc'),
+              label: 'IFSC',
+              initial: draft.ifsc,
+              helper: '11 characters, like HDFC0001234',
+              caps: TextCapitalization.characters,
+              formatters: [
+                FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                LengthLimitingTextInputFormatter(11),
+                _UpperCase(),
+              ],
+              onChanged: (v) => draft.ifsc = v,
+              validator: (v) {
+                final code = (v ?? '').trim().toUpperCase();
+                return code.isNotEmpty && !ifscPattern.hasMatch(code)
+                    ? 'Enter a valid IFSC, like HDFC0001234'
+                    : null;
+              },
+            ),
+            _field(
+              label: 'Branch',
+              initial: draft.branch,
+              caps: TextCapitalization.words,
+              onChanged: (v) => draft.branch = v,
+            ),
+            _field(
+              key: const ValueKey('bank-upi'),
+              label: 'UPI ID',
+              initial: draft.upiId,
+              keyboard: TextInputType.emailAddress,
+              onChanged: (v) => draft.upiId = v,
+              validator: (v) {
+                final id = (v ?? '').trim();
+                return id.isNotEmpty && !upiPattern.hasMatch(id)
+                    ? 'Enter a UPI ID like name@okhdfcbank'
+                    : null;
+              },
+            ),
+            _field(
+              label: 'Customer ID',
+              initial: draft.customerId,
+              onChanged: (v) => draft.customerId = v,
+            ),
+            _field(
+              label: 'CRN',
+              initial: draft.crn,
+              helper: 'Customer reference number, if your bank uses one',
+              onChanged: (v) => draft.crn = v,
+            ),
+          ],
         ],
       ],
     );

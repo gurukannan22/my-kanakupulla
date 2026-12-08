@@ -25,7 +25,11 @@ class RecordPlannedPaymentButton extends ConsumerWidget {
         ? 'Record payment'
         : 'Use template';
     return TextButton(
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
       onPressed: () async {
+        final messenger = ScaffoldMessenger.of(context);
         LedgerTransaction? match, otherSide;
         DateTime? paidOn;
         int? paidAmount;
@@ -99,7 +103,7 @@ class RecordPlannedPaymentButton extends ConsumerWidget {
         if (ok && item.type == PlanType.bill) {
           device?.cancelReminder(item).catchError((_) {});
         }
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(
             content: Text(
               ok

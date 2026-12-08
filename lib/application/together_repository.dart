@@ -1,11 +1,22 @@
 import '../domain/shared_finances.dart';
 
+class TogetherFailure implements Exception {
+  const TogetherFailure(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class TogetherOverview {
   TogetherOverview({
     required this.memberId,
     this.workspaceId,
     this.partnerId,
+    this.partnerName,
     this.inviteCode,
+    this.inviteExpiresAt,
+    this.linkedAt,
     this.walletId,
     this.expenseAccountId,
     Iterable<SharedExpense> expenses = const [],
@@ -20,7 +31,13 @@ class TogetherOverview {
        goals = List.unmodifiable(goals);
 
   final String memberId;
-  final String? workspaceId, partnerId, inviteCode, walletId, expenseAccountId;
+  final String? workspaceId,
+      partnerId,
+      partnerName,
+      inviteCode,
+      walletId,
+      expenseAccountId;
+  final DateTime? inviteExpiresAt, linkedAt;
   final List<SharedExpense> expenses;
   final List<SharedRepayment> repayments;
   final List<SharedMonthlyTotals> summaries;

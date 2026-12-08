@@ -124,12 +124,18 @@ class LedgerTransaction {
   LedgerTransaction revised({
     String? title,
     String? category,
+    String? accountLabel,
     DateTime? date,
     RecordStatus? status,
     int? amount,
     List<String>? labels,
+    List<Posting>? postings,
+    Split? split,
+    ForeignAmount? foreignAmount,
+    bool clearForeignAmount = false,
   }) {
-    if (amount != null && (amount <= 0 || postings.length != 2)) {
+    final nextPostings = postings ?? this.postings;
+    if (amount != null && (amount <= 0 || nextPostings.length != 2)) {
       throw ArgumentError('Invalid replacement amount');
     }
     return LedgerTransaction(
@@ -139,17 +145,19 @@ class LedgerTransaction {
       date: date ?? this.date,
       kind: kind,
       category: category ?? this.category,
-      accountLabel: accountLabel,
+      accountLabel: accountLabel ?? this.accountLabel,
       status: status ?? this.status,
       visibility: visibility,
-      split: split,
+      split: split ?? this.split,
       refundOf: refundOf,
-      foreignAmount: foreignAmount,
+      foreignAmount: clearForeignAmount
+          ? null
+          : (foreignAmount ?? this.foreignAmount),
       labels: labels ?? this.labels,
       postings: amount == null
-          ? postings
+          ? nextPostings
           : [
-              for (final p in postings)
+              for (final p in nextPostings)
                 Posting(p.accountId, p.amountPaise.sign * amount),
             ],
     );

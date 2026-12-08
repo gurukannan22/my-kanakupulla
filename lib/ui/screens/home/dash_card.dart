@@ -19,16 +19,20 @@ class _DashCard extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 12),
     child: KCard(
       padding: EdgeInsets.zero,
+      borderColor: K.border,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(16, onHide == null ? 14 : 4, 4, 0),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              onHide == null ? 14 : 6,
+              onHide == null ? 16 : 4,
+              padChild ? 4 : 6,
+            ),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(title, style: K.h3.copyWith(fontSize: 17)),
-                ),
+                Expanded(child: Text(title, style: K.h3)),
                 if (onHide != null)
                   PopupMenuButton<void>(
                     tooltip: '$title options',
@@ -43,21 +47,24 @@ class _DashCard extends StatelessWidget {
               ],
             ),
           ),
+          if (!padChild) Divider(height: 1, color: K.divider),
           Padding(
             padding: padChild
-                ? const EdgeInsets.fromLTRB(16, 6, 16, 14)
-                : const EdgeInsets.only(top: 6),
+                ? const EdgeInsets.fromLTRB(16, 4, 16, 14)
+                : EdgeInsets.zero,
             child: child,
           ),
           if (onMore != null) ...[
-            const Divider(height: 1),
+            Divider(height: 1, color: K.divider),
             Align(
               alignment: Alignment.centerRight,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: TextButton(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: TextButton.icon(
                   onPressed: onMore,
-                  child: const Text('Show more'),
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                  iconAlignment: IconAlignment.end,
+                  label: const Text('Show more'),
                 ),
               ),
             ),

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../application/app_controller.dart';
 import '../../application/book_session.dart';
 import '../../application/device_services.dart';
+import '../common/brand.dart';
+import '../theme.dart';
 
 class DeviceSession extends StatefulWidget {
   const DeviceSession({
@@ -60,6 +62,13 @@ class _DeviceSessionState extends State<DeviceSession>
 
   bool locked = false, authenticating = false;
   String? lockError;
+
+  Brightness _brightness(String? appearance) => switch (appearance) {
+    'light' => Brightness.light,
+    'dark' => Brightness.dark,
+    _ => WidgetsBinding.instance.platformDispatcher.platformBrightness,
+  };
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && !locked) {
@@ -118,27 +127,45 @@ class _DeviceSessionState extends State<DeviceSession>
     final current = book;
     final failed = session.status == BookSessionStatus.openFailed;
     final writeFailed = session.status == BookSessionStatus.saveFailed;
+    final theme = buildTheme(_brightness(current?.appearance));
     if (current == null || session.status == BookSessionStatus.saveFailed) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
+        theme: theme,
         home: Scaffold(
-          body: Center(
-            child: failed || writeFailed
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        writeFailed
-                            ? 'Your latest change could not be saved.'
-                            : 'Your records could not be opened.',
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: failed || writeFailed
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const BrandIcon(size: 56),
+                          const SizedBox(height: 16),
+                          Text(
+                            writeFailed
+                                ? 'Your latest change could not be saved.'
+                                : 'Your records could not be opened.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: writeFailed ? session.save : session.load,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      )
+                    : const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Brand(iconSize: 40, centered: true),
+                          SizedBox(height: 20),
+                          CircularProgressIndicator(),
+                        ],
                       ),
-                      TextButton(
-                        onPressed: writeFailed ? session.save : session.load,
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  )
-                : const CircularProgressIndicator(),
+              ),
+            ),
           ),
         ),
       );
@@ -158,20 +185,31 @@ class _DeviceSessionState extends State<DeviceSession>
           Positioned.fill(
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
+              theme: theme,
               home: Scaffold(
-                body: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FilledButton(
-                        onPressed: unlock,
-                        child: const Text('Unlock Kanakupulla'),
+                body: SafeArea(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const BrandIcon(size: 68),
+                          const SizedBox(height: 16),
+                          const Brand(iconSize: 24, centered: true, tile: false),
+                          const SizedBox(height: 24),
+                          FilledButton.icon(
+                            onPressed: unlock,
+                            icon: const Icon(Icons.lock_open_rounded),
+                            label: const Text('Unlock Kanakupulla'),
+                          ),
+                          if (lockError != null) ...[
+                            const SizedBox(height: 12),
+                            Text(lockError!, textAlign: TextAlign.center),
+                          ],
+                        ],
                       ),
-                      if (lockError != null) ...[
-                        const SizedBox(height: 12),
-                        Text(lockError!),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
               ),

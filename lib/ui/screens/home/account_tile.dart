@@ -1,7 +1,7 @@
 part of 'home_screen.dart';
 
-/// Solid colour account tile: icon and name over the balance. Without
-/// [color] it draws the outlined "Add account" tile.
+/// Solid colour account tile: badge, account name, and tabular balance. Without
+/// [color] it draws the bordered "Add account" card.
 class _AccountTile extends StatelessWidget {
   const _AccountTile({
     required this.width,
@@ -30,81 +30,88 @@ class _AccountTile extends StatelessWidget {
       width: width,
       height: height,
       child: Material(
-        color: color ?? Colors.transparent,
+        color: color ?? K.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(add ? 6 : 4),
-          side: add ? BorderSide(color: K.outline) : BorderSide.none,
+          borderRadius: BorderRadius.circular(12),
+          side: add ? BorderSide(color: K.border) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: add
                 ? Row(
                     children: [
+                      IconSquare(
+                        Icons.add_rounded,
+                        tone: K.blue,
+                        size: 30,
+                        radius: 8,
+                      ),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Add\naccount',
+                          'Add account',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: K.button,
-                            fontSize: 11,
-                            height: 1.15,
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: K.bodyStrong.copyWith(color: K.button),
                         ),
                       ),
-                      Icon(Icons.add_rounded, size: 20, color: K.button),
                     ],
                   )
-                : Row(
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (badge case final leading?) ...[
-                        leading,
-                        const SizedBox(width: 4),
-                      ],
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                if (badge == null) ...[
-                                  Icon(icon, size: 11, color: Colors.white),
-                                  const SizedBox(width: 3),
-                                ],
-                                Expanded(
-                                  child: Text(
-                                    label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      height: 1.2,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                balance ?? '',
-                                maxLines: 1,
-                                style: const TextStyle(
+                      Row(
+                        children: [
+                          if (badge case final leading?)
+                            leading
+                          else
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: .22),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: SizedBox.square(
+                                dimension: 22,
+                                child: Icon(
+                                  icon ?? Icons.account_balance_wallet_outlined,
+                                  size: 13,
                                   color: Colors.white,
-                                  fontSize: 12,
-                                  height: 1.2,
                                 ),
                               ),
                             ),
-                          ],
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          balance ?? '',
+                          maxLines: 1,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            height: 1.15,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                     ],

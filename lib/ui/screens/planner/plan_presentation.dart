@@ -27,6 +27,25 @@ const planIcons = {
   PlanType.receipt: Icons.receipt_outlined,
 };
 
+const planColors = {
+  PlanType.bill: Color(0xff2e86c1),
+  PlanType.shopping: Color(0xff9b59b6),
+  PlanType.warranty: Color(0xff1e9e9e),
+  PlanType.investment: Color(0xff3b9c57),
+  PlanType.loan: Color(0xffd65345),
+  PlanType.card: Color(0xff3d6bc4),
+  PlanType.template: Color(0xff268c88),
+  PlanType.rule: Color(0xff6b52b8),
+  PlanType.receipt: Color(0xffd97324),
+};
+
 String planAmount(int amount) => money(amount, showPaise: amount % 100 != 0);
 
 String calendarDate(DateTime date) => date.toIso8601String().substring(0, 10);
+
+String planDateLabel(DateTime date, {DateTime? now}) {
+  final reference = now ?? DateTime.now();
+  return date.year == reference.year
+      ? dayMonth(date)
+      : '${date.day} ${monthShort(date.month)} ${date.year}';
+}

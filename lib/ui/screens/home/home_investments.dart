@@ -44,9 +44,10 @@ class _HomeInvestments extends ConsumerWidget {
 
     final gold = accounts.where((entry) => entry.$2.isGoldInvestment);
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 16),
       child: MenuGroup(
         title: 'Investments',
+        borderColor: K.border,
         children: [
           for (final (index, account) in accounts)
             if (!account.isGoldInvestment) row(index, account),

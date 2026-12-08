@@ -2,6 +2,8 @@ import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/application/together_repository.dart';
+import 'package:finance_app/domain/shared_finances.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
@@ -11,7 +13,6 @@ import 'package:finance_app/ui/screens/record_editor/transaction_details.dart';
 import 'package:finance_app/ui/screens/add_sheet/add_sheet.dart';
 import 'package:finance_app/ui/screens/budget_editor/budget_editor.dart';
 import 'package:finance_app/ui/screens/budgets/budgets_screen.dart';
-import 'package:finance_app/ui/screens/couple/couple_mode_screen.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/screens/add_goal/add_goal_screen.dart';
 import 'package:finance_app/ui/screens/data_controls/data_controls.dart';
@@ -20,13 +21,13 @@ import 'package:finance_app/ui/screens/goals/goals_screen.dart';
 import 'package:finance_app/ui/screens/home/home_screen.dart';
 import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
 import 'package:finance_app/ui/screens/more/more_screen.dart';
-import 'package:finance_app/ui/screens/settings/settings_screen.dart';
+import 'package:finance_app/ui/screens/online_couple/online_couple_screen.dart';
+import 'package:finance_app/ui/screens/online_couple/together_tab.dart';
 import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
+import 'package:finance_app/ui/screens/planner/plan_hub.dart';
 import 'package:finance_app/ui/screens/planner/planner_screen.dart';
 import 'package:finance_app/ui/screens/reports/reports_screen.dart';
 import 'package:finance_app/ui/screens/record_editor/record_editor.dart';
-import 'package:finance_app/ui/screens/review/review_screen.dart';
-import 'package:finance_app/ui/screens/statement_review/statement_review_screen.dart';
 import 'package:finance_app/ui/screens/transactions/transactions_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -121,17 +122,116 @@ final _surfaces = <String, Widget Function()>{
   'Reports': () => const ReportsScreen(),
   'Debts': () => const DebtsScreen(),
   'More': () => const MoreScreen(),
-  'Settings': () => const SettingsScreen(),
+  'Plan hub': () => const PlanHub(),
   'Data and privacy': () => const DataControls(),
-  'Together introduction': () => const CoupleModeScreen(),
-  'SMS review': () => const ReviewScreen(),
-  'Statement review demo': () => const StatementReviewScreen(),
+  'Together signed out': () => const TogetherTab(),
+  'Together inviting': () => OnlineCoupleScreen(
+    repository: _LayoutTogetherRepo(
+      TogetherOverview(
+        memberId: 'me',
+        inviteCode: 'KQ7M2P',
+        inviteExpiresAt: DateTime.now().add(const Duration(minutes: 9)),
+      ),
+    ),
+  ),
+  'Together linked': () => OnlineCoupleScreen(
+    repository: _LayoutTogetherRepo(
+      TogetherOverview(
+        memberId: 'me',
+        workspaceId: 'ws-1',
+        partnerId: 'partner',
+        partnerName: _long,
+        linkedAt: DateTime.now(),
+        expenses: [
+          SharedExpense(
+            title: _long,
+            date: DateTime.now(),
+            amountPaise: 98765432125,
+            ownerId: 'me',
+            payerId: 'me',
+            ownerShareBps: 5000,
+          ),
+        ],
+        summaries: const [
+          (
+            ownerId: 'me',
+            month: '2026-12-01',
+            incomePaise: 98765432125,
+            expensePaise: 76543210987,
+          ),
+        ],
+        budgets: const [(title: _long, limitPaise: 98765432125)],
+        goals: const [
+          (
+            id: 'layout-goal',
+            title: _long,
+            savedPaise: 76543210987,
+            targetPaise: 98765432125,
+          ),
+        ],
+      ),
+    ),
+  ),
   'Record editor': () => RecordEditor(_record),
   for (final type in PlanType.values)
     'Planner ${type.name}': () => PlannerScreen(type),
   for (final type in PlanType.values)
     'Editor ${type.name}': () => PlanEditor(type),
 };
+
+class _LayoutTogetherRepo implements TogetherRepository {
+  _LayoutTogetherRepo(this._overview);
+  final TogetherOverview _overview;
+
+  @override
+  TogetherOverview? get cached => _overview;
+
+  @override
+  Future<TogetherOverview> refresh() async => _overview;
+
+  @override
+  Future<void> createInvite() async {}
+
+  @override
+  Future<void> cancelInvite(String code) async {}
+
+  @override
+  Future<bool> join(String code) async => false;
+
+  @override
+  Future<void> leave() async {}
+
+  @override
+  Future<void> recordExpense(
+    TogetherOverview overview, {
+    required String title,
+    required int amountPaise,
+    required bool paidByMe,
+    required int shareBps,
+  }) async {}
+
+  @override
+  Future<void> settle(int expectedPaise, int amountPaise) async {}
+
+  @override
+  Future<void> publishTotals(
+    String workspaceId,
+    SharedMonthlyTotals totals, {
+    required bool replace,
+  }) async {}
+
+  @override
+  Future<void> removeTotals(String workspaceId, String month) async {}
+
+  @override
+  Future<void> addBudget(String workspaceId, String title, int limitPaise) async {}
+
+  @override
+  Future<void> addGoal(String workspaceId, String title, int targetPaise) async {}
+
+  @override
+  Future<void> contribute(String goalId, int amountPaise) async {}
+}
 
 class _Launcher extends StatelessWidget {
   const _Launcher(this.label, this.action);

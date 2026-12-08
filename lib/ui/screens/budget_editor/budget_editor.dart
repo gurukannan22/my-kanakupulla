@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../domain/budget.dart';
 import '../../../domain/money.dart' show parseRupees;
 import '../../common/book_scope.dart';
+import '../../common/form_page.dart';
 import '../../theme.dart';
 
 class BudgetEditor extends ConsumerStatefulWidget {
@@ -93,111 +94,110 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
     ),
     body: Form(
       key: form,
-      child: ListView(
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.all(20),
-        children: [
-          TextFormField(
-            controller: title,
-            decoration: const InputDecoration(labelText: 'Budget name'),
-            validator: (v) =>
-                v == null || v.trim().isEmpty ? 'Enter a name' : null,
-          ),
-          const SizedBox(height: 14),
-          DropdownButtonFormField<int>(
-            isExpanded: true,
-            key: const ValueKey('budget-period'),
-            initialValue: period,
-            decoration: const InputDecoration(labelText: 'Budget period'),
-            items: [
-              for (final e in {
-                1: 'Monthly',
-                3: 'Quarterly',
-                12: 'Yearly',
-                0: 'One-time',
-                if (!const {0, 1, 3, 12}.contains(period))
-                  period: '$period months (existing)',
-              }.entries)
-                DropdownMenuItem(
-                  value: e.key,
-                  child: Text(
-                    e.value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: (v) => setState(() => period = v ?? 1),
-          ),
-          if (period == 0) ...[
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              controller: title,
+              decoration: const InputDecoration(labelText: 'Budget name'),
+              validator: (v) =>
+                  v == null || v.trim().isEmpty ? 'Enter a name' : null,
+            ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _dateField('Starts', start, () => _pickDate(true)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _dateField('Ends', end, () => _pickDate(false)),
-                ),
+            DropdownButtonFormField<int>(
+              isExpanded: true,
+              key: const ValueKey('budget-period'),
+              initialValue: period,
+              decoration: const InputDecoration(labelText: 'Budget period'),
+              items: [
+                for (final e in {
+                  1: 'Monthly',
+                  3: 'Quarterly',
+                  12: 'Yearly',
+                  0: 'One-time',
+                  if (!const {0, 1, 3, 12}.contains(period))
+                    period: '$period months (existing)',
+                }.entries)
+                  DropdownMenuItem(
+                    value: e.key,
+                    child: Text(
+                      e.value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
               ],
+              onChanged: (v) => setState(() => period = v ?? 1),
             ),
-          ],
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: limit,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Spending limit',
-              prefixText: '₹ ',
+            if (period == 0) ...[
+              const SizedBox(height: 14),
+              _dateField('Starts', start, () => _pickDate(true)),
+              const SizedBox(height: 14),
+              _dateField('Ends', end, () => _pickDate(false)),
+            ],
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: limit,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Spending limit',
+                prefixText: '₹ ',
+              ),
+              validator: (v) => parseRupees(v ?? '') == null
+                  ? 'Enter a positive amount'
+                  : null,
             ),
-            validator: (v) =>
-                parseRupees(v ?? '') == null ? 'Enter a positive amount' : null,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: category,
-            decoration: const InputDecoration(
-              labelText: 'Category',
-              helperText: 'Leave blank for all expenses; otherwise use an existing category.',
-              helperMaxLines: 3,
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: category,
+              decoration: const InputDecoration(
+                labelText: 'Category',
+                helperText: 'Leave blank to include all expenses.',
+                helperMaxLines: 3,
+              ),
             ),
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: () {
-              if (!form.currentState!.validate()) return;
-              final app = ref.read(bookControllerProvider);
-              app.saveBudget(
-                Budget(
-                  id:
-                      widget.existing?.id ??
-                      DateTime.now().microsecondsSinceEpoch.toString(),
-                  workspaceId: widget.existing?.workspaceId ?? app.workspace,
-                  title: title.text.trim(),
-                  periodMonths: period == 0 ? 1 : period,
-                  startDate: period == 0 ? start : null,
-                  endDate: period == 0 ? end : null,
-                  limitPaise: parseRupees(limit.text)!,
-                  category: category.text.trim().isEmpty
-                      ? null
-                      : category.text.trim(),
-                ),
-              );
-              Navigator.pop(context);
-            },
-            child: const Text('Save budget'),
-          ),
-          if (widget.existing != null)
-            TextButton(
+            const SizedBox(height: 24),
+            FilledButton(
               onPressed: () {
-                ref
-                    .read(bookControllerProvider)
-                    .deleteBudget(widget.existing!.id);
+                if (!validateVisibleFields(form)) return;
+                final app = ref.read(bookControllerProvider);
+                app.saveBudget(
+                  Budget(
+                    id:
+                        widget.existing?.id ??
+                        DateTime.now().microsecondsSinceEpoch.toString(),
+                    workspaceId: widget.existing?.workspaceId ?? app.workspace,
+                    title: title.text.trim(),
+                    periodMonths: period == 0 ? 1 : period,
+                    startDate: period == 0 ? start : null,
+                    endDate: period == 0 ? end : null,
+                    limitPaise: parseRupees(limit.text)!,
+                    category: category.text.trim().isEmpty
+                        ? null
+                        : category.text.trim(),
+                  ),
+                );
                 Navigator.pop(context);
               },
-              child: const Text('Delete budget'),
+              child: const Text('Save budget'),
             ),
-        ],
+            if (widget.existing != null)
+              TextButton(
+                onPressed: () {
+                  ref
+                      .read(bookControllerProvider)
+                      .deleteBudget(widget.existing!.id);
+                  Navigator.pop(context);
+                },
+                child: const Text('Delete budget'),
+              ),
+          ],
+        ),
       ),
     ),
   );

@@ -3,6 +3,18 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'page_heading.dart';
 
+bool validateVisibleFields(GlobalKey<FormState> key) {
+  final invalid = key.currentState!.validateGranularly();
+  if (invalid.isEmpty) return true;
+  final first = invalid.first;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (first.mounted) {
+      Scrollable.ensureVisible(first.context, alignment: 0.15);
+    }
+  });
+  return false;
+}
+
 class FormPage extends StatelessWidget {
   const FormPage({
     super.key,
@@ -38,6 +50,7 @@ class FormPage extends StatelessWidget {
         children: [
           Expanded(
             child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

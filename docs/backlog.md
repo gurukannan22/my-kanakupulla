@@ -4,7 +4,7 @@ Android and INR are the supported platform and currency. Bank synchronization, m
 
 ## Verification before distribution
 
-- Turn [the staged settlement SQL](../supabase/patches/settlement_write_boundary.sql) into a migration with the Supabase CLI. Test it against a disposable database with the regression script before applying it anywhere else.
+- The hosted project has applied the [settlement write boundary migration](../supabase/migrations/20261208184522_settlement_write_boundary.sql). Authenticated clients can call the settlement RPC and direct inserts are disabled. The two-device check remains open.
 
 - Exercise Google sign-in, invitation expiry, partner joining and leaving, contributions, partial settlements and revocation on two separately authenticated Android devices against the migrated target project.
 - Verify the app opens offline, and sign-in or ordinary local edits do not start a personal upload. Test account switching and preservation of an existing book across upgrade. Future storage and backup behavior are not part of this release plan.

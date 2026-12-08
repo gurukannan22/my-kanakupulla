@@ -4,13 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
-import '../../common/amount_dialog.dart';
 import '../../common/account_identity.dart';
-import '../../common/book_scope.dart';
+import '../../common/amount_dialog.dart';
 import '../../common/app_services.dart';
+import '../../common/book_scope.dart';
 import '../../common/empty_state.dart';
+import '../../common/eyebrow.dart';
+import '../../common/k_badge.dart';
 import '../../common/k_card.dart';
+import '../../common/money_label.dart';
+import '../../common/notice.dart';
 import '../../common/sub_page.dart';
+import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
 import 'plan_presentation.dart';
 import 'record_planned_payment_button.dart';
@@ -18,6 +23,7 @@ import 'record_planned_payment_button.dart';
 class PlannerScreen extends ConsumerWidget {
   const PlannerScreen(this.type, {super.key});
   final PlanType type;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final device = ref.watch(deviceServicesProvider);
@@ -28,313 +34,620 @@ class PlannerScreen extends ConsumerWidget {
             (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999)),
       );
     bool closed(PlannerItem item) => item.done || app.planPastMaturity(item);
-    final upcoming = items.where((i) => !closed(i));
-    final completed = items.where(closed);
+    final upcoming = items.where((i) => !closed(i)).toList();
+    final completed = items.where(closed).toList();
     final estimates = upcoming.where((i) => i.payment.variableAmount).length;
     final total = upcoming.fold(0, (sum, i) => sum + i.amount);
+    final addLabel = type == PlanType.bill ? 'Add payment' : 'Add entry';
     void edit([PlannerItem? item]) => Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => PlanEditor(type, existing: item)),
     );
+    final today = DateUtils.dateOnly(DateTime.now());
+
+    Widget buildCard(PlannerItem item) {
+      final itemClosed = closed(item);
+      final sourceAccount = item.account.isNotEmpty
+          ? app.accounts.where((a) => a.id == item.account).firstOrNull
+          : null;
+      final destinationAccount = item.destinationAccount.isNotEmpty
+          ? app.accounts
+                .where((a) => a.id == item.destinationAccount)
+                .firstOrNull
+          : null;
+      final boundRepaymentCard = item.repaymentCardId != null
+          ? app.activeAccounts
+                .where((a) => a.id == item.repaymentCardId)
+                .firstOrNull
+          : null;
+      final badgeAccount = item.repaymentCardId != null
+          ? boundRepaymentCard
+          : destinationAccount ?? sourceAccount;
+      final tone = itemClosed
+          ? Tone(K.soft, K.muted)
+          : (item.isTransfer ? K.blue : K.notice);
+
+      final accountLine = switch (type) {
+        PlanType.card when item.repaymentCardId != null =>
+          boundRepaymentCard?.name ?? 'Credit card unavailable',
+        _ when item.isTransfer =>
+          sourceAccount != null && destinationAccount != null
+              ? (destinationAccount.name == item.title
+                    ? 'From ${sourceAccount.name}'
+                    : '${sourceAccount.name} → ${destinationAccount.name}')
+              : destinationAccount != null &&
+                    destinationAccount.name != item.title
+              ? 'To ${destinationAccount.name}'
+              : sourceAccount != null && sourceAccount.name != item.title
+              ? 'From ${sourceAccount.name}'
+              : 'Transfer',
+        _ =>
+          sourceAccount != null && sourceAccount.name != item.title
+              ? sourceAccount.name
+              : null,
+      };
+
+      final goalName = app.goalForPlan(item) == null
+          ? null
+          : app.goals
+                .where((g) => g.id == app.goalForPlan(item))
+                .firstOrNull
+                ?.title;
+
+      final metaParts = [
+        ?accountLine,
+        if (item.payment.preset != PaymentPreset.custom &&
+            item.title != item.payment.preset.label)
+          item.payment.preset.label,
+        if (item.payment.everyDays > 0)
+          'Every ${item.payment.everyDays} days'
+        else if (item.interval > 0 && item.payment.preset != PaymentPreset.fd)
+          item.interval == 1 ? 'Monthly' : 'Every ${item.interval} months',
+        if (!item.done)
+          if (item.payment.paymentsLeft case final left?) '$left left',
+        if (goalName != null) 'Goal · $goalName',
+        if (item.cycleStart != null)
+          'Cycle from ${planDateLabel(item.cycleStart!, now: today)}',
+        if (type == PlanType.investment)
+          'Gain / loss ${planAmount(item.amount - item.basis)}',
+        if (type == PlanType.loan)
+          'Principal ${planAmount(item.amount)} · Interest ${planAmount(item.basis)}',
+      ];
+
+      final String? amountText;
+      if (type == PlanType.bill) {
+        if (!app.showBalance) {
+          amountText = '₹ ••••';
+        } else if (item.payment.variableAmount) {
+          amountText = item.amount > 0
+              ? 'Est. ${planAmount(item.amount)}'
+              : 'Amount to confirm';
+        } else {
+          amountText = item.amount != 0 ? planAmount(item.amount) : null;
+        }
+      } else {
+        amountText = item.amount != 0 ? planAmount(item.amount) : null;
+      }
+
+      final due = item.date == null ? null : DateUtils.dateOnly(item.date!);
+      final isOverdue =
+          type == PlanType.bill &&
+          !itemClosed &&
+          due != null &&
+          due.isBefore(today);
+      final isDueToday =
+          type == PlanType.bill && !itemClosed && due != null && due == today;
+
+      String? dateText;
+      if (due != null) {
+        final formatted = planDateLabel(due, now: today);
+        dateText = switch (type) {
+          PlanType.bill when isOverdue => 'Overdue · $formatted',
+          PlanType.bill when isDueToday => 'Due today',
+          PlanType.bill || PlanType.card => 'Due $formatted',
+          _ => formatted,
+        };
+      }
+
+      final canRemind =
+          !itemClosed &&
+          due != null &&
+          [
+            PlanType.bill,
+            PlanType.card,
+            PlanType.loan,
+            PlanType.warranty,
+          ].contains(type);
+      final canApplyValuation =
+          type == PlanType.investment && item.account.isNotEmpty;
+      final canRepay =
+          (type == PlanType.loan || type == PlanType.card) && !item.done;
+      final canRecordPlan =
+          (type == PlanType.bill && !itemClosed) || type == PlanType.template;
+      final hasButtons =
+          canRemind || canApplyValuation || canRepay || canRecordPlan;
+
+      return KCard(
+        padding: EdgeInsets.zero,
+        borderColor: isOverdue ? K.destructive.withValues(alpha: .45) : K.border,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () => edit(item),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (badgeAccount != null)
+                      AccountBadge(badgeAccount, size: 40, radius: 10)
+                    else
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: tone.bg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          item.isTransfer
+                              ? Icons.swap_horiz_rounded
+                              : planIcons[type]!,
+                          size: 20,
+                          color: tone.fg,
+                        ),
+                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _ResponsiveHeaderPair(
+                        primary: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: K.title.copyWith(
+                                color: itemClosed ? K.muted : K.text,
+                              ),
+                            ),
+                            if (metaParts.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                metaParts.join(' · '),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: K.small,
+                              ),
+                            ],
+                            if (item.note.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                item.note,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: K.small.copyWith(color: K.faint),
+                              ),
+                            ],
+                          ],
+                        ),
+                        secondaryBuilder: (stacked) => Column(
+                          crossAxisAlignment: stacked
+                              ? CrossAxisAlignment.start
+                              : CrossAxisAlignment.end,
+                          children: [
+                            if (amountText != null)
+                              MoneyLabel(
+                                amountText,
+                                style: K.amount.copyWith(
+                                  color: !app.showBalance || itemClosed
+                                      ? K.muted
+                                      : (item.isTransfer
+                                            ? K.transfer
+                                            : K.text),
+                                ),
+                              ),
+                            if (item.done) ...[
+                              if (amountText != null) const SizedBox(height: 4),
+                              KBadge('Completed', tone: K.badgeGreen),
+                            ] else if (app.planPastMaturity(item)) ...[
+                              if (amountText != null) const SizedBox(height: 4),
+                              KBadge('Deposit term ended', tone: K.badgeAmber),
+                            ] else if (dateText != null) ...[
+                              if (amountText != null) const SizedBox(height: 2),
+                              Text(
+                                dateText,
+                                textAlign: stacked
+                                    ? TextAlign.start
+                                    : TextAlign.end,
+                                style: K.small.copyWith(
+                                  color: isOverdue
+                                      ? K.destructive
+                                      : isDueToday
+                                      ? K.badgeAmber.fg
+                                      : K.muted,
+                                  fontWeight: isOverdue || isDueToday
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, top: 2),
+                      child: Icon(
+                        Icons.chevron_right_rounded,
+                        color: K.muted,
+                        size: 20,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (type == PlanType.shopping) ...[
+              const Divider(height: 1),
+              CheckboxListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: const Text('Purchased'),
+                value: item.done,
+                onChanged: (_) => app.saveItem(item.advance()),
+              ),
+            ],
+            if (hasButtons) ...[
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    alignment: canRemind && canRecordPlan
+                        ? WrapAlignment.spaceBetween
+                        : WrapAlignment.start,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (canRemind)
+                        TextButton.icon(
+                          icon: const Icon(
+                            Icons.notifications_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Remind on due date'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: K.muted,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                          ),
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            try {
+                              final ok =
+                                  (await device?.scheduleReminder(item)) ??
+                                  false;
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    ok
+                                        ? 'Reminder set for around 9 am.'
+                                        : 'Choose a future date and allow notifications.',
+                                  ),
+                                ),
+                              );
+                            } catch (_) {
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Could not schedule this reminder.',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      if (canApplyValuation)
+                        TextButton(
+                          onPressed: () {
+                            final ok = app.applyValuation(item);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ok
+                                      ? 'Investment account updated'
+                                      : 'No valuation adjustment needed',
+                                ),
+                              ),
+                            );
+                          },
+                          child: const Text('Apply valuation to account'),
+                        ),
+                      if (canRepay)
+                        TextButton(
+                          onPressed: () => _recordRepayment(context, app, item),
+                          child: const Text('Record repayment'),
+                        ),
+                      if (canRecordPlan)
+                        RecordPlannedPaymentButton(item: item),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     return SubPage(
       eyebrow: app.together ? 'Together' : null,
       title: planLabels[type]!,
+      actions: [
+        IconButton(
+          tooltip: addLabel,
+          onPressed: () => edit(),
+          icon: const Icon(Icons.add_rounded),
+        ),
+      ],
       children: [
-        if (type == PlanType.bill)
-          Text(
-            app.showBalance
-                ? '${estimates == 0 ? 'Next payments' : 'Known and estimated amounts'} · ${planAmount(total)}'
-                : 'Next payments',
-          ),
         if (items.isEmpty)
           EmptyState(
             title: 'No entries yet',
             message:
                 'Add your first item in ${planLabels[type]!.toLowerCase()} to track it here.',
             icon: Icons.event_note_outlined,
-            actionLabel: type == PlanType.bill ? 'Add payment' : 'Add entry',
+            actionLabel: addLabel,
             onAction: () => edit(),
-          ),
-        if (type == PlanType.bill && estimates > 0)
-          Text(
-            '$estimates payment${estimates == 1 ? '' : 's'} to confirm the amount for',
-          ),
-        for (final item
-            in type == PlanType.bill ? [...upcoming, ...completed] : items)
-          KCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                ListTile(
-                  onTap: () => edit(item),
-                  title: Text(item.title),
-                  subtitle: AccountCaption(
-                    accounts: app.activeAccounts.where(
-                      (a) => a.id == item.repaymentCardId,
+          )
+        else ...[
+          if (type == PlanType.bill) ...[
+            KCard(
+              borderColor: K.border,
+              padding: const EdgeInsets.all(14),
+              child: _ResponsiveHeaderPair(
+                primary: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      estimates == 0
+                          ? 'Next payments'
+                          : 'Known and estimated amounts',
+                      style: K.bodyStrong,
                     ),
-                    caption: Text(
-                      [
-                        if (item.repaymentCardId case final cardId?)
-                          app.activeAccounts
-                                  .where((a) => a.id == cardId)
-                                  .firstOrNull
-                                  ?.name ??
-                              'Credit card unavailable',
-                        if (item.cycleStart != null)
-                          'Cycle from ${calendarDate(item.cycleStart!)}',
-                        if (item.date != null)
-                          '${type == PlanType.card ? 'Due ' : ''}${calendarDate(item.date!)}',
-                        if (item.isTransfer) 'Transfer',
-                        if (item.payment.preset != PaymentPreset.custom &&
-                            item.title != item.payment.preset.label)
-                          item.payment.preset.label,
-                        if (item.payment.everyDays > 0)
-                          'Every ${item.payment.everyDays} days',
-                        if (!item.done)
-                          if (item.payment.paymentsLeft case final left?)
-                            '$left left',
-                        if (app.goalForPlan(item) case final goalId?)
-                          if (app.goals.where((g) => g.id == goalId).firstOrNull
-                              case final goal?)
-                            'Goal · ${goal.title}',
-                        if (type == PlanType.bill &&
-                            item.payment.variableAmount)
-                          app.showBalance && item.amount > 0
-                              ? 'Est. ${planAmount(item.amount)}'
-                              : 'Amount to confirm'
-                        else if (item.amount != 0 &&
-                            (type != PlanType.bill || app.showBalance))
-                          planAmount(item.amount),
-                        if (type == PlanType.investment)
-                          'Gain / loss ${planAmount(item.amount - item.basis)}',
-                        if (type == PlanType.loan)
-                          'Principal ${planAmount(item.amount)} · Interest ${planAmount(item.basis)}',
-                        if (item.note.isNotEmpty) item.note,
-                        if (item.done) 'Completed',
-                        if (!item.done && app.planPastMaturity(item))
-                          'Deposit term ended',
-                      ].join(' · '),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 2),
+                    Text(
+                      upcoming.isEmpty
+                          ? 'All scheduled payments completed'
+                          : '${upcoming.length} upcoming',
+                      style: K.small,
                     ),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
+                  ],
                 ),
-                if (!item.done &&
-                    !app.planPastMaturity(item) &&
-                    item.date != null &&
-                    [
-                      PlanType.bill,
-                      PlanType.card,
-                      PlanType.loan,
-                      PlanType.warranty,
-                    ].contains(type))
-                  TextButton.icon(
-                    icon: const Icon(Icons.notifications_outlined),
-                    label: const Text('Remind on due date'),
-                    onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      try {
-                        final ok =
-                            (await device?.scheduleReminder(item)) ?? false;
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              ok ? 'Reminder set for around 9 am.' : 'Choose a future date and allow notifications.',
-                            ),
-                          ),
-                        );
-                      } catch (_) {
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text('Could not schedule this reminder.'),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                if (type == PlanType.investment && item.account.isNotEmpty)
-                  TextButton(
-                    onPressed: () {
-                      final ok = app.applyValuation(item);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            ok
-                                ? 'Investment account updated'
-                                : 'No valuation adjustment needed',
-                          ),
-                        ),
-                      );
-                    },
-                    child: const Text('Apply valuation to account'),
-                  ),
-                if ((type == PlanType.loan || type == PlanType.card) &&
-                    !item.done)
-                  TextButton(
-                    onPressed: () async {
-                      final card = type == PlanType.card;
-                      final liabilities = app.repaymentDestinations(type);
-                      final cardId = item.repaymentCardId;
-                      final boundCard = liabilities
-                          .where((a) => a.id == cardId)
-                          .firstOrNull;
-                      if (cardId != null && boundCard == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Restore the original credit card in Accounts before recording another repayment.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      final assets = app.activeAccounts
-                          .where((a) => a.kind == AccountKind.asset)
-                          .toList();
-                      if (liabilities.isEmpty || assets.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              card
-                                  ? 'Add a credit card and a payment account in Accounts first.'
-                                  : 'Add a liability and payment account in Accounts first.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      String? from = !card || assets.length == 1
-                          ? assets.first.id
-                          : null;
-                      // Legacy statements remain unbound until the first
-                      // confirmed repayment. Never guess from list order.
-                      String? to = card ? boundCard?.id : liabilities.first.id;
-                      final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => StatefulBuilder(
-                          builder: (_, update) => AlertDialog(
-                            scrollable: true,
-                            title: const Text('Record repayment'),
-                            content: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (card) ...[
-                                  const Text(
-                                    'This creates a new transfer. If the payment is already in Activity, don’t record it again.',
-                                  ),
-                                  const SizedBox(height: 12),
-                                ],
-                                DropdownButtonFormField<String>(
-                                  isExpanded: true,
-                                  initialValue: from,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Pay from',
-                                  ),
-                                  items: [
-                                    for (final a in assets)
-                                      DropdownMenuItem(
-                                        value: a.id,
-                                        child: AccountLabel(a, maxLines: 2),
-                                      ),
-                                  ],
-                                  onChanged: (v) => update(() => from = v),
-                                ),
-                                const SizedBox(height: 12),
-                                if (boundCard != null)
-                                  AccountLabel(
-                                    boundCard,
-                                    label: 'Credit card: ${boundCard.name}',
-                                  )
-                                else
-                                  DropdownButtonFormField<String>(
-                                    isExpanded: true,
-                                    initialValue: to,
-                                    decoration: InputDecoration(
-                                      labelText: card
-                                          ? 'Credit card'
-                                          : 'Credit to',
-                                    ),
-                                    items: [
-                                      for (final a in liabilities)
-                                        DropdownMenuItem(
-                                          value: a.id,
-                                          child: AccountLabel(a, maxLines: 2),
-                                        ),
-                                    ],
-                                    onChanged: (v) => update(() => to = v),
-                                  ),
-                              ],
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx),
-                                child: const Text('Cancel'),
-                              ),
-                              FilledButton(
-                                onPressed: from == null || to == null
-                                    ? null
-                                    : () => Navigator.pop(ctx, true),
-                                child: const Text('Continue'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                      final source = from, destination = to;
-                      if (ok != true ||
-                          !context.mounted ||
-                          source == null ||
-                          destination == null) {
-                        return;
-                      }
-                      final p = await amountDialog(
-                        context,
-                        'Payment amount',
-                        maximum:
-                            item.amount +
-                            (type == PlanType.loan ? item.basis : 0),
-                      );
-                      if (p != null && context.mounted) {
-                        final recorded = app.repay(
-                          item,
-                          p,
-                          source,
-                          destination,
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              recorded ? 'Repayment recorded' : 'No repayment was recorded. Check the statement and payment accounts.',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-                    child: const Text('Record repayment'),
-                  ),
-                if (type == PlanType.shopping)
-                  CheckboxListTile(
-                    title: const Text('Purchased'),
-                    value: item.done,
-                    onChanged: (_) => app.saveItem(item.advance()),
-                  ),
-                if ((type == PlanType.bill &&
-                        !item.done &&
-                        !app.planPastMaturity(item)) ||
-                    type == PlanType.template)
-                  RecordPlannedPaymentButton(item: item),
-              ],
+                secondaryBuilder: (stacked) => upcoming.isEmpty
+                    ? const SizedBox.shrink()
+                    : MoneyLabel(
+                        app.showBalance ? planAmount(total) : '₹ ••••',
+                        style: K.h2,
+                      ),
+              ),
             ),
-          ),
-        if (items.isNotEmpty)
+            if (estimates > 0) ...[
+              const SizedBox(height: 10),
+              Notice(
+                '$estimates payment${estimates == 1 ? '' : 's'} to confirm the amount for',
+                tone: K.noticeWarn,
+                icon: Icons.edit_note_rounded,
+              ),
+            ],
+            const SizedBox(height: 18),
+            if (upcoming.isNotEmpty) ...[
+              if (completed.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.only(left: 4, bottom: 10),
+                  child: Eyebrow('Upcoming'),
+                ),
+              ],
+              for (var i = 0; i < upcoming.length; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                buildCard(upcoming[i]),
+              ],
+            ],
+            if (completed.isNotEmpty) ...[
+              if (upcoming.isNotEmpty) const SizedBox(height: 20),
+              const Padding(
+                padding: EdgeInsets.only(left: 4, bottom: 10),
+                child: Eyebrow('Completed'),
+              ),
+              for (var i = 0; i < completed.length; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                buildCard(completed[i]),
+              ],
+            ],
+          ] else
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(height: 12),
+              buildCard(items[i]),
+            ],
+          const SizedBox(height: 20),
           FilledButton.icon(
             onPressed: () => edit(),
             icon: const Icon(Icons.add),
-            label: Text(type == PlanType.bill ? 'Add payment' : 'Add entry'),
+            label: Text(addLabel),
           ),
+        ],
       ],
     );
   }
+
+  Future<void> _recordRepayment(
+    BuildContext context,
+    dynamic app,
+    PlannerItem item,
+  ) async {
+    final card = type == PlanType.card;
+    final List<LedgerAccount> liabilities = app.repaymentDestinations(type);
+    final cardId = item.repaymentCardId;
+    final boundCard = liabilities.where((a) => a.id == cardId).firstOrNull;
+    if (cardId != null && boundCard == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Restore the original credit card in Accounts before recording another repayment.',
+          ),
+        ),
+      );
+      return;
+    }
+    final List<LedgerAccount> assets = app.activeAccounts
+        .where((a) => a.kind == AccountKind.asset)
+        .toList();
+    if (liabilities.isEmpty || assets.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            card
+                ? 'Add a credit card and a payment account in Accounts first.'
+                : 'Add a liability and payment account in Accounts first.',
+          ),
+        ),
+      );
+      return;
+    }
+    String? from = !card || assets.length == 1 ? assets.first.id : null;
+    // Legacy statements remain unbound until the first confirmed repayment.
+    // Never guess from list order.
+    String? to = card ? boundCard?.id : liabilities.first.id;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (_, update) => AlertDialog(
+          scrollable: true,
+          title: const Text('Record repayment'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (card) ...[
+                const Text(
+                  'This creates a new transfer. If the payment is already in Activity, don’t record it again.',
+                ),
+                const SizedBox(height: 12),
+              ],
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: from,
+                decoration: const InputDecoration(labelText: 'Pay from'),
+                items: [
+                  for (final a in assets)
+                    DropdownMenuItem(
+                      value: a.id,
+                      child: AccountLabel(a, maxLines: 2),
+                    ),
+                ],
+                onChanged: (v) => update(() => from = v),
+              ),
+              const SizedBox(height: 12),
+              if (boundCard != null)
+                AccountLabel(boundCard, label: 'Credit card: ${boundCard.name}')
+              else
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: to,
+                  decoration: InputDecoration(
+                    labelText: card ? 'Credit card' : 'Credit to',
+                  ),
+                  items: [
+                    for (final a in liabilities)
+                      DropdownMenuItem(
+                        value: a.id,
+                        child: AccountLabel(a, maxLines: 2),
+                      ),
+                  ],
+                  onChanged: (v) => update(() => to = v),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: from == null || to == null
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final source = from, destination = to;
+    if (ok != true || !context.mounted || source == null || destination == null) {
+      return;
+    }
+    final p = await amountDialog(
+      context,
+      'Payment amount',
+      maximum: item.amount + (type == PlanType.loan ? item.basis : 0),
+    );
+    if (p != null && context.mounted) {
+      final recorded = app.repay(item, p, source, destination);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            recorded
+                ? 'Repayment recorded'
+                : 'No repayment was recorded. Check the statement and payment accounts.',
+          ),
+        ),
+      );
+    }
+  }
+}
+
+class _ResponsiveHeaderPair extends StatelessWidget {
+  const _ResponsiveHeaderPair({
+    required this.primary,
+    required this.secondaryBuilder,
+  });
+
+  final Widget primary;
+  final Widget Function(bool stacked) secondaryBuilder;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final stack =
+          constraints.maxWidth < 220 ||
+          MediaQuery.textScalerOf(context).scale(14) > 19;
+      if (stack) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            primary,
+            const SizedBox(height: 6),
+            secondaryBuilder(true),
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: primary),
+          const SizedBox(width: 10),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * .44),
+            child: secondaryBuilder(false),
+          ),
+        ],
+      );
+    },
+  );
 }

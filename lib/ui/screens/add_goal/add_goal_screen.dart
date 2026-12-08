@@ -63,7 +63,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
   }
 
   void _save() {
-    if (!_form.currentState!.validate()) return;
+    if (!validateVisibleFields(_form)) return;
     final app = ref.read(bookControllerProvider);
     final together = app.linked && (_together ?? app.together);
     final name = _name.text.trim();

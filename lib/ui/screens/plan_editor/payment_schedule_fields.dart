@@ -41,6 +41,7 @@ class PaymentScheduleFields extends StatelessWidget {
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
       children: [
         if (once)
           const ListTile(
@@ -91,7 +92,6 @@ class PaymentScheduleFields extends StatelessWidget {
                   : null;
             },
           ),
-          const SizedBox(height: 12),
           CalendarDateField(
             label: 'End date (optional)',
             value: ends,

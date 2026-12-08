@@ -31,6 +31,7 @@ class _WalletMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
+    final repository = ref.watch(togetherRepositoryProvider);
     final nav = Navigator.of(context);
     void page(Widget screen) {
       nav.pop();
@@ -183,11 +184,18 @@ class _WalletMenu extends ConsumerWidget {
               Icons.verified_user_outlined,
               () => page(const PlannerScreen(PlanType.warranty)),
             ),
-            row(
-              'Group sharing',
-              Icons.group_outlined,
-              () => page(const CoupleModeScreen()),
-            ),
+            if (repository != null)
+              row(
+                'Together',
+                Icons.group_outlined,
+                () => page(OnlineCoupleScreen(repository: repository)),
+              )
+            else if (!app.local)
+              row(
+                'Group sharing',
+                Icons.group_outlined,
+                () => page(const CoupleModeScreen()),
+              ),
             tab('Others', Icons.more_horiz_rounded, 3),
             const SizedBox(height: 8),
             const Divider(height: 1),

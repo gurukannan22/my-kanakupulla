@@ -71,7 +71,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
   late final _bank = BankDetailsDraft(account.bankDetails);
 
   void _save() {
-    if (!_form.currentState!.validate()) return;
+    if (!validateVisibleFields(_form)) return;
     ref
         .read(bookControllerProvider)
         .editAccount(
