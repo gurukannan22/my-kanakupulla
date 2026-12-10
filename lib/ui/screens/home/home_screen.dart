@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/budget.dart';
@@ -10,8 +11,10 @@ import '../../common/adaptive_pair.dart';
 import '../../common/app_services.dart';
 import '../../common/bank_logo.dart';
 import '../../common/book_scope.dart';
+import '../../common/control_animation.dart';
 import '../../common/demo_footer.dart';
 import '../../common/eyebrow.dart';
+import '../../common/glass_press.dart';
 import '../../common/goal_card.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
@@ -20,6 +23,7 @@ import '../../common/ledger_icons.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
 import '../../common/money_label.dart';
+import '../../common/push_page.dart';
 import '../../common/sub_page.dart';
 import '../../common/tx_row.dart';
 import '../../common/workspace_switch.dart';
@@ -81,8 +85,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     super.dispose();
   }
 
-  void _push(Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  void _push(Widget page) => pushPage(context, page);
 
   @override
   Widget build(BuildContext context) {
@@ -110,6 +113,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
           child: TabBar(
             controller: _tabs,
+            onTap: (_) => HapticFeedback.selectionClick(),
             tabs: const [
               Tab(text: 'Accounts'),
               Tab(text: 'Budgets & Goals'),
@@ -125,12 +129,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 await sync.sync();
               }
             },
-            child: ListView(
-              key: PageStorageKey(_planning),
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(K.pad, 14, K.pad, 96),
-              children: [
-                const WorkspaceSwitch(),
+            child: SnappySwitcher(
+              slideOffset: Offset(_planning ? .035 : -.035, 0),
+              child: ListView(
+                key: ValueKey(_planning),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(K.pad, 14, K.pad, 96),
+                children: [
+                  const WorkspaceSwitch(),
                 if (_planning) ...[
                   _DashCard(
                     title: 'Budgets',
@@ -208,16 +214,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             Text('My accounts', style: K.h2),
                             if (everydayAccounts.isNotEmpty) ...[
                               const SizedBox(height: 2),
-                              MoneyLabel(
-                                app.showBalance
-                                    ? 'Total ${money(everydayBalance)} · ${everydayAccounts.length} active'
-                                    : 'Total ₹ •••• · ${everydayAccounts.length} active',
-                                style: K.small.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: K.muted,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                              SnappySwitcher(
+                                child: MoneyLabel(
+                                  app.showBalance
+                                      ? 'Total ${money(everydayBalance)} · ${everydayAccounts.length} active'
+                                      : 'Total ₹ •••• · ${everydayAccounts.length} active',
+                                  key: ValueKey((app.showBalance, everydayBalance, everydayAccounts.length)),
+                                  style: K.small.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: K.muted,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
@@ -388,6 +397,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ],
             ),
           ),
+          ),
         ),
       ],
     );
@@ -400,20 +410,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     VoidCallback? onTap,
   }) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 40),
-        tapTargetSize: MaterialTapTargetSize.padded,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        backgroundColor: K.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        foregroundColor: K.text,
-        side: BorderSide(color: K.border),
-        textStyle: K.bodyStrong.copyWith(fontSize: 13),
+    child: GlassPress(
+      haptic: true,
+      onTap: onTap ?? () => _push(page!),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: K.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: K.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: K.button),
+            const SizedBox(width: 7),
+            Text(label, style: K.bodyStrong.copyWith(fontSize: 13)),
+          ],
+        ),
       ),
-      icon: Icon(icon, size: 16, color: K.button),
-      label: Text(label),
-      onPressed: onTap ?? () => _push(page!),
     ),
   );
 
@@ -422,6 +438,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : kSheetAnimationStyle,
     builder: (context) => Consumer(
       builder: (context, ref, _) {
         final app = ref.watch(bookStateProvider).controller;

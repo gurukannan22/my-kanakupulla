@@ -54,7 +54,7 @@ flowchart TD
     manual --> ledger["You: personal ledger"]
     review --> ledger
     auto -.-> ledger
-    ledger -->|Month-end| upload["More → Statement review<br/>Choose the account and upload its statement"]
+    ledger -->|Month-end| upload["More → Import bank statement<br/>Choose the account and upload its statement"]
     upload --> preview["Preview parsed rows and compare each with the ledger"]
     preview -.-> faster["Planned: confirm reliable matches automatically"]
     preview --> duplicate{"Row already imported?"}
@@ -107,7 +107,7 @@ details** to enter the account number, IFSC or other identifiers.
 
 ### Plan bills, purchases and savings
 
-Open **More → Planned payments → Add payment** and choose a preset. The same
+Open **Plan → Planned payments → Add payment** and choose a preset. The same
 list shows rent, subscriptions, purchases and savings transfers as they come due.
 
 - **SIP, RD, FD and digital gold** send a planned transfer to an account you
@@ -145,7 +145,7 @@ due date and can be set again after a repeating payment advances.
    schedules appear in **Planned payments** and on Account Detail. You can
    also start or edit a schedule from Account Detail, then link a goal from
    the plan editor. Confirm each transfer or match it in Activity.
-4. Open **Goals → Reached** after the target is met to see the date reached,
+4. Open **Plan → Goals → Reached** after the target is met to see the date reached,
    contribution history, and funding accounts. An already-recorded purchase
    can also be linked from the goal.
 5. Open **Accounts → Matured** to see the deposit and its payout status. On
@@ -252,7 +252,7 @@ Date,Description,Amount
 ```
 
 Example with invented data: an SMS claims ₹640 and the statement posts ₹620.
-In **More → Statement review**, choose the matching account before opening
+In **More → Import bank statement**, choose the matching account before opening
 the file. Changing accounts clears the preview. Select **Correct existing expense**, compare the two values, and confirm. The ledger
 keeps one ₹620 expense. Importing the same row again does not create a
 duplicate. Use the statement's actual dates; credit card cycles do not always

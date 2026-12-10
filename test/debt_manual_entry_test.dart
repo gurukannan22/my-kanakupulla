@@ -33,18 +33,16 @@ void main() {
       FinanceApp(controller: app, services: const PlatformDeviceServices()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Open menu'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
     await tester.pumpAndSettle();
-    final drawer = find.byType(Drawer);
-    final debts = find.descendant(of: drawer, matching: find.text('Debts'));
+    final debts = find.text('Debts');
     await tester.scrollUntilVisible(
       debts,
       150,
-      scrollable: find.descendant(
-        of: drawer,
-        matching: find.byType(Scrollable),
-      ),
+      scrollable: find.byType(Scrollable).last,
     );
+    await Scrollable.ensureVisible(tester.element(debts), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(debts);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add a debt'));

@@ -7,7 +7,10 @@ import '../screens/goal_detail/goal_detail_screen.dart';
 import '../theme.dart';
 import 'adaptive_pair.dart';
 import 'book_scope.dart';
+import 'control_animation.dart';
+import 'glass_press.dart';
 import 'ledger_icons.dart';
+import 'push_page.dart';
 
 /// Goal tile in the Figma style: tinted card, symbol, badge, progress.
 /// Bright circle colours for goal icons, as in the reference goal list.
@@ -29,6 +32,7 @@ class GoalCard extends ConsumerWidget {
     final showBalance = ref.watch(
       bookStateProvider.select((book) => book.controller.showBalance),
     );
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final tone = [K.sage, K.blue, K.lilac][toneIndex % 3];
     final circle = goalCircleColors[toneIndex % goalCircleColors.length];
     final date = goal.completed ? goal.reachedDate : goal.targetDate;
@@ -37,23 +41,23 @@ class GoalCard extends ConsumerWidget {
         '${d.month.toString().padLeft(2, '0')}/'
         '${(d.year % 100).toString().padLeft(2, '0')}';
     final green = K.pick(const Color(0xff5cc98a), const Color(0xff1e8a47));
-    return Material(
-      color: K.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: K.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => GoalDetailScreen(
-              id: goal.id,
-              workspace: goal.workspaceId,
-              tone: tone,
-            ),
-          ),
+    return GlassPress(
+      haptic: true,
+      onTap: () => pushPage(
+        context,
+        GoalDetailScreen(
+          id: goal.id,
+          workspace: goal.workspaceId,
+          tone: tone,
         ),
+      ),
+      child: Material(
+        color: K.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: K.border),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
           child: Column(
@@ -114,7 +118,9 @@ class GoalCard extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(4),
                     ),
                     alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
+                    child: AnimatedFractionallySizedBox(
+                      duration: reduced ? Duration.zero : kMeterDuration,
+                      curve: kSnapCurve,
                       widthFactor: goal.progress.clamp(0.0, 1.0),
                       heightFactor: 1,
                       child: DecoratedBox(

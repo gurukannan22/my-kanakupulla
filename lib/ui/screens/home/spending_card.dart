@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../domain/ledger.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/book_scope.dart';
+import '../../common/control_animation.dart';
 import '../../common/empty_state.dart';
 import '../../common/eyebrow.dart';
 import '../../common/k_card.dart';
@@ -21,6 +22,7 @@ class SpendingCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final transactions = app.transactions;
     final shares = expenseShares(transactions);
     final categories = expenseCategories(transactions);
@@ -75,6 +77,7 @@ class SpendingCard extends ConsumerWidget {
       Color(0xff82934f),
     ];
     final colors = palette.take(topEntries.length).toList();
+    final fractions = [for (final entry in topEntries) entry.value / sliceTotal];
 
     final legend = Column(
       children: [
@@ -116,12 +119,20 @@ class SpendingCard extends ConsumerWidget {
       child: RepaintBoundary(
         child: SizedBox.square(
           dimension: 104,
-          child: CustomPaint(
-            painter: _DonutPainter([
-              for (final entry in topEntries) entry.value / sliceTotal,
-            ], colors),
-            child: const SizedBox.expand(),
-          ),
+          child: reduced
+              ? CustomPaint(
+                  painter: _DonutPainter(fractions, colors, 1),
+                  child: const SizedBox.expand(),
+                )
+              : TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 340),
+                  curve: kSnapCurve,
+                  builder: (_, progress, _) => CustomPaint(
+                    painter: _DonutPainter(fractions, colors, progress),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
         ),
       ),
     );
@@ -134,9 +145,12 @@ class SpendingCard extends ConsumerWidget {
             children: [
               const Eyebrow('Net spending'),
               const SizedBox(height: 4),
-              MoneyLabel(
-                app.showBalance ? money(net, showPaise: true) : '₹ ••••',
-                style: K.h2,
+              SnappySwitcher(
+                child: MoneyLabel(
+                  app.showBalance ? money(net, showPaise: true) : '₹ ••••',
+                  key: ValueKey((app.showBalance, net)),
+                  style: K.h2,
+                ),
               ),
             ],
           ),
@@ -205,9 +219,10 @@ class SpendingCard extends ConsumerWidget {
 }
 
 class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.fractions, this.colors);
+  _DonutPainter(this.fractions, this.colors, this.progress);
   final List<double> fractions;
   final List<Color> colors;
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -220,23 +235,29 @@ class _DonutPainter extends CustomPainter {
     );
     var start = -math.pi / 2;
     const gap = .04;
+    final scale = progress.clamp(0.0, 1.0);
     for (var i = 0; i < fractions.length; i++) {
-      final sweep = fractions[i] * 2 * math.pi;
-      canvas.drawArc(
-        rect,
-        start + gap / 2,
-        math.max(0, sweep - gap),
-        false,
-        Paint()
-          ..color = colors[i]
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke,
-      );
+      final sweep = fractions[i] * 2 * math.pi * scale;
+      final drawSweep = math.max(0.0, sweep - gap);
+      if (drawSweep > 0) {
+        canvas.drawArc(
+          rect,
+          start + gap / 2,
+          drawSweep,
+          false,
+          Paint()
+            ..color = colors[i]
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = stroke
+            ..strokeCap = StrokeCap.butt,
+        );
+      }
       start += sweep;
     }
   }
 
   @override
   bool shouldRepaint(_DonutPainter old) =>
+      old.progress != progress ||
       old.fractions.toString() != fractions.toString();
 }

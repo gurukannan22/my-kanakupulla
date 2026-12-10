@@ -338,6 +338,28 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets('partner invitation stays usable with large text and a keyboard', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final repo = _FakeTogetherRepository();
+    await _mountTab(tester, repo: repo);
+    await _scrollTo(tester, find.text('Join partner'));
+    await tester.tap(find.text('Join partner'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '01O');
+    await tester.ensureVisible(find.text('Join'));
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('6-character code'), findsOneWidget);
+    expect(repo.lastJoinedCode, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('TogetherTab renders clear states when unavailable or signed out', (
     tester,
   ) async {

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'control_animation.dart';
 
 /// One row of 32px pill choices inside 44px touch targets; scrolls sideways.
 class PillChoices extends StatelessWidget {
@@ -15,42 +17,51 @@ class PillChoices extends StatelessWidget {
   final ValueChanged<String> onSelected;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        for (final o in options)
-          Semantics(
-            button: true,
-            selected: o == selected,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(99),
-              onTap: () => onSelected(o),
-              child: SizedBox(
-                height: 44,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Center(
-                    child: Container(
-                      height: 32,
-                      padding: const EdgeInsets.symmetric(horizontal: 13),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: o == selected
-                            ? K.pick(const Color(0xff27344d), K.navy)
-                            : K.surface,
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(
-                          color: o == selected ? K.button : K.border,
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final o in options)
+            Semantics(
+              button: true,
+              selected: o == selected,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(99),
+                onTap: () {
+                  if (o == selected) return;
+                  HapticFeedback.selectionClick();
+                  onSelected(o);
+                },
+                child: SizedBox(
+                  height: 44,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: reduced ? Duration.zero : kSnapDuration,
+                        curve: kSnapCurve,
+                        height: 32,
+                        padding: const EdgeInsets.symmetric(horizontal: 13),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: o == selected
+                              ? K.pick(const Color(0xff27344d), K.navy)
+                              : K.surface,
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                            color: o == selected ? K.button : K.border,
+                          ),
                         ),
-                      ),
-                      child: Text(
-                        o,
-                        style: K.small.copyWith(
-                          fontWeight: o == selected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: o == selected ? K.text : K.muted,
+                        child: Text(
+                          o,
+                          style: K.small.copyWith(
+                            fontWeight: o == selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: o == selected ? K.text : K.muted,
+                          ),
                         ),
                       ),
                     ),
@@ -58,8 +69,8 @@ class PillChoices extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

@@ -11,6 +11,7 @@ import '../../../domain/shared_finances.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/book_scope.dart';
+import '../../common/control_animation.dart';
 import '../../common/eyebrow.dart';
 import '../../common/full_date.dart';
 import '../../common/icon_square.dart';
@@ -921,39 +922,46 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     final space = current?.workspaceId;
     return Column(
       children: [
-        if (busy) const LinearProgressIndicator(minHeight: 3),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: K.badgeRed.bg,
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Notice(
-                      error!,
-                      tone: K.badgeRed,
-                      icon: Icons.error_outline_rounded,
+        SnappySize(
+          child: busy
+              ? const LinearProgressIndicator(minHeight: 3)
+              : const SizedBox.shrink(),
+        ),
+        SnappySize(
+          child: error != null
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: K.badgeRed.bg,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Notice(
+                            error!,
+                            tone: K.badgeRed,
+                            icon: Icons.error_outline_rounded,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Dismiss',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => setState(() => error = null),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: K.badgeRed.fg,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Dismiss',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() => error = null),
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: K.badgeRed.fg,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+                )
+              : const SizedBox.shrink(),
+        ),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () => run(() async {}),
@@ -961,27 +969,35 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 92),
               children: [
-                if (current == null)
-                  KCard(
-                    borderColor: K.border,
-                    padding: const EdgeInsets.all(20),
-                    child: Row(
-                      children: [
-                        IconSquare(Icons.sync_rounded, tone: K.blue),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            'Loading your shared space…',
-                            style: K.body,
+                SnappySwitcher(
+                  child: current == null
+                      ? KCard(
+                          key: const ValueKey('together-loading'),
+                          borderColor: K.border,
+                          padding: const EdgeInsets.all(20),
+                          child: Row(
+                            children: [
+                              IconSquare(Icons.sync_rounded, tone: K.blue),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  'Loading your shared space…',
+                                  style: K.body,
+                                ),
+                              ),
+                            ],
                           ),
+                        )
+                      : space == null
+                      ? KeyedSubtree(
+                          key: ValueKey('together-solo-${current.inviteCode != null}'),
+                          child: _buildSolo(current),
+                        )
+                      : KeyedSubtree(
+                          key: ValueKey('together-linked-$space'),
+                          child: _buildLinked(current, space),
                         ),
-                      ],
-                    ),
-                  )
-                else if (space == null)
-                  _buildSolo(current)
-                else
-                  _buildLinked(current, space),
+                ),
               ],
             ),
           ),

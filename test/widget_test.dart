@@ -4,7 +4,6 @@ import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/domain/planner.dart';
-import 'package:finance_app/ui/common/tx_row.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:finance_app/ui/common/chip_row.dart';
 import 'package:finance_app/ui/common/segmented.dart';
@@ -24,12 +23,14 @@ Future<void> _start(WidgetTester tester) async {
 }
 
 Future<void> _tab(WidgetTester tester, String label) async {
-  await tester.tap(find.byTooltip('Open menu'));
+  final tab = switch (label) {
+    'Goals' => 'Plan',
+    'Accounts' => 'More',
+    _ => label,
+  };
+  await tester.tap(find.widgetWithText(NavigationDestination, tab));
   await tester.pumpAndSettle();
-  await tester.tap(
-    find.descendant(of: find.byType(Drawer), matching: find.text(label)),
-  );
-  await tester.pumpAndSettle();
+  if (tab != label) await _tapText(tester, label);
 }
 
 Future<void> _tapText(WidgetTester tester, String text) async {
@@ -256,63 +257,15 @@ void main() {
     expect(find.text('No matching transactions'), findsOneWidget);
   });
 
-  testWidgets('pairing opens Together; either person can leave', (
+  testWidgets('Together without a repository offers no simulated pairing', (
     tester,
   ) async {
-    final privateGroceries = find.byWidgetPredicate(
-      (widget) => widget is TxRow && widget.t.title == 'Groceries',
-    );
     await _start(tester);
-    await _tab(tester, 'Group sharing');
-    await _tapText(tester, 'Generate a code');
-    expect(find.text('Share this code.'), findsOneWidget);
-    await _tapText(tester, 'Simulate partner joining (demo)');
-    expect(find.text('Linked with Partner.'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
-    await _tab(tester, 'Home');
-    expect(_workspaceSwitch, findsOneWidget);
-    await tester.tap(
-      find.descendant(of: _workspaceSwitch, matching: find.text('Together')),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      ProviderScope.containerOf(
-        tester.element(_workspaceSwitch),
-        listen: false,
-      ).read(bookControllerProvider).together,
-      isTrue,
-    );
-    await _tab(tester, 'Records');
-    expect(find.text('"Weekly groceries"'), findsOneWidget);
-    expect(privateGroceries, findsNothing);
-
-    await _tab(tester, 'Group sharing');
-    await _tapText(tester, 'Leave couple mode');
-    await tester.tap(find.text('Leave'));
-    await tester.pumpAndSettle();
-    expect(find.text('Link with a partner'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await _tab(tester, 'Together');
+    expect(find.text('Together is unavailable'), findsOneWidget);
+    expect(find.text('Simulate partner joining (demo)'), findsNothing);
     await _tab(tester, 'Records');
     expect(_workspaceSwitch, findsNothing);
-    expect(find.text('Weekly groceries'), findsNothing);
-    expect(privateGroceries, findsOneWidget);
-  });
-
-  testWidgets('entering a partner code validates, then links', (tester) async {
-    await _start(tester);
-    await _tab(tester, 'Group sharing');
-    await _tapText(tester, "Enter partner's code");
-    await tester.enterText(find.byType(TextField).last, 'abc');
-    await tester.tap(find.text('Join'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Codes are 6 letters'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, 'KQ7-M2P');
-    await tester.tap(find.text('Join'));
-    await tester.pumpAndSettle();
-    expect(find.text('Linked with Partner.'), findsOneWidget);
   });
 
   testWidgets('goal filters', (tester) async {
@@ -332,11 +285,11 @@ void main() {
     expect(find.text('Emergency fund'), findsNothing);
   });
 
-  testWidgets('statement review is clearly a preview', (tester) async {
+  testWidgets('statement import opens the actual review flow', (tester) async {
     await _start(tester);
-    await _tab(tester, 'Others');
+    await _tab(tester, 'More');
     await _tapText(tester, 'Import bank statement');
-    expect(find.text('Preview only'), findsOneWidget);
-    expect(find.text('₹2,399'), findsOneWidget);
+    expect(find.text('Review a statement'), findsOneWidget);
+    expect(find.text('₹2,399'), findsNothing);
   });
 }

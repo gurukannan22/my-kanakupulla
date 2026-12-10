@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../common/book_scope.dart';
 import '../common/brand.dart';
+import '../common/control_animation.dart';
+import '../common/push_page.dart';
 import '../screens/add_sheet/add_sheet.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/import_review/import_review.dart';
 import '../screens/more/more_screen.dart';
-import '../screens/planner/plan_hub.dart';
 import '../screens/online_couple/together_tab.dart';
+import '../screens/planner/plan_hub.dart';
 import '../screens/transactions/transactions_screen.dart';
 import '../theme.dart';
 
 // Critically damped: quick acceleration without elastic overshoot at screen edges.
 final _shellSpring = SpringDescription.withDampingRatio(
   mass: 1,
-  stiffness: 2800,
+  stiffness: 2600,
 );
 
 SpringSimulation _newShellSpring() => SpringSimulation(
@@ -44,6 +46,7 @@ class _ShellState extends ConsumerState<Shell>
   final _visited = <int>{0};
   late final _tabMotion = AnimationController(vsync: this, value: 1);
   Animation<Offset> _tabOffset = const AlwaysStoppedAnimation(Offset.zero);
+  Animation<double> _tabFade = const AlwaysStoppedAnimation(1.0);
 
   @override
   void didChangeDependencies() {
@@ -61,14 +64,18 @@ class _ShellState extends ConsumerState<Shell>
     setState(() {
       _tab = i;
       _visited.add(i);
-      _tabOffset = _reducedMotion
-          ? const AlwaysStoppedAnimation(Offset.zero)
-          : _tabMotion.drive(
-              Tween(
-                begin: Offset(towardEnd == isLtr ? .022 : -.022, 0),
-                end: Offset.zero,
-              ),
-            );
+      if (_reducedMotion) {
+        _tabOffset = const AlwaysStoppedAnimation(Offset.zero);
+        _tabFade = const AlwaysStoppedAnimation(1.0);
+      } else {
+        _tabOffset = _tabMotion.drive(
+          Tween(
+            begin: Offset(towardEnd == isLtr ? .032 : -.032, 0),
+            end: Offset.zero,
+          ),
+        );
+        _tabFade = _tabMotion.drive(Tween(begin: .9, end: 1.0));
+      }
     });
     if (_reducedMotion) {
       _tabMotion.value = 1;
@@ -93,29 +100,32 @@ class _ShellState extends ConsumerState<Shell>
 
   @override
   Widget build(BuildContext context) {
-    final app = ref.watch(bookStateProvider).controller;
-    final pending = app.pendingReviewCount;
+    final pending = ref.watch(
+      bookStateProvider.select((book) => book.controller.pendingReviewCount),
+    );
     return PopScope(
       canPop: _tab == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_tab != 0) {
-          _go(0);
-        }
+        if (_tab != 0) _go(0);
       },
       child: Scaffold(
         appBar: AppBar(
-          title: _tab == 0
-              ? const Brand(iconSize: 26, fontSize: 20)
-              : Text(_shellTitles[_tab]),
+          title: SnappySwitcher(
+            child: _tab == 0
+                ? const Brand(
+                    key: ValueKey('brand'),
+                    iconSize: 26,
+                    fontSize: 20,
+                  )
+                : Text(_shellTitles[_tab], key: ValueKey(_tab)),
+          ),
           actions: [
             IconButton(
               tooltip: pending > 0
                   ? 'Notifications, $pending to review'
                   : 'Notifications',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const ImportReview(sms: true)),
-              ),
+              onPressed: () => pushPage(context, const ImportReview(sms: true)),
               icon: Badge(
                 isLabelVisible: pending > 0,
                 smallSize: 8,
@@ -126,51 +136,81 @@ class _ShellState extends ConsumerState<Shell>
             const SizedBox(width: 4),
           ],
         ),
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipRect(
-              child: SlideTransition(
-                key: const ValueKey('shell-tab-slide'),
-                position: _reducedMotion
-                    ? const AlwaysStoppedAnimation(Offset.zero)
-                    : _tabOffset,
-                child: IndexedStack(
-                  index: _tab,
-                  sizing: StackFit.expand,
-                  children: [
-                    for (var i = 0; i < _shellTitles.length; i++)
-                      if (_visited.contains(i))
-                        TickerMode(
-                          enabled: _tab == i,
-                          child: ExcludeFocus(
-                            excluding: _tab != i,
-                            child: RepaintBoundary(child: _bodyFor(i)),
-                          ),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                  ],
-                ),
+        body: ClipRect(
+          child: SlideTransition(
+            key: const ValueKey('shell-tab-slide'),
+            position: _reducedMotion
+                ? const AlwaysStoppedAnimation(Offset.zero)
+                : _tabOffset,
+            child: FadeTransition(
+              opacity: _reducedMotion
+                  ? const AlwaysStoppedAnimation(1.0)
+                  : _tabFade,
+              child: IndexedStack(
+                index: _tab,
+                sizing: StackFit.expand,
+                children: [
+                  for (var i = 0; i < _shellTitles.length; i++)
+                    if (_visited.contains(i))
+                      TickerMode(
+                        enabled: _tab == i,
+                        child: ExcludeFocus(
+                          excluding: _tab != i,
+                          child: RepaintBoundary(child: _bodyFor(i)),
+                        ),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                ],
               ),
             ),
-          ],
+          ),
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: _go,
+          animationDuration: _reducedMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
           destinations: [
-            for (final (i, icon) in const [
-              Icons.home_outlined, Icons.receipt_long_outlined,
-              Icons.event_note_outlined, Icons.people_outline, Icons.more_horiz,
+            for (final (i, pair) in const [
+              (Icons.home_outlined, Icons.home_rounded),
+              (Icons.receipt_long_outlined, Icons.receipt_long_rounded),
+              (Icons.event_note_outlined, Icons.event_note_rounded),
+              (Icons.people_outline, Icons.people_rounded),
+              (Icons.more_horiz, Icons.more_horiz_rounded),
             ].indexed)
-              NavigationDestination(icon: Icon(icon), label: _shellTitles[i]),
+              NavigationDestination(
+                icon: Icon(pair.$1),
+                selectedIcon: Icon(pair.$2),
+                label: _shellTitles[i],
+              ),
           ],
         ),
-        floatingActionButton: _tab > 1 ? null : FloatingActionButton(
-          tooltip: 'Add transaction',
-          onPressed: () => showAddSheet(context),
-          child: const Icon(Icons.add_rounded, size: 30),
+        floatingActionButton: AnimatedSwitcher(
+          duration: _reducedMotion ? Duration.zero : kSnapDuration,
+          reverseDuration: _reducedMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 120),
+          switchInCurve: kSnapCurve,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, animation) => _reducedMotion
+              ? child
+              : ScaleTransition(
+                  scale: animation,
+                  child: FadeTransition(opacity: animation, child: child),
+                ),
+          child: _tab > 1
+              ? const SizedBox.shrink(key: ValueKey('shell-fab-hidden'))
+              : FloatingActionButton(
+                  key: const ValueKey('shell-fab-visible'),
+                  tooltip: 'Add transaction',
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    showAddSheet(context);
+                  },
+                  child: const Icon(Icons.add_rounded, size: 30),
+                ),
         ),
       ),
     );

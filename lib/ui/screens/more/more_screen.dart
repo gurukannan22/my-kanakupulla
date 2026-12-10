@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/planner.dart';
@@ -156,7 +157,10 @@ class MoreScreen extends ConsumerWidget {
               subtitle: 'Mask amounts on the dashboard',
               trailing: Switch(
                 value: !app.showBalance,
-                onChanged: (_) => app.toggleBalance(),
+                onChanged: (_) {
+                  HapticFeedback.selectionClick();
+                  app.toggleBalance();
+                },
               ),
             ),
             MenuRow(

@@ -226,24 +226,6 @@ void main() {
     addTearDown(app.dispose);
     await tester.pumpWidget(FinanceApp(controller: app));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Open menu'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byType(Drawer),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
-    );
-    await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
-
     final routes = <(String, String)>[
       ('Accounts', 'Accounts'),
       ('Budgets', 'Budgets'),
@@ -258,12 +240,26 @@ void main() {
       (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
     );
     for (final (option, heading) in routes) {
+      final plan =
+          option == 'Budgets' ||
+          planLabels.entries.any(
+            (e) =>
+                e.value == option &&
+                e.key != PlanType.rule &&
+                e.key != PlanType.template,
+          );
+      await tester.tap(
+        find.widgetWithText(NavigationDestination, plan ? 'Plan' : 'More'),
+      );
+      await tester.pumpAndSettle();
       final row = find.text(option);
       if (row.evaluate().isEmpty) {
         await tester.scrollUntilVisible(row, 220, scrollable: vertical.last);
         await tester.pumpAndSettle();
       }
-      await tester.ensureVisible(row);
+      await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+      await tester.pumpAndSettle();
+      expect(row.hitTestable(), findsWidgets, reason: option);
       await tester.tap(row.hitTestable().first);
       await tester.pumpAndSettle();
       expect(find.text(heading), findsWidgets, reason: option);
