@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/book_scope.dart';
+import '../../common/control_animation.dart';
 import '../../theme.dart';
 
 class NetWorthCard extends ConsumerWidget {
@@ -13,6 +14,7 @@ class NetWorthCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final accounts = app.accounts;
     final tx = app.transactions;
     final now = netWorth(accounts, tx);
@@ -57,9 +59,12 @@ class NetWorthCard extends ConsumerWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  hidden ? '₹ ••••••' : money(now),
-                  style: K.h1.copyWith(fontSize: 24),
+                child: SnappySwitcher(
+                  child: Text(
+                    hidden ? '₹ ••••••' : money(now),
+                    key: ValueKey((hidden, now)),
+                    style: K.h1.copyWith(fontSize: 24),
+                  ),
                 ),
               ),
             ),
@@ -91,7 +96,16 @@ class NetWorthCard extends ConsumerWidget {
               child: SizedBox(
                 height: 110,
                 width: double.infinity,
-                child: CustomPaint(painter: _SparklinePainter(trend)),
+                child: reduced
+                    ? CustomPaint(painter: _SparklinePainter(trend, 1))
+                    : TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: 0, end: 1),
+                        duration: const Duration(milliseconds: 360),
+                        curve: kSnapCurve,
+                        builder: (_, progress, _) => CustomPaint(
+                          painter: _SparklinePainter(trend, progress),
+                        ),
+                      ),
               ),
             ),
           ),
@@ -128,8 +142,9 @@ class NetWorthCard extends ConsumerWidget {
 }
 
 class _SparklinePainter extends CustomPainter {
-  _SparklinePainter(this.values);
+  _SparklinePainter(this.values, this.progress);
   final List<double> values;
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -145,6 +160,11 @@ class _SparklinePainter extends CustomPainter {
       final a = pts[i - 1], b = pts[i];
       final mx = (a.dx + b.dx) / 2;
       path.cubicTo(mx, a.dy, mx, b.dy, b.dx, b.dy);
+    }
+    final p = progress.clamp(0.0, 1.0);
+    if (p < 1.0) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, size.width * p + 6, size.height));
     }
     final fill = Path.from(path)
       ..lineTo(size.width, size.height)
@@ -170,9 +190,15 @@ class _SparklinePainter extends CustomPainter {
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round,
     );
-    canvas.drawCircle(pts.last, 3.5, Paint()..color = K.button);
+    if (p > 0.94) {
+      canvas.drawCircle(pts.last, 3.5, Paint()..color = K.button);
+    }
+    if (p < 1.0) {
+      canvas.restore();
+    }
   }
 
   @override
-  bool shouldRepaint(_SparklinePainter old) => old.values != values;
+  bool shouldRepaint(_SparklinePainter old) =>
+      old.values != values || old.progress != progress;
 }

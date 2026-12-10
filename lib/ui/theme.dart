@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart' show CupertinoThemeData;
 import 'package:google_fonts/google_fonts.dart';
 
 import '../domain/money.dart';
+import 'common/control_animation.dart';
 import 'common/screenshot_gesture_guard.dart';
 
 /// Use platform fonts by default, avoiding a first-launch font download.
@@ -175,6 +176,17 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       error: K.destructive,
     ),
     scaffoldBackgroundColor: K.canvas,
+    splashFactory: InkSparkle.splashFactory,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: SnappyPageTransitionsBuilder(),
+        TargetPlatform.iOS: SnappyPageTransitionsBuilder(),
+        TargetPlatform.macOS: SnappyPageTransitionsBuilder(),
+        TargetPlatform.linux: SnappyPageTransitionsBuilder(),
+        TargetPlatform.windows: SnappyPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: SnappyPageTransitionsBuilder(),
+      },
+    ),
     cupertinoOverrideTheme: CupertinoThemeData(primaryColor: K.button),
   );
   final buttonShape = RoundedRectangleBorder(
@@ -198,6 +210,27 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       elevation: 0,
       scrolledUnderElevation: 0,
       titleTextStyle: K.h2.copyWith(fontWeight: FontWeight.w500),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: K.appBar,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: K.navy,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          color: s.contains(WidgetState.selected) ? K.navActive : K.navInactive,
+          size: 24,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 12,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w600
+              : FontWeight.w500,
+          color: s.contains(WidgetState.selected) ? K.text : K.navInactive,
+        ),
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

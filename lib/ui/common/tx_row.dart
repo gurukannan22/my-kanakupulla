@@ -76,9 +76,10 @@ class TxRow extends ConsumerWidget {
       ],
     );
 
-    return InkWell(
-      onTap: () => showTransactionDetails(context, t),
-      child: Container(
+    return RepaintBoundary(
+      child: InkWell(
+        onTap: () => showTransactionDetails(context, t),
+        child: Container(
         constraints: const BoxConstraints(minHeight: 72),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         decoration: BoxDecoration(
@@ -179,6 +180,7 @@ class TxRow extends ConsumerWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

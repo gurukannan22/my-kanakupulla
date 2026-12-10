@@ -6,6 +6,7 @@ import '../../domain/money.dart';
 import '../theme.dart';
 import 'account_identity.dart';
 import 'account_tile_color.dart';
+import 'control_animation.dart';
 import 'icon_square.dart';
 import 'k_badge.dart';
 import 'k_card.dart';
@@ -238,6 +239,7 @@ class TransactionKindStrip extends StatelessWidget {
       if (allowTransfer) (TransactionKind.transfer, 'Transfer'),
     ];
     final interactive = onChanged != null;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       label: 'Record type',
       child: Container(
@@ -257,54 +259,62 @@ class TransactionKindStrip extends StatelessWidget {
                     child: Semantics(
                       button: interactive,
                       selected: kind == selected,
-                      child: Material(
-                        color: kind == selected
-                            ? kindAccentColor(kind)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: onChanged == null || kind == selected
-                              ? null
-                              : () {
-                                  HapticFeedback.selectionClick();
-                                  onChanged!(kind);
-                                },
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 40),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 8,
-                            ),
-                            alignment: Alignment.center,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (showIcons) ...[
-                                  Icon(
-                                    kindDirectionIcon(kind),
-                                    size: 14,
-                                    color: kind == selected
-                                        ? Colors.white
-                                        : (interactive ? K.muted : K.faint),
-                                  ),
-                                  const SizedBox(width: 4),
-                                ],
-                                Flexible(
-                                  child: Text(
-                                    label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: K.bodyStrong.copyWith(
-                                      fontSize: 13,
+                      child: AnimatedContainer(
+                        duration: reduced ? Duration.zero : kSnapDuration,
+                        curve: kSnapCurve,
+                        decoration: BoxDecoration(
+                          color: kind == selected
+                              ? kindAccentColor(kind)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          borderRadius: BorderRadius.circular(8),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: onChanged == null || kind == selected
+                                ? null
+                                : () {
+                                    HapticFeedback.selectionClick();
+                                    onChanged!(kind);
+                                  },
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 8,
+                              ),
+                              alignment: Alignment.center,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (showIcons) ...[
+                                    Icon(
+                                      kindDirectionIcon(kind),
+                                      size: 14,
                                       color: kind == selected
                                           ? Colors.white
-                                          : (interactive ? K.text : K.muted),
+                                          : (interactive ? K.muted : K.faint),
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: K.bodyStrong.copyWith(
+                                        fontSize: 13,
+                                        color: kind == selected
+                                            ? Colors.white
+                                            : (interactive ? K.text : K.muted),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -660,6 +670,9 @@ Future<String?> showTransactionAccountSheet(
     showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : kSheetAnimationStyle,
     builder: (context) {
       final compact = MediaQuery.textScalerOf(context).scale(16) / 16 > 1.4;
       return SafeArea(

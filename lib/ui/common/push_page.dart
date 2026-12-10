@@ -1,4 +1,15 @@
 import 'package:flutter/material.dart';
 
-void pushPage(BuildContext context, Widget page) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+import 'control_animation.dart';
+
+Future<T?> pushPage<T>(
+  BuildContext context,
+  Widget page, {
+  bool fullscreenDialog = false,
+}) => Navigator.of(context).push<T>(
+  SnappyPageRoute<T>(
+    fullscreenDialog: fullscreenDialog,
+    reducedMotion: MediaQuery.disableAnimationsOf(context),
+    builder: (_) => page,
+  ),
+);

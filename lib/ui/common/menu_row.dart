@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'adaptive_pair.dart';
+import 'glass_press.dart';
 
 /// One row in a grouped menu card.
 class MenuRow extends StatelessWidget {
@@ -43,9 +44,8 @@ class MenuRow extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: Padding(
+  Widget build(BuildContext context) {
+    final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(
         children: [
@@ -71,6 +71,8 @@ class MenuRow extends StatelessWidget {
                   : Icon(Icons.chevron_right_rounded, color: K.faint)),
         ],
       ),
-    ),
-  );
+    );
+    if (onTap == null) return content;
+    return GlassPress(onTap: onTap, haptic: true, child: content);
+  }
 }

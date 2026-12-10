@@ -15,9 +15,10 @@ class _DashCard extends StatelessWidget {
   final bool padChild;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: KCard(
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: KCard(
       padding: EdgeInsets.zero,
       borderColor: K.border,
       child: Column(
@@ -72,5 +73,6 @@ class _DashCard extends StatelessWidget {
         ],
       ),
     ),
+  ),
   );
 }

@@ -12,7 +12,9 @@ import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/book_scope.dart';
+import '../../common/control_animation.dart';
 import '../../common/eyebrow.dart';
+import '../../common/glass_press.dart';
 import '../../common/k_card.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/notice.dart';
@@ -42,8 +44,9 @@ Future<void> openEntryForm(
   // A confirmation from the previous screen must not cover the keypad.
   ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
   return Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
+    SnappyPageRoute<void>(
       fullscreenDialog: true,
+      reducedMotion: MediaQuery.disableAnimationsOf(context),
       builder: (_) => EntryFormScreen(entry: entry, template: template),
     ),
   );
@@ -347,15 +350,16 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     LedgerAccount? account,
     IconData? icon,
     String? subtitle,
-  }) => Material(
-    color: Colors.white.withValues(alpha: .13),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-      side: BorderSide(color: Colors.white.withValues(alpha: .18)),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
+  }) => GlassPress(
+    haptic: true,
+    onTap: onTap,
+    child: Material(
+      color: Colors.white.withValues(alpha: .13),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.white.withValues(alpha: .18)),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
         child: Column(
@@ -488,6 +492,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                   child: LayoutBuilder(
                     builder: (context, stripBox) {
                       final showIcons = stripBox.maxWidth >= 280;
+                      final reduced = MediaQuery.disableAnimationsOf(context);
                       return Row(
                         children: [
                           for (final o in options.entries)
@@ -495,61 +500,72 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                               child: Semantics(
                                 button: true,
                                 selected: o.key == _entry,
-                                child: Material(
-                                  color: o.key == _entry
-                                      ? Colors.white.withValues(alpha: .22)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(9),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: InkWell(
-                                    onTap: () => setState(() {
-                                      if (_entry == o.key) return;
-                                      _entry = o.key;
-                                      _category = '';
-                                      _foreignAmount = null;
-                                    }),
-                                    child: Container(
-                                      constraints: const BoxConstraints(
-                                        minHeight: 38,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 6,
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (showIcons) ...[
-                                            Icon(
-                                              o.value.$2,
-                                              size: 14,
-                                              color: o.key == _entry
-                                                  ? Colors.white
-                                                  : white70,
-                                            ),
-                                            const SizedBox(width: 4),
-                                          ],
-                                          Flexible(
-                                            child: Text(
-                                              o.value.$1,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
+                                child: AnimatedContainer(
+                                  duration: reduced
+                                      ? Duration.zero
+                                      : kSnapDuration,
+                                  curve: kSnapCurve,
+                                  decoration: BoxDecoration(
+                                    color: o.key == _entry
+                                        ? Colors.white.withValues(alpha: .22)
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Material(
+                                    type: MaterialType.transparency,
+                                    borderRadius: BorderRadius.circular(9),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      onTap: () => setState(() {
+                                        if (_entry == o.key) return;
+                                        HapticFeedback.selectionClick();
+                                        _entry = o.key;
+                                        _category = '';
+                                        _foreignAmount = null;
+                                      }),
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 38,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 6,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (showIcons) ...[
+                                              Icon(
+                                                o.value.$2,
+                                                size: 14,
                                                 color: o.key == _entry
                                                     ? Colors.white
                                                     : white70,
-                                                fontSize: 12.5,
-                                                fontWeight: o.key == _entry
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w500,
-                                                letterSpacing: .5,
+                                              ),
+                                              const SizedBox(width: 4),
+                                            ],
+                                            Flexible(
+                                              child: Text(
+                                                o.value.$1,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: o.key == _entry
+                                                      ? Colors.white
+                                                      : white70,
+                                                  fontSize: 12.5,
+                                                  fontWeight: o.key == _entry
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  letterSpacing: .5,
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -995,7 +1011,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       onTap: press,
       onLongPress: clear ? () => press('AC') : null,
       excludeSemantics: true,
-      child: InkWell(
+      child: GlassPress(
         onTap: press,
         onLongPress: clear ? () => press('AC') : null,
         child: Center(
@@ -1337,13 +1353,18 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         ),
         body: SafeArea(
           top: false,
-          child: IndexedStack(
-            index: _details ? 1 : 0,
-            sizing: StackFit.expand,
-            children: [
-              _amountPanel(app, shared),
-              _detailsPanel(app, shared),
-            ],
+          child: SnappySwitcher(
+            duration: kRouteDuration,
+            slideOffset: Offset(_details ? .05 : -.05, 0),
+            child: _details
+                ? KeyedSubtree(
+                    key: const ValueKey('details'),
+                    child: _detailsPanel(app, shared),
+                  )
+                : KeyedSubtree(
+                    key: const ValueKey('amount'),
+                    child: _amountPanel(app, shared),
+                  ),
           ),
         ),
       ),

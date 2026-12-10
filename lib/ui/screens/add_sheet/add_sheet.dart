@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/planner.dart';
 import '../../common/book_scope.dart';
+import '../../common/control_animation.dart';
+import '../../common/glass_press.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
+import '../../common/push_page.dart';
 import '../../theme.dart';
 import '../add_account/add_account_screen.dart';
 import '../add_goal/add_goal_screen.dart';
@@ -17,6 +21,9 @@ Future<void> showAddSheet(BuildContext context) => showModalBottomSheet<void>(
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
+  sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+      ? AnimationStyle.noAnimation
+      : kSheetAnimationStyle,
   builder: (_) => const _AddSheet(),
 );
 
@@ -24,12 +31,14 @@ class _AddSheet extends ConsumerWidget {
   const _AddSheet();
 
   void _then(BuildContext context, Future<void> Function(BuildContext) open) {
+    HapticFeedback.selectionClick();
     final nav = Navigator.of(context);
     nav.pop();
     open(nav.context);
   }
 
   void _open(BuildContext context, EntryKind entry) {
+    HapticFeedback.selectionClick();
     final nav = Navigator.of(context);
     nav.pop();
     openEntryForm(nav.context, entry);
@@ -64,19 +73,33 @@ class _AddSheet extends ConsumerWidget {
             const SizedBox(height: 16),
             KCard(
               padding: EdgeInsets.zero,
+              borderColor: K.border,
               child: Column(
                 children: [
                   for (final (i, (entry, icon, label, tone))
                       in tiles.indexed) ...[
                     if (i > 0) const Divider(),
-                    ListTile(
-                      leading: IconSquare(icon, tone: tone, size: 36),
-                      title: Text(label, style: K.bodyStrong),
-                      trailing: const Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                      ),
+                    GlassPress(
+                      haptic: true,
                       onTap: () => _open(context, entry),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        child: Row(
+                          children: [
+                            IconSquare(icon, tone: tone, size: 36),
+                            const SizedBox(width: 14),
+                            Expanded(child: Text(label, style: K.bodyStrong)),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: K.faint,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -101,11 +124,8 @@ class _AddSheet extends ConsumerWidget {
                   label: const Text('Templates'),
                   onPressed: () => _then(
                     context,
-                    (context) => Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const PlannerScreen(PlanType.template),
-                      ),
-                    ),
+                    (context) =>
+                        pushPage(context, const PlannerScreen(PlanType.template)),
                   ),
                 ),
                 TextButton.icon(

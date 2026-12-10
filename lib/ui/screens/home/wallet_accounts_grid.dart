@@ -43,13 +43,11 @@ class _WalletAccountsGrid extends ConsumerWidget {
                 balance: app.showBalance
                     ? money(accountBalance(account, transactions))
                     : '₹ ••••',
-                onTap: () => Navigator.push(
+                onTap: () => pushPage(
                   context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => AccountDetailScreen(
-                      accountId: account.id,
-                      workspaceId: workspaceId,
-                    ),
+                  AccountDetailScreen(
+                    accountId: account.id,
+                    workspaceId: workspaceId,
                   ),
                 ),
               ),
@@ -57,12 +55,7 @@ class _WalletAccountsGrid extends ConsumerWidget {
               width: tileWidth,
               height: tileHeight,
               label: 'Add account',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => const AddAccountScreen(),
-                ),
-              ),
+              onTap: () => pushPage(context, const AddAccountScreen()),
             ),
           ],
         );

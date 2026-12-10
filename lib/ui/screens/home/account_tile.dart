@@ -29,15 +29,16 @@ class _AccountTile extends StatelessWidget {
     return SizedBox(
       width: width,
       height: height,
-      child: Material(
-        color: color ?? K.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: add ? BorderSide(color: K.border) : BorderSide.none,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
+      child: GlassPress(
+        haptic: true,
+        onTap: onTap,
+        child: Material(
+          color: color ?? K.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: add ? BorderSide(color: K.border) : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: add

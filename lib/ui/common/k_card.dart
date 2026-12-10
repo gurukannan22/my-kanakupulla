@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'glass_press.dart';
 
-/// Grouped content card.
+/// Grouped content card with optional tactile spring press feedback.
 class KCard extends StatelessWidget {
   const KCard({
     super.key,
@@ -12,6 +13,7 @@ class KCard extends StatelessWidget {
     this.borderColor = Colors.transparent,
     this.radius = K.radius,
     this.onTap,
+    this.haptic = false,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -19,18 +21,20 @@ class KCard extends StatelessWidget {
   final Color borderColor;
   final double radius;
   final VoidCallback? onTap;
+  final bool haptic;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: color ?? K.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(color: borderColor),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
+  Widget build(BuildContext context) {
+    final card = Material(
+      color: color ?? K.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(color: borderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Padding(padding: padding, child: child),
-    ),
-  );
+    );
+    if (onTap == null) return card;
+    return GlassPress(onTap: onTap, haptic: haptic, child: card);
+  }
 }

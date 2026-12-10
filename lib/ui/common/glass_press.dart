@@ -10,10 +10,12 @@ class GlassPress extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
+    this.onLongPress,
     this.haptic = false,
   });
   final Widget child;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final bool haptic;
 
   @override
@@ -26,7 +28,10 @@ class _GlassPressState extends State<GlassPress>
   bool _pressed = false;
 
   void _setPressed(bool value) {
-    if (widget.onTap == null || value == _pressed) return;
+    if ((widget.onTap == null && widget.onLongPress == null) ||
+        value == _pressed) {
+      return;
+    }
     _pressed = value;
     if (MediaQuery.disableAnimationsOf(context)) {
       _scale.value = 1;
@@ -58,7 +63,8 @@ class _GlassPressState extends State<GlassPress>
   @override
   Widget build(BuildContext context) {
     final action = widget.onTap;
-    if (action == null) return widget.child;
+    final longAction = widget.onLongPress;
+    if (action == null && longAction == null) return widget.child;
     return Listener(
       onPointerDown: (_) => _setPressed(true),
       onPointerUp: (_) => _setPressed(false),
@@ -66,22 +72,32 @@ class _GlassPressState extends State<GlassPress>
       child: Semantics(
         button: true,
         child: FocusableActionDetector(
-          actions: {
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                if (widget.haptic) HapticFeedback.selectionClick();
-                action();
-                return null;
-              },
-            ),
-          },
+          actions: action == null
+              ? const {}
+              : {
+                  ActivateIntent: CallbackAction<ActivateIntent>(
+                    onInvoke: (_) {
+                      if (widget.haptic) HapticFeedback.selectionClick();
+                      action();
+                      return null;
+                    },
+                  ),
+                },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapCancel: () => _setPressed(false),
-            onTap: () {
-              if (widget.haptic) HapticFeedback.selectionClick();
-              action();
-            },
+            onTap: action == null
+                ? null
+                : () {
+                    if (widget.haptic) HapticFeedback.selectionClick();
+                    action();
+                  },
+            onLongPress: longAction == null
+                ? null
+                : () {
+                    _setPressed(false);
+                    longAction();
+                  },
             child: ScaleTransition(
               scale: _scale,
               filterQuality: null,

@@ -5,6 +5,7 @@ import '../../../domain/account_credit.dart';
 import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
+import '../../common/control_animation.dart';
 import '../../common/demo_footer.dart';
 import '../../common/empty_state.dart';
 import '../../common/eyebrow.dart';
@@ -64,6 +65,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : kSheetAnimationStyle,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setSheet) {
@@ -470,54 +474,63 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 selected: _kind,
                 onSelected: (v) => setState(() => _kind = v),
               ),
-              if (hasFilterChips) ...[
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    if (filteredAccount != null)
-                      InputChip(
-                        avatar: AccountBadge(filteredAccount),
-                        label: Text(
-                          filteredAccount.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+              SnappySize(
+                child: hasFilterChips
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            if (filteredAccount != null)
+                              InputChip(
+                                avatar: AccountBadge(filteredAccount),
+                                label: Text(
+                                  filteredAccount.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                deleteButtonTooltipMessage:
+                                    'Remove account filter',
+                                onDeleted: () => setState(() => account = null),
+                              ),
+                            if (range != null)
+                              InputChip(
+                                label: Text(periodTitle),
+                                deleteButtonTooltipMessage: 'Remove date filter',
+                                onDeleted: () => setState(() => range = null),
+                              ),
+                            if (activeLabel != null)
+                              InputChip(
+                                label: Text(
+                                  activeLabel,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                deleteButtonTooltipMessage:
+                                    'Remove label filter',
+                                onDeleted: () => setState(() => _label = null),
+                              ),
+                            if (_oldestFirst)
+                              InputChip(
+                                label: const Text('Oldest first'),
+                                deleteButtonTooltipMessage:
+                                    'Restore newest first',
+                                onDeleted: () =>
+                                    setState(() => _oldestFirst = false),
+                              ),
+                            if (_reviewOnly)
+                              InputChip(
+                                label: const Text('Needs review'),
+                                deleteButtonTooltipMessage:
+                                    'Remove needs review filter',
+                                onDeleted: () =>
+                                    setState(() => _reviewOnly = false),
+                              ),
+                          ],
                         ),
-                        deleteButtonTooltipMessage: 'Remove account filter',
-                        onDeleted: () => setState(() => account = null),
-                      ),
-                    if (range != null)
-                      InputChip(
-                        label: Text(periodTitle),
-                        deleteButtonTooltipMessage: 'Remove date filter',
-                        onDeleted: () => setState(() => range = null),
-                      ),
-                    if (activeLabel != null)
-                      InputChip(
-                        label: Text(
-                          activeLabel,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        deleteButtonTooltipMessage: 'Remove label filter',
-                        onDeleted: () => setState(() => _label = null),
-                      ),
-                    if (_oldestFirst)
-                      InputChip(
-                        label: const Text('Oldest first'),
-                        deleteButtonTooltipMessage: 'Restore newest first',
-                        onDeleted: () => setState(() => _oldestFirst = false),
-                      ),
-                    if (_reviewOnly)
-                      InputChip(
-                        label: const Text('Needs review'),
-                        deleteButtonTooltipMessage:
-                            'Remove needs review filter',
-                        onDeleted: () => setState(() => _reviewOnly = false),
-                      ),
-                  ],
-                ),
-              ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
               const SizedBox(height: 10),
               if (list.isEmpty) ...[
                 if (app.transactions.isEmpty)
@@ -545,10 +558,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             sliver: SliverToBoxAdapter(
-              child: KCard(
-                padding: selecting
-                    ? const EdgeInsets.fromLTRB(12, 8, 8, 8)
-                    : const EdgeInsets.fromLTRB(6, 6, 14, 6),
+              child: SnappySwitcher(
+                child: KCard(
+                  key: ValueKey(selecting),
+                  padding: selecting
+                      ? const EdgeInsets.fromLTRB(12, 8, 8, 8)
+                      : const EdgeInsets.fromLTRB(6, 6, 14, 6),
                 borderColor: selecting ? K.button : K.border,
                 color: selecting
                     ? K.pick(const Color(0xff1e2738), K.navy)
@@ -689,6 +704,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         ),
                       ),
               ),
+              ),
             ),
           ),
           SliverPadding(
@@ -699,10 +715,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 final group = groups[i];
                 final day = group.key;
                 final dayItems = group.value;
-                return Padding(
-                  padding: EdgeInsets.only(
-                    bottom: i < groups.length - 1 ? 16 : 0,
-                  ),
+                return RepaintBoundary(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      bottom: i < groups.length - 1 ? 16 : 0,
+                    ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -789,6 +806,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         ),
                       ),
                     ],
+                  ),
                   ),
                 );
               },

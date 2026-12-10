@@ -31,13 +31,11 @@ class _HomeInvestments extends ConsumerWidget {
             ? money(accountBalance(account, transactions))
             : '₹ ••••',
       ),
-      onTap: () => Navigator.push(
+      onTap: () => pushPage(
         context,
-        MaterialPageRoute<void>(
-          builder: (_) => AccountDetailScreen(
-            accountId: account.id,
-            workspaceId: workspaceId,
-          ),
+        AccountDetailScreen(
+          accountId: account.id,
+          workspaceId: workspaceId,
         ),
       ),
     );

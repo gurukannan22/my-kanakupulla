@@ -14,13 +14,12 @@ class _BoxIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: tooltip,
-    child: Semantics(
-      button: true,
-      label: tooltip,
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: onTap,
+    child: GlassPress(
+      haptic: true,
+      onTap: onTap,
+      child: Semantics(
+        label: tooltip,
+        excludeSemantics: true,
         child: Container(
           width: 48,
           height: 48,
@@ -29,6 +28,7 @@ class _BoxIconButton extends StatelessWidget {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
+              color: K.surface,
               border: Border.all(color: K.outline),
               borderRadius: BorderRadius.circular(8),
             ),
