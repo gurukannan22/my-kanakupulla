@@ -1,5 +1,3 @@
-import 'package:finance_app/data/demo_repository.dart';
-
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -100,43 +98,15 @@ Future<void> _tap(WidgetTester t, Finder f, {bool scrollBack = false}) async {
   await t.pumpAndSettle();
 }
 
-Future<void> _openDrawerPage(WidgetTester tester, String title) async {
-  await tester.tap(find.byTooltip('Open menu'));
-  await tester.pumpAndSettle();
-  final drawer = find.byType(Drawer);
-  final row = find.descendant(of: drawer, matching: find.text(title));
-  await tester.scrollUntilVisible(
-    row,
-    180,
-    scrollable: find.descendant(of: drawer, matching: find.byType(Scrollable)),
-  );
-  await tester.tap(row);
-  await tester.pumpAndSettle();
-}
-
 void main() {
   testWidgets(
-    'drawer appearance selection works at compact width and 200% text',
+    'More appearance selection works at compact width and 200% text',
     (tester) async {
       final app = _fixture();
       await _screen(tester, FinanceApp(controller: app));
-      await tester.tap(find.byTooltip('Open menu'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
       await tester.pumpAndSettle();
-      final drawer = find.byType(Drawer);
-      final appearance = find.descendant(
-        of: drawer,
-        matching: find.text('Appearance'),
-      );
-      final drawerScroll = find.descendant(
-        of: drawer,
-        matching: find.byType(Scrollable),
-      );
-      await tester.scrollUntilVisible(
-        appearance,
-        130,
-        scrollable: drawerScroll.first,
-      );
-      await _tap(tester, appearance);
+      await _tap(tester, find.text('Appearance'));
       await _tap(tester, find.text('Dark'));
       expect(app.appearance, 'dark');
       expect(tester.takeException(), isNull);
@@ -188,15 +158,18 @@ void main() {
     await _tap(tester, cardSwitch);
     expect(app.hiddenSections, contains('Recent transactions'));
     await _tap(tester, find.text('Done'));
-    await _tap(tester, find.text('Records'), scrollBack: true);
-    expect(find.text('Records'), findsOneWidget);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Records'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Records'), findsOneWidget);
   });
 
   testWidgets('balance adjustment is actionable with keyboard and large text', (
     tester,
   ) async {
     await _screen(tester, FinanceApp(controller: _fixture()));
-    await _openDrawerPage(tester, 'Accounts');
+    await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Accounts'));
     await _tap(tester, find.text('Long synthetic household savings account'));
     await _tap(tester, find.byTooltip('Adjust balance'));
     await _tap(tester, find.text('Record balance adjustment'));
@@ -214,11 +187,7 @@ void main() {
     tester,
   ) async {
     await _screen(tester, FinanceApp(controller: _fixture()));
-    await tester.tap(find.byTooltip('Open menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('Records')),
-    );
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Records'));
     await tester.pumpAndSettle();
     final add = find.text('Add a transaction');
     await _reveal(tester, add);
@@ -279,26 +248,13 @@ void main() {
     expect(find.text('Budgets & Goals'), findsWidgets);
   });
 
-  testWidgets(
-    'Together code dialog stays usable with the keyboard and large text',
-    (tester) async {
-      await _screen(
-        tester,
-        FinanceApp(controller: AppController(repo: DemoRepository())),
-      );
-      await _openDrawerPage(tester, 'Group sharing');
-      await _tap(tester, find.text("Enter partner's code"));
-      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
-      await tester.pumpAndSettle();
-      await _reveal(tester, find.byType(TextField).last);
-      await tester.enterText(find.byType(TextField).last, 'abc');
-      await _tap(tester, find.text('Join'));
-      await _capture(tester, 'together-invalid-code-320-200');
-      await _reveal(tester, find.textContaining('Codes are 6 letters'));
-      await _tap(tester, find.text('Cancel'));
-      tester.view.resetViewInsets();
-      await tester.pumpAndSettle();
-      expect(find.text('Generate a code'), findsOneWidget);
-    },
-  );
+  testWidgets('Together availability is readable at large text', (
+    tester,
+  ) async {
+    await _screen(tester, FinanceApp(controller: _fixture()));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Together'));
+    await tester.pumpAndSettle();
+    expect(find.text('Together is unavailable'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

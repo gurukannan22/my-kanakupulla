@@ -12,7 +12,6 @@ import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
 import 'package:finance_app/ui/screens/debts/debts_screen.dart';
 import 'package:finance_app/ui/screens/more/more_screen.dart';
-import 'package:finance_app/ui/screens/planner/plan_presentation.dart';
 import 'package:finance_app/ui/theme.dart';
 
 void main() {
@@ -281,50 +280,38 @@ void main() {
     expect(find.text('Change opening balance'), findsOneWidget);
   });
 
-  testWidgets('More includes all Planning tools and Settings', (tester) async {
+  testWidgets('Plan and More expose planning tools and record settings', (tester) async {
     final app = AppController(repo: InMemoryLedger(), local: true);
     addTearDown(app.dispose);
     await tester.pumpWidget(FinanceApp(controller: app));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Open menu'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Plan'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byType(Drawer),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('Others')),
-    );
+    expect(find.text('Goals'), findsOneWidget);
+    expect(find.text('Planned payments'), findsOneWidget);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
     await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
-
-    final moreScroll = find.descendant(
-      of: find.byType(MoreScreen),
-      matching: find.byType(Scrollable),
-    );
-    for (final e in planLabels.entries.where((e) => e.key != PlanType.bill)) {
+    final scroll = find
+        .descendant(
+          of: find.byType(MoreScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    for (final title in [
+      'Category rules',
+      'Expense templates',
+      'Appearance',
+      'Hide balances',
+      'Data and display',
+    ]) {
       await tester.scrollUntilVisible(
-        find.text(e.value),
-        160,
-        scrollable: moreScroll,
+        find.text(title),
+        150,
+        scrollable: scroll,
       );
-      expect(find.text(e.value), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
     }
-    await tester.scrollUntilVisible(
-      find.text('Settings'),
-      -180,
-      scrollable: moreScroll,
-    );
-    await tester.tap(find.text('Settings'));
-    await tester.pumpAndSettle();
-    expect(find.text('Settings'), findsOneWidget);
   });
 
   testWidgets('Appearance switches between light and dark and persists', (

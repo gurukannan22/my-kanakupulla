@@ -1,7 +1,7 @@
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/main.dart';
-import 'package:finance_app/ui/screens/goals/goals_screen.dart';
+import 'package:finance_app/ui/screens/planner/plan_hub.dart';
 import 'package:finance_app/ui/screens/transactions/transactions_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -26,16 +26,7 @@ Animation<Offset> motion(WidgetTester tester) => tester
     .position;
 
 Future<void> choose(WidgetTester tester, String tab) async {
-  await tester.tap(find.byTooltip('Open menu'));
-  await tester.pumpAndSettle();
-  final drawer = find.byType(Drawer);
-  final row = find.descendant(of: drawer, matching: find.text(tab));
-  await tester.scrollUntilVisible(
-    row,
-    180,
-    scrollable: find.descendant(of: drawer, matching: find.byType(Scrollable)),
-  );
-  await tester.tap(row);
+  await tester.tap(find.widgetWithText(NavigationDestination, tab));
   await tester.pump();
 }
 
@@ -45,7 +36,7 @@ void main() {
   ) async {
     await start(tester);
     expect(find.byType(TransactionsScreen, skipOffstage: false), findsNothing);
-    expect(find.byType(GoalsScreen, skipOffstage: false), findsNothing);
+    expect(find.byType(PlanHub, skipOffstage: false), findsNothing);
     await choose(tester, 'Records');
     expect(
       find.byType(TransactionsScreen, skipOffstage: false),
@@ -60,7 +51,7 @@ void main() {
     final search = find.widgetWithText(TextField, 'Search transactions');
     await tester.enterText(search, 'saved search');
 
-    await choose(tester, 'Goals');
+    await choose(tester, 'Plan');
     await tester.pumpAndSettle();
     await choose(tester, 'Records'); // Navigate in the reverse direction.
     expect(motion(tester).value.dx, lessThan(0));
@@ -81,10 +72,10 @@ void main() {
     expect(motion(tester).value, Offset.zero);
     await tester.pumpAndSettle();
     expect(find.byType(TransactionsScreen), findsOneWidget);
-    await choose(tester, 'Goals');
+    await choose(tester, 'Plan');
     expect(motion(tester).value, Offset.zero);
     await tester.pumpAndSettle();
-    expect(find.byType(GoalsScreen), findsOneWidget);
+    expect(find.byType(PlanHub), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
