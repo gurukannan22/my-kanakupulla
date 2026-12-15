@@ -275,6 +275,26 @@ void main() {
     );
   });
 
+  test('gold pledge items retain individual weights and a 365-day renewal', () {
+    final start = DateTime(2023, 3, 1);
+    expect(pledgeRenewal(start), DateTime(2024, 2, 29));
+    final loan = GoldLoan(
+      id: 'multi',
+      borrower: 'A',
+      lender: 'Fixture',
+      started: start,
+      opening: 10000,
+      unpaid: 0,
+      terms: [PledgeTerms(opening, 0, opening, renewal)],
+      pieces: const [(name: 'Chain', mg: 12500), (name: 'Ring', mg: 2300)],
+    );
+    expect(GoldLoan.fromJson(loan.updated().toJson()).pieces, loan.pieces);
+    expect(GoldLoan.fromJson(loan.toJson()).startDate, start);
+    final legacy = loan.toJson()
+      ..remove('pieces')
+      ..remove('startDate');
+    expect(GoldLoan.fromJson(legacy).startDate, opening);
+  });
   testWidgets('pledge screen shows the receipt and opens payment preview', (
     tester,
   ) async {

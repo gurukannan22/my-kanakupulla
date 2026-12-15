@@ -6,7 +6,9 @@ import '../theme.dart';
 IconData accountIcon(String key) => switch (key) {
   'cash' => Icons.wallet_outlined,
   'card' => Icons.credit_card_rounded,
-  'invest' || 'rd' || 'fd' => Icons.trending_up_rounded,
+  'invest' => Icons.trending_up_rounded,
+  'rd' => Icons.event_repeat_outlined,
+  'fd' => Icons.lock_clock_outlined,
   'gold' ||
   'digital-gold' ||
   'gold-etf' ||

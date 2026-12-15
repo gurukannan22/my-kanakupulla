@@ -36,7 +36,7 @@ class AccountTypeField extends StatelessWidget {
       if (!onlyTermDeposits && kind != AccountKind.liability) 'gold': 'Gold',
       if (!onlyTermDeposits && kind != AccountKind.asset) ...{
         'card': 'Credit card',
-        'loan': 'Loan',
+        if (value == 'loan') 'loan': 'Loan',
       },
     };
     return DropdownButtonFormField<String>(

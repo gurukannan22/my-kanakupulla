@@ -108,6 +108,10 @@ class PayoffSchedule {
       });
 }
 
+typedef PledgedPiece = ({String name, int mg});
+DateTime pledgeRenewal(DateTime start) =>
+    DateTime(start.year, start.month, start.day + 365);
+
 class GoldLoan {
   GoldLoan({
     required this.id,
@@ -116,21 +120,34 @@ class GoldLoan {
     this.branch = '',
     this.reference = '',
     this.item = '',
+    this.started,
+    List<PledgedPiece> pieces = const [],
     required this.opening,
     required this.unpaid,
     required List<PledgeTerms> terms,
     List<PledgePayment> payments = const [],
     this.collected,
     this.schedule,
-  }) : terms = List.unmodifiable(terms),
+  }) : pieces = List.unmodifiable(pieces),
+       terms = List.unmodifiable(terms),
        payments = List.unmodifiable(payments);
   final String id, borrower, lender, branch, reference, item;
+  final List<PledgedPiece> pieces;
+  final DateTime? started;
+  DateTime get startDate => started ?? terms.first.start;
   final int opening, unpaid;
   final DateTime? collected;
   final PayoffSchedule? schedule;
   final List<PledgeTerms> terms;
   final List<PledgePayment> payments;
-  String get title => [borrower, item.isEmpty ? lender : item].join(' · ');
+  String get title => [
+    borrower,
+    pieces.isNotEmpty
+        ? pieces.map((p) => p.name).join(' + ')
+        : item.isEmpty
+        ? lender
+        : item,
+  ].join(' · ');
   Map<String, dynamic> toJson() => {
     'id': id,
     'borrower': borrower,
@@ -138,6 +155,10 @@ class GoldLoan {
     'branch': branch,
     'ref': reference,
     'item': item,
+    'startDate': startDate.toIso8601String(),
+    'pieces': [
+      for (final p in pieces) {'name': p.name, 'mg': p.mg},
+    ],
     'opening': opening,
     'unpaid': unpaid,
     'terms': [for (final t in terms) t.toJson()],
@@ -152,6 +173,11 @@ class GoldLoan {
     branch: j['branch'],
     reference: j['ref'],
     item: j['item'],
+    started: DateTime.tryParse(j['startDate'] ?? ''),
+    pieces: [
+      for (final p in j['pieces'] ?? const [])
+        (name: p['name'] as String, mg: p['mg'] as int),
+    ],
     opening: j['opening'],
     unpaid: j['unpaid'],
     terms: [for (final t in j['terms']) PledgeTerms.fromJson(t)],
@@ -173,6 +199,8 @@ class GoldLoan {
     branch: branch,
     reference: reference,
     item: item,
+    started: started,
+    pieces: pieces,
     opening: opening,
     unpaid: unpaid,
     terms: [...terms, ?renewal],

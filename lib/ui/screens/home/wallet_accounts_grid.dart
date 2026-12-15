@@ -22,7 +22,9 @@ class _WalletAccountsGrid extends ConsumerWidget {
         final columns = (scale > 1.6 || constraints.maxWidth < 260) ? 1 : 2;
         final tileWidth =
             (constraints.maxWidth - gap * (columns - 1)) / columns;
-        final baseHeight = columns == 1 ? 66.0 : (tileWidth * .44).clamp(68.0, 84.0);
+        final baseHeight = columns == 1
+            ? 66.0
+            : (tileWidth * .44).clamp(68.0, 84.0);
         final tileHeight = baseHeight * scale.clamp(1.0, 1.6);
         return Wrap(
           spacing: gap,
@@ -33,6 +35,11 @@ class _WalletAccountsGrid extends ConsumerWidget {
                 width: tileWidth,
                 height: tileHeight,
                 label: account.name,
+                typeMark: switch (account.icon) {
+                  'card' => Icons.credit_card,
+                  'bank' => Icons.account_balance_outlined,
+                  _ => null,
+                },
                 badge: switch (bankNameForAccount(account)) {
                   final bank? => BankLogo(bank, size: 22),
                   null when account.icon == 'cash' => const _CashBadge(),

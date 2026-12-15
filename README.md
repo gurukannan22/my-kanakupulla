@@ -131,7 +131,7 @@ due date and can be set again after a repeating payment advances.
 
 ### Track a gold pledge and plan its payoff
 
-Open **More → Debts → Gold loans** (diamond icon) and choose **Add pledge**. Enter the borrower, lender and balances from a dated receipt. Each pledge stays in the personal book. Record the annual rate, interest due date and renewal deadline. Open a pledge to set an Android reminder or review the estimated renewal and closure amounts.
+Open **Plan → Loans → Gold loans** or use the diamond icon in **Debts**. Choose **Add pledge**, enter the borrower, select a bank or lender, and add each pledged item with its weight in grams. Renewal defaults to 365 days after the loan start date. Use the later receipt option when starting from a more recent balance. Each pledge stays in the personal book. Record the annual rate, interest due date and renewal deadline. Open a pledge to set an Android reminder or review the estimated renewal and closure amounts.
 
 Choose **Preview or record payment** to enter a payment on its actual date. Select the paying account and confirm the receipt’s interest split. If the same debit already exists, select it to avoid paying twice in the book. Record renewals separately to preserve old terms. After final settlement, mark the gold collected when you receive it.
 

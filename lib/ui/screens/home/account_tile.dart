@@ -10,6 +10,7 @@ class _AccountTile extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.badge,
+    this.typeMark,
     this.color,
     this.balance,
   });
@@ -19,6 +20,7 @@ class _AccountTile extends StatelessWidget {
   final String label;
   final IconData? icon;
   final Widget? badge;
+  final IconData? typeMark;
   final Color? color;
   final String? balance;
   final VoidCallback onTap;
@@ -100,20 +102,35 @@ class _AccountTile extends StatelessWidget {
                           ),
                         ],
                       ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          balance ?? '',
-                          maxLines: 1,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            height: 1.15,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                balance ?? '',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.15,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                          if (typeMark != null)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Icon(
+                                typeMark,
+                                size: 21,
+                                color: Colors.white70,
+                              ),
+                            ),
+                        ],
                       ),
                     ],
                   ),

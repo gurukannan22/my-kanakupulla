@@ -5,6 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
 import '../../../domain/gold_loan.dart';
+import '../../../domain/gold_weight.dart';
+import '../../common/bank_fields.dart';
+import '../../common/bank_logo.dart';
+import '../../theme.dart' show K;
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
@@ -128,6 +132,7 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
           for (final loan in selected)
             ListTile(
               contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.diamond_outlined, color: K.badgeAmber.fg),
               title: Text(loan.title),
               subtitle: Text(
                 '${loan.lender} · ${loan.collected != null
@@ -196,6 +201,17 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
         loan.reference,
       ].where((s) => s.isNotEmpty).join(' · '),
       children: [
+        Card(
+          color: K.badgeAmber.bg,
+          child: ListTile(
+            leading: Icon(Icons.diamond_outlined, color: K.badgeAmber.fg),
+            title: Text('Gold pledge · ${loan.lender}'),
+            subtitle: Text('Started ${calendarDate(loan.startDate)}'),
+            trailing: BankLogo(loan.lender, size: 36),
+          ),
+        ),
+        for (final p in loan.pieces)
+          ListTile(title: Text(p.name), trailing: Text(goldWeight(p.mg))),
         _dateField(
           context,
           'Estimate as of',
@@ -209,6 +225,9 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
           'Estimated to close  ${_value(app, balance.principal + balance.interest)}',
         ),
         Text('Interest due  ${calendarDate(asOf.interestDue)}'),
+        Text(
+          'Estimated interest at renewal  ${_value(app, renewalBalance.interest)}',
+        ),
         Text('Renew by  ${calendarDate(asOf.renewal)}'),
         Text(
           'Estimated at renewal  ${_value(app, renewalBalance.interest + asOf.fee)} including fee',

@@ -7,23 +7,28 @@ class _PledgeForm extends ConsumerStatefulWidget {
   ConsumerState<_PledgeForm> createState() => _PledgeFormState();
 }
 
+class _PieceDraft {
+  String name = '', weight = '';
+}
+
 class _PledgeFormState extends ConsumerState<_PledgeForm> {
   String paidFee = '0';
   String? feeAccount;
   String borrower = '',
       lender = '',
-      branch = '',
       reference = '',
-      item = '',
       principal = '',
       unpaid = '0',
       rate = '',
       fee = '0',
       note = '',
       error = '';
+  final pieces = <_PieceDraft>[_PieceDraft()];
+  bool customLender = false, laterReceipt = false;
+  DateTime originated = _today;
   DateTime start = _today,
-      due = _today,
-      renew = DateTime(_today.year + 1, _today.month, _today.day);
+      due = pledgeRenewal(_today),
+      renew = pledgeRenewal(_today);
   @override
   void initState() {
     super.initState();
@@ -42,6 +47,17 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
     final actualFee = parseRupees(paidFee, allowZero: true);
     final amount = parseRupees(principal),
         interest = parseRupees(unpaid, allowZero: true);
+    final entries = pieces.where(
+      (p) => p.name.trim().isNotEmpty || p.weight.trim().isNotEmpty,
+    );
+    if (entries.any(
+      (p) => p.name.trim().isEmpty || parseGoldWeight(p.weight) == null,
+    )) {
+      setState(
+        () => error = 'Enter a name and weight in grams for each pledged item.',
+      );
+      return;
+    }
     if (bps == null ||
         bps > 10000 ||
         charge == null ||
@@ -80,9 +96,13 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
               id: 'gold-loan-${DateTime.now().microsecondsSinceEpoch}',
               borrower: borrower.trim(),
               lender: lender.trim(),
-              branch: branch.trim(),
+              started: originated,
+              pieces: [
+                for (final p in entries)
+                  (name: p.name.trim(), mg: parseGoldWeight(p.weight)!),
+              ],
               reference: reference.trim(),
-              item: item.trim(),
+
               opening: amount!,
               unpaid: interest!,
               terms: [term],
@@ -104,12 +124,89 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
     title: widget.loan == null ? 'Add gold pledge' : 'Renew pledge',
     children: [
       if (widget.loan == null) ...[
-        _field('Borrower', (s) => borrower = s),
-        _field('Lender', (s) => lender = s),
-        _field('Branch (optional)', (s) => branch = s),
-        _field('Pledge reference (optional)', (s) => reference = s),
-        _field('Item or weight (optional)', (s) => item = s),
-        _field('Principal on receipt (₹)', (s) => principal = s, numeric: true),
+        _field('Borrower', (s) => borrower = s, initial: borrower),
+        ListTile(
+          title: Text(lender.isEmpty ? 'Choose bank or lender' : lender),
+          leading: lender.isEmpty
+              ? const Icon(Icons.account_balance_outlined)
+              : BankLogo(lender, size: 32),
+          onTap: () async {
+            final result = await showBankPicker(
+              context,
+              selected: lender,
+              lenders: true,
+            );
+            if (result != null && mounted) {
+              setState(() {
+                customLender = result.startsWith(otherBank);
+                lender = customLender
+                    ? result.substring(otherBank.length)
+                    : result;
+              });
+            }
+          },
+        ),
+        if (customLender)
+          _field('Lender name', (s) => lender = s, initial: lender),
+        _field(
+          'Pledge reference (optional)',
+          (s) => reference = s,
+          initial: reference,
+        ),
+        for (final piece in pieces)
+          Column(
+            key: ObjectKey(piece),
+            children: [
+              _field(
+                'Pledged item',
+                (s) => piece.name = s,
+                initial: piece.name,
+              ),
+              _field(
+                'Weight (g)',
+                (s) => piece.weight = s,
+                initial: piece.weight,
+                numeric: true,
+              ),
+              if (pieces.length > 1)
+                TextButton(
+                  onPressed: () => setState(() => pieces.remove(piece)),
+                  child: const Text('Remove item'),
+                ),
+            ],
+          ),
+        TextButton.icon(
+          icon: const Icon(Icons.add),
+          onPressed: () => setState(() => pieces.add(_PieceDraft())),
+          label: const Text('Add another item'),
+        ),
+        _dateField(
+          context,
+          'Loan start date',
+          originated,
+          (d) => setState(() {
+            originated = d;
+            start = d;
+            renew = pledgeRenewal(d);
+            due = renew;
+          }),
+          last: _today,
+        ),
+        SwitchListTile(
+          title: const Text('Use balances from a later receipt'),
+          value: laterReceipt,
+          onChanged: (v) => setState(() {
+            laterReceipt = v;
+            start = originated;
+          }),
+        ),
+
+        _field(
+          'Principal on receipt (₹)',
+          (s) => principal = s,
+          initial: principal,
+          numeric: true,
+        ),
         _field(
           'Unpaid interest on receipt (₹)',
           (s) => unpaid = s,
@@ -117,13 +214,21 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
           numeric: true,
         ),
       ],
-      _dateField(
-        context,
-        'Receipt date',
-        start,
-        (d) => setState(() => start = d),
-        last: _today,
-      ),
+      if (widget.loan != null || laterReceipt)
+        _dateField(
+          context,
+          widget.loan == null ? 'Receipt date' : 'Renewal start date',
+          start,
+          (d) => setState(() {
+            start = d;
+            if (widget.loan != null) {
+              renew = pledgeRenewal(d);
+              due = renew;
+            }
+          }),
+          first: widget.loan == null ? originated : null,
+          last: _today,
+        ),
       _field(
         'Annual interest (%)',
         (s) => rate = s,
