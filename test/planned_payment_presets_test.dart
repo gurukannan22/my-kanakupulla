@@ -310,7 +310,7 @@ void main() {
     await tester.tap(find.text('Mobile recharge').last);
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Amount (₹)'),
+      find.widgetWithText(TextFormField, 'Amount'),
       '299',
     );
     final repeat = find.byKey(const ValueKey('bill-interval'));

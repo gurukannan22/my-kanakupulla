@@ -15,6 +15,7 @@ import '../../common/k_card.dart';
 import '../../common/record_presentation.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
+import '../../common/amount_field.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 
@@ -615,15 +616,10 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                       ),
                     const SizedBox(height: 12),
                     _pair(
-                      TextFormField(
+                      AmountField(
                         controller: amount,
                         enabled: t.postings.length == 2 && !adjustment,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Amount (₹)',
-                        ),
+                        labelText: 'Amount',
                         onChanged: (_) => setState(() {}),
                         validator: (s) {
                           if (t.postings.length != 2 || adjustment) return null;

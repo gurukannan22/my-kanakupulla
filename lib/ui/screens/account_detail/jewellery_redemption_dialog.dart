@@ -6,6 +6,7 @@ import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../common/calendar_date_field.dart';
 import '../../theme.dart' show money;
+import '../../common/amount_field.dart';
 
 typedef JewelleryRedemption = ({
   int advance,
@@ -58,10 +59,9 @@ class _JewelleryRedemptionDialogState extends State<JewelleryRedemptionDialog> {
           ),
           if (widget.showAmount)
             Text('Available ${money(widget.balance, showPaise: true)}'),
-          TextFormField(
+          AmountField(
             controller: advance,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Advance applied (₹)'),
+            labelText: 'Advance applied',
             validator: (text) {
               final amount = parseRupees(text ?? '');
               return amount == null || amount > widget.balance
@@ -70,14 +70,9 @@ class _JewelleryRedemptionDialogState extends State<JewelleryRedemptionDialog> {
             },
           ),
           if (widget.sources.isNotEmpty) ...[
-            TextFormField(
+            AmountField(
               controller: topUp,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Extra paid (optional, ₹)',
-              ),
+              labelText: 'Extra paid (optional)',
               onChanged: (_) => setState(() {}),
               validator: (text) =>
                   text != null &&

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/money.dart';
 import '../../theme.dart';
+import '../../common/amount_field.dart';
 
 typedef SharedAmount = ({String name, int paise, bool paidByMe, int shareBps});
 
@@ -73,14 +74,8 @@ Future<SharedAmount?> showSharedAmountForm(
                   validator: (value) =>
                       (value ?? '').trim().isEmpty ? 'Enter a name' : null,
                 ),
-                TextFormField(
-                  decoration: InputDecoration(
-                    labelText: entry.amountLabel,
-                    prefixText: '₹ ',
-                  ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
+                AmountField(
+                  labelText: entry.amountLabel,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => save(),
                   onChanged: (value) => amount = value,

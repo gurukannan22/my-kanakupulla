@@ -10,15 +10,25 @@ Future<String?> showBankPicker(
   BuildContext context, {
   String? selected,
   bool lenders = false,
+  String product = 'bank',
 }) => showModalBottomSheet<String>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => _BankPicker(selected: selected, lenders: lenders),
+  builder: (_) => _BankPicker(
+    selected: selected,
+    lenders: lenders,
+    product: lenders ? 'gold' : product,
+  ),
 );
 
 class _BankPicker extends StatefulWidget {
-  const _BankPicker({this.selected, required this.lenders});
+  const _BankPicker({
+    this.selected,
+    required this.lenders,
+    required this.product,
+  });
+  final String product;
   final bool lenders;
   final String? selected;
   @override
@@ -85,7 +95,11 @@ class _BankPickerState extends State<_BankPicker> {
                   ),
                   for (final bank in banks)
                     ListTile(
-                      leading: BankLogo(bank, size: 36),
+                      leading: ProductBadge.forType(
+                        widget.product,
+                        bank: bank,
+                        size: 36,
+                      ),
                       title: Text(bank),
                       trailing: bank == widget.selected
                           ? Icon(Icons.check, color: K.positive)

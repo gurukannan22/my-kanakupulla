@@ -1,8 +1,61 @@
+const cardNetworks = ['Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners Club'];
+
+const cardCoBrands = [
+  'Amazon Pay',
+  'Flipkart',
+  'Swiggy',
+  'Tata Neu',
+  'Airtel',
+  'Zomato',
+  'MakeMyTrip',
+  'Ixigo',
+  'Myntra',
+  'IRCTC',
+  'BPCL',
+  'IndianOil',
+  'PhonePe',
+  'Paytm',
+  'Pixel',
+];
+
+String? inferCardCoBrand(String cardName) {
+  final normalized = cardName
+      .toLowerCase()
+      .replaceAll(RegExp('[^a-z0-9]+'), ' ')
+      .trim();
+  if (normalized.isEmpty) return null;
+  for (final brand in cardCoBrands) {
+    final pattern = brand
+        .toLowerCase()
+        .replaceAll(RegExp('[^a-z0-9]+'), ' ')
+        .trim();
+    if (normalized.contains(pattern)) return brand;
+  }
+  return null;
+}
+
+String? normalizeLastFour(String? raw) {
+  if (raw == null) return null;
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  return RegExp(r'^\d{4}$').hasMatch(trimmed) ? trimmed : null;
+}
+
+String cardNetworkShortLabel(String network) => switch (network) {
+  'Mastercard' => 'MC',
+  'Diners Club' => 'Diners',
+  _ => network,
+};
+
 /// Optional card settings, not part of the double-entry ledger.
 class CardDetails {
   const CardDetails({
     this.limitPaise,
     this.providerBank,
+    this.coBrand,
+    this.network,
+    this.lastFour,
+    this.colorValue,
     this.billingDay,
     this.paymentDue,
     this.lowAvailablePaise,
@@ -11,6 +64,10 @@ class CardDetails {
 
   final int? limitPaise;
   final String? providerBank;
+  final String? coBrand;
+  final String? network;
+  final String? lastFour;
+  final int? colorValue;
   final int? billingDay;
   final DateTime? paymentDue;
   final int? lowAvailablePaise;
@@ -36,6 +93,10 @@ class CardDetails {
   Map<String, Object?> toJson() => {
     if (limitPaise != null) 'limit': limitPaise,
     if (providerBank != null) 'providerBank': providerBank,
+    if (coBrand != null) 'coBrand': coBrand,
+    if (network != null) 'network': network,
+    if (lastFour != null) 'lastFour': lastFour,
+    if (colorValue != null) 'color': colorValue,
     if (billingDay != null) 'billingDay': billingDay,
     if (paymentDue case final date?) 'due': _dateString(date),
     if (lowAvailablePaise != null) 'low': lowAvailablePaise,
@@ -55,18 +116,25 @@ class CardDetails {
       return value is int && value >= minimum ? value : null;
     }
 
+    String? text(String key) {
+      final value = json[key];
+      return value is String && value.trim().isNotEmpty ? value.trim() : null;
+    }
+
     DateTime? date(String key) {
       final value = json[key];
       return value is String ? DateTime.tryParse(value) : null;
     }
 
-    final bank = json['providerBank'];
+    final bank = text('providerBank');
     final day = amount('billingDay', minimum: 1);
     return CardDetails(
       limitPaise: amount('limit', minimum: 1),
-      providerBank: bank is String && bank.trim().isNotEmpty
-          ? bank.trim()
-          : null,
+      providerBank: bank,
+      coBrand: text('coBrand'),
+      network: text('network'),
+      lastFour: normalizeLastFour(text('lastFour')),
+      colorValue: (json['color'] as num?)?.toInt(),
       billingDay: day != null && day <= 31 ? day : null,
       paymentDue: date('due'),
       lowAvailablePaise: amount('low'),

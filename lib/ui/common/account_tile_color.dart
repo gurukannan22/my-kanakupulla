@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/ledger.dart';
 import 'bank_logo.dart';
+import 'card_brand.dart';
 
 const _walletTileColors = [
   Color(0xFFD9822B),
@@ -17,7 +18,21 @@ const _walletTileColors = [
   Color(0xFF475569),
 ];
 
+Color _ensureTileContrast(Color color) {
+  var c = color;
+  while (c.computeLuminance() > (1.05 / 4.5) - .05) {
+    c = Color.lerp(c, Colors.black, .12)!;
+  }
+  return c;
+}
+
 Color accountTileColor(LedgerAccount account, int index) {
+  if (account.cardDetails?.colorValue case final cardColor?) {
+    return Color(cardColor);
+  }
+  if (account.cardDetails?.coBrand case final brand? when brand.isNotEmpty) {
+    return coBrandColor(brand);
+  }
   if (account.colorValue != null) return Color(account.colorValue!);
   return switch (account.icon) {
     'cash' => const Color(0xFFD9822B),
@@ -29,15 +44,16 @@ Color accountTileColor(LedgerAccount account, int index) {
   };
 }
 
-/// Match the institution's brand even for accounts with a saved old colour.
-/// Darken bright logos' colours enough for the Home tile's white labels.
+/// Match the card finish, co-brand, or bank colour, darkened enough for the
+/// Home tile's white labels.
 Color homeAccountTileColor(LedgerAccount account, int index) {
+  if (account.cardDetails?.colorValue case final cardColor?) {
+    return _ensureTileContrast(Color(cardColor));
+  }
+  if (account.cardDetails?.coBrand case final brand? when brand.isNotEmpty) {
+    return _ensureTileContrast(coBrandColor(brand));
+  }
   final bank = bankNameForAccount(account);
   if (bank == null) return accountTileColor(account, index);
-
-  var color = bankColor(bank);
-  while (color.computeLuminance() > (1.05 / 4.5) - .05) {
-    color = Color.lerp(color, Colors.black, .12)!;
-  }
-  return color;
+  return _ensureTileContrast(bankColor(bank));
 }

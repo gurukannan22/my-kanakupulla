@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../domain/gold_loan.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
@@ -12,8 +13,10 @@ import '../../common/empty_state.dart';
 import '../../common/eyebrow.dart';
 import '../../common/k_badge.dart';
 import '../../common/k_card.dart';
+import '../../common/menu_row.dart';
 import '../../common/money_label.dart';
 import '../../common/notice.dart';
+import '../../common/push_page.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
@@ -40,12 +43,30 @@ class PlannerScreen extends ConsumerWidget {
     final completed = items.where(closed).toList();
     final estimates = upcoming.where((i) => i.payment.variableAmount).length;
     final total = upcoming.fold(0, (sum, i) => sum + i.amount);
-    final addLabel = type == PlanType.bill ? 'Add payment' : 'Add entry';
-    void edit([PlannerItem? item]) => Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => PlanEditor(type, existing: item)),
-    );
+    final addLabel = type == PlanType.bill
+        ? 'Add payment'
+        : type == PlanType.loan
+        ? 'Add loan'
+        : 'Add entry';
+    void edit([PlannerItem? item]) =>
+        pushPage(context, PlanEditor(type, existing: item));
     final today = DateUtils.dateOnly(DateTime.now());
+    final activeGold = type == PlanType.loan && app.workspace == 'me'
+        ? app.goldLoans.where((l) {
+            final b = l.balance(today);
+            return b.principal + b.interest > 0;
+          }).toList()
+        : const <GoldLoan>[];
+    final goldTotal = activeGold.fold<int>(0, (s, l) {
+      final b = l.balance(today);
+      return s + b.principal + b.interest;
+    });
+    final goldDueSoon = activeGold.any(
+      (l) => !l.terms.last.renewal.isAfter(today.add(const Duration(days: 30))),
+    );
+    final loanInterest = type == PlanType.loan
+        ? upcoming.fold(0, (sum, i) => sum + i.basis)
+        : 0;
 
     Widget buildCard(PlannerItem item) {
       final itemClosed = closed(item);
@@ -113,7 +134,9 @@ class PlannerScreen extends ConsumerWidget {
         if (type == PlanType.investment)
           'Gain / loss ${planAmount(item.amount - item.basis)}',
         if (type == PlanType.loan)
-          'Principal ${planAmount(item.amount)} · Interest ${planAmount(item.basis)}',
+          app.showBalance
+              ? 'Principal ${planAmount(item.amount)} · Interest ${planAmount(item.basis)}'
+              : 'Principal & interest hidden',
       ];
 
       final String? amountText;
@@ -127,26 +150,33 @@ class PlannerScreen extends ConsumerWidget {
         } else {
           amountText = item.amount != 0 ? planAmount(item.amount) : null;
         }
+      } else if (type == PlanType.loan) {
+        amountText = item.amount != 0
+            ? (app.showBalance ? planAmount(item.amount) : '₹ ••••')
+            : null;
       } else {
         amountText = item.amount != 0 ? planAmount(item.amount) : null;
       }
 
       final due = item.date == null ? null : DateUtils.dateOnly(item.date!);
       final isOverdue =
-          type == PlanType.bill &&
+          (type == PlanType.bill || type == PlanType.loan) &&
           !itemClosed &&
           due != null &&
           due.isBefore(today);
       final isDueToday =
-          type == PlanType.bill && !itemClosed && due != null && due == today;
+          (type == PlanType.bill || type == PlanType.loan) &&
+          !itemClosed &&
+          due != null &&
+          due == today;
 
       String? dateText;
       if (due != null) {
         final formatted = planDateLabel(due, now: today);
         dateText = switch (type) {
-          PlanType.bill when isOverdue => 'Overdue · $formatted',
-          PlanType.bill when isDueToday => 'Due today',
-          PlanType.bill || PlanType.card => 'Due $formatted',
+          PlanType.bill || PlanType.loan when isOverdue => 'Overdue · $formatted',
+          PlanType.bill || PlanType.loan when isDueToday => 'Due today',
+          PlanType.bill || PlanType.card || PlanType.loan => 'Due $formatted',
           _ => formatted,
         };
       }
@@ -185,7 +215,12 @@ class PlannerScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (badgeAccount != null)
-                      AccountBadge(badgeAccount, size: 40, radius: 10)
+                      AccountBadge(
+                        badgeAccount,
+                        size: 40,
+                        radius: 10,
+                        preset: item.payment.preset,
+                      )
                     else
                       Container(
                         width: 40,
@@ -392,10 +427,7 @@ class PlannerScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'Review upcoming shortfalls',
             icon: Icon(Icons.warning_amber_rounded, color: K.badgeAmber.fg),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const ShortfallsScreen()),
-            ),
+            onPressed: () => pushPage(context, const ShortfallsScreen()),
           ),
         IconButton(
           tooltip: addLabel,
@@ -404,26 +436,62 @@ class PlannerScreen extends ConsumerWidget {
         ),
       ],
       children: [
-        if (type == PlanType.loan && app.workspace == 'me')
-          ListTile(
-            title: const Text('Gold loans'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const GoldLoansScreen()),
+        if (type == PlanType.loan && app.workspace == 'me') ...[
+          const Padding(
+            padding: EdgeInsets.only(left: 4, bottom: 9),
+            child: Eyebrow('PLEDGES'),
+          ),
+          KCard(
+            padding: EdgeInsets.zero,
+            borderColor: goldDueSoon
+                ? K.badgeAmber.fg.withValues(alpha: .45)
+                : K.border,
+            child: MenuRow(
+              icon: Icons.diamond_outlined,
+              color: const Color(0xffb57614),
+              title: 'Gold loans',
+              subtitle: app.goldLoans.isEmpty
+                  ? 'Track gold pledges, interest and payoff plans'
+                  : '${activeGold.length} active${app.goldLoans.length > activeGold.length ? ' · ${app.goldLoans.length - activeGold.length} closed' : ''}${goldDueSoon ? ' · Renewal due' : ''}',
+              value: activeGold.isEmpty
+                  ? null
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        MoneyLabel(
+                          app.showBalance ? planAmount(goldTotal) : '₹ ••••',
+                          style: K.amount,
+                        ),
+                        if (goldDueSoon) ...[
+                          const SizedBox(height: 4),
+                          KBadge('Renewal due', tone: K.badgeAmber),
+                        ],
+                      ],
+                    ),
+              onTap: () => pushPage(context, const GoldLoansScreen()),
             ),
           ),
+          const SizedBox(height: 20),
+          if (items.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.only(left: 4, bottom: 9),
+              child: Eyebrow('LOAN ACCOUNTS'),
+            ),
+        ],
         if (items.isEmpty)
           EmptyState(
-            title: 'No entries yet',
-            message:
-                'Add your first item in ${planLabels[type]!.toLowerCase()} to track it here.',
-            icon: Icons.event_note_outlined,
+            title: type == PlanType.loan ? 'No personal loans yet' : 'No entries yet',
+            message: type == PlanType.loan
+                ? 'Add an EMI, personal, or vehicle loan to track principal, interest, and repayments.'
+                : 'Add your first item in ${planLabels[type]!.toLowerCase()} to track it here.',
+            icon: type == PlanType.loan
+                ? Icons.request_quote_outlined
+                : Icons.event_note_outlined,
             actionLabel: addLabel,
             onAction: () => edit(),
           )
         else ...[
-          if (type == PlanType.bill) ...[
+          if (type == PlanType.bill || type == PlanType.loan) ...[
             KCard(
               borderColor: K.border,
               padding: const EdgeInsets.all(14),
@@ -432,16 +500,24 @@ class PlannerScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      estimates == 0
-                          ? 'Next payments'
-                          : 'Known and estimated amounts',
+                      type == PlanType.loan
+                          ? (upcoming.isEmpty
+                                ? 'All loans repaid'
+                                : 'Active loans')
+                          : (estimates == 0
+                                ? 'Next payments'
+                                : 'Known and estimated amounts'),
                       style: K.bodyStrong,
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      upcoming.isEmpty
-                          ? 'All scheduled payments completed'
-                          : '${upcoming.length} upcoming',
+                      type == PlanType.loan
+                          ? (upcoming.isEmpty
+                                ? '${completed.length} closed'
+                                : '${upcoming.length} active${completed.isEmpty ? '' : ' · ${completed.length} closed'}${app.showBalance && loanInterest > 0 ? ' · Interest ${planAmount(loanInterest)}' : ''}')
+                          : (upcoming.isEmpty
+                                ? 'All scheduled payments completed'
+                                : '${upcoming.length} upcoming'),
                       style: K.small,
                     ),
                   ],
@@ -454,7 +530,7 @@ class PlannerScreen extends ConsumerWidget {
                       ),
               ),
             ),
-            if (estimates > 0) ...[
+            if (type == PlanType.bill && estimates > 0) ...[
               const SizedBox(height: 10),
               Notice(
                 '$estimates payment${estimates == 1 ? '' : 's'} to confirm the amount for',
@@ -465,9 +541,11 @@ class PlannerScreen extends ConsumerWidget {
             const SizedBox(height: 18),
             if (upcoming.isNotEmpty) ...[
               if (completed.isNotEmpty) ...[
-                const Padding(
-                  padding: EdgeInsets.only(left: 4, bottom: 10),
-                  child: Eyebrow('Upcoming'),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 10),
+                  child: Eyebrow(
+                    type == PlanType.loan ? 'Active' : 'Upcoming',
+                  ),
                 ),
               ],
               for (var i = 0; i < upcoming.length; i++) ...[

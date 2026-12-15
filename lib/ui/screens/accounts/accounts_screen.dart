@@ -5,6 +5,7 @@ import '../../../domain/ledger.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
+import '../../common/card_brand.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
@@ -92,7 +93,8 @@ class AccountsScreen extends ConsumerWidget {
                       title: a.name,
                       subtitle:
                           a.termDepositType?.label ??
-                          a.goldInvestmentType?.label,
+                          a.goldInvestmentType?.label ??
+                          cardMetaSubtitle(a.cardDetails, compact: true),
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(

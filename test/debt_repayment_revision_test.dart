@@ -50,7 +50,7 @@ void main() {
     }
 
     await openEditor();
-    final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
+    final amount = find.widgetWithText(TextFormField, 'Amount');
     await tester.ensureVisible(amount);
     await tester.enterText(amount, '250');
     final save = find.byTooltip('Save transaction');

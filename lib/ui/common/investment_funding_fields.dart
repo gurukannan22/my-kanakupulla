@@ -6,6 +6,7 @@ import '../../domain/money.dart';
 import '../../domain/planned_payment.dart';
 import 'account_identity.dart';
 import 'calendar_date_field.dart';
+import 'amount_field.dart';
 
 class InvestmentFundingDraft {
   String? sourceId, goalId;
@@ -93,18 +94,13 @@ class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
             onChanged: (id) => draft.sourceId = id,
           ),
           const SizedBox(height: 12),
-          TextFormField(
+          AmountField(
             initialValue: draft.amount,
-            decoration: InputDecoration(
-              labelText: widget.recurringDeposit
-                  ? 'Monthly investment amount (₹)'
-                  : 'Payment amount (₹)',
-            ),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            labelText: widget.recurringDeposit
+                ? 'Monthly investment amount'
+                : 'Payment amount',
             onChanged: (amount) => draft.amount = amount,
-            validator: (amount) => parseRupees(amount ?? '') == null
-                ? 'Enter a positive amount'
-                : null,
+            validator: positiveRupees(),
           ),
           const SizedBox(height: 12),
           FormField<DateTime>(

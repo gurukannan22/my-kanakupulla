@@ -14,6 +14,7 @@ import '../../common/adaptive_pair.dart';
 import '../../common/app_services.dart';
 import '../../common/bank_logo.dart';
 import '../../common/book_scope.dart';
+import '../../common/card_brand.dart';
 import '../../common/control_animation.dart';
 import '../../common/demo_footer.dart';
 import '../../common/eyebrow.dart';
@@ -97,13 +98,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final tx = app.transactions;
     final goals = app.goals.where((g) => g.active).take(2).toList();
     final review = app.together ? 0 : app.pendingReviewCount;
-    final everydayAccounts = app.activeAccounts
+    final nonInvestment = app.activeAccounts
         .where((a) => !app.isMatured(a) && !app.isInvestmentHolding(a))
         .toList();
+    final everydayAccounts = nonInvestment
+        .where((a) => !_isCreditCardAccount(a))
+        .toList();
+    final creditCards = nonInvestment.where(_isCreditCardAccount).toList();
     final everydayBalance = everydayAccounts.fold<int>(
       0,
       (sum, a) => sum + accountBalance(a, tx),
     );
+    final cardsOwed = creditCards.fold<int>(0, (sum, c) {
+      final bal = accountBalance(c, tx);
+      return sum + (bal < 0 ? -bal : 0);
+    });
     bool shown(String key) => !app.hiddenSections.contains(key);
     VoidCallback hide(String key) =>
         () => app.setHidden(key, true);
@@ -246,6 +255,50 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
                   const SizedBox(height: 12),
                   const _WalletAccountsGrid(),
+                  if (creditCards.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Credit cards', style: K.h2),
+                              const SizedBox(height: 2),
+                              SnappySwitcher(
+                                child: MoneyLabel(
+                                  app.showBalance
+                                      ? 'Owed ${money(cardsOwed)} · ${creditCards.length} ${creditCards.length == 1 ? 'card' : 'cards'}'
+                                      : 'Owed ₹ •••• · ${creditCards.length} ${creditCards.length == 1 ? 'card' : 'cards'}',
+                                  key: ValueKey((
+                                    app.showBalance,
+                                    cardsOwed,
+                                    creditCards.length,
+                                  )),
+                                  style: K.small.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: K.muted,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _BoxIconButton(
+                          icon: Icons.add_rounded,
+                          tooltip: 'Add credit card',
+                          onTap: () =>
+                              openAddAccount(context, initialType: 'card'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const _CreditCardsGrid(),
+                  ],
                   const _HomeInvestments(),
                   const SizedBox(height: 16),
                   const Padding(
@@ -379,7 +432,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               );
                         }))
                       ListTile(
-                        leading: const Icon(Icons.event_outlined),
+                        leading: ProductBadge.forType('gold', size: 36),
                         title: const Text('Gold pledge renewal due'),
                         subtitle: const Text(
                           'Review your renewal dates and interest.',

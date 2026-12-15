@@ -241,7 +241,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Deposit principal (₹)'), findsOneWidget);
+    expect(find.text('Deposit principal'), findsOneWidget);
     expect(find.text('Funding date'), findsOneWidget);
     expect(find.text('One-time payment'), findsOneWidget);
     expect(find.text('Amount can change'), findsNothing);
@@ -340,7 +340,7 @@ void main() {
       await tester.pumpAndSettle();
       await tap(find.text('HDFC Bank'));
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Monthly investment amount (₹)'),
+        find.widgetWithText(TextFormField, 'Monthly investment amount'),
         '2000',
       );
       await tap(find.byType(CalendarDateField));

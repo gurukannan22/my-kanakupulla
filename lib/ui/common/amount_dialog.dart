@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/money.dart' show parseRupees;
 import '../theme.dart';
+import 'amount_field.dart';
 
 Future<int?> amountDialog(
   BuildContext context,
@@ -42,17 +43,13 @@ Future<int?> amountDialog(
             vertical: 20,
           ),
           title: Text(title),
-          content: TextFormField(
+          content: AmountField(
             initialValue: value,
             autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (s) => value = s,
             onFieldSubmitted: (_) => submit(),
-            decoration: InputDecoration(
-              labelText: label,
-              errorText: error.isEmpty ? null : error,
-              errorMaxLines: 3,
-            ),
+            labelText: label,
+            errorText: error.isEmpty ? null : error,
           ),
           actions: [
             TextButton(

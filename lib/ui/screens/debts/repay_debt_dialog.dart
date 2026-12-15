@@ -6,6 +6,7 @@ import '../../../application/app_controller.dart';
 import '../../../domain/debt.dart';
 import '../../../domain/money.dart';
 import '../../theme.dart';
+import '../../common/amount_field.dart';
 
 /// Repayment dialog shared by the debts list and Debt Records.
 Future<void> repayDebtDialog(
@@ -41,17 +42,11 @@ Future<void> repayDebtDialog(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextFormField(
+              AmountField(
                 initialValue: amountInput,
                 onChanged: (text) => amountInput = text,
                 autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Amount',
-                  prefixText: '₹ ',
-                ),
+                labelText: 'Amount',
                 validator: (s) {
                   final p = parseRupees(s ?? '');
                   if (p == null || p > debt.remainingPaise) {

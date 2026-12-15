@@ -16,6 +16,7 @@ import '../../../domain/term_deposit.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
+import '../../common/card_brand.dart';
 import '../../common/glass_app_bar.dart';
 import '../../common/k_card.dart';
 import '../../common/liquid_backdrop.dart';
@@ -28,6 +29,7 @@ import 'edit_account_screen.dart';
 import 'jewellery_advance_card.dart';
 import 'rd_progress_card.dart';
 import 'investment_payments_card.dart';
+import '../../common/amount_field.dart';
 
 part 'adjust_option.dart';
 part 'balance_history.dart';
@@ -150,17 +152,11 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                         setState(() => negative = selection.first),
                   ),
                   const SizedBox(height: 12),
-                  TextFormField(
+                  AmountField(
                     initialValue: input,
                     selectAllOnFocus: true,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
                     textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                      labelText: 'New current balance',
-                      prefixText: '₹ ',
-                    ),
+                    labelText: 'New current balance',
                     onChanged: (value) => setState(() => input = value),
                     validator: (_) => target == null
                         ? 'Enter a rupee amount with up to two decimal places'
@@ -338,13 +334,13 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             account.icon == 'bank'
         ? account.bankDetails
         : null;
-    final kindLabel =
-        card?.providerBank ??
-        account.termDepositType?.label ??
-        [
-          ?bankDetails?.bankName,
-          ?bankDetails?.accountType,
-        ].join(' · ').ifEmpty(accountTypeLabel(account));
+    final kindLabel = card != null
+        ? cardMetaSubtitle(card) ?? accountTypeLabel(account)
+        : account.termDepositType?.label ??
+              [
+                ?bankDetails?.bankName,
+                ?bankDetails?.accountType,
+              ].join(' · ').ifEmpty(accountTypeLabel(account));
     final showKind =
         kindLabel.trim().toLowerCase() != account.name.trim().toLowerCase();
     final dates = MaterialLocalizations.of(context);
