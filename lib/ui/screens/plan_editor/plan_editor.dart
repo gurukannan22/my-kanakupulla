@@ -20,6 +20,7 @@ import '../../common/app_services.dart';
 import '../add_account/add_account_screen.dart';
 import '../planner/plan_presentation.dart';
 import 'payment_schedule_fields.dart';
+import '../../common/amount_field.dart';
 
 class PlanEditor extends ConsumerStatefulWidget {
   const PlanEditor(
@@ -330,22 +331,16 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                 ),
               ],
               if (hasAmount)
-                TextFormField(
+                AmountField(
                   controller: amount,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: switch (type) {
-                      PlanType.investment => 'Current value (₹)',
-                      PlanType.loan => 'Outstanding principal (₹)',
-                      PlanType.card => 'Statement balance (₹)',
-                      PlanType.bill when once => 'Deposit principal (₹)',
-                      PlanType.bill when variable =>
-                        'Estimated amount (optional, ₹)',
-                      _ => 'Amount (₹)',
-                    },
-                  ),
+                  labelText: switch (type) {
+                    PlanType.investment => 'Current value',
+                    PlanType.loan => 'Outstanding principal',
+                    PlanType.card => 'Statement balance',
+                    PlanType.bill when once => 'Deposit principal',
+                    PlanType.bill when variable => 'Estimated amount (optional)',
+                    _ => 'Amount',
+                  },
                   validator: (v) {
                     if (type == PlanType.bill &&
                         !once &&
@@ -359,16 +354,11 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                   },
                 ),
               if (hasBasis)
-                TextFormField(
+                AmountField(
                   controller: basis,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: type == PlanType.investment
-                        ? 'Total contributed (₹)'
-                        : 'Interest due (₹)',
-                  ),
+                  labelText: type == PlanType.investment
+                      ? 'Total contributed'
+                      : 'Interest due',
                   validator: (v) =>
                       v != null &&
                           v.isNotEmpty &&

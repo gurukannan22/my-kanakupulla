@@ -39,6 +39,20 @@ String rupeesInWords(int amountPaise) {
       : '$words and ${_indianNumber(paise)} ${paise == 1 ? 'paisa' : 'paise'}';
 }
 
+/// Words for a typed INR amount, capitalised, or null when the text is not an
+/// amount. Empty text and zero-only input are handled like [parseRupees].
+String? amountWordsFor(String input) {
+  final text = input.trim();
+  if (text.isEmpty) return null;
+  final paise = parseRupees(
+    text.endsWith('.') ? '${text}0' : text,
+    allowZero: true,
+  );
+  if (paise == null) return null;
+  final words = rupeesInWords(paise);
+  return '${words[0].toUpperCase()}${words.substring(1)}';
+}
+
 const _smallNumbers = [
   'zero',
   'one',

@@ -17,29 +17,11 @@ class _HomeInvestments extends ConsumerWidget {
     final transactions = app.transactions;
     Widget row(int index, LedgerAccount account) => MenuRow(
       icon: accountIcon(account.icon),
-      leading: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          AccountBadge(
-            account,
-            size: 34,
-            radius: 10,
-            color: accountTileColor(account, index),
-          ),
-          Positioned(
-            right: -5,
-            bottom: -4,
-            child: CircleAvatar(
-              radius: 9,
-              backgroundColor: K.surface,
-              child: Icon(
-                accountIcon(account.icon),
-                size: 14,
-                color: account.isGoldInvestment ? K.badgeAmber.fg : K.text,
-              ),
-            ),
-          ),
-        ],
+      leading: AccountBadge(
+        account,
+        size: 34,
+        radius: 10,
+        color: accountTileColor(account, index),
       ),
       title: account.name,
       subtitle:

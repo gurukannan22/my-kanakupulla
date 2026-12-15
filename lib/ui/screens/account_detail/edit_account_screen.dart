@@ -209,6 +209,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
           BankFields(
             draft: _bank,
             bankOnly: true,
+            product: _depositType!.icon,
             onChanged: () => setState(() {}),
           ),
           const SizedBox(height: 14),

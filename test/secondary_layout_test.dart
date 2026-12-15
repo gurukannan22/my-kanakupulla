@@ -7,6 +7,7 @@ import 'package:finance_app/domain/shared_finances.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
+import 'package:finance_app/domain/gold_loan.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/screens/record_editor/transaction_details.dart';
@@ -17,6 +18,7 @@ import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/screens/add_goal/add_goal_screen.dart';
 import 'package:finance_app/ui/screens/data_controls/data_controls.dart';
 import 'package:finance_app/ui/screens/debts/debts_screen.dart';
+import 'package:finance_app/ui/screens/gold_loans/gold_loans_screen.dart';
 import 'package:finance_app/ui/screens/goals/goals_screen.dart';
 import 'package:finance_app/ui/screens/home/home_screen.dart';
 import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
@@ -107,6 +109,24 @@ AppController _fixture() {
       ),
     );
   }
+  app.createGoldLoan(
+    GoldLoan(
+      id: 'layout-gold',
+      borrower: _long,
+      lender: _long,
+      pieces: const [(name: _long, mg: 14500)],
+      opening: 987654321,
+      unpaid: 1234567,
+      terms: [
+        PledgeTerms(
+          DateTime.now().subtract(const Duration(days: 10)),
+          1200,
+          DateTime.now().add(const Duration(days: 20)),
+          DateTime.now().add(const Duration(days: 20)),
+        ),
+      ],
+    ),
+  );
   return app;
 }
 
@@ -121,6 +141,8 @@ final _surfaces = <String, Widget Function()>{
   'Budget editor': () => const BudgetEditor(),
   'Reports': () => const ReportsScreen(),
   'Debts': () => const DebtsScreen(),
+  'Gold loans': () => const GoldLoansScreen(),
+  'Gold pledge': () => const GoldPledgeScreen('layout-gold'),
   'More': () => const MoreScreen(),
   'Plan hub': () => const PlanHub(),
   'Data and privacy': () => const DataControls(),

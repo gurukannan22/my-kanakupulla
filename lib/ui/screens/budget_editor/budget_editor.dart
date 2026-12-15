@@ -6,6 +6,7 @@ import '../../../domain/money.dart' show parseRupees;
 import '../../common/book_scope.dart';
 import '../../common/form_page.dart';
 import '../../theme.dart';
+import '../../common/amount_field.dart';
 
 class BudgetEditor extends ConsumerStatefulWidget {
   const BudgetEditor({super.key, this.existing, this.initialPeriod = 1});
@@ -139,18 +140,10 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
               _dateField('Ends', end, () => _pickDate(false)),
             ],
             const SizedBox(height: 14),
-            TextFormField(
+            AmountField(
               controller: limit,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Spending limit',
-                prefixText: '₹ ',
-              ),
-              validator: (v) => parseRupees(v ?? '') == null
-                  ? 'Enter a positive amount'
-                  : null,
+              labelText: 'Spending limit',
+              validator: positiveRupees(),
             ),
             const SizedBox(height: 14),
             TextFormField(

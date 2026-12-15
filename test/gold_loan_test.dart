@@ -3,7 +3,10 @@ import 'package:finance_app/domain/gold_loan.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/sub_page.dart';
 import 'package:finance_app/ui/screens/gold_loans/gold_loans_screen.dart';
+import 'package:finance_app/ui/screens/planner/planner_screen.dart';
+import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -315,4 +318,235 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Payment amount (₹)'), findsOneWidget);
   });
+
+  testWidgets(
+    'loans hub and gold loans pages render summaries, badges, filters, and details without overflow',
+    (tester) async {
+      kUseGoogleFonts = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final app = decodeBook(null, 'Fixture');
+      final today = DateUtils.dateOnly(DateTime.now());
+      app.createGoldLoan(
+        GoldLoan(
+          id: 'gold-1',
+          borrower: 'Asha',
+          lender: 'SBI',
+          started: today.subtract(const Duration(days: 350)),
+          pieces: const [(name: 'Bangle', mg: 16200)],
+          opening: 2000000,
+          unpaid: 50000,
+          terms: [
+            PledgeTerms(
+              today.subtract(const Duration(days: 350)),
+              1200,
+              today.add(const Duration(days: 15)),
+              today.add(const Duration(days: 15)),
+            ),
+          ],
+        ),
+      );
+      app.createGoldLoan(
+        GoldLoan(
+          id: 'gold-2',
+          borrower: 'Ravi',
+          lender: 'Canara Bank',
+          started: today.subtract(const Duration(days: 40)),
+          pieces: const [(name: 'Ring', mg: 4000)],
+          opening: 500000,
+          unpaid: 0,
+          terms: [
+            PledgeTerms(
+              today.subtract(const Duration(days: 40)),
+              900,
+              today.add(const Duration(days: 325)),
+              today.add(const Duration(days: 325)),
+            ),
+          ],
+        ),
+      );
+      app.saveItem(
+        PlannerItem(
+          id: 'loan-1',
+          workspace: 'me',
+          type: PlanType.loan,
+          title: 'Car loan',
+          amount: 1500000,
+          basis: 120000,
+          date: today.add(const Duration(days: 10)),
+        ),
+      );
+
+      await tester.pumpWidget(
+        BookScope(
+          controller: app,
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: const PlannerScreen(PlanType.loan),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final verticalScroll = find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      );
+
+      expect(find.text('Gold loans'), findsOneWidget);
+      expect(find.text('Renewal due'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Active loans'),
+        150,
+        scrollable: verticalScroll.last,
+      );
+      expect(find.text('Active loans'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Car loan'),
+        150,
+        scrollable: verticalScroll.last,
+      );
+      expect(find.text('Car loan'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Gold loans'),
+        -150,
+        scrollable: verticalScroll.last,
+      );
+      await tester.ensureVisible(find.text('Gold loans'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gold loans'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Outstanding pledges'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('All borrowers'),
+        150,
+        scrollable: verticalScroll.last,
+      );
+      expect(find.text('All borrowers'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Asha · Bangle'),
+        150,
+        scrollable: verticalScroll.last,
+      );
+      expect(find.text('Asha · Bangle'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ravi · Ring'),
+        150,
+        scrollable: verticalScroll.last,
+      );
+      expect(find.text('Ravi · Ring'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Asha'),
+        -150,
+        scrollable: verticalScroll.last,
+      );
+      await tester.ensureVisible(find.text('Asha'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Asha'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Asha · Bangle'),
+        150,
+        scrollable: verticalScroll.last,
+      );
+      expect(find.text('Asha · Bangle'), findsOneWidget);
+      expect(find.text('Ravi · Ring'), findsNothing);
+
+      await tester.ensureVisible(find.text('Asha · Bangle'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Asha · Bangle'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GoldPledgeScreen), findsOneWidget);
+      final pledgeScroll = find.descendant(
+        of: find.byType(GoldPledgeScreen),
+        matching: verticalScroll,
+      );
+      await tester.scrollUntilVisible(
+        find.text('ESTIMATE & RENEWAL'),
+        150,
+        scrollable: pledgeScroll,
+      );
+      expect(find.text('ESTIMATE & RENEWAL'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('PLEDGED GOLD · 16.2 G'),
+        150,
+        scrollable: pledgeScroll,
+      );
+      expect(find.text('PLEDGED GOLD · 16.2 G'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('PLEDGE TERMS'),
+        150,
+        scrollable: pledgeScroll,
+      );
+      expect(find.text('PLEDGE TERMS'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Plan payoff'),
+        -150,
+        scrollable: pledgeScroll,
+      );
+      await tester.ensureVisible(find.text('Plan payoff'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plan payoff'));
+      await tester.pumpAndSettle();
+      expect(find.text('Payoff planner'), findsOneWidget);
+      expect(find.text('SELECTED PLEDGES'), findsOneWidget);
+      final payoffScroll = find.descendant(
+        of: find.byType(SubPage),
+        matching: verticalScroll,
+      );
+      await tester.scrollUntilVisible(
+        find.text('FORECAST'),
+        150,
+        scrollable: payoffScroll.last,
+      );
+      expect(find.text('FORECAST'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Preview or record payment'),
+        -150,
+        scrollable: pledgeScroll,
+      );
+      await tester.ensureVisible(find.text('Preview or record payment'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Preview or record payment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Loan payment'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('PAYMENT DETAILS'),
+        150,
+        scrollable: verticalScroll.last,
+      );
+      expect(find.text('PAYMENT DETAILS'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Add pledge'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add gold pledge'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('PLEDGE DETAILS'),
+        150,
+        scrollable: verticalScroll.last,
+      );
+      expect(find.text('PLEDGE DETAILS'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('PLEDGED GOLD'),
+        150,
+        scrollable: verticalScroll.last,
+      );
+      expect(find.text('PLEDGED GOLD'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

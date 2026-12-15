@@ -3,6 +3,8 @@ import 'package:finance_app/data/bank_logo_cache.dart';
 import 'package:finance_app/data/bank_logo_sources.dart';
 import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
+import 'package:finance_app/ui/common/account_identity.dart';
+import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/ui/common/account_tile_color.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/bank_logo.dart';
@@ -83,6 +85,51 @@ void main() {
     expect(maskAccountNumber('50100123456789'), '•••• 6789');
     expect(BankDetails.fromJson({'bank': '  '}), isNull);
   });
+
+  testWidgets(
+    'a shared bank keeps its logo and the product marker at each size',
+    (tester) async {
+      final source = BankLogoCache.test(MemoryStore(), (_) async => null);
+      const bank = LedgerAccount(
+        id: 'bank',
+        name: 'HDFC Bank',
+        ownerId: 'me',
+        kind: AccountKind.asset,
+      );
+      const card = LedgerAccount(
+        id: 'card',
+        name: 'HDFC Bank',
+        ownerId: 'me',
+        kind: AccountKind.liability,
+        icon: 'card',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [bankLogoSourceProvider.overrideWithValue(source)],
+          child: const MaterialApp(
+            home: Row(
+              children: [
+                AccountBadge(bank, size: 24),
+                AccountBadge(card, size: 40),
+                AccountBadge(bank, size: 40, preset: PaymentPreset.digitalGold),
+                Expanded(
+                  child: AccountCaption(
+                    accounts: [bank, card],
+                    caption: Text('Transfer'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BankLogo), findsNWidgets(5));
+      expect(find.byIcon(Icons.account_balance_outlined), findsNWidgets(2));
+      expect(find.byIcon(Icons.credit_card_rounded), findsNWidgets(2));
+      expect(find.byIcon(Icons.diamond_outlined), findsOneWidget);
+    },
+  );
 
   testWidgets('picking a bank fills the name and saves the details', (
     tester,
@@ -264,6 +311,8 @@ void main() {
     expect(logos.peek(tamilNaduGramaBankSlug), svgBytes);
     expect(find.text('Cash'), findsOneWidget);
     expect(find.byIcon(Icons.currency_rupee_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.credit_card_rounded), findsOneWidget);
+    expect(find.byType(ProductBadge), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

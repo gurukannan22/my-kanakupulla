@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../../domain/bank_details.dart';
 import '../theme.dart';
-import 'bank_logo.dart';
+import 'bank_logo.dart' show bankSlug;
+import 'account_identity.dart';
 
 part 'bank_picker.dart';
 
@@ -52,10 +53,12 @@ class BankFields extends StatefulWidget {
     required this.onChanged,
     this.onBankPicked,
     this.bankOnly = false,
+    this.product = 'bank',
   });
   final BankDetailsDraft draft;
   final VoidCallback onChanged;
   final bool bankOnly;
+  final String product;
 
   /// Called with the bank's name after it is picked from the list.
   final ValueChanged<String>? onBankPicked;
@@ -82,7 +85,11 @@ class _BankFieldsState extends State<BankFields> {
       ].any((value) => value.isNotEmpty);
 
   Future<void> _pickBank() async {
-    final picked = await showBankPicker(context, selected: draft.bankName);
+    final picked = await showBankPicker(
+      context,
+      selected: draft.bankName,
+      product: widget.product,
+    );
     if (picked == null || !mounted) return;
     setState(() {
       if (picked.startsWith(otherBank)) {
@@ -163,7 +170,10 @@ class _BankFieldsState extends State<BankFields> {
                     ? const Icon(Icons.account_balance_outlined)
                     : Padding(
                         padding: const EdgeInsets.all(10),
-                        child: BankLogo(draft.bankName.trim(), size: 28),
+                        child: ProductBadge.forType(
+                          widget.product,
+                          bank: draft.bankName.trim(),
+                        ),
                       ),
                 suffixIcon: const Icon(Icons.expand_more),
               ),

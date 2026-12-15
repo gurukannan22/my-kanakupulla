@@ -8,9 +8,9 @@ class _AccountTile extends StatelessWidget {
     required this.height,
     required this.label,
     required this.onTap,
-    this.icon,
     this.badge,
     this.typeMark,
+    this.typeTag,
     this.color,
     this.balance,
   });
@@ -18,9 +18,9 @@ class _AccountTile extends StatelessWidget {
   final double width;
   final double height;
   final String label;
-  final IconData? icon;
   final Widget? badge;
   final IconData? typeMark;
+  final String? typeTag;
   final Color? color;
   final String? balance;
   final VoidCallback onTap;
@@ -69,24 +69,10 @@ class _AccountTile extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          if (badge case final leading?)
-                            leading
-                          else
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: .22),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: SizedBox.square(
-                                dimension: 22,
-                                child: Icon(
-                                  icon ?? Icons.account_balance_wallet_outlined,
-                                  size: 13,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          const SizedBox(width: 7),
+                          if (badge case final leading?) ...[
+                            leading,
+                            const SizedBox(width: 8),
+                          ],
                           Expanded(
                             child: Text(
                               label,
@@ -103,6 +89,7 @@ class _AccountTile extends StatelessWidget {
                         ],
                       ),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Expanded(
                             child: FittedBox(
@@ -121,13 +108,44 @@ class _AccountTile extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (typeMark != null)
+                          if (typeTag case final tag?)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: .16),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2.5,
+                                  ),
+                                  child: Text(
+                                    tag,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: .94),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: .2,
+                                      height: 1.1,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else if (typeMark != null)
                             Padding(
                               padding: const EdgeInsets.only(left: 6),
                               child: Icon(
                                 typeMark,
-                                size: 21,
-                                color: Colors.white70,
+                                size: 18,
+                                color: Colors.white.withValues(alpha: .72),
                               ),
                             ),
                         ],

@@ -1,11 +1,15 @@
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/common/account_tile_color.dart';
+import 'package:finance_app/ui/common/bank_logo.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
+import 'package:finance_app/ui/common/card_brand.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
 import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/ui/finance_app/finance_app.dart';
 import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
 import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
@@ -548,6 +552,262 @@ void main() {
       expect(account.cardDetails?.limitPaise, 12000000);
       expect(account.cardDetails?.providerBank, 'ICICI Bank');
       expect(account.openingPaise, -51500);
+    },
+  );
+
+  test(
+    'card co-brand, network, last four and colour round-trip in backup',
+    () {
+      expect(inferCardCoBrand('Amazon Pay ICICI'), 'Amazon Pay');
+      expect(inferCardCoBrand('ICICI Coral RuPay'), isNull);
+      expect(normalizeLastFour('4821'), '4821');
+      expect(normalizeLastFour('48'), isNull);
+
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+      app.addAccount(
+        LedgerAccount(
+          id: 'c-coral',
+          name: 'Coral RuPay',
+          kind: AccountKind.liability,
+          ownerId: 'me',
+          icon: 'card',
+          cardDetails: CardDetails(
+            providerBank: 'ICICI Bank',
+            network: 'RuPay',
+            lastFour: '4821',
+            colorValue: cardSwatchColors[1].$1.toARGB32(),
+          ),
+        ),
+      );
+
+      final restored = decodeBook(encodeBook(app), 'Fixture');
+      addTearDown(restored.dispose);
+      final saved = restored.accounts.firstWhere((a) => a.id == 'c-coral');
+      expect(saved.cardDetails?.providerBank, 'ICICI Bank');
+      expect(saved.cardDetails?.network, 'RuPay');
+      expect(saved.cardDetails?.lastFour, '4821');
+      expect(saved.cardDetails?.colorValue, cardSwatchColors[1].$1.toARGB32());
+    },
+  );
+
+  testWidgets(
+    'AddAccountScreen auto-detects co-brand, validates last 4, and saves card colour',
+    (tester) async {
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+      await show(tester, app, const AddAccountScreen());
+      await tap(tester, find.byType(AccountTypeField));
+      await tap(tester, find.text('Credit card').last);
+
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'Amazon Pay ICICI',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Amazon Pay'), findsOneWidget);
+
+      await tap(tester, find.byKey(const ValueKey('provider-bank-picker')));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search banks'),
+        'ICICI',
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('ICICI Bank'));
+
+      await tap(tester, find.text('Visa'));
+      await tester.ensureVisible(find.byKey(const ValueKey('card-last-four')));
+      await tester.enterText(
+        find.byKey(const ValueKey('card-last-four')),
+        '12',
+      );
+      await tap(tester, find.widgetWithText(FilledButton, 'Add account'));
+      expect(find.text('Enter 4 digits'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('card-last-four')));
+      await tester.enterText(
+        find.byKey(const ValueKey('card-last-four')),
+        '1234',
+      );
+      final coralSwatch = cardSwatchColors[1].$1.toARGB32();
+      await tap(tester, find.byKey(ValueKey('card-color-$coralSwatch')));
+      await tap(tester, find.widgetWithText(FilledButton, 'Add account'));
+
+      final saved = app.accounts.last;
+      expect(saved.cardDetails?.providerBank, 'ICICI Bank');
+      expect(saved.cardDetails?.coBrand, 'Amazon Pay');
+      expect(saved.cardDetails?.network, 'Visa');
+      expect(saved.cardDetails?.lastFour, '1234');
+      expect(saved.cardDetails?.colorValue, coralSwatch);
+    },
+  );
+
+  testWidgets(
+    'same-bank cards differentiate via co-brand logo, network tag, and custom colour',
+    (tester) async {
+      kUseGoogleFonts = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+      final coralColor = cardSwatchColors[1].$1.toARGB32();
+      const amazonCard = LedgerAccount(
+        id: 'card-apay',
+        name: 'Amazon Pay',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'card',
+        openingPaise: -450000,
+        cardDetails: CardDetails(
+          providerBank: 'ICICI Bank',
+          coBrand: 'Amazon Pay',
+          network: 'Visa',
+          lastFour: '1234',
+        ),
+      );
+      final coralCard = LedgerAccount(
+        id: 'card-coral',
+        name: 'Coral RuPay',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'card',
+        openingPaise: -120000,
+        cardDetails: CardDetails(
+          providerBank: 'ICICI Bank',
+          network: 'RuPay',
+          lastFour: '4821',
+          colorValue: coralColor,
+        ),
+      );
+      app.addAccount(amazonCard);
+      app.addAccount(coralCard);
+
+      expect(
+        homeAccountTileColor(amazonCard, 0),
+        isNot(equals(homeAccountTileColor(coralCard, 1))),
+      );
+      expect(
+        homeAccountTileColor(coralCard, 1),
+        isNot(equals(bankColor('ICICI Bank'))),
+      );
+
+      await tester.pumpWidget(FinanceApp(controller: app));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Credit cards'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Credit cards'), findsOneWidget);
+      expect(find.text('Owed ₹5,700 · 2 cards'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Visa · 1234'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CoBrandLogo), findsOneWidget);
+      expect(find.text('Visa · 1234'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('RuPay · 4821'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BankLogo), findsOneWidget);
+      expect(find.text('RuPay · 4821'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await show(tester, app, const AccountsScreen());
+      expect(find.text('ICICI Bank · Amazon Pay · Visa · ••1234'), findsOneWidget);
+      expect(find.text('ICICI Bank · RuPay · ••4821'), findsOneWidget);
+
+      await show(
+        tester,
+        app,
+        const AccountDetailScreen(accountId: 'card-apay', workspaceId: 'me'),
+      );
+      expect(
+        find.text('ICICI Bank · Amazon Pay · Visa · •••• 1234'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Home separates Credit cards grid, masks Owed total, and hides section when empty',
+    (tester) async {
+      kUseGoogleFonts = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(412, 915);
+      addTearDown(tester.view.reset);
+
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+
+      await tester.pumpWidget(FinanceApp(controller: app));
+      await tester.pumpAndSettle();
+
+      expect(find.text('My accounts'), findsOneWidget);
+      expect(find.text('Total ₹0 · 1 active'), findsOneWidget);
+      expect(find.text('Credit cards'), findsNothing);
+      expect(find.byTooltip('Add credit card'), findsNothing);
+
+      app.addAccount(
+        const LedgerAccount(
+          id: 'card-apay',
+          name: 'Amazon Pay',
+          kind: AccountKind.liability,
+          ownerId: 'me',
+          icon: 'card',
+          openingPaise: -450000,
+          cardDetails: CardDetails(
+            providerBank: 'ICICI Bank',
+            coBrand: 'Amazon Pay',
+            network: 'Visa',
+            lastFour: '1234',
+          ),
+        ),
+      );
+      app.addAccount(
+        const LedgerAccount(
+          id: 'card-coral',
+          name: 'Coral RuPay',
+          kind: AccountKind.liability,
+          ownerId: 'me',
+          icon: 'card',
+          openingPaise: -120000,
+          cardDetails: CardDetails(
+            providerBank: 'ICICI Bank',
+            network: 'RuPay',
+            lastFour: '4821',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Total ₹0 · 1 active'), findsOneWidget);
+      expect(find.text('Credit cards'), findsOneWidget);
+      expect(find.text('Owed ₹5,700 · 2 cards'), findsOneWidget);
+      expect(find.text('Add account'), findsOneWidget);
+
+      app.toggleBalance();
+      await tester.pumpAndSettle();
+      expect(find.text('Total ₹ •••• · 1 active'), findsOneWidget);
+      expect(find.text('Owed ₹ •••• · 2 cards'), findsOneWidget);
+
+      await tap(tester, find.byTooltip('Add credit card'));
+      expect(find.text('Card name'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

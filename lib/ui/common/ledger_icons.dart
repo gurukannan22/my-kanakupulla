@@ -4,7 +4,7 @@ import '../../domain/ledger.dart';
 import '../theme.dart';
 
 IconData accountIcon(String key) => switch (key) {
-  'cash' => Icons.wallet_outlined,
+  'cash' => Icons.currency_rupee_rounded,
   'card' => Icons.credit_card_rounded,
   'invest' => Icons.trending_up_rounded,
   'rd' => Icons.event_repeat_outlined,

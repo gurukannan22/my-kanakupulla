@@ -152,7 +152,12 @@ class _UpcomingBillsCard extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (badgeAccount != null)
-                            AccountBadge(badgeAccount, size: 40, radius: 10)
+                            AccountBadge(
+                              badgeAccount,
+                              size: 40,
+                              radius: 10,
+                              preset: b.payment.preset,
+                            )
                           else
                             IconSquare(
                               b.isTransfer

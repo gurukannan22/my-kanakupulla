@@ -15,6 +15,7 @@ import '../../common/form_page.dart';
 import '../../common/gold_investment_fields.dart';
 import '../../common/investment_funding_fields.dart';
 import '../../common/space_picker.dart';
+import '../../common/amount_field.dart';
 
 Future<void> openAddAccount(
   BuildContext context, {
@@ -195,6 +196,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
           BankFields(
             draft: _bank,
             bankOnly: true,
+            product: _depositType!.icon,
             onChanged: () => setState(() {}),
           ),
           const SizedBox(height: 14),
@@ -213,24 +215,27 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
             labelText: _type == 'card' ? 'Card name' : 'Account name',
             hintText: _suggestedName,
           ),
+          onChanged: _type == 'card'
+              ? (value) {
+                  final before = _card.coBrand;
+                  _card.maybeInferCoBrand(value);
+                  if (_card.coBrand != before) setState(() {});
+                }
+              : null,
           validator: (v) =>
               _suggestedName == null && (v == null || v.trim().isEmpty)
               ? 'Give the account a name'
               : null,
         ),
         const SizedBox(height: 14),
-        TextFormField(
+        AmountField(
           controller: _balance,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: _owed
-                ? 'Amount you owe now'
-                : investmentFundingPreset(_accountIcon) != null
-                ? 'Starting value (optional)'
-                : 'Current balance',
-            prefixText: '₹ ',
-            helperText: 'Leave empty to start at ₹0',
-          ),
+          labelText: _owed
+              ? 'Amount you owe now'
+              : investmentFundingPreset(_accountIcon) != null
+              ? 'Starting value (optional)'
+              : 'Current balance',
+          helperText: 'Leave empty to start at ₹0',
           validator: (v) => optionalRupees(v ?? '') == null
               ? 'Enter an amount like 2500 or 99.50'
               : null,

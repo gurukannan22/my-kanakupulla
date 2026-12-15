@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
 import '../../common/book_scope.dart';
+import '../../common/account_identity.dart';
 import '../../common/notice.dart';
 import '../../common/sub_page.dart';
 import '../entry_form/entry_form_screen.dart';
@@ -17,15 +18,15 @@ class PaymentShortfallCard extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final item = app.items.where((i) => i.id == warning.item.id).firstOrNull;
     if (item == null) return const SizedBox.shrink();
-    final name =
-        app.accounts.where((a) => a.id == item.account).firstOrNull?.name ??
-        'Paying account';
+    final source = app.accounts.where((a) => a.id == item.account).firstOrNull;
+    final name = source?.name ?? 'Paying account';
     String amount(int p) => app.showBalance ? planAmount(p) : '₹ ••••';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Notice(
           '$name is projected to be ${amount(warning.shortage)} short for ${item.title} on ${planDateLabel(warning.day)}. Projected balance before payment: ${amount(warning.before)}. Payment: ${amount(warning.item.amount)}.${warning.expectedIncome > 0 ? ' Expected income of ${amount(warning.expectedIncome)} is shown separately.' : ''}',
+          leading: source == null ? null : AccountBadge(source, size: 24),
         ),
         Wrap(
           children: [

@@ -11,6 +11,7 @@ import '../../common/form_page.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/space_picker.dart';
 import '../../theme.dart';
+import '../../common/amount_field.dart';
 
 Future<void> openAddGoal(BuildContext context, {Goal? existing}) =>
     Navigator.of(context).push(
@@ -159,13 +160,10 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        TextFormField(
+        AmountField(
           controller: _target,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: _gold ? 'Target weight (g)' : 'Target amount',
-            prefixText: _gold ? null : '₹ ',
-          ),
+          rupees: !_gold,
+          labelText: _gold ? 'Target weight (g)' : 'Target amount',
           validator: (v) => _gold
               ? parseGoldWeight(v ?? '') == null
                     ? 'Enter a weight like 100 or 2.75'
@@ -176,14 +174,11 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
         ),
         if (!editing) ...[
           const SizedBox(height: 14),
-          TextFormField(
+          AmountField(
             controller: _saved,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: _gold ? 'Gold saved so far (g)' : 'Saved so far',
-              prefixText: _gold ? null : '₹ ',
-              helperText: 'Optional',
-            ),
+            rupees: !_gold,
+            labelText: _gold ? 'Gold saved so far (g)' : 'Saved so far',
+            helperText: 'Optional',
             validator: (v) {
               final raw = (v ?? '').trim();
               final saved = _gold

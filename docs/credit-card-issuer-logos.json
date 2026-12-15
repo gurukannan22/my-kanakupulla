@@ -1,0 +1,293 @@
+{
+  "source": "Logos: praveenpuglia/indian-banks pinned at commit 3f23351 via jsDelivr (same set as docs/bank-logos.md). Card artwork: no verified public source found yet; artwork_url stays null.",
+  "logo_url_template": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/<code>/symbol.svg",
+  "issuers": [
+    {
+      "issuer_name": "HDFC Bank",
+      "bank_type": "Private Sector",
+      "code": "hdfc",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/hdfc/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "State Bank of India (SBI Card)",
+      "bank_type": "Public Sector",
+      "code": "sbin",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/sbin/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "ICICI Bank",
+      "bank_type": "Private Sector",
+      "code": "icic",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/icic/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Axis Bank",
+      "bank_type": "Private Sector",
+      "code": "utib",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/utib/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "IDFC FIRST Bank",
+      "bank_type": "Private Sector",
+      "code": "idfb",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/idfb/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Kotak Mahindra Bank",
+      "bank_type": "Private Sector",
+      "code": "kkbk",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/kkbk/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "RBL Bank",
+      "bank_type": "Private Sector",
+      "code": "ratn",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/ratn/symbol.svg",
+      "status": "verified 200; app shows initials (renders incorrectly in Flutter)"
+    },
+    {
+      "issuer_name": "Bank of Baroda (BOBCARD Ltd)",
+      "bank_type": "Public Sector",
+      "code": "barb",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/barb/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "YES Bank",
+      "bank_type": "Private Sector",
+      "code": "yesb",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/yesb/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "IndusInd Bank",
+      "bank_type": "Private Sector",
+      "code": "indb",
+      "logo_url": "https://www.google.com/s2/favicons?domain=indusind.com&sz=128",
+      "status": "upstream SVG renders incorrectly; app uses initials"
+    },
+    {
+      "issuer_name": "Federal Bank",
+      "bank_type": "Private Sector",
+      "code": "fdrl",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@main/assets/logos/fdrl/logo.svg",
+      "status": "verified 200 but app uses initials (renders incorrectly in Flutter)"
+    },
+    {
+      "issuer_name": "Canara Bank",
+      "bank_type": "Public Sector",
+      "code": "cnrb",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/cnrb/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "American Express",
+      "bank_type": "Foreign Bank",
+      "code": null,
+      "logo_url": "https://www.google.com/s2/favicons?domain=americanexpress.com&sz=128",
+      "status": "no source in pinned set"
+    },
+    {
+      "issuer_name": "AU Small Finance Bank",
+      "bank_type": "Small Finance Bank",
+      "code": "aubl",
+      "logo_url": "https://www.google.com/s2/favicons?domain=aubank.in&sz=128",
+      "status": "app uses initials (renders incorrectly in Flutter)"
+    },
+    {
+      "issuer_name": "Punjab National Bank (PNB)",
+      "bank_type": "Public Sector",
+      "code": "punb",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/punb/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "HSBC India",
+      "bank_type": "Foreign Bank",
+      "code": "hsbc",
+      "logo_url": "https://www.google.com/s2/favicons?domain=hsbc.co.in&sz=128",
+      "status": "app uses initials (renders incorrectly in Flutter)"
+    },
+    {
+      "issuer_name": "SBM Bank India",
+      "bank_type": "Foreign Bank",
+      "code": null,
+      "logo_url": "https://www.google.com/s2/favicons?domain=sbm.bank.in&sz=128",
+      "status": "no source in pinned set"
+    },
+    {
+      "issuer_name": "slice Small Finance Bank",
+      "bank_type": "Small Finance Bank",
+      "code": null,
+      "logo_url": null,
+      "status": "no source in pinned set"
+    },
+    {
+      "issuer_name": "Standard Chartered Bank",
+      "bank_type": "Foreign Bank",
+      "code": "scbl",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/scbl/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Union Bank of India",
+      "bank_type": "Public Sector",
+      "code": "ubin",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/ubin/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Unity Small Finance Bank",
+      "bank_type": "Small Finance Bank",
+      "code": "unba",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/unba/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Utkarsh Small Finance Bank",
+      "bank_type": "Small Finance Bank",
+      "code": "utks",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/utks/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "South Indian Bank",
+      "bank_type": "Private Sector",
+      "code": "sibl",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/sibl/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Citibank (Residual Portfolio)",
+      "bank_type": "Foreign Bank",
+      "code": "citi",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/citi/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "DBS Bank India",
+      "bank_type": "Foreign Bank",
+      "code": "dbss",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/dbss/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Indian Bank",
+      "bank_type": "Public Sector",
+      "code": "idib",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/idib/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Indian Overseas Bank (IOB)",
+      "bank_type": "Public Sector",
+      "code": "ioba",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/ioba/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Jammu & Kashmir Bank (J&K Bank)",
+      "bank_type": "Private Sector",
+      "code": "jaka",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/jaka/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "CSB Bank",
+      "bank_type": "Private Sector",
+      "code": "csbk",
+      "logo_url": "https://commons.wikimedia.org/wiki/Special:FilePath/CSB_Bank_New_Logo-02.svg",
+      "status": "app uses initials (renders incorrectly in Flutter)"
+    },
+    {
+      "issuer_name": "Bank of India",
+      "bank_type": "Public Sector",
+      "code": "bkid",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/bkid/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "City Union Bank",
+      "bank_type": "Private Sector",
+      "code": "ciub",
+      "logo_url": "https://www.google.com/s2/favicons?domain=cityunionbank.com&sz=128",
+      "status": "app uses initials (renders incorrectly in Flutter)"
+    },
+    {
+      "issuer_name": "Suryoday Small Finance Bank",
+      "bank_type": "Small Finance Bank",
+      "code": "sury",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/sury/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "IDBI Bank",
+      "bank_type": "Private Sector",
+      "code": "ibkl",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/ibkl/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "DCB Bank",
+      "bank_type": "Private Sector",
+      "code": "dcbl",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/dcbl/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Bandhan Bank",
+      "bank_type": "Private Sector",
+      "code": "bdbl",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/bdbl/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Equitas Small Finance Bank",
+      "bank_type": "Small Finance Bank",
+      "code": "esfb",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/esfb/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Tamilnad Mercantile Bank (TMB)",
+      "bank_type": "Private Sector",
+      "code": "tmbl",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/tmbl/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Dhanlaxmi Bank",
+      "bank_type": "Private Sector",
+      "code": "dlxb",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/dlxb/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Karur Vysya Bank (KVB)",
+      "bank_type": "Private Sector",
+      "code": "kvbl",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/kvbl/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "ESAF Small Finance Bank",
+      "bank_type": "Small Finance Bank",
+      "code": "esmf",
+      "logo_url": "https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351/assets/logos/esmf/symbol.svg",
+      "status": "verified 200"
+    },
+    {
+      "issuer_name": "Saraswat Co-operative Bank",
+      "bank_type": "Co-operative Bank",
+      "code": null,
+      "logo_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Saraswat_Bank_Logo.jpg",
+      "status": "no source in pinned set"
+    }
+  ]
+}

@@ -1,14 +1,16 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 
 import '../../domain/account_credit.dart';
 import '../../domain/bank_details.dart';
 import '../../domain/money.dart';
 import '../theme.dart';
 import 'bank_fields.dart' show otherBank, showBankPicker;
-import 'bank_logo.dart';
+import 'account_identity.dart';
+import 'amount_field.dart';
 import 'billing_day_field.dart';
 import 'calendar_date_field.dart';
+import 'card_brand.dart';
 
 /// An unsaved form draft; caller commits it only after successful validation.
 class CardDetailsDraft {
@@ -17,28 +19,56 @@ class CardDetailsDraft {
       low = _decimal(details?.lowAvailablePaise),
       providerBank = details?.providerBank ?? '',
       customProviderBank = _isCustomBank(details?.providerBank),
+      coBrand = details?.coBrand ?? '',
+      customCoBrand = _isCustomCoBrand(details?.coBrand),
+      network = details?.network,
+      lastFour = details?.lastFour ?? '',
+      colorValue = details?.colorValue,
       billingDay = details?.billingDay,
       due = details?.paymentDue,
       availableFirst = details?.showAvailableFirst ?? false;
 
-  String limit, low, providerBank;
-  int? billingDay;
+  String limit, low, providerBank, coBrand, lastFour;
+  String? network;
+  int? billingDay, colorValue;
   DateTime? due;
-  bool availableFirst, customProviderBank;
+  bool availableFirst, customProviderBank, customCoBrand;
+  bool coBrandEdited = false;
 
   int _providerSelection = 0;
+  int _coBrandSelection = 0;
 
   static bool _isCustomBank(String? name) =>
       name != null &&
       name.trim().isNotEmpty &&
       !indianBanks.values.any((group) => group.contains(name));
 
+  static bool _isCustomCoBrand(String? name) =>
+      name != null &&
+      name.trim().isNotEmpty &&
+      !cardCoBrands.any(
+        (b) => b.toLowerCase() == name.trim().toLowerCase(),
+      );
+
   static String _decimal(int? value) =>
       value == null ? '' : money(value, showPaise: true).substring(1);
+
+  void maybeInferCoBrand(String cardName) {
+    if (coBrandEdited || customCoBrand) return;
+    final inferred = inferCardCoBrand(cardName) ?? '';
+    if (inferred != coBrand) {
+      coBrand = inferred;
+      _coBrandSelection++;
+    }
+  }
 
   CardDetails build() => CardDetails(
     limitPaise: parseRupees(limit),
     providerBank: providerBank.trim().isEmpty ? null : providerBank.trim(),
+    coBrand: coBrand.trim().isEmpty ? null : coBrand.trim(),
+    network: network,
+    lastFour: normalizeLastFour(lastFour),
+    colorValue: colorValue,
     billingDay: billingDay,
     lowAvailablePaise: parseRupees(low, allowZero: true),
     paymentDue: due,
@@ -51,20 +81,11 @@ class CardFields extends StatelessWidget {
   final CardDetailsDraft draft;
   final VoidCallback onChanged;
 
-  String? _amountWords(String value) {
-    final amount = parseRupees(
-      value.endsWith('.') ? '${value}0' : value,
-      allowZero: true,
-    );
-    if (amount == null) return null;
-    final words = rupeesInWords(amount);
-    return '${words[0].toUpperCase()}${words.substring(1)}';
-  }
-
   Future<void> _pickProvider(BuildContext context) async {
     final selected = await showBankPicker(
       context,
       selected: draft.providerBank,
+      product: 'card',
     );
     if (selected == null || !context.mounted) return;
     final custom = selected.startsWith(otherBank);
@@ -85,6 +106,35 @@ class CardFields extends StatelessWidget {
     onChanged();
   }
 
+  Future<void> _pickCoBrand(BuildContext context) async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _CoBrandPicker(selected: draft.coBrand),
+    );
+    if (selected == null || !context.mounted) return;
+    final custom = selected.startsWith(otherBank);
+    final name = custom
+        ? selected.substring(otherBank.length).trim()
+        : selected;
+    if (!custom || name.isNotEmpty || !draft.customCoBrand) {
+      draft.coBrand = name;
+    }
+    draft.customCoBrand = custom;
+    draft.coBrandEdited = true;
+    draft._coBrandSelection++;
+    onChanged();
+  }
+
+  void _clearCoBrand() {
+    draft.coBrand = '';
+    draft.customCoBrand = false;
+    draft.coBrandEdited = true;
+    draft._coBrandSelection++;
+    onChanged();
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -102,7 +152,10 @@ class CardFields extends StatelessWidget {
                 ? const Icon(Icons.account_balance_outlined)
                 : Padding(
                     padding: const EdgeInsets.all(10),
-                    child: BankLogo(draft.providerBank.trim(), size: 28),
+                    child: ProductBadge.forType(
+                      'card',
+                      bank: draft.providerBank.trim(),
+                    ),
                   ),
             suffixIcon: draft.providerBank.isEmpty && !draft.customProviderBank
                 ? const Icon(Icons.expand_more)
@@ -134,6 +187,148 @@ class CardFields extends StatelessWidget {
         ),
       ],
       const SizedBox(height: 12),
+      InkWell(
+        key: const ValueKey('card-cobrand-picker'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _pickCoBrand(context),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: 'Card co-brand (optional)',
+            helperText: 'Shows its own logo & colour (e.g. Amazon Pay).',
+            prefixIcon: draft.coBrand.trim().isEmpty
+                ? const Icon(Icons.credit_card_rounded)
+                : Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: CoBrandLogo(draft.coBrand.trim(), size: 28),
+                  ),
+            suffixIcon: draft.coBrand.isEmpty && !draft.customCoBrand
+                ? const Icon(Icons.expand_more)
+                : IconButton(
+                    tooltip: 'Clear co-brand',
+                    icon: const Icon(Icons.close),
+                    onPressed: _clearCoBrand,
+                  ),
+          ),
+          child: Text(
+            draft.customCoBrand
+                ? 'Other co-brand'
+                : draft.coBrand.isEmpty
+                ? 'Use bank logo'
+                : draft.coBrand,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+      if (draft.customCoBrand) ...[
+        const SizedBox(height: 12),
+        TextFormField(
+          key: ValueKey(('custom-cobrand', draft._coBrandSelection)),
+          initialValue: draft.coBrand,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Co-brand name'),
+          onChanged: (name) {
+            draft.coBrand = name;
+            draft.coBrandEdited = true;
+          },
+        ),
+      ],
+      const SizedBox(height: 12),
+      Text('Card network (optional)', style: K.label),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          for (final net in cardNetworks)
+            ChoiceChip(
+              label: Text(net),
+              selected: draft.network == net,
+              onSelected: (selected) {
+                draft.network = selected ? net : null;
+                onChanged();
+              },
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      TextFormField(
+        key: const ValueKey('card-last-four'),
+        initialValue: draft.lastFour,
+        keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.done,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(4),
+        ],
+        decoration: const InputDecoration(
+          labelText: 'Last 4 digits (optional)',
+          hintText: 'e.g. 4821',
+        ),
+        onChanged: (value) {
+          draft.lastFour = value;
+          onChanged();
+        },
+        validator: (value) {
+          final v = value?.trim() ?? '';
+          if (v.isEmpty) return null;
+          return v.length == 4 ? null : 'Enter 4 digits';
+        },
+      ),
+      const SizedBox(height: 12),
+      Text('Card colour', style: K.label),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          ChoiceChip(
+            key: const ValueKey('card-color-auto'),
+            label: const Text('Auto'),
+            selected: draft.colorValue == null,
+            onSelected: (_) {
+              draft.colorValue = null;
+              onChanged();
+            },
+          ),
+          for (final (swatch, label) in cardSwatchColors)
+            Semantics(
+              label: '$label card colour',
+              selected: draft.colorValue == swatch.toARGB32(),
+              button: true,
+              child: InkWell(
+                key: ValueKey('card-color-${swatch.toARGB32()}'),
+                borderRadius: BorderRadius.circular(18),
+                onTap: () {
+                  draft.colorValue =
+                      draft.colorValue == swatch.toARGB32()
+                      ? null
+                      : swatch.toARGB32();
+                  onChanged();
+                },
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: swatch,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: draft.colorValue == swatch.toARGB32()
+                          ? K.text
+                          : K.border,
+                      width: draft.colorValue == swatch.toARGB32() ? 2.5 : 1,
+                    ),
+                  ),
+                  child: draft.colorValue == swatch.toARGB32()
+                      ? const Icon(Icons.check, size: 16, color: Colors.white)
+                      : null,
+                ),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
       BillingDayField(
         value: draft.billingDay,
         onSelected: (value) {
@@ -142,17 +337,10 @@ class CardFields extends StatelessWidget {
         },
       ),
       const SizedBox(height: 12),
-      TextFormField(
+      AmountField(
         key: const ValueKey('credit-limit'),
+        labelText: 'Credit limit (optional)',
         initialValue: draft.limit,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: const [_IndianAmountFormatter()],
-        decoration: InputDecoration(
-          labelText: 'Credit limit (optional)',
-          prefixText: '₹ ',
-          helperText: _amountWords(draft.limit),
-          helperMaxLines: 4,
-        ),
         onChanged: (value) {
           draft.limit = value;
           onChanged();
@@ -165,18 +353,11 @@ class CardFields extends StatelessWidget {
             : null,
       ),
       const SizedBox(height: 12),
-      TextFormField(
+      AmountField(
         key: const ValueKey('low-available-credit'),
+        labelText: 'Low available credit (optional)',
         initialValue: draft.low,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: const [_IndianAmountFormatter()],
-        decoration: InputDecoration(
-          labelText: 'Low available credit (optional)',
-          prefixText: '₹ ',
-          helperText:
-              _amountWords(draft.low) ?? 'Shows a warning in Account Detail.',
-          helperMaxLines: 4,
-        ),
+        helperText: 'Shows a warning in Account Detail.',
         onChanged: (value) {
           draft.low = value;
           onChanged();
@@ -228,59 +409,78 @@ class CardFields extends StatelessWidget {
   );
 }
 
-class _IndianAmountFormatter extends TextInputFormatter {
-  const _IndianAmountFormatter();
-
-  static final _editableAmount = RegExp(r'^\d{0,9}(?:\.\d{0,2})?$');
+class _CoBrandPicker extends StatefulWidget {
+  const _CoBrandPicker({this.selected});
+  final String? selected;
 
   @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    if (!newValue.composing.isCollapsed) return newValue;
-    final raw = newValue.text.replaceAll(',', '');
-    if (!_editableAmount.hasMatch(raw)) return oldValue;
+  State<_CoBrandPicker> createState() => _CoBrandPickerState();
+}
 
-    final decimal = raw.indexOf('.');
-    final whole = decimal < 0 ? raw : raw.substring(0, decimal);
-    final fraction = decimal < 0 ? '' : raw.substring(decimal);
-    final needsZero = whole.isEmpty && fraction.isNotEmpty;
-    final formatted = '${needsZero ? '0' : groupIndianDigits(whole)}$fraction';
-    if (!newValue.selection.isValid) {
-      return TextEditingValue(
-        text: formatted,
-        selection: TextSelection.collapsed(offset: formatted.length),
-      );
-    }
+class _CoBrandPickerState extends State<_CoBrandPicker> {
+  String _query = '';
 
-    int mapOffset(int offset) {
-      if (offset == 0) return 0;
-      var characters = newValue.text
-          .substring(0, offset)
-          .replaceAll(',', '')
-          .length;
-      if (needsZero) characters++;
-      var cursor = 0;
-      while (cursor < formatted.length && characters > 0) {
-        if (formatted[cursor++] != ',') characters--;
-      }
-      // Move across a separator removed with forward delete.
-      if (cursor < formatted.length &&
-          formatted[cursor] == ',' &&
-          newValue.text.length < oldValue.text.length &&
-          raw == oldValue.text.replaceAll(',', '') &&
-          oldValue.selection.extentOffset == offset) {
-        cursor++;
-      }
-      return cursor;
-    }
-
-    return TextEditingValue(
-      text: formatted,
-      selection: newValue.selection.copyWith(
-        baseOffset: mapOffset(newValue.selection.baseOffset),
-        extentOffset: mapOffset(newValue.selection.extentOffset),
+  @override
+  Widget build(BuildContext context) {
+    final query = _query.trim();
+    final lower = query.toLowerCase();
+    final selected = widget.selected?.trim().toLowerCase() ?? '';
+    final matches = [
+      for (final brand in knownCoBrands)
+        if (brand.toLowerCase().contains(lower)) brand,
+    ];
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.7,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              decoration: const InputDecoration(
+                hintText: 'Search co-brands',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom + 16,
+              ),
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.block),
+                  title: const Text('No co-brand'),
+                  trailing: selected.isEmpty
+                      ? Icon(Icons.check, color: K.positive)
+                      : null,
+                  onTap: () => Navigator.pop(context, ''),
+                ),
+                for (final brand in matches)
+                  ListTile(
+                    leading: CoBrandLogo(brand, size: 36),
+                    title: Text(brand),
+                    trailing: brand.toLowerCase() == selected
+                        ? Icon(Icons.check, color: K.positive)
+                        : null,
+                    onTap: () => Navigator.pop(context, brand),
+                  ),
+                const Divider(height: 24),
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Other co-brand'),
+                  subtitle: Text(
+                    query.isEmpty
+                        ? 'Type the co-brand name'
+                        : 'Use "$query"',
+                  ),
+                  onTap: () => Navigator.pop(context, '$otherBank$query'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

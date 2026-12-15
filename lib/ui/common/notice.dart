@@ -8,12 +8,14 @@ class Notice extends StatelessWidget {
     this.text, {
     super.key,
     this.tone,
+    this.leading,
     this.icon = Icons.info_outline_rounded,
   });
   final String text;
   final Tone? tone;
   Tone get _tone => tone ?? K.notice;
   final IconData icon;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -25,7 +27,7 @@ class Notice extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 17, color: _tone.fg),
+        leading ?? Icon(icon, size: 17, color: _tone.fg),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
