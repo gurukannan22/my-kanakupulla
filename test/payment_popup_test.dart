@@ -1,0 +1,209 @@
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/data/demo_repository.dart';
+import 'package:finance_app/data/platform_device_services.dart';
+import 'package:finance_app/ui/common/app_services.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/screens/payment_popup/payment_popup_screen.dart';
+import 'package:finance_app/ui/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _channel = MethodChannel('kanakupulla/capture');
+
+/// A phone whose permissions start off, as on a fresh install.
+class _Phone {
+  bool enabled = false, sms = false, alerts = false, prompts = false;
+  bool battery = false, grantSms = true;
+
+  /// The phone's Autostart switch: absent (null), on, off or unknown.
+  String? autostart;
+  final calls = <String>[];
+
+  Future<Object?> handle(MethodCall call) async {
+    calls.add(call.method);
+    switch (call.method) {
+      case 'status':
+        return {
+          'enabled': enabled,
+          'sms': sms,
+          'notifications': alerts,
+          'prompts': prompts,
+          'battery': battery,
+          'autostart': ?autostart,
+        };
+      case 'setEnabled':
+        enabled = call.arguments == true;
+        return null;
+      case 'requestSms':
+        return sms = grantSms;
+      case 'requestPrompts':
+        return prompts = true;
+      case 'openNotificationAccess':
+      case 'openBatterySettings':
+      case 'openAppSettings':
+        return true;
+      case 'openAutostartSettings':
+        autostart = 'on';
+        return true;
+    }
+    return null;
+  }
+}
+
+Future<_Phone> _open(WidgetTester tester, [_Phone? start]) async {
+  kUseGoogleFonts = false;
+  tester.view.physicalSize = const Size(430, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final phone = start ?? _Phone();
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(_channel, phone.handle);
+  addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
+  final app = AppController(repo: DemoRepository());
+  addTearDown(app.dispose);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        deviceServicesProvider.overrideWithValue(
+          const PlatformDeviceServices(),
+        ),
+      ],
+      child: BookScope(
+        controller: app,
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const PaymentPopupScreen(),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return phone;
+}
+
+void main() {
+  testWidgets('turns capture on only after the disclosure', (tester) async {
+    final phone = await _open(tester);
+    expect(find.text('Turn on to get a prompt after each payment.'), findsOne);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('Log payments as they happen'), findsOneWidget);
+    expect(phone.calls, isNot(contains('requestSms')));
+
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(phone.enabled, isFalse);
+    expect(phone.calls, isNot(contains('requestSms')));
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
+    await tester.pumpAndSettle();
+    expect(phone.calls, containsAllInOrder(['requestSms', 'requestPrompts']));
+    expect(phone.enabled, isTrue);
+    expect(find.text('Ready. A prompt appears after each payment.'), findsOne);
+  });
+
+  testWidgets('turning off stops capture without asking', (tester) async {
+    final phone = await _open(
+      tester,
+      _Phone()
+        ..enabled = true
+        ..sms = true
+        ..prompts = true,
+    );
+    expect(find.text('Ready. A prompt appears after each payment.'), findsOne);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(phone.enabled, isFalse);
+    expect(find.text('Log payments as they happen'), findsNothing);
+  });
+
+  testWidgets('says what is missing and asks before each permission', (
+    tester,
+  ) async {
+    final phone = await _open(
+      tester,
+      _Phone()
+        ..enabled = true
+        ..prompts = true
+        ..grantSms = false,
+    );
+    expect(
+      find.text('Not ready: allow bank SMS or payment-app alerts.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.widgetWithText(TextButton, 'Turn on'));
+    await tester.pumpAndSettle();
+    expect(find.text('Allow payment-app alerts'), findsOneWidget);
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    expect(phone.calls, contains('openNotificationAccess'));
+
+    // Coming back from Android settings reads the access again.
+    phone.alerts = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Ready. A prompt appears after each payment.'), findsOne);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Allow'));
+    await tester.pumpAndSettle();
+    expect(phone.calls, isNot(contains('requestSms')));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(phone.calls, contains('requestSms'));
+    expect(
+      find.text('SMS access is off. Turn it on in Android settings.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Autostart shows only on phones that have it', (tester) async {
+    await _open(
+      tester,
+      _Phone()
+        ..enabled = true
+        ..sms = true
+        ..prompts = true,
+    );
+    expect(find.text('Autostart'), findsNothing);
+    expect(find.text('Ready. A prompt appears after each payment.'), findsOne);
+  });
+
+  testWidgets('Autostart off on a Xiaomi phone blocks Ready', (tester) async {
+    final phone = await _open(
+      tester,
+      _Phone()
+        ..enabled = true
+        ..sms = true
+        ..prompts = true
+        ..autostart = 'off',
+    );
+    expect(find.text('Not ready: allow Autostart.'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Autostart'), 100);
+    final row = find.ancestor(
+      of: find.text('Autostart'),
+      matching: find.byType(ListTile),
+    );
+    await tester.tap(
+      find.descendant(
+        of: row,
+        matching: find.widgetWithText(TextButton, 'Turn on'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(phone.calls, contains('openAutostartSettings'));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Ready. A prompt appears after each payment.'), findsOne);
+  });
+}

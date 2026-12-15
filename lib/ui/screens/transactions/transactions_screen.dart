@@ -694,7 +694,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                       : '₹ ••••',
                                   style: K.bodyStrong.copyWith(
                                     fontSize: 16,
-                                    color: total > 0 ? K.positive : K.text,
+                                    color: !app.showBalance
+                                        ? K.muted
+                                        : total > 0
+                                        ? K.positive
+                                        : total < 0
+                                        ? K.destructive
+                                        : K.text,
                                     fontFeatures: figures,
                                   ),
                                 ),
@@ -776,9 +782,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                                 ? signedAmount(dayItems[j])
                                                 : '₹ ••••',
                                             style: K.bodyStrong.copyWith(
-                                              color: recordAmountColor(
-                                                dayItems[j],
-                                              ),
+                                              color: app.showBalance
+                                                  ? recordAmountColor(
+                                                      dayItems[j],
+                                                    )
+                                                  : K.muted,
                                               fontFeatures: figures,
                                             ),
                                           ),

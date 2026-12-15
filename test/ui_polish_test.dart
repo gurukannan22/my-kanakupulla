@@ -4,7 +4,12 @@ import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/planned_payment.dart';
+import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/common/k_card.dart';
+import 'package:finance_app/ui/common/money_label.dart';
+import 'package:finance_app/ui/common/record_presentation.dart';
+import 'package:finance_app/ui/common/tx_row.dart';
 import 'package:finance_app/ui/screens/home/home_screen.dart';
 import 'package:finance_app/ui/screens/home/month_card.dart';
 import 'package:finance_app/ui/screens/home/spending_card.dart';
@@ -409,6 +414,237 @@ void main() {
       expect(find.text('Add budget'), findsOneWidget);
       expect(find.text('Create goal'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'upcoming planned payments on Home share right edge, show routes, and stack cleanly at 200% text',
+    (tester) async {
+      final app = _fixture();
+      final today = DateUtils.dateOnly(DateTime.now());
+      app.addAccount(
+        const LedgerAccount(
+          id: 'hdfc',
+          name: 'HDFC Savings',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+        ),
+      );
+      app.addAccount(
+        const LedgerAccount(
+          id: 'rd-goal',
+          name: 'House RD',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+        ),
+      );
+      app.saveItem(
+        PlannerItem(
+          id: 'bill-overdue',
+          workspace: 'me',
+          type: PlanType.bill,
+          title: 'Broadband fiber bill',
+          amount: 118000,
+          date: today.subtract(const Duration(days: 2)),
+          note: 'Utilities',
+          account: 'hdfc',
+          interval: 1,
+        ),
+      );
+      app.saveItem(
+        PlannerItem(
+          id: 'bill-transfer',
+          workspace: 'me',
+          type: PlanType.bill,
+          title: 'Monthly savings sweep',
+          amount: 500000,
+          date: today,
+          account: 'hdfc',
+          destinationAccount: 'rd-goal',
+          interval: 1,
+        ),
+      );
+      app.saveItem(
+        PlannerItem(
+          id: 'bill-variable',
+          workspace: 'me',
+          type: PlanType.bill,
+          title: 'Electricity',
+          amount: 240000,
+          date: today.add(const Duration(days: 5)),
+          note: 'Utilities',
+          account: 'cash',
+          payment: const PlannedPayment(variableAmount: true),
+        ),
+      );
+
+      kUseGoogleFonts = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        BookScope(
+          controller: app,
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: Scaffold(body: HomeScreen(onTab: (_) {}, onAdd: () {})),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Upcoming Planned Payments'),
+        220,
+        scrollable: _scrollable.first,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Electricity'),
+        180,
+        scrollable: _scrollable.first,
+      );
+
+      expect(find.text('HDFC Savings · Monthly · Utilities'), findsOneWidget);
+      expect(find.text('HDFC Savings → House RD · Monthly'), findsOneWidget);
+      expect(find.text('₹1,180'), findsOneWidget);
+      expect(find.text('₹5,000'), findsOneWidget);
+      expect(find.text('Est. ₹2,400'), findsOneWidget);
+      expect(find.textContaining('Overdue ·'), findsOneWidget);
+      expect(find.text('Due today'), findsOneWidget);
+
+      final billRight = tester.getTopRight(find.text('₹1,180')).dx;
+      final transferRight = tester.getTopRight(find.text('₹5,000')).dx;
+      final estRight = tester.getTopRight(find.text('Est. ₹2,400')).dx;
+      expect(transferRight, closeTo(billRight, 0.5));
+      expect(estRight, closeTo(billRight, 0.5));
+
+      final dueRight = tester.getTopRight(find.text('Due today')).dx;
+      expect(dueRight, closeTo(billRight, 0.5));
+      expect(tester.takeException(), isNull);
+
+      // Verify compact 320px width at 200% text scale stacks without overflow.
+      await _mount(tester, app, HomeScreen(onTab: (_) {}, onAdd: () {}));
+      await tester.scrollUntilVisible(
+        find.text('Broadband fiber bill'),
+        220,
+        scrollable: _scrollable.first,
+      );
+      expect(find.text('₹1,180'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'records color credited amounts green, debited red, and transfers blue',
+    (tester) async {
+      final app = _fixture();
+      final today = DateUtils.dateOnly(DateTime.now());
+      app.addAccount(
+        const LedgerAccount(
+          id: 'bank',
+          name: 'Bank',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+        ),
+      );
+      final income = LedgerTransaction(
+        id: 'inc-1',
+        workspaceId: 'me',
+        title: 'Salary',
+        date: today,
+        kind: TransactionKind.income,
+        category: 'Salary',
+        postings: [const Posting('bank', 50000), const Posting('income', -50000)],
+      );
+      final expense = _expense('exp-1', today, 20000, 'Groceries');
+      final refund = LedgerTransaction(
+        id: 'ref-1',
+        workspaceId: 'me',
+        title: 'Refund',
+        date: today,
+        kind: TransactionKind.expense,
+        category: 'Groceries',
+        refundOf: 'exp-1',
+        postings: [const Posting('cash', 10000), const Posting('expense', -10000)],
+      );
+      final transfer = LedgerTransaction(
+        id: 'trf-1',
+        workspaceId: 'me',
+        title: 'Transfer',
+        date: today,
+        kind: TransactionKind.transfer,
+        postings: [const Posting('bank', -15000), const Posting('cash', 15000)],
+      );
+      final posAdj = LedgerTransaction(
+        id: 'adj-pos',
+        workspaceId: 'me',
+        title: 'Opening',
+        date: today,
+        kind: TransactionKind.transfer,
+        postings: [const Posting('bank', 5000), const Posting('equity', -5000)],
+      );
+      final negAdj = LedgerTransaction(
+        id: 'adj-neg',
+        workspaceId: 'me',
+        title: 'Correction',
+        date: today,
+        kind: TransactionKind.transfer,
+        postings: [const Posting('bank', -3000), const Posting('equity', 3000)],
+      );
+
+      for (final t in [income, expense, refund, transfer, posAdj, negAdj]) {
+        app.addTransaction(t);
+      }
+
+      kUseGoogleFonts = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        BookScope(
+          controller: app,
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: const Scaffold(body: TransactionsScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(recordAmountColor(income), K.positive);
+      expect(recordAmountColor(refund), K.positive);
+      expect(recordAmountColor(posAdj), K.positive);
+      expect(recordAmountColor(expense), K.destructive);
+      expect(recordAmountColor(negAdj), K.destructive);
+      expect(recordAmountColor(transfer), K.transfer);
+
+      Color amountColorFor(String text) {
+        final label = find.descendant(
+          of: find.byType(TxRow),
+          matching: find.byWidgetPredicate(
+            (w) => w is MoneyLabel && w.amount == text,
+          ),
+        );
+        return tester
+            .widget<Text>(
+              find.descendant(of: label.first, matching: find.byType(Text)),
+            )
+            .style!
+            .color!;
+      }
+
+      expect(amountColorFor(signedAmount(income)), K.positive);
+      expect(amountColorFor(signedAmount(expense)), K.destructive);
+      expect(amountColorFor(signedAmount(refund)), K.positive);
+      expect(amountColorFor(signedAmount(transfer)), K.transfer);
+      expect(amountColorFor(signedAmount(posAdj)), K.positive);
+      expect(amountColorFor(signedAmount(negAdj)), K.destructive);
+
+      app.toggleBalance();
+      await tester.pumpAndSettle();
+      expect(amountColorFor('₹ ••••'), K.muted);
     },
   );
 }

@@ -6,16 +6,20 @@ final _allBanks = {for (final group in indianBanks.values) ...group};
 /// bank's name; any search text follows it.
 const otherBank = '\u0000other';
 
-Future<String?> showBankPicker(BuildContext context, {String? selected}) =>
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _BankPicker(selected: selected),
-    );
+Future<String?> showBankPicker(
+  BuildContext context, {
+  String? selected,
+  bool lenders = false,
+}) => showModalBottomSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (_) => _BankPicker(selected: selected, lenders: lenders),
+);
 
 class _BankPicker extends StatefulWidget {
-  const _BankPicker({this.selected});
+  const _BankPicker({this.selected, required this.lenders});
+  final bool lenders;
   final String? selected;
   @override
   State<_BankPicker> createState() => _BankPickerState();
@@ -28,7 +32,15 @@ class _BankPickerState extends State<_BankPicker> {
   Widget build(BuildContext context) {
     final q = bankSlug(_query).replaceAll('-', '');
     final groups = [
-      for (final MapEntry(key: group, value: banks) in indianBanks.entries)
+      for (final MapEntry(key: group, value: banks) in {
+        ...indianBanks,
+        if (widget.lenders)
+          'Gold loan lenders': [
+            'Muthoot FinCorp',
+            'Muthoot Finance',
+            'Manappuram Finance',
+          ],
+      }.entries)
         (
           group,
           [
@@ -45,8 +57,10 @@ class _BankPickerState extends State<_BankPicker> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: TextField(
               autofocus: false,
-              decoration: const InputDecoration(
-                hintText: 'Search banks',
+              decoration: InputDecoration(
+                hintText: widget.lenders
+                    ? 'Search banks and lenders'
+                    : 'Search banks',
                 prefixIcon: Icon(Icons.search),
               ),
               onChanged: (v) => setState(() => _query = v),
@@ -90,10 +104,12 @@ class _BankPickerState extends State<_BankPicker> {
                 const Divider(height: 24),
                 ListTile(
                   leading: const Icon(Icons.edit_outlined),
-                  title: const Text('Other bank'),
+                  title: Text(widget.lenders ? 'Other lender' : 'Other bank'),
                   subtitle: Text(
                     _query.trim().isEmpty
-                        ? 'Type your bank’s name'
+                        ? (widget.lenders
+                              ? 'Type the lender’s name'
+                              : 'Type your bank’s name')
                         : 'Use "${_query.trim()}"',
                   ),
                   onTap: () => Navigator.pop(context, '$otherBank$_query'),

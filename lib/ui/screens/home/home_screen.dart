@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../planner/payment_shortfall.dart';
+import '../gold_loans/gold_loans_screen.dart';
 import '../../../domain/budget.dart';
 import '../../../domain/ledger.dart';
+import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
@@ -37,6 +40,7 @@ import '../budgets/budgets_screen.dart';
 import '../debts/debts_screen.dart';
 import '../import_review/import_review.dart';
 import '../planner/plan_hub.dart';
+import '../planner/plan_presentation.dart';
 import '../planner/planner_screen.dart';
 import '../reports/reports_screen.dart';
 import 'month_card.dart';
@@ -366,6 +370,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       onMore: () => _push(const ReportsScreen()),
                       child: const NetWorthCard(),
                     ),
+                    if (shown('Upcoming planned payments') &&
+                        app.goldLoans.any((l) {
+                          final balance = l.balance(DateTime.now());
+                          return balance.principal + balance.interest > 0 &&
+                              !l.terms.last.renewal.isAfter(
+                                DateTime.now().add(const Duration(days: 30)),
+                              );
+                        }))
+                      ListTile(
+                        leading: const Icon(Icons.event_outlined),
+                        title: const Text('Gold pledge renewal due'),
+                        subtitle: const Text(
+                          'Review your renewal dates and interest.',
+                        ),
+                        onTap: () => _push(const GoldLoansScreen()),
+                      ),
                   if (shown('Upcoming planned payments'))
                     _UpcomingBillsCard(
                       onHide: hide('Upcoming planned payments'),

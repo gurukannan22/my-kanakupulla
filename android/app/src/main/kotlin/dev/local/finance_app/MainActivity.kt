@@ -2,6 +2,7 @@ package dev.local.finance_app
 
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
 import android.os.Bundle
 import androidx.core.content.pm.PackageInfoCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -17,6 +18,13 @@ class MainActivity : FlutterFragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(false)
         }
+        CaptureChannel.handleIntent(this, intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        CaptureChannel.handleIntent(this, intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -24,6 +32,7 @@ class MainActivity : FlutterFragmentActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         smsChannel.register(messenger)
         StatementPdfChannel.register(this, messenger)
+        CaptureChannel.register(this, messenger)
         MethodChannel(messenger, "kanakupulla/app").setMethodCallHandler { call, result ->
             if (call.method == "version") {
                 val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -51,10 +60,12 @@ class MainActivity : FlutterFragmentActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         smsChannel.onPermissionResult(requestCode, grantResults)
+        CaptureChannel.onPermissionResult(requestCode, grantResults)
     }
 
     override fun onDestroy() {
         smsChannel.cancel()
+        CaptureChannel.cancelPermission()
         super.onDestroy()
     }
 }

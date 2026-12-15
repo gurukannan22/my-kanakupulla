@@ -32,6 +32,11 @@ class DeviceBookStore {
     if (db == null) return _openSecureBook(key, name);
     try {
       final result = await db.loadBookWithStatus(name);
+      try {
+        await db.purgeCaptureTexts(DateTime.now());
+      } catch (_) {
+        // Raw payment text is purged again on the next open.
+      }
       var book = result.app;
 
       SupabaseDbService? cloudFor(AppController app) =>
@@ -80,12 +85,34 @@ class DeviceBookStore {
     controller: book,
     save: (app) async {
       await db.saveBook(app);
+      await _saveCaptureTexts(db, app);
       if (cloud != null && cloud.active) {
         unawaited(cloud.pushBook().catchError((_) => false));
       }
     },
     close: db.close,
   );
+
+  /// Keeps raw payment text on the device once its capture is saved. A text
+  /// that cannot be written is dropped: the capture itself is already safe.
+  Future<void> _saveCaptureTexts(LocalDatabase db, AppController app) async {
+    final texts = app.pendingCaptureTexts;
+    if (texts.isEmpty) return;
+    for (final t in texts) {
+      try {
+        await db.saveCaptureText(
+          captureId: t.captureId,
+          source: t.message.source.name,
+          sender: t.message.sender,
+          text: t.message.text,
+          receivedAt: t.message.receivedAt,
+        );
+      } catch (_) {
+        // Raw text is optional; the inbox falls back to parsed fields.
+      }
+    }
+    app.clearCaptureTexts(texts.length);
+  }
 
   Future<OpenBook> _openSecureBook(String key, String name) async {
     final raw = await storage.read(key: key);
@@ -96,6 +123,8 @@ class DeviceBookStore {
     return OpenBook(
       controller: book,
       save: (app) async {
+        // Without SQLite there is no device-only store for raw text.
+        app.clearCaptureTexts(app.pendingCaptureTexts.length);
         final encoded = encodeBook(app);
         final autoSms = app.autoSms;
         if (encoded == lastSavedBook && autoSms == lastSavedAutoSms) return;

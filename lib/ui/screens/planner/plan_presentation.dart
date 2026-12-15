@@ -8,7 +8,7 @@ const planLabels = {
   PlanType.shopping: 'Shopping list',
   PlanType.warranty: 'Warranties',
   PlanType.investment: 'Investment valuations',
-  PlanType.loan: 'Debt balances',
+  PlanType.loan: 'Loans',
   PlanType.card: 'Card statements',
   PlanType.template: 'Expense templates',
   PlanType.rule: 'Category rules',

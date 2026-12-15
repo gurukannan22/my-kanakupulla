@@ -1,0 +1,479 @@
+import 'money.dart';
+
+/// Where a payment message came from.
+enum CaptureSource { sms, notification }
+
+/// What a money message says happened.
+enum CaptureDirection {
+  debit,
+  credit,
+  refund,
+  reversal,
+  failed,
+  pending,
+  mandateDebit,
+  liteTopup,
+}
+
+extension CaptureDirectionRules on CaptureDirection {
+  /// Failed and pending messages are kept hidden so a later outcome can link.
+  bool get isOutcomeUnknown =>
+      this == CaptureDirection.failed || this == CaptureDirection.pending;
+
+  /// Money left one of the owner's accounts for someone else.
+  bool get isOutflow =>
+      this == CaptureDirection.debit || this == CaptureDirection.mandateDebit;
+
+  /// Money came in, including refunds and reversals.
+  bool get isInflow =>
+      this == CaptureDirection.credit ||
+      this == CaptureDirection.refund ||
+      this == CaptureDirection.reversal;
+}
+
+/// Fields read from one allow-listed message. The original text is not kept
+/// here; callers that need it for the owner's own review store it locally.
+class ParsedMoneyMessage {
+  const ParsedMoneyMessage({
+    required this.source,
+    required this.sender,
+    required this.direction,
+    required this.receivedAt,
+    this.amountPaise,
+    this.payeeName,
+    this.payeeVpa,
+    this.bankCode,
+    this.accountSuffix,
+    this.viaCard = false,
+    this.viaUpiLite = false,
+    this.upiRef,
+    this.balancePaise,
+    this.merchantHint,
+  });
+
+  final CaptureSource source;
+
+  /// Normalised SMS sender ID (`HDFCBK`) or app package name.
+  final String sender;
+  final CaptureDirection direction;
+  final DateTime receivedAt;
+
+  /// Null when the message looks like money but its amount was unreadable.
+  final int? amountPaise;
+  final String? payeeName, payeeVpa;
+
+  /// Short bank code such as `HDFC`, from the sender or the text.
+  final String? bankCode;
+
+  /// The last 3 or 4 digits of the account or card shown in the message.
+  final String? accountSuffix;
+  final bool viaCard, viaUpiLite;
+
+  /// The 12-digit UPI reference (RRN), when present.
+  final String? upiRef;
+  final int? balancePaise;
+
+  /// A category guessed from merchant words in the message.
+  final String? merchantHint;
+
+  bool get isUnparsed => amountPaise == null;
+}
+
+/// Bank SMS sender IDs (without the operator prefix) and their bank codes.
+const bankSmsSenders = <String, String>{
+  'HDFCBK': 'HDFC',
+  'HDFCBN': 'HDFC',
+  'ICICIB': 'ICICI',
+  'ICICIT': 'ICICI',
+  'SBIUPI': 'SBI',
+  'SBIINB': 'SBI',
+  'SBIPSG': 'SBI',
+  'CBSSBI': 'SBI',
+  'ATMSBI': 'SBI',
+  'SBICRD': 'SBI',
+  'AXISBK': 'AXIS',
+  'AXISBNK': 'AXIS',
+  'KOTAKB': 'KOTAK',
+  'KOTAKBNK': 'KOTAK',
+  'INDUSB': 'INDUSIND',
+  'INDUSIND': 'INDUSIND',
+  'YESBNK': 'YES',
+  'IDFCFB': 'IDFC',
+  'PNBSMS': 'PNB',
+  'BOIIND': 'BOI',
+  'CANBNK': 'CANARA',
+  'UNIONB': 'UNION',
+  'FEDBNK': 'FEDERAL',
+  'AUBANK': 'AU',
+  'IOBCHN': 'IOB',
+  'INDBNK': 'INDIAN',
+  'TNGBNK': 'TNGB',
+};
+
+/// UPI and bank app packages whose payment notifications may be read.
+const paymentAppPackages = <String, String?>{
+  'com.google.android.apps.nbu.paisa.user': null, // Google Pay
+  'com.phonepe.app': null,
+  'net.one97.paytm': null,
+  'in.org.npci.upiapp': null, // BHIM
+  'com.dreamplug.androidapp': null, // CRED
+  'in.amazon.mShop.android.shopping': null, // Amazon Pay
+  'com.snapwork.hdfc': 'HDFC',
+  'com.hdfcbank.payzapp': 'HDFC',
+  'com.csam.icici.bank.imobile': 'ICICI',
+  'com.sbi.lotusintouch': 'SBI',
+  'com.sbi.upi': 'SBI',
+  'com.axis.mobile': 'AXIS',
+  'com.msf.kbank.mobile': 'KOTAK',
+  'com.indusind.mobile': 'INDUSIND',
+};
+
+/// Display name for an app package, for the source chip.
+String sourceLabel(CaptureSource source, String sender) {
+  if (source == CaptureSource.sms) return 'SMS';
+  return switch (sender) {
+    'com.google.android.apps.nbu.paisa.user' => 'GPay',
+    'com.phonepe.app' => 'PhonePe',
+    'net.one97.paytm' => 'Paytm',
+    'in.org.npci.upiapp' => 'BHIM',
+    'com.dreamplug.androidapp' => 'CRED',
+    'in.amazon.mShop.android.shopping' => 'Amazon Pay',
+    _ => paymentAppPackages[sender] ?? 'app',
+  };
+}
+
+/// Strips the operator prefix (`VM-`, `AD-`) and type suffix (`-S`, `-T`).
+String normaliseSmsSender(String sender) {
+  var id = sender.trim().toUpperCase();
+  id = id.replaceFirst(RegExp(r'^[A-Z]{2}-'), '');
+  id = id.replaceFirst(RegExp(r'-[A-Z]$'), '');
+  return id;
+}
+
+/// The allow-listed sender ID or package, or null when it must be dropped.
+String? allowedSender(CaptureSource source, String sender) {
+  if (source == CaptureSource.notification) {
+    final package = sender.trim();
+    return paymentAppPackages.containsKey(package) ? package : null;
+  }
+  final id = normaliseSmsSender(sender);
+  return bankSmsSenders.containsKey(id) ? id : null;
+}
+
+RegExp _re(String pattern) => RegExp(pattern, caseSensitive: false);
+
+final _otp = _re(
+  r'\botp\b|one[ -]?time password|verification code|\bpin\b is|do not share',
+);
+final _collect = _re(
+  r'\b(?:has|have|is|are)\s+requested\b|\brequested\s+(?:money|₹|rs|inr)|'
+  r'collect request|payment request|requesting\s+(?:₹|rs|inr)',
+);
+final _mandateSetup = _re(
+  r'(?:mandate|autopay|auto[ -]?pay|e-?mandate|standing instruction).{0,60}?'
+  r'\b(?:created|registered|set up|setup|activated|approved|modified|revoked|cancelled)\b',
+);
+final _mandate = _re(
+  r'\b(?:mandate|autopay|auto[ -]?pay|e-?mandate|standing instruction|si debit|nach)\b',
+);
+final _failed = _re(
+  r'\b(?:failed|declined|unsuccessful|not successful|could not be (?:processed|completed)|rejected)\b',
+);
+final _pending = _re(
+  r'\b(?:pending|in progress|processing|awaiting|under process)\b',
+);
+final _reversal = _re(
+  r'(?<!will be )(?<!be )\breversed\b|credited back|\breversal of\b',
+);
+final _refund = _re(r'\brefund(?:ed)?\b');
+final _lite = _re(r'\bupi[ -]?lite\b');
+final _liteTopup = _re(
+  r'\b(?:top[ -]?up|topped up|added|loaded|load money|add money)\b',
+);
+final _promo = _re(
+  r'\b(?:offer|win|claim|apply now|pre-?approved|limited period|t&c|hurry|'
+  r'exclusive|coupon|voucher|click here|download|eligible for|upto|up to \d+% off)\b',
+);
+final _debitVerb = _re(
+  r'\b(?:debited|spent|paid(?! you)|sent(?! you)|withdrawn|deducted|transferred|purchase of|payment of)\b',
+);
+final _creditVerb = _re(
+  r'\b(?:credited|received|deposited|paid you|sent you)\b',
+);
+final _currencyAmount = _re(
+  r'(?:inr|rs\.?|₹)\s*((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?)(?![\d])',
+);
+final _bareAmount = _re(
+  r'\b(?:debited|credited)\s+(?:by|for|with)\s+((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?)(?![\d])',
+);
+final _balanceBefore = _re(
+  r'(?:avl\.?\s*bal|avail(?:able)?\.?\s*bal(?:ance)?|\bbal(?:ance)?\b|limit)[^0-9]{0,12}$',
+);
+final _suffix = _re(
+  r'(?:a/c|acct|account|\bac\b|card)(?:\s*no\.?)?\s*(?:ending(?:\s*with)?\s*)?'
+  r'\d{0,6}(?:[x*•.]+\s*)(\d{3,4})(?!\d)|'
+  r'(?:a/c|acct|account|card)\s+ending(?:\s*with)?\s*(\d{4})(?!\d)|'
+  r'[•*]{2,}\s*(\d{4})(?!\d)|'
+  r'\bcard\s+(\d{4})(?!\d)',
+);
+final _cardWord = _re(r'\b(?:credit card|debit card|card)\b');
+final _ref = _re(
+  r'\b(?:upi|ref(?:erence)?|rrn|utr|txn|transaction)(?:[^0-9]{0,24}?)(\d{12})(?!\d)',
+);
+final _vpa = _re(r'\b([a-z0-9][a-z0-9._-]{1,}@[a-z][a-z0-9]{1,})\b(?!\.)');
+// Axis and IndusInd: "UPI/P2M/434512345684/SARAVANA BHAVAN"
+final _upiSlashName = _re(
+  r'\b(?:upi|imps)/(?:[a-z0-9]+/)?\d{12}/(.+?)(?=\s+(?:on|not|avl)\b|/|[.;]|\s+-|$)',
+);
+final _atName = _re(r'\bat\s+(.+?)(?=\s+(?:on|via|ref\w*|avl|txn)\b|[.;\n]|$)');
+final _payeePatterns = <RegExp>[
+  _upiSlashName,
+  // "Paid ₹250 to Saravana Bhavan", "Sent Rs.250 from ... to x@y"
+  _re(
+    r'\bto\s+(?:vpa\s+)?(.+?)(?=\s+(?:on|ref\w*|upi|via|from|using|at|for|txn|avl|is|was|has|success\w*)\b|[.;\n(]|\s+-|$)',
+  ),
+  // ICICI: "debited for Rs 250.00 on 05-Dec-26; Saravana Bhavan credited."
+  _re(r';\s*(.+?)\s+credited\b'),
+  // SBI: "trf to SARAVANA BHAVAN Refno 4321..."
+  _re(r'\btrf to\s+(.+?)(?=\s+ref|\.|$)'),
+  // Card: "spent on HDFC Bank Card x5678 at AMAZON on 2026-12-05"
+  _atName,
+];
+final _payerPatterns = <RegExp>[
+  // GPay: "Ravi Kumar paid you ₹500"
+  _re(r'^(.+?)\s+(?:paid|sent) you\b'),
+  _upiSlashName,
+  _re(
+    r'\b(?:from|by)\s+(?:vpa\s+)?(.+?)(?=\s+(?:on|ref\w*|upi|via|to|using|txn|avl|has|is|was|from|in)\b|[.;\n(]|\s+-|$)',
+  ),
+];
+final _notName = _re(
+  r'^(?:your|you|a/c|ac|acct|account|bank|card|hdfc bank|icici bank|sbi|x+\d+|\*+\d+|\d+|upi|imps|neft|not you|block|call|transfer|ref\w*)\b',
+);
+
+/// Merchant words to category names used elsewhere in the app.
+const merchantCategories = <String, String>{
+  'swiggy': 'Dining out',
+  'zomato': 'Dining out',
+  'restaurant': 'Dining out',
+  'hotel': 'Dining out',
+  'bhavan': 'Dining out',
+  'cafe': 'Dining out',
+  'bakery': 'Dining out',
+  'blinkit': 'Groceries',
+  'zepto': 'Groceries',
+  'bigbasket': 'Groceries',
+  'dmart': 'Groceries',
+  'grocery': 'Groceries',
+  'supermarket': 'Groceries',
+  'uber': 'Transport',
+  'ola': 'Transport',
+  'rapido': 'Transport',
+  'irctc': 'Transport',
+  'metro': 'Transport',
+  'petrol': 'Fuel',
+  'fuel': 'Fuel',
+  'hpcl': 'Fuel',
+  'bpcl': 'Fuel',
+  'indianoil': 'Fuel',
+  'pharmacy': 'Health',
+  'medical': 'Health',
+  'apollo': 'Health',
+  'hospital': 'Health',
+  'netflix': 'Subscriptions',
+  'spotify': 'Subscriptions',
+  'hotstar': 'Subscriptions',
+  'prime video': 'Subscriptions',
+  'electricity': 'Utilities',
+  'tneb': 'Utilities',
+  'airtel': 'Utilities',
+  'jio': 'Utilities',
+  'broadband': 'Utilities',
+  'amazon': 'Shopping',
+  'flipkart': 'Shopping',
+  'myntra': 'Shopping',
+};
+
+/// Category for merchant words in [text], or null.
+String? merchantCategory(String text) {
+  final lower = text.toLowerCase();
+  for (final entry in merchantCategories.entries) {
+    if (RegExp('\\b${RegExp.escape(entry.key)}\\b').hasMatch(lower)) {
+      return entry.value;
+    }
+  }
+  return null;
+}
+
+/// Reads an allow-listed bank SMS or payment app notification.
+///
+/// Returns null when the sender is not allow-listed, or the message is not a
+/// money movement: OTPs, promotions, balance alerts, collect requests and
+/// mandate set-up. Failed and pending payments come back with that direction
+/// so a later outcome can link to them; they are never prompted.
+ParsedMoneyMessage? parseMoneyMessage({
+  required CaptureSource source,
+  required String sender,
+  required String text,
+  required DateTime receivedAt,
+}) {
+  final id = allowedSender(source, sender);
+  if (id == null) return null;
+  final message = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (message.isEmpty || _otp.hasMatch(message)) return null;
+  if (_collect.hasMatch(message) && !_debitVerb.hasMatch(message)) return null;
+  if (_mandateSetup.hasMatch(message) && !_re(r'\bdebited\b').hasMatch(message)) {
+    return null;
+  }
+
+  final debit = _debitVerb.firstMatch(message);
+  final credit = _creditVerb.firstMatch(message);
+  final lite = _lite.hasMatch(message);
+  final hasMoneyWord = _currencyAmount.hasMatch(message) ||
+      _bareAmount.hasMatch(message);
+  if (debit == null &&
+      credit == null &&
+      !_reversal.hasMatch(message) &&
+      !_refund.hasMatch(message)) {
+    return null; // balance alerts and other notices
+  }
+  if (!hasMoneyWord && debit == null && credit == null) return null;
+
+  final suffix = _firstGroup(_suffix.firstMatch(message));
+  final ref = _ref.firstMatch(message)?.group(1) ??
+      _re(r'\b(?:upi|imps)/(?:[a-z0-9]+/)?(\d{12})(?!\d)')
+          .firstMatch(message)
+          ?.group(1);
+  if (_promo.hasMatch(message) && suffix == null && ref == null) return null;
+
+  final direction = _direction(message, debit, credit, lite);
+  final (amount, balance) = _amounts(message);
+  final cardSpend = _cardWord.hasMatch(message) && suffix != null;
+  final payeeSide = direction.isInflow
+      ? _payerPatterns
+      : cardSpend
+      ? [_atName, ..._payeePatterns]
+      : _payeePatterns;
+  final vpa = _vpa.firstMatch(message)?.group(1)?.toLowerCase();
+  // Hide VPAs so a dot inside one does not cut a name short.
+  final name = _payee(message.replaceAll(_vpa, _vpaMark), payeeSide);
+  final bank = source == CaptureSource.sms
+      ? bankSmsSenders[id]
+      : paymentAppPackages[id] ?? _bankInText(message);
+
+  return ParsedMoneyMessage(
+    source: source,
+    sender: id,
+    direction: direction,
+    receivedAt: receivedAt,
+    amountPaise: amount,
+    payeeName: name,
+    payeeVpa: vpa,
+    bankCode: bank,
+    accountSuffix: suffix,
+    viaCard: cardSpend,
+    viaUpiLite: lite,
+    upiRef: ref,
+    balancePaise: balance,
+    merchantHint: merchantCategory('${name ?? ''} ${vpa ?? ''} $message'),
+  );
+}
+
+String? _firstGroup(RegExpMatch? match) {
+  if (match == null) return null;
+  for (var i = 1; i <= match.groupCount; i++) {
+    if (match.group(i) case final value?) return value;
+  }
+  return null;
+}
+
+CaptureDirection _direction(
+  String message,
+  RegExpMatch? debit,
+  RegExpMatch? credit,
+  bool lite,
+) {
+  if (_reversal.hasMatch(message)) return CaptureDirection.reversal;
+  if (_failed.hasMatch(message)) return CaptureDirection.failed;
+  if (_refund.hasMatch(message)) return CaptureDirection.refund;
+  if (_pending.hasMatch(message)) return CaptureDirection.pending;
+  if (lite && _liteTopup.hasMatch(message)) return CaptureDirection.liteTopup;
+  final isDebit = debit != null && (credit == null || debit.start < credit.start);
+  if (isDebit && _mandate.hasMatch(message)) {
+    return CaptureDirection.mandateDebit;
+  }
+  return isDebit ? CaptureDirection.debit : CaptureDirection.credit;
+}
+
+/// The transaction amount and, separately, any available balance.
+(int?, int?) _amounts(String message) {
+  int? amount, balance;
+  for (final match in _currencyAmount.allMatches(message)) {
+    final paise = parseRupees(match.group(1)!);
+    if (paise == null) continue;
+    final before = message.substring(
+      match.start < 24 ? 0 : match.start - 24,
+      match.start,
+    );
+    if (_balanceBefore.hasMatch(before)) {
+      balance ??= paise;
+    } else {
+      amount ??= paise;
+    }
+  }
+  if (amount == null) {
+    final bare = _bareAmount.firstMatch(message);
+    if (bare != null) amount = parseRupees(bare.group(1)!);
+  }
+  return (amount, balance);
+}
+
+String? _payee(String message, List<RegExp> patterns) {
+  for (final pattern in patterns) {
+    for (final match in pattern.allMatches(message)) {
+      final cleaned = _cleanName(match.group(1)!);
+      if (cleaned != null) return cleaned;
+    }
+  }
+  return null;
+}
+
+const _vpaMark = '#vpa#';
+
+String? _cleanName(String raw) {
+  if (raw.contains(_vpaMark)) return null;
+  var name = raw.trim().replaceAll(RegExp(r'''^[\s:'"()-]+|[\s:'",.()-]+$'''), '');
+  if (name.isEmpty || name.length > 60) return null;
+  if (_vpa.hasMatch(name) && _vpa.firstMatch(name)!.group(0) == name) {
+    return null; // a bare VPA is kept as the VPA, not the name
+  }
+  if (_notName.hasMatch(name)) return null;
+  if (_currencyAmount.hasMatch(name)) return null;
+  if (!RegExp(r'[A-Za-z]').hasMatch(name)) return null;
+  return name.replaceAll(RegExp(r'\s+'), ' ');
+}
+
+const _bankWords = <String, String>{
+  'hdfc': 'HDFC',
+  'icici': 'ICICI',
+  'sbi': 'SBI',
+  'state bank': 'SBI',
+  'axis': 'AXIS',
+  'kotak': 'KOTAK',
+  'indusind': 'INDUSIND',
+  'yes bank': 'YES',
+  'idfc': 'IDFC',
+  'canara': 'CANARA',
+  'federal': 'FEDERAL',
+};
+
+String? _bankInText(String message) {
+  final lower = message.toLowerCase();
+  for (final entry in _bankWords.entries) {
+    if (RegExp('\\b${entry.key}\\b').hasMatch(lower)) return entry.value;
+  }
+  return null;
+}
+
+/// Bank code for a free-text bank or account name, for account matching.
+String? bankCodeForName(String name) => _bankInText(name);

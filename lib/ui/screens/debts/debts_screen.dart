@@ -11,6 +11,7 @@ import '../../theme.dart';
 import '../debt_record_step/debt_record_step.dart';
 import '../debt_records/debt_records_page.dart';
 import 'repay_debt_dialog.dart';
+import '../gold_loans/gold_loans_screen.dart';
 
 part 'debt_list.dart';
 part 'dial_pill.dart';
@@ -86,6 +87,17 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
                     )
                   : const Text('Debts'),
               actions: [
+                if (!app.together)
+                  IconButton(
+                    tooltip: 'Gold loans',
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const GoldLoansScreen(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.diamond_outlined),
+                  ),
                 IconButton(
                   tooltip: _searching ? 'Close search' : 'Search debts',
                   icon: Icon(_searching ? Icons.close : Icons.search),

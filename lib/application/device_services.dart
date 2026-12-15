@@ -1,12 +1,57 @@
 import 'dart:typed_data';
 
 import '../domain/ledger.dart';
+import '../domain/money_message.dart';
 import '../domain/planner.dart';
 import '../domain/statement_line.dart';
 
 typedef PickedStatement = ({List<StatementLine> lines, String source});
 typedef PickedContact = ({String? name, bool denied});
 typedef ScannedReceipt = ({Uint8List bytes, String text});
+
+/// One allow-listed bank SMS or payment-app notification waiting on the
+/// device. Its text stays on the device. [key] names the native payment
+/// prompt it raised, if any.
+typedef CapturedMessage = ({
+  String key,
+  CaptureSource source,
+  String sender,
+  String text,
+  DateTime receivedAt,
+});
+
+/// The phone's Autostart switch (Xiaomi, Oppo, Vivo, Realme, Huawei). While
+/// it is off, Android drops SMS and payment-app alerts for a closed app.
+enum AutostartState {
+  /// The phone has no such switch.
+  none,
+
+  /// The phone has one, but its setting cannot be read.
+  unknown,
+  off,
+  on,
+}
+
+/// Whether payment capture is on and which device access it has: bank SMS
+/// ([sms]), payment-app alerts ([notifications]), the pop-up itself
+/// ([prompts]), freedom from battery limits ([battery]) and [autostart].
+typedef CaptureAccess = ({
+  bool enabled,
+  bool sms,
+  bool notifications,
+  bool prompts,
+  bool battery,
+  AutostartState autostart,
+});
+
+const noCaptureAccess = (
+  enabled: false,
+  sms: false,
+  notifications: false,
+  prompts: false,
+  battery: false,
+  autostart: AutostartState.none,
+);
 
 class ImportUnavailable implements Exception {
   const ImportUnavailable({this.permissionDenied = false});
@@ -23,6 +68,33 @@ abstract interface class DeviceServices {
   Future<ScannedReceipt?> scanReceipt();
   Future<bool> scheduleReminder(PlannerItem item);
   Future<void> cancelReminder(PlannerItem item);
+
+  /// Takes the payment messages that arrived while the app was closed.
+  /// Returns an empty list when capture is unavailable.
+  Future<List<CapturedMessage>> drainCapturedMessages();
+
+  /// The key of the payment prompt whose Add details opened the app, once.
+  Future<String?> takeOpenedCapture();
+  Future<CaptureAccess> captureAccess();
+  Future<void> setCaptureEnabled(bool enabled);
+
+  /// Opens the system screen that grants notification access.
+  Future<bool> openNotificationAccess();
+
+  /// Asks Android for RECEIVE_SMS. Returns whether it is granted.
+  Future<bool> requestCaptureSms();
+
+  /// Asks Android to allow the app's notifications. Returns whether allowed.
+  Future<bool> requestPromptPermission();
+
+  /// Opens the battery optimisation list, or the app's settings.
+  Future<bool> openBatterySettings();
+
+  /// Opens the app's system settings, e.g. after a permission was refused.
+  Future<bool> openAppSettings();
+
+  /// Opens the phone's Autostart list, else the app's settings.
+  Future<bool> openAutostartSettings();
 }
 
 abstract interface class BankLogoSource {

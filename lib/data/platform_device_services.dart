@@ -11,6 +11,7 @@ import 'package:local_auth/local_auth.dart';
 import '../application/device_services.dart';
 import '../domain/ledger.dart';
 import '../domain/planner.dart';
+import 'payment_capture_channel.dart' as capture;
 import 'reminders.dart' as reminders;
 import 'sms_review.dart';
 import 'statements.dart';
@@ -30,6 +31,38 @@ class PlatformDeviceServices implements DeviceServices {
       throw ImportUnavailable(permissionDenied: error.code == 'denied');
     }
   }
+
+  @override
+  Future<List<CapturedMessage>> drainCapturedMessages() =>
+      capture.drainCapturedMessages();
+
+  @override
+  Future<String?> takeOpenedCapture() => capture.takeOpenedCapture();
+
+  @override
+  Future<CaptureAccess> captureAccess() => capture.captureAccess();
+
+  @override
+  Future<void> setCaptureEnabled(bool enabled) =>
+      capture.setCaptureEnabled(enabled);
+
+  @override
+  Future<bool> openNotificationAccess() => capture.openNotificationAccess();
+
+  @override
+  Future<bool> requestCaptureSms() => capture.requestCaptureSms();
+
+  @override
+  Future<bool> requestPromptPermission() => capture.requestPromptPermission();
+
+  @override
+  Future<bool> openBatterySettings() => capture.openBatterySettings();
+
+  @override
+  Future<bool> openAppSettings() => capture.openAppSettings();
+
+  @override
+  Future<bool> openAutostartSettings() => capture.openAutostartSettings();
 
   @override
   Future<PickedStatement?> pickStatement() async {

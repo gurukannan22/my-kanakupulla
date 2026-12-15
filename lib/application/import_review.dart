@@ -306,7 +306,8 @@ mixin _ImportReview on _BookState {
     }
     return _repo.transactionsFor('me').where((record) {
       final date = record.date.toLocal();
-      return _hasEvidence(record, account.id, sms: true) &&
+      return !_isPledgeRecord(record) &&
+          _hasEvidence(record, account.id, sms: true) &&
           record.visibility == Visibility.private &&
           record.kind == TransactionKind.expense &&
           record.split == null &&

@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../gold_loans/gold_loans_screen.dart';
+
 import 'package:flutter/services.dart';
 
 import '../../../application/app_controller.dart';
@@ -260,6 +263,10 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         appBar: AppBar(title: const Text('Account Detail')),
         body: const Center(child: Text('Account not found.')),
       );
+    }
+    if (widget.workspaceId == 'me' &&
+        app.goldLoans.any((l) => l.id == account.id)) {
+      return GoldPledgeScreen(account.id);
     }
     final index = accounts.indexOf(account);
     final transactions = app.ledger.transactionsFor(widget.workspaceId);

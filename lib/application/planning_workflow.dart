@@ -216,7 +216,8 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
         record.date.month,
         record.date.day,
       );
-      if (record.id == occurrence ||
+      if (_isPledgeRecord(record) ||
+          record.id == occurrence ||
           _savings.fundingByTransfer.containsKey(record.id) ||
           _savings.paymentOccurrences.containsKey(record.id) ||
           record.amountPaise != amount ||

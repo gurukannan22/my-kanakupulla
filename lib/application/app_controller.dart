@@ -4,13 +4,19 @@ import '../domain/budget.dart';
 import '../domain/couple_link.dart';
 import '../domain/debt.dart';
 import '../domain/gold_investment.dart';
+import '../domain/gold_loan.dart';
 import '../domain/investment_funding.dart';
 import '../domain/ledger.dart';
+import '../domain/money_message.dart';
+import '../domain/payment_capture.dart';
+import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/planned_payment.dart';
 import '../domain/savings_planning.dart';
 import '../domain/statement_line.dart';
 import '../domain/term_deposit.dart';
+import 'capture_queue.dart';
+import 'device_services.dart';
 import 'local_pairing.dart';
 import 'statement_identity.dart';
 
@@ -18,6 +24,7 @@ part 'import_review.dart';
 part 'debt_workflow.dart';
 part 'planning_workflow.dart';
 part 'savings_workflow.dart';
+part 'gold_loan_workflow.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 
@@ -25,10 +32,30 @@ final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 String? _repaymentDebtId(LedgerTransaction record) =>
     _debtRepaymentId.firstMatch(record.id)?.group(1);
 
+/// The starting values the Quick log form takes from a capture.
+typedef CaptureDraft = ({
+  String captureId,
+  String payee,
+  TransactionKind kind,
+  int amountPaise,
+  DateTime date,
+  String category,
+  List<String> categories,
+  String? accountId,
+  String? toAccountId,
+  String? refundOf,
+  bool always,
+});
+
 /// App-wide state: the personal ledger, the opt-in couple link and which
 /// space is in view. 'together' is only reachable while linked.
 class AppController extends _BookState
-    with _ImportReview, _DebtWorkflow, _SavingsWorkflow, _PlanningWorkflow {
+    with
+        _ImportReview,
+        _DebtWorkflow,
+        _SavingsWorkflow,
+        _PlanningWorkflow,
+        _GoldLoanWorkflow {
   AppController({
     required super.repo,
     super.pairing,
@@ -96,6 +123,115 @@ abstract class _BookState {
   }
 
   final Map<String, String> matchedImports = {};
+
+  /// Payments seen on this device (KANA-19). Parsed fields only: raw message
+  /// text stays in the device database and never enters the book.
+  CaptureQueue captureQueue = CaptureQueue();
+
+  /// Raw text of captured messages waiting for device-only storage. Never
+  /// part of the book, its backup or sync.
+  final List<({String captureId, CapturedMessage message})> _captureTexts = [];
+
+  List<({String captureId, CapturedMessage message})> get pendingCaptureTexts =>
+      List.unmodifiable(_captureTexts);
+
+  /// Which capture each native prompt key fed, for the prompt's Add details.
+  final Map<String, String> _captureByPromptKey = {};
+  static const _promptKeysKept = 200;
+
+  /// The capture whose details the owner asked to add from a prompt. The
+  /// add sheet takes it with [takeCaptureRequest].
+  String? get captureRequest => _captureRequest;
+  String? _captureRequest;
+
+  /// Opens the capture behind a prompt. Returns false for an unknown key or
+  /// a capture that is no longer waiting.
+  bool requestCaptureFromPrompt(String key) {
+    final id = _captureByPromptKey[key];
+    if (id == null) return false;
+    final waiting = captureQueue.captures.any(
+      (c) => c.id == id && c.status == CaptureStatus.pending,
+    );
+    if (!waiting) return false;
+    _captureRequest = id;
+    _notifyListeners();
+    return true;
+  }
+
+  String? takeCaptureRequest() {
+    final id = _captureRequest;
+    _captureRequest = null;
+    return id;
+  }
+
+  /// Drops raw texts that storage has kept (or could not keep).
+  void clearCaptureTexts(int count) =>
+      _captureTexts.removeRange(0, count.clamp(0, _captureTexts.length));
+
+  /// Learned category and account per payee, keyed by [payeeKey].
+  final Map<String, PayeeRule> payeeRules = {};
+
+  /// Replaces the capture queue and payee rules from storage or a backup.
+  void loadCaptures({
+    Iterable<PaymentCapture> captures = const [],
+    Map<String, String> appLinkedAccounts = const {},
+    Iterable<PayeeRule> rules = const [],
+  }) {
+    captureQueue = CaptureQueue(
+      captures: captures,
+      appLinkedAccounts: appLinkedAccounts,
+    );
+    payeeRules
+      ..clear()
+      ..addAll({for (final r in rules) r.payeeKey: r});
+  }
+
+  /// Parses and queues payment messages drained from the device. Messages
+  /// that do not parse are dropped with their text. Returns how many
+  /// captures were added or merged.
+  int ingestCapturedMessages(Iterable<CapturedMessage> messages) {
+    var changed = 0;
+    for (final message in messages) {
+      final parsed = parseMoneyMessage(
+        source: message.source,
+        sender: message.sender,
+        text: message.text,
+        receivedAt: message.receivedAt,
+      );
+      if (parsed == null) continue;
+      final outcome = captureQueue.ingest(parsed);
+      final capture = outcome.capture;
+      if (capture == null) continue;
+      changed++;
+      _captureTexts.add((captureId: capture.id, message: message));
+      if (message.key.isNotEmpty) {
+        _captureByPromptKey.remove(message.key);
+        _captureByPromptKey[message.key] = capture.id;
+        if (_captureByPromptKey.length > _promptKeysKept) {
+          _captureByPromptKey.remove(_captureByPromptKey.keys.first);
+        }
+      }
+    }
+    if (changed > 0) _notifyDurable();
+    return changed;
+  }
+
+  final Map<String, GoldLoan> _goldLoans = {};
+  List<GoldLoan> get goldLoans =>
+      workspace == 'me' ? List.unmodifiable(_goldLoans.values) : const [];
+  List<Map<String, dynamic>> get personalGoldLoanData => [
+    for (final loan in _goldLoans.values) loan.toJson(),
+  ];
+  void loadGoldLoans(Object? raw) {
+    _goldLoans.clear();
+    if (raw is List) {
+      for (final row in raw.whereType<Map>()) {
+        final loan = GoldLoan.fromJson(row);
+        _goldLoans[loan.id] = loan;
+      }
+    }
+  }
+
   SavingsPlanning _savings = SavingsPlanning();
   Map<String, Object> get savingsPlanning => _savings.toJson();
   void loadSavingsPlanning(Object? raw) {
@@ -134,12 +270,14 @@ abstract class _BookState {
     required Iterable<Map<String, dynamic>> loadedHistory,
     String? theme,
     Object? savingsPlanning,
+    Object? goldLoanData,
   }) {
     showBalance = visible;
     if (theme != null) appearance = AppController.normalizeAppearance(theme);
     lockEnabled = lock;
     autoSms = smsEnabled;
     loadSavingsPlanning(savingsPlanning);
+    loadGoldLoans(goldLoanData);
     hiddenSections = {...hidden};
     _budgets
       ..clear()
@@ -163,10 +301,16 @@ abstract class _BookState {
       throw StateError('Personal book required');
     }
     _repo = restored._repo;
+    loadGoldLoans(restored.personalGoldLoanData);
     _savings = SavingsPlanning.fromJson(restored.savingsPlanning);
     matchedImports
       ..clear()
       ..addAll(restored.matchedImports);
+    loadCaptures(
+      captures: restored.captureQueue.captures,
+      appLinkedAccounts: restored.captureQueue.appLinkedAccounts,
+      rules: restored.payeeRules.values,
+    );
     _budgets
       ..removeWhere((b) => b.workspaceId == 'me')
       ..addAll(restored._budgets.where((b) => b.workspaceId == 'me'));
@@ -232,6 +376,23 @@ abstract class _BookState {
       List.unmodifiable(_debts.where((d) => d.workspaceId == space));
   List<Debt> get debts => debtsFor(workspace);
 
+  bool _isPledgeRecord(LedgerTransaction t) =>
+      t.workspaceId == 'me' &&
+      _goldLoans.values.any(
+        (l) =>
+            l.payments.any(
+              (p) =>
+                  t.id == p.matchId ||
+                  t.id == '${p.id}-${l.id}' ||
+                  t.id == '${p.id}-expense',
+            ) ||
+            l.terms.any(
+              (term) =>
+                  term.paidFee > 0 &&
+                  t.id ==
+                      'pledge-fee-${l.id}-${term.start.microsecondsSinceEpoch}',
+            ),
+      );
   void revise(LedgerTransaction old, LedgerTransaction? replacement) {
     if (old.workspaceId == 'together' && !linked) return;
     if (!_repo.transactionsFor(old.workspaceId).contains(old)) {
@@ -241,6 +402,9 @@ abstract class _BookState {
         (replacement.id != old.id ||
             replacement.workspaceId != old.workspaceId)) {
       throw StateError('Invalid revision');
+    }
+    if (_isPledgeRecord(old)) {
+      throw StateError('This record belongs to a gold loan receipt.');
     }
     if (old.refundOf == null &&
         refundable(old) < old.amountPaise &&
@@ -294,6 +458,7 @@ abstract class _BookState {
     if (replacement == null) {
       matchedImports.removeWhere((k, id) => id == old.id);
       if (old.workspaceId == 'me') {
+        captureQueue.onTransactionDeleted(old.id);
         _savings.fundingByTransfer.remove(old.id);
         _savings.goalByPurchase.remove(old.id);
         _savings.paymentOccurrences.remove(old.id);
@@ -323,7 +488,9 @@ abstract class _BookState {
         .accountsFor(space)
         .where((x) => x.id == a.id)
         .firstOrNull;
-    if (name.trim().isEmpty || current == null) return;
+    if (name.trim().isEmpty || current == null || _goldLoans.containsKey(a.id)) {
+      return;
+    }
     final requestedIcon = icon ?? current.icon;
     final nextType = TermDepositType.fromIcon(requestedIcon);
     if (nextType != null &&
@@ -406,6 +573,7 @@ abstract class _BookState {
       return 'This account has changed. Reopen it to delete.';
     }
     final id = account.id;
+    if (_goldLoans.containsKey(id)) return 'This account tracks a gold pledge.';
     if (_repo
             .transactionsFor('me')
             .any(
@@ -466,6 +634,9 @@ abstract class _BookState {
         .accountsFor(space)
         .where((a) => a.id == account.id)
         .firstOrNull;
+    if (_goldLoans.containsKey(account.id)) {
+      throw StateError('Record payments from Gold loans.');
+    }
     if ((space == 'together' && !linked) ||
         latest != account ||
         accountBalance(account, _repo.transactionsFor(space)) !=
@@ -644,7 +815,12 @@ abstract class _BookState {
       _repo.accountsFor(workspace).where((a) => a.isFinancialAccount).toList();
   List<LedgerAccount> activeAccountsFor(String space) => _repo
       .accountsFor(space)
-      .where((a) => a.isFinancialAccount && !a.archived)
+      .where(
+        (a) =>
+            a.isFinancialAccount &&
+            !a.archived &&
+            !_goldLoans.containsKey(a.id),
+      )
       .toList();
   List<LedgerAccount> get activeAccounts => activeAccountsFor(workspace);
   List<Goal> get goals => _goalsFor(workspace);
@@ -698,6 +874,105 @@ abstract class _BookState {
     audit(t.workspaceId, 'Added', t);
     _repo.addTransaction(t);
     _notifyDurable();
+  }
+
+  /// What the Quick log form starts from for a waiting capture: amount,
+  /// time, payee, the suggested category and account, and for a refund of
+  /// a recorded payment, that record. Null when the capture is not waiting.
+  CaptureDraft? captureDraft(String id) {
+    final capture = captureQueue[id];
+    final amount = capture?.amountPaise;
+    if (capture == null || !capture.isPromptable || amount == null) {
+      return null;
+    }
+    final match = matchAccount(
+      capture,
+      activeAccountsFor('me'),
+      rules: payeeRules,
+      appLinkedAccounts: captureQueue.appLinkedAccounts,
+    );
+    final history = _repo.transactionsFor('me');
+    final suggestion = suggestCategory(capture, history, rules: payeeRules);
+    final rule = ruleFor(capture, payeeRules);
+    final refundTarget = capture.direction.isInflow
+        ? captureQueue.refundTargetFor(id)
+        : null;
+    final original = refundTarget == null
+        ? null
+        : history
+              .where((t) => t.id == refundTarget && refundable(t) >= amount)
+              .firstOrNull;
+    final kind = switch (capture.direction) {
+      _ when original != null => TransactionKind.expense,
+      final d when d.isInflow => TransactionKind.income,
+      _ when match.transferToAccountId != null => TransactionKind.transfer,
+      _ => TransactionKind.expense,
+    };
+    final category = switch (kind) {
+      TransactionKind.transfer => '',
+      _ when original != null => original.category,
+      TransactionKind.income => '',
+      TransactionKind.expense => suggestion.category ?? '',
+    };
+    return (
+      captureId: id,
+      payee: rule?.displayName ?? capture.payeeLabel,
+      kind: kind,
+      amountPaise: amount,
+      date: capture.txnTime,
+      category: category,
+      categories: kind == TransactionKind.expense && original == null
+          ? [?suggestion.category, ...suggestion.mostUsed]
+          : const <String>[],
+      accountId: match.accountId,
+      toAccountId: kind == TransactionKind.transfer
+          ? match.transferToAccountId
+          : null,
+      refundOf: original?.id,
+      always: rule?.preselectAlways ?? false,
+    );
+  }
+
+  /// Saves [t] as the record of a waiting capture: links it by
+  /// `capture:<id>` and `upi-ref:<ref>` so imports skip it, marks the
+  /// capture recorded and learns the payee's category and account. Only the
+  /// private book takes captures. Returns false when nothing was saved.
+  bool recordCapture(String id, LedgerTransaction t, {bool always = false}) {
+    final capture = captureQueue[id];
+    if (capture == null ||
+        capture.status != CaptureStatus.pending ||
+        t.workspaceId != 'me') {
+      return false;
+    }
+    final accountId = t.postings
+        .where((p) => p.accountId != 'expense' && p.accountId != 'income')
+        .firstOrNull
+        ?.accountId;
+    matchedImports['capture:$id'] = t.id;
+    if (capture.upiRef case final ref?) {
+      matchedImports.putIfAbsent('upi-ref:$ref', () => t.id);
+    }
+    captureQueue.record(id, t.id, accountId: accountId);
+    if (t.kind != TransactionKind.transfer &&
+        t.refundOf == null &&
+        t.category.trim().isNotEmpty) {
+      final key =
+          payeeKey(vpa: capture.payeeVpa) ?? payeeKey(name: capture.payeeName);
+      final learned = learnPayeeRule(
+        ruleFor(capture, payeeRules),
+        key: key,
+        choice: CaptureChoice(
+          category: t.category.trim(),
+          accountId: accountId,
+        ),
+        always: always,
+        now: DateTime.now(),
+      );
+      if (learned != null) payeeRules[learned.payeeKey] = learned;
+    }
+    if (_captureRequest == id) _captureRequest = null;
+    addTransaction(t);
+    return true;
   }
 
   bool addAccount(

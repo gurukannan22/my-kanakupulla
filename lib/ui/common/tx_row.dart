@@ -62,7 +62,7 @@ class TxRow extends ConsumerWidget {
           app.showBalance ? signedAmount(t) : '₹ ••••',
           style: K.bodyStrong.copyWith(
             fontSize: 16,
-            color: recordAmountColor(t),
+            color: app.showBalance ? recordAmountColor(t) : K.muted,
             fontFeatures: _figures,
           ),
         ),

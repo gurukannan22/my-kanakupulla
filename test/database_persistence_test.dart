@@ -10,8 +10,12 @@ import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/gold_investment.dart';
+import 'package:finance_app/domain/gold_loan.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/money.dart';
+import 'package:finance_app/domain/money_message.dart';
+import 'package:finance_app/domain/payment_capture.dart';
+import 'package:finance_app/domain/payment_capture_rules.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/term_deposit.dart';
@@ -110,12 +114,71 @@ class _InMemoryDatabase implements Database {
     'debts': [],
     'matched_imports': [],
     'audit_history': [],
+    'payment_captures': [],
+    'payee_rules': [],
+    'capture_texts': [],
   };
   int transactionCalls = 0;
   int queryCalls = 0;
   int closedCalls = 0;
 
   Batch _newBatch() => _InMemoryBatch(tables);
+
+  /// Supports the single-column `col = ?` and `col < ?` filters that
+  /// LocalDatabase uses outside the book snapshot.
+  bool Function(Map<String, Object?>) _filter(
+    String? where,
+    List<Object?>? args,
+  ) {
+    if (where == null) return (_) => true;
+    final m = RegExp(r'^(\w+) ([=<]) \?$').firstMatch(where)!;
+    final column = m.group(1)!, value = args!.single as String;
+    return m.group(2) == '='
+        ? (row) => row[column] == value
+        : (row) => (row[column] as String).compareTo(value) < 0;
+  }
+
+  @override
+  Future<int> insert(
+    String table,
+    Map<String, Object?> values, {
+    String? nullColumnHack,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) async {
+    final rows = tables[table] ??= [];
+    rows.add({'id': rows.length + 1, ...values});
+    return rows.length;
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> query(
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+  }) async {
+    queryCalls++;
+    final keep = _filter(where, whereArgs);
+    return [...?tables[table]?.where(keep)];
+  }
+
+  @override
+  Future<int> delete(
+    String table, {
+    String? where,
+    List<Object?>? whereArgs,
+  }) async {
+    final rows = tables[table] ??= [];
+    final before = rows.length;
+    rows.removeWhere(_filter(where, whereArgs));
+    return before - rows.length;
+  }
 
   @override
   Future<T> transaction<T>(
@@ -145,6 +208,20 @@ class _InMemoryTransaction extends _InMemoryExecutor implements Transaction {
 
 void main() {
   setUp(() => kUseGoogleFonts = false);
+
+  test('SQLite retains the gold pledge and its payment ledger together', () async {
+    final db = LocalDatabase.withDatabase(_InMemoryDatabase());
+    final app = decodeBook(null, 'Fixture');
+    final day = DateTime(2025, 1, 15);
+    final loan = GoldLoan(id:'test-pledge', borrower:'Fixture', lender:'Bank',
+      opening:10000,unpaid:100,terms:[PledgeTerms(day,0,day,day)]);
+    expect(app.createGoldLoan(loan),isTrue);
+    expect(app.payGoldLoan(loan,from:'cash',payer:'Fixture',date:day,amount:1100,interest:100),isTrue);
+    await db.saveBook(app);
+    final restored = (await db.loadBookWithStatus('Fixture')).app;
+    expect(restored.goldLoans.single.balance(day),(principal:9000,interest:0));
+    expect(restored.transactions.length,2);
+  });
 
   test('SQLite book retains goal transfer links and deposit terms', () async {
     final db = LocalDatabase.withDatabase(_InMemoryDatabase());
@@ -471,6 +548,211 @@ void main() {
         ),
         isNull,
       );
+    },
+  );
+
+  group('payment captures (KANA-19)', () {
+    final paidAt = DateTime(2026, 12, 5, 10, 22);
+
+    ParsedMoneyMessage hdfcDebit() => parseMoneyMessage(
+      source: CaptureSource.sms,
+      sender: 'VM-HDFCBK',
+      text:
+          'Sent Rs.250.00 From HDFC Bank A/C *1234 To SARAVANA BHAVAN '
+          'On 05/12/26 Ref 434512345678',
+      receivedAt: paidAt,
+    )!;
+
+    PayeeRule rule() => PayeeRule(
+      payeeKey: 'saravana bhavan',
+      category: 'Dining out',
+      accountId: 'cash',
+      timesConfirmed: 2,
+      updatedAt: paidAt,
+    );
+
+    test('captures, app links and payee rules survive a reload', () async {
+      final memDb = _InMemoryDatabase();
+      final localDb = LocalDatabase.withDatabase(memDb);
+      final app = (await localDb.loadBookWithStatus('Balli')).app;
+      addTearDown(app.dispose);
+      final capture = app.captureQueue
+          .ingest(
+            parseMoneyMessage(
+              source: CaptureSource.notification,
+              sender: 'com.google.android.apps.nbu.paisa.user',
+              text: '₹250 paid to Saravana Bhavan',
+              receivedAt: paidAt,
+            )!,
+          )
+          .capture!;
+      app.captureQueue.ingest(hdfcDebit());
+      app.payeeRules['saravana bhavan'] = rule();
+      app.captureQueue.record(capture.id, 'tx-1', accountId: 'cash');
+      final written = await localDb.saveBook(app);
+      expect(written, containsAll(['payment_captures', 'payee_rules']));
+      final stored = memDb.tables['payment_captures']!.single;
+      expect(stored['payload'] as String, isNot(contains('Sent Rs')));
+
+      final restored = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Balli')).app;
+      addTearDown(restored.dispose);
+      final back = restored.captureQueue[capture.id]!;
+      expect(back.status, CaptureStatus.recorded);
+      expect(back.transactionId, 'tx-1');
+      expect(back.upiRef, '434512345678');
+      expect(back.mergedFrom, containsAll(['sms', 'notification']));
+      expect(restored.captureQueue.appLinkedAccounts, {
+        'com.google.android.apps.nbu.paisa.user': 'cash',
+      });
+      expect(restored.payeeRules['saravana bhavan']!.toJson(), rule().toJson());
+    });
+
+    test('only the capture slice is written when a capture changes', () async {
+      final localDb = LocalDatabase.withDatabase(_InMemoryDatabase());
+      final app = (await localDb.loadBookWithStatus('Balli')).app;
+      addTearDown(app.dispose);
+      app.captureQueue.ingest(hdfcDebit());
+      await localDb.saveBook(app);
+      app.captureQueue.skip(app.captureQueue.captures.single.id);
+      expect(await localDb.saveBook(app), ['payment_captures']);
+      app.payeeRules['saravana bhavan'] = rule();
+      expect(await localDb.saveBook(app), ['payee_rules']);
+    });
+
+    test('the book backup carries captures and rules', () {
+      final app = decodeBook(null, 'Balli');
+      addTearDown(app.dispose);
+      app.captureQueue.ingest(hdfcDebit());
+      app.payeeRules['saravana bhavan'] = rule();
+      final raw = encodeBook(app);
+      expect(raw, isNot(contains('Sent Rs.250.00')));
+      final back = decodeBook(raw, 'Balli');
+      addTearDown(back.dispose);
+      expect(back.captureQueue.captures.single.amountPaise, 25000);
+      expect(back.payeeRules.keys, ['saravana bhavan']);
+
+      final older = decodeBook(
+        raw.replaceFirst(RegExp(r',"captures":.*\}$'), '}'),
+        'Balli',
+      );
+      addTearDown(older.dispose);
+      expect(older.captureQueue.captures, isEmpty);
+      expect(older.payeeRules, isEmpty);
+    });
+
+    test('restoring a personal book replaces captures and rules', () {
+      final app = decodeBook(null, 'Balli');
+      final backup = decodeBook(null, 'Balli');
+      addTearDown(app.dispose);
+      addTearDown(backup.dispose);
+      app.captureQueue.ingest(hdfcDebit());
+      backup.payeeRules['saravana bhavan'] = rule();
+      app.restorePersonal(backup);
+      expect(app.captureQueue.captures, isEmpty);
+      expect(app.payeeRules.keys, ['saravana bhavan']);
+    });
+
+    test('deleting a recorded payment puts its capture back in the inbox', () {
+      final app = decodeBook(null, 'Balli');
+      addTearDown(app.dispose);
+      app.addAccount(
+        const LedgerAccount(
+          id: 'food',
+          name: 'Dining out',
+          kind: AccountKind.expense,
+          ownerId: 'me',
+        ),
+      );
+      final record = LedgerTransaction(
+        id: 'tx-1',
+        workspaceId: 'me',
+        title: 'Saravana Bhavan',
+        date: paidAt,
+        kind: TransactionKind.expense,
+        category: 'Dining out',
+        postings: const [Posting('cash', -25000), Posting('food', 25000)],
+      );
+      app.addTransaction(record);
+      final capture = app.captureQueue.ingest(hdfcDebit()).capture!;
+      app.captureQueue.record(capture.id, 'tx-1');
+      expect(app.captureQueue.inbox, isEmpty);
+      app.revise(record, null);
+      expect(app.captureQueue[capture.id]!.status, CaptureStatus.pending);
+      expect(app.captureQueue.inbox, hasLength(1));
+    });
+
+    test('raw message text stays local and is purged after 30 days', () async {
+      final memDb = _InMemoryDatabase();
+      final localDb = LocalDatabase.withDatabase(memDb);
+      await localDb.saveCaptureText(
+        captureId: 'cap-1',
+        source: 'sms',
+        sender: 'HDFCBK',
+        text: 'Sent Rs.250.00 From HDFC Bank',
+        receivedAt: paidAt,
+      );
+      await localDb.saveCaptureText(
+        captureId: 'cap-2',
+        source: 'notification',
+        sender: 'com.phonepe.app',
+        text: '₹90 paid to Tea Stall',
+        receivedAt: paidAt.add(const Duration(days: 20)),
+      );
+      expect(await localDb.captureTexts('cap-1'), [
+        'Sent Rs.250.00 From HDFC Bank',
+      ]);
+      final removed = await localDb.purgeCaptureTexts(
+        paidAt.add(const Duration(days: 31)),
+      );
+      expect(removed, 1);
+      expect(await localDb.captureTexts('cap-1'), isEmpty);
+      expect(await localDb.captureTexts('cap-2'), hasLength(1));
+
+      final app = (await localDb.loadBookWithStatus('Balli')).app;
+      addTearDown(app.dispose);
+      app.captureQueue.ingest(hdfcDebit());
+      await localDb.saveBook(app);
+      expect(memDb.tables['capture_texts'], hasLength(1));
+    });
+  });
+
+  test(
+    'saving the book moves captured payment text to the device table',
+    () async {
+      final memDb = _InMemoryDatabase();
+      FlutterSecureStorage.setMockInitialValues({});
+      final opened = await DeviceBookStore(
+        openDb: (_) async => LocalDatabase.withDatabase(memDb),
+      ).open(owner: 'capture-owner', name: 'Capture');
+      final app = opened.controller;
+      addTearDown(app.dispose);
+
+      app.ingestCapturedMessages([
+        (
+          key: 'prompt-1',
+          source: CaptureSource.sms,
+          sender: 'VM-HDFCBK',
+          text:
+              'Sent Rs.250.00 From HDFC Bank A/C *1234 To SARAVANA BHAVAN '
+              'On 05/12/26 Ref 434512345678',
+          receivedAt: DateTime(2026, 12, 5, 10, 22),
+        ),
+      ]);
+      await opened.save(app);
+
+      final capture = app.captureQueue.captures.single;
+      expect(memDb.tables['payment_captures'], hasLength(1));
+      expect(memDb.tables['capture_texts'], hasLength(1));
+      expect(memDb.tables['capture_texts']!.single['capture_id'], capture.id);
+      // The book slice keeps parsed fields only.
+      expect(
+        memDb.tables['payment_captures']!.single.values.join(' '),
+        isNot(contains('Sent Rs')),
+      );
+      expect(app.pendingCaptureTexts, isEmpty);
+      expect(encodeBook(app), isNot(contains('Sent Rs')));
     },
   );
 }

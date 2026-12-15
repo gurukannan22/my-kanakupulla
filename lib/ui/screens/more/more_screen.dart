@@ -19,6 +19,7 @@ import '../accounts/accounts_screen.dart';
 import '../data_controls/data_controls.dart';
 import '../debts/debts_screen.dart';
 import '../import_review/import_review.dart';
+import '../payment_popup/payment_popup_screen.dart';
 import '../planner/plan_presentation.dart';
 import '../planner/planner_screen.dart';
 import '../reports/reports_screen.dart';
@@ -104,6 +105,15 @@ class MoreScreen extends ConsumerWidget {
               subtitle: 'Review transactions before adding them',
               onTap: () => pushPage(context, const ImportReview()),
             ),
+            if (ref.watch(deviceServicesProvider) != null)
+              MenuRow(
+                icon: Icons.notifications_active_outlined,
+                tone: K.lilac,
+                color: const Color(0xff5c6bc0),
+                title: 'Payment pop-up',
+                subtitle: 'Log UPI payments as they happen',
+                onTap: () => pushPage(context, const PaymentPopupScreen()),
+              ),
           ],
         ),
         const SizedBox(height: 22),

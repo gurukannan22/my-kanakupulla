@@ -53,10 +53,18 @@ String recordRoute(LedgerTransaction t, Map<String, String> names) {
   return t.accountLabel;
 }
 
-/// Green with "+" for money in; everything else stays in ink, because the
-/// sign already says which way the money went.
-Color recordAmountColor(LedgerTransaction t) =>
-    recordSignedPaise(t) > 0 ? K.positive : K.text;
+/// Green for credited amounts (income, refunds, positive adjustments),
+/// red for debited amounts (expenses, negative adjustments), and blue for
+/// transfers.
+Color recordAmountColor(LedgerTransaction t) {
+  if (t.kind == TransactionKind.transfer && t.balanceAdjustmentPaise == null) {
+    return K.transfer;
+  }
+  final signed = recordSignedPaise(t);
+  if (signed > 0) return K.positive;
+  if (signed < 0) return K.destructive;
+  return K.text;
+}
 
 /// Running total of every account after each record, newest first.
 Map<String, int> balancesAfter(
