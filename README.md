@@ -129,6 +129,16 @@ When recording a personal payment, you can select an existing Activity entry
 for the matching amount near the due date. A reminder applies to the selected
 due date and can be set again after a repeating payment advances.
 
+### Track a gold pledge and plan its payoff
+
+Open **More → Debts → Gold loans** (diamond icon) and choose **Add pledge**. Enter the borrower, lender and balances from a dated receipt. Each pledge stays in the personal book. Record the annual rate, interest due date and renewal deadline. Open a pledge to set an Android reminder or review the estimated renewal and closure amounts.
+
+Choose **Preview or record payment** to enter a payment on its actual date. Select the paying account and confirm the receipt’s interest split. If the same debit already exists, select it to avoid paying twice in the book. Record renewals separately to preserve old terms. After final settlement, mark the gold collected when you receive it.
+
+**Compare payoff plans** accepts weekly, monthly and individually dated payments. Save a plan to reuse it after recording payments. Compare a one-off extra payment or choose a target closure date. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
+
+Home flags the earliest projected shortfall among overdue payments and those due within 30 days. Open **Planned payments → Review upcoming shortfalls** for the list. The loan payment preview also checks the selected account after the proposed debit. Expected income remains separate until its recorded date.
+
 ### Fund a goal through a deposit
 
 1. In **Add account → Account type**, choose **Recurring deposit (RD)** or

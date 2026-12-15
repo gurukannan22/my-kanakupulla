@@ -40,6 +40,7 @@ Future<void> openEntryForm(
   BuildContext context,
   EntryKind entry, {
   PlannerItem? template,
+  String? captureId,
 }) {
   // A confirmation from the previous screen must not cover the keypad.
   ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
@@ -47,14 +48,27 @@ Future<void> openEntryForm(
     SnappyPageRoute<void>(
       fullscreenDialog: true,
       reducedMotion: MediaQuery.disableAnimationsOf(context),
-      builder: (_) => EntryFormScreen(entry: entry, template: template),
+      builder: (_) => EntryFormScreen(
+        entry: entry,
+        template: template,
+        captureId: captureId,
+      ),
     ),
   );
 }
 
 class EntryFormScreen extends ConsumerStatefulWidget {
-  const EntryFormScreen({super.key, required this.entry, this.template});
+  const EntryFormScreen({
+    super.key,
+    required this.entry,
+    this.template,
+    this.captureId,
+  });
   final PlannerItem? template;
+
+  /// Quick log mode: a detected payment prefills the form and saving
+  /// records it against the capture in the private book.
+  final String? captureId;
   final EntryKind entry;
   @override
   ConsumerState<EntryFormScreen> createState() => _EntryFormScreenState();
@@ -73,6 +87,13 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   String? _to;
   String _category = '';
   DateTime _date = DateTime.now();
+  CaptureDraft? _capture;
+  bool _always = false;
+
+  bool _isShared(AppController app) =>
+      _capture == null &&
+      (_entry == EntryKind.shared ||
+          (app.together && _entry != EntryKind.transfer));
 
   List<LedgerAccount> _accounts(AppController app, bool shared) =>
       app.activeAccountsFor(shared ? 'together' : 'me');
@@ -90,6 +111,26 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   void initState() {
     super.initState();
     if (widget.template case final template?) _applyTemplate(template);
+    if (widget.captureId case final id?) {
+      final draft = ref.read(bookControllerProvider).captureDraft(id);
+      if (draft != null) _applyCapture(draft);
+    }
+  }
+
+  void _applyCapture(CaptureDraft draft) {
+    _capture = draft;
+    _entry = switch (draft.kind) {
+      TransactionKind.income => EntryKind.income,
+      TransactionKind.transfer => EntryKind.transfer,
+      TransactionKind.expense => EntryKind.expense,
+    };
+    _calculator.setAmount(draft.amountPaise);
+    _date = draft.date;
+    _category = draft.category;
+    _from = draft.accountId;
+    _to = draft.toAccountId;
+    _always = draft.always;
+    _details = true;
   }
 
   void _applyTemplate(PlannerItem template) {
@@ -118,7 +159,15 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _ => TransactionKind.expense,
   };
 
-  String get _heading => switch (_entry) {
+  String get _heading => switch (_capture) {
+    final c? when c.refundOf != null && _entry == EntryKind.expense =>
+      'Refund from ${c.payee}',
+    final c? when _entry == EntryKind.income => 'Money from ${c.payee}',
+    final c? => 'Payment to ${c.payee}',
+    null => _newHeading,
+  };
+
+  String get _newHeading => switch (_entry) {
     EntryKind.expense => 'New expense',
     EntryKind.income => 'New income',
     EntryKind.transfer => 'New transfer',
@@ -163,9 +212,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       return;
     }
     final app = ref.read(bookControllerProvider);
-    final shared =
-        _entry == EntryKind.shared ||
-        (app.together && _entry != EntryKind.transfer);
+    final shared = _isShared(app);
     final kind = _transactionKind;
     final list = _accounts(app, shared);
     if ((_from != null && !list.any((a) => a.id == _from)) ||
@@ -196,6 +243,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       return;
     }
     String name(String? id) => list.firstWhere((a) => a.id == id).name;
+    final capture = _capture;
+    final refundOf = kind == TransactionKind.expense ? capture?.refundOf : null;
     final postings = switch (kind) {
       TransactionKind.income => [
         Posting(account, paise),
@@ -205,39 +254,53 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         Posting(account, -paise),
         Posting(to!, paise),
       ],
+      TransactionKind.expense when refundOf != null => [
+        Posting(account, paise),
+        Posting('expense', -paise),
+      ],
       TransactionKind.expense => [
         Posting(account, -paise),
         Posting('expense', paise),
       ],
     };
-    app.addTransaction(
-      LedgerTransaction(
-        id: 'u${DateTime.now().microsecondsSinceEpoch}',
-        workspaceId: shared ? 'together' : 'me',
-        title: _title.text.trim().isNotEmpty
-            ? _title.text.trim()
-            : _category.trim().isNotEmpty && kind != TransactionKind.transfer
-            ? _category.trim()
-            : kindLabel(kind),
-        date: _date,
-        kind: kind,
-        labels: _labels,
-        foreignAmount: !shared && _entry != EntryKind.transfer
-            ? _foreignAmount
-            : null,
-        category: _effectiveCategory,
-        accountLabel: switch (kind) {
-          TransactionKind.transfer => '${name(account)} → ${name(to)}',
-          _ => name(account),
-        },
-        status: _status,
-        visibility: shared ? Visibility.shared : Visibility.private,
-        split: shared && kind == TransactionKind.expense
-            ? Split(paidByMe: _paidByMe)
-            : null,
-        postings: postings,
-      ),
+    final record = LedgerTransaction(
+      id: 'u${DateTime.now().microsecondsSinceEpoch}',
+      workspaceId: shared ? 'together' : 'me',
+      refundOf: refundOf,
+      title: _title.text.trim().isNotEmpty
+          ? _title.text.trim()
+          : capture != null && kind != TransactionKind.transfer
+          ? capture.payee
+          : _category.trim().isNotEmpty && kind != TransactionKind.transfer
+          ? _category.trim()
+          : kindLabel(kind),
+      date: _date,
+      kind: kind,
+      labels: _labels,
+      foreignAmount: !shared && _entry != EntryKind.transfer
+          ? _foreignAmount
+          : null,
+      category: _effectiveCategory,
+      accountLabel: switch (kind) {
+        TransactionKind.transfer => '${name(account)} → ${name(to)}',
+        _ => name(account),
+      },
+      status: _status,
+      visibility: shared ? Visibility.shared : Visibility.private,
+      split: shared && kind == TransactionKind.expense
+          ? Split(paidByMe: _paidByMe)
+          : null,
+      postings: postings,
     );
+    if (capture == null) {
+      app.addTransaction(record);
+    } else if (!app.recordCapture(capture.captureId, record, always: _always)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This payment is already recorded.')),
+      );
+      Navigator.pop(context);
+      return;
+    }
     HapticFeedback.mediumImpact();
     FocusManager.instance.primaryFocus?.unfocus();
     final messenger = ScaffoldMessenger.of(context);
@@ -434,14 +497,17 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     bool showBalance,
   ) {
     if (account == null) return '';
-    return showBalance ? money(accountBalance(account, transactions)) : '₹ ••••';
+    return showBalance
+        ? money(accountBalance(account, transactions))
+        : '₹ ••••';
   }
 
   Widget _amountPanel(AppController app, bool shared) {
     final options = {
       EntryKind.income: ('INCOME', Icons.south_west_rounded),
       EntryKind.expense: ('EXPENSE', Icons.north_east_rounded),
-      if (!app.together) EntryKind.transfer: ('TRANSFER', Icons.swap_horiz_rounded),
+      if (!app.together)
+        EntryKind.transfer: ('TRANSFER', Icons.swap_horiz_rounded),
     };
     final raw = _calculator.input;
     final parts = raw.split('.');
@@ -1075,9 +1141,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final route = transfer
         ? '${fromAccount?.name ?? ''} → ${toAccount?.name ?? ''}'
         : (fromAccount?.name ?? '');
-    final time = MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(TimeOfDay.fromDateTime(_date));
+    final time = MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(_date));
 
     return ColoredBox(
       color: K.canvas,
@@ -1092,7 +1157,11 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
             accounts: [?fromAccount, if (transfer) ?toAccount],
             route: route,
             amountText: signedPreview,
-            amountColor: kind == TransactionKind.income ? K.positive : K.text,
+            amountColor: switch (kind) {
+              TransactionKind.income => K.positive,
+              TransactionKind.expense => K.destructive,
+              TransactionKind.transfer => K.transfer,
+            },
             status: _status,
             isShared: shared,
             foreignDisplay: !shared && !transfer
@@ -1239,6 +1308,42 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
               ],
             ),
           ),
+          if (_capture case final capture?
+              when !transfer && capture.refundOf == null) ...[
+            const SizedBox(height: 18),
+            const Eyebrow('QUICK LOG'),
+            const SizedBox(height: 8),
+            KCard(
+              borderColor: K.border,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (kind == TransactionKind.expense &&
+                      capture.categories.isNotEmpty) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final c in capture.categories)
+                          ChoiceChip(
+                            label: Text(c),
+                            selected: _category.trim() == c,
+                            onSelected: (_) => setState(() => _category = c),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Always use for this payee'),
+                    value: _always,
+                    onChanged: (v) => setState(() => _always = v),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           const Eyebrow('MORE DETAILS'),
           const SizedBox(height: 8),
@@ -1308,14 +1413,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
-    final shared =
-        _entry == EntryKind.shared ||
-        (app.together && _entry != EntryKind.transfer);
+    final shared = _isShared(app);
     _syncPageColor(app, shared);
+    // Quick log opens on the details, so one step back closes it.
+    final stepBack = _details && _capture == null;
     return PopScope(
-      canPop: !_details,
+      canPop: !stepBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _details) _toggleDetails(false);
+        if (!didPop && stepBack) _toggleDetails(false);
       },
       child: Scaffold(
         backgroundColor: _details ? K.canvas : _pageColor,
@@ -1331,12 +1436,12 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
           ),
           title: Semantics(header: true, child: Text(_heading)),
           leading: IconButton(
-            tooltip: _details ? 'Back to calculator' : 'Close',
+            tooltip: stepBack ? 'Back to calculator' : 'Close',
             icon: Icon(
-              _details ? Icons.arrow_back_rounded : Icons.close_rounded,
+              stepBack ? Icons.arrow_back_rounded : Icons.close_rounded,
             ),
             onPressed: () {
-              if (_details) {
+              if (stepBack) {
                 _toggleDetails(false);
               } else {
                 Navigator.pop(context);

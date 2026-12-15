@@ -47,6 +47,7 @@ class _DeviceSessionState extends State<DeviceSession>
       locked = book!.lockEnabled;
       if (!locked) {
         unawaited(scanIfEnabled());
+        unawaited(drainCaptures());
         book!.recordDueBills(DateTime.now());
       }
     }
@@ -74,6 +75,7 @@ class _DeviceSessionState extends State<DeviceSession>
     if (state == AppLifecycleState.resumed && !locked) {
       book?.recordDueBills(DateTime.now());
       unawaited(scanIfEnabled());
+      unawaited(drainCaptures());
     }
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.inactive ||
@@ -97,6 +99,7 @@ class _DeviceSessionState extends State<DeviceSession>
         });
         book?.recordDueBills(DateTime.now());
         unawaited(scanIfEnabled());
+        unawaited(drainCaptures());
       }
     } catch (_) {
       if (mounted) {
@@ -119,6 +122,27 @@ class _DeviceSessionState extends State<DeviceSession>
       }
     } catch (_) {
       /* Manual review remains available. */
+    }
+  }
+
+  bool _draining = false;
+
+  /// Moves payment messages kept by the Android receivers into the capture
+  /// queue. Waits while the app is locked so nothing is read before unlock.
+  Future<void> drainCaptures() async {
+    final current = book;
+    if (locked || current == null || _draining) return;
+    _draining = true;
+    try {
+      final messages = await widget.services.drainCapturedMessages();
+      final opened = await widget.services.takeOpenedCapture();
+      if (!identical(book, current)) return;
+      if (messages.isNotEmpty) current.ingestCapturedMessages(messages);
+      if (opened != null) current.requestCaptureFromPrompt(opened);
+    } catch (_) {
+      /* The prompt is a convenience; manual entry remains available. */
+    } finally {
+      _draining = false;
     }
   }
 
@@ -151,7 +175,9 @@ class _DeviceSessionState extends State<DeviceSession>
                           ),
                           const SizedBox(height: 8),
                           TextButton(
-                            onPressed: writeFailed ? session.save : session.load,
+                            onPressed: writeFailed
+                                ? session.save
+                                : session.load,
                             child: const Text('Retry'),
                           ),
                         ],
@@ -196,7 +222,11 @@ class _DeviceSessionState extends State<DeviceSession>
                         children: [
                           const BrandIcon(size: 68),
                           const SizedBox(height: 16),
-                          const Brand(iconSize: 24, centered: true, tile: false),
+                          const Brand(
+                            iconSize: 24,
+                            centered: true,
+                            tile: false,
+                          ),
                           const SizedBox(height: 24),
                           FilledButton.icon(
                             onPressed: unlock,

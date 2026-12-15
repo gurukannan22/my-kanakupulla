@@ -1,0 +1,50 @@
+package dev.local.finance_app
+
+/**
+ * Decides, without Flutter, whether a kept message looks like money leaving
+ * an account and so deserves a prompt. Dart still parses every message; this
+ * only keeps OTPs, credits and offers from raising a notification.
+ */
+internal object PaymentPromptText {
+    private val amount = Regex(
+        """(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val debit = Regex(
+        """\b(debited|sent|paid|spent|withdrawn|purchase|transferred|payment of)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val skip = Regex(
+        """\b(otp|one[- ]time password|verification code|request(?:ed|s)? (?:money|rs|inr|₹)|cashback offer|will be debited|due on)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val credit = Regex("""\b(credited|received)\b""", RegexOption.IGNORE_CASE)
+
+    /** The paid amount in paise, or null when no prompt should show. */
+    fun debitPaise(text: String): Long? {
+        if (skip.containsMatchIn(text)) return null
+        val debitAt = debit.find(text)?.range?.first ?: return null
+        // "Credited ... from a/c debited" style texts read as credits first.
+        val creditAt = credit.find(text)?.range?.first
+        if (creditAt != null && creditAt < debitAt) return null
+        val match = amount.find(text) ?: return null
+        val rupees = match.groupValues[1].replace(",", "")
+        val value = rupees.toBigDecimalOrNull() ?: return null
+        val paise = value.movePointRight(2).toLong()
+        return paise.takeIf { it > 0 }
+    }
+
+    /** Indian grouping: 125000 paise -> "₹1,250", 12550 -> "₹125.50". */
+    fun rupees(paise: Long): String {
+        val whole = paise / 100
+        val fraction = paise % 100
+        val digits = whole.toString()
+        val grouped = if (digits.length <= 3) {
+            digits
+        } else {
+            val head = digits.dropLast(3)
+            head.reversed().chunked(2).joinToString(",").reversed() + "," + digits.takeLast(3)
+        }
+        return if (fraction == 0L) "₹$grouped" else "₹$grouped.%02d".format(fraction)
+    }
+}

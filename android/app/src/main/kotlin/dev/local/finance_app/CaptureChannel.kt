@@ -1,0 +1,145 @@
+package dev.local.finance_app
+
+import android.Manifest
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
+
+/** `kanakupulla/capture`: drains waiting payment messages and reports access. */
+internal object CaptureChannel {
+    private const val PERMISSION_REQUEST = 3942
+
+    /** The permission request waiting for the owner's answer. */
+    private var pendingPermission: MethodChannel.Result? = null
+    /** The prompt the owner opened, waiting for Dart to ask for it. */
+    @Volatile
+    private var openedKey: String? = null
+
+    /** Remembers which prompt opened the app. Returns true if [intent] was one. */
+    fun handleIntent(activity: Activity, intent: Intent?): Boolean {
+        if (intent?.action != PaymentPrompt.ACTION_DETAILS) return false
+        val key = intent.getStringExtra(PaymentPrompt.EXTRA_KEY) ?: return false
+        openedKey = key
+        val id = intent.getIntExtra(PaymentPrompt.EXTRA_NOTIFICATION, 0)
+        if (id != 0) PaymentPrompt.cancel(activity, id)
+        // Handle each prompt once, even after a configuration change.
+        intent.action = Intent.ACTION_MAIN
+        return true
+    }
+
+    fun register(activity: Activity, messenger: BinaryMessenger) {
+        MethodChannel(messenger, "kanakupulla/capture").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "drain" -> Thread {
+                    val rows = try {
+                        PendingCaptureStore.drain(activity)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    activity.runOnUiThread { result.success(rows) }
+                }.start()
+                "status" -> result.success(
+                    mapOf(
+                        "enabled" to PendingCaptureStore.isEnabled(activity),
+                        "sms" to (activity.checkSelfPermission(Manifest.permission.RECEIVE_SMS) ==
+                            PackageManager.PERMISSION_GRANTED),
+                        "notifications" to listenerEnabled(activity),
+                        "prompts" to promptsAllowed(activity),
+                        "battery" to batteryUnrestricted(activity),
+                        "autostart" to AutostartSettings.state(activity),
+                    ),
+                )
+                "requestSms" -> request(activity, Manifest.permission.RECEIVE_SMS, result)
+                "requestPrompts" -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        result.success(promptsAllowed(activity))
+                    } else {
+                        request(activity, Manifest.permission.POST_NOTIFICATIONS, result)
+                    }
+                }
+                "openBatterySettings" -> result.success(
+                    open(activity, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) ||
+                        open(activity, appDetails(activity)),
+                )
+                "openAppSettings" -> result.success(open(activity, appDetails(activity)))
+                "openAutostartSettings" -> result.success(
+                    AutostartSettings.open(activity, appDetails(activity)),
+                )
+                "setEnabled" -> {
+                    PendingCaptureStore.setEnabled(activity, call.arguments == true)
+                    result.success(null)
+                }
+                "takeOpened" -> {
+                    result.success(openedKey)
+                    openedKey = null
+                }
+                "openNotificationAccess" -> result.success(
+                    open(activity, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
+                )
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /** Called from `MainActivity.onRequestPermissionsResult`. */
+    fun onPermissionResult(requestCode: Int, grantResults: IntArray) {
+        if (requestCode != PERMISSION_REQUEST) return
+        val result = pendingPermission ?: return
+        pendingPermission = null
+        result.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+    }
+
+    fun cancelPermission() {
+        val result = pendingPermission ?: return
+        pendingPermission = null
+        result.success(false)
+    }
+
+    private fun request(activity: Activity, permission: String, result: MethodChannel.Result) {
+        when {
+            activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED ->
+                result.success(true)
+            pendingPermission != null -> result.error("busy", "Already asking", null)
+            else -> {
+                pendingPermission = result
+                activity.requestPermissions(arrayOf(permission), PERMISSION_REQUEST)
+            }
+        }
+    }
+
+    private fun open(activity: Activity, intent: Intent): Boolean = try {
+        activity.startActivity(intent)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun appDetails(activity: Activity) = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", activity.packageName, null),
+    )
+
+    private fun promptsAllowed(activity: Activity): Boolean =
+        activity.getSystemService(android.app.NotificationManager::class.java)
+            ?.areNotificationsEnabled() == true
+
+    private fun batteryUnrestricted(activity: Activity): Boolean =
+        activity.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(activity.packageName) == true
+
+    private fun listenerEnabled(activity: Activity): Boolean {
+        val enabled = Settings.Secure.getString(
+            activity.contentResolver,
+            "enabled_notification_listeners",
+        ) ?: return false
+        val mine = ComponentName(activity, PaymentNotificationListener::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == mine }
+    }
+}

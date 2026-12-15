@@ -7,6 +7,8 @@ import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
 import '../domain/money.dart';
+import '../domain/payment_capture.dart';
+import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import 'in_memory_ledger.dart';
 
@@ -80,7 +82,11 @@ String encodeBook(AppController app) => jsonEncode({
   ],
   'items': app.itemsFor('me').map((i) => i.toJson()).toList(),
   'debts': app.debtsFor('me').map((d) => d.toJson()).toList(),
+  'goldLoans': app.personalGoldLoanData,
   'savingsPlanning': app.savingsPlanning,
+  'captures': [for (final c in app.captureQueue.captures) c.toJson()],
+  'captureApps': app.captureQueue.appLinkedAccounts,
+  'payeeRules': [for (final r in app.payeeRules.values) r.toJson()],
 });
 
 AppController decodeBook(String? raw, String name) {
@@ -201,5 +207,21 @@ AppController decodeBook(String? raw, String name) {
     }
   }
   app.loadSavingsPlanning(j['savingsPlanning']);
+  app.loadGoldLoans(j['goldLoans']);
+  app.loadCaptures(
+    captures: [
+      for (final c in (j['captures'] as List? ?? const []))
+        ?PaymentCapture.fromJson(c),
+    ],
+    appLinkedAccounts: {
+      for (final e in ((j['captureApps'] as Map?) ?? const {}).entries)
+        if (e.key is String && e.value is String)
+          e.key as String: e.value as String,
+    },
+    rules: [
+      for (final r in (j['payeeRules'] as List? ?? const []))
+        ?PayeeRule.fromJson(r),
+    ],
+  );
   return app;
 }

@@ -11,6 +11,8 @@ import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
 import '../domain/money.dart';
+import '../domain/payment_capture.dart';
+import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/planned_payment.dart';
 import 'in_memory_ledger.dart';
@@ -39,7 +41,7 @@ class LocalDatabase {
     );
     final db = await openDatabase(
       dbPath,
-      version: 9,
+      version: 10,
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
@@ -86,6 +88,7 @@ class LocalDatabase {
             'ALTER TABLE planner_items ADD COLUMN payment_details TEXT',
           );
         }
+        if (oldVersion < 10) await _createCaptureTables(db);
       },
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
@@ -156,6 +159,7 @@ class LocalDatabase {
           'CREATE TABLE audit_history ('
           'id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL)',
         );
+        await _createCaptureTables(db);
       },
     );
     return LocalDatabase._(db);
@@ -183,6 +187,8 @@ class LocalDatabase {
     late final List<Map<String, Object?>> debtRows;
     late final List<Map<String, Object?>> matchedRows;
     late final List<Map<String, Object?>> auditRows;
+    late final List<Map<String, Object?>> captureRows;
+    late final List<Map<String, Object?>> ruleRows;
 
     await _db.transaction((txn) async {
       metaRows = await txn.query('app_meta');
@@ -196,6 +202,8 @@ class LocalDatabase {
         debtRows = const [];
         matchedRows = const [];
         auditRows = const [];
+        captureRows = const [];
+        ruleRows = const [];
         return;
       }
       postingRows = await txn.query('postings');
@@ -206,6 +214,8 @@ class LocalDatabase {
       debtRows = await txn.query('debts');
       matchedRows = await txn.query('matched_imports');
       auditRows = await txn.query('audit_history', orderBy: 'id ASC');
+      captureRows = await txn.query('payment_captures');
+      ruleRows = await txn.query('payee_rules');
     });
 
     final repo = InMemoryLedger();
@@ -318,6 +328,7 @@ class LocalDatabase {
     }
 
     app.hydrateFromDb(
+      goldLoanData: _decodeSavingsPlanning(meta['gold_loans']),
       savingsPlanning: _decodeSavingsPlanning(meta['savings_planning']),
       visible: meta['visible'] != 'false',
       theme: meta['theme'],
@@ -389,6 +400,20 @@ class LocalDatabase {
       ],
     );
 
+    app.loadCaptures(
+      captures: [
+        for (final r in captureRows)
+          ?PaymentCapture.fromJson(
+            _decodeSavingsPlanning(r['payload'] as String?),
+          ),
+      ],
+      appLinkedAccounts: _decodeStringMap(meta['capture_app_accounts']),
+      rules: [
+        for (final r in ruleRows)
+          ?PayeeRule.fromJson(_decodeSavingsPlanning(r['payload'] as String?)),
+      ],
+    );
+
     _recordSnapshots(_buildSlices(app));
     return (app: app, wasEmpty: false);
   }
@@ -405,10 +430,15 @@ class LocalDatabase {
       {'key': 'lock', 'value': app.lockEnabled.toString()},
       {'key': 'autoSms', 'value': app.autoSms.toString()},
       {'key': 'profile_name', 'value': app.profileName},
+      {'key': 'gold_loans', 'value': jsonEncode(app.personalGoldLoanData)},
       {'key': 'savings_planning', 'value': jsonEncode(app.savingsPlanning)},
       {
         'key': 'hidden',
         'value': jsonEncode(app.hiddenSections.toList()..sort()),
+      },
+      {
+        'key': 'capture_app_accounts',
+        'value': jsonEncode(app.captureQueue.appLinkedAccounts),
       },
     ];
 
@@ -536,6 +566,20 @@ class LocalDatabase {
         {'payload': jsonEncode(h)},
     ];
 
+    final captureRows = <Map<String, Object?>>[
+      for (final c in app.captureQueue.captures)
+        {
+          'id': c.id,
+          'txn_time': c.txnTime.toIso8601String(),
+          'payload': jsonEncode(c.toJson()),
+        },
+    ];
+
+    final ruleRows = <Map<String, Object?>>[
+      for (final r in app.payeeRules.values)
+        {'payee_key': r.payeeKey, 'payload': jsonEncode(r.toJson())},
+    ];
+
     final txCombinedDigest = jsonEncode([txRows, postingRows]);
     return {
       'app_meta': (digest: jsonEncode(metaRows), rows: metaRows),
@@ -548,6 +592,8 @@ class LocalDatabase {
       'debts': (digest: jsonEncode(debtRows), rows: debtRows),
       'matched_imports': (digest: jsonEncode(matchedRows), rows: matchedRows),
       'audit_history': (digest: jsonEncode(auditRows), rows: auditRows),
+      'payment_captures': (digest: jsonEncode(captureRows), rows: captureRows),
+      'payee_rules': (digest: jsonEncode(ruleRows), rows: ruleRows),
     };
   }
 
@@ -576,6 +622,8 @@ class LocalDatabase {
       'debts',
       'matched_imports',
       'audit_history',
+      'payment_captures',
+      'payee_rules',
     ]) {
       if (_sliceSnapshots[table] != slices[table]!.digest) {
         dirtyTables.add(table);
@@ -602,7 +650,84 @@ class LocalDatabase {
     return dirtyTables;
   }
 
+  /// Keeps the raw text of an allow-listed payment message on this device so
+  /// the inbox can show the original. It never enters the book or a backup and
+  /// is purged by [purgeCaptureTexts].
+  Future<void> saveCaptureText({
+    required String captureId,
+    required String source,
+    required String sender,
+    required String text,
+    required DateTime receivedAt,
+  }) => _db.insert('capture_texts', {
+    'capture_id': captureId,
+    'received_at': receivedAt.toUtc().toIso8601String(),
+    'source': source,
+    'sender': sender,
+    'body': text,
+  });
+
+  /// Raw messages behind one capture, oldest first.
+  Future<List<String>> captureTexts(String captureId) async {
+    final rows = await _db.query(
+      'capture_texts',
+      columns: ['body'],
+      where: 'capture_id = ?',
+      whereArgs: [captureId],
+      orderBy: 'received_at ASC',
+    );
+    return [for (final r in rows) r['body'] as String];
+  }
+
+  /// Deletes raw message text older than [keep]. Returns the rows removed.
+  Future<int> purgeCaptureTexts(
+    DateTime now, {
+    Duration keep = captureTextRetention,
+  }) => _db.delete(
+    'capture_texts',
+    where: 'received_at < ?',
+    whereArgs: [now.subtract(keep).toUtc().toIso8601String()],
+  );
+
   Future<void> close() => _db.close();
+}
+
+/// How long raw payment message text stays on the device.
+const captureTextRetention = Duration(days: 30);
+
+Future<void> _createCaptureTables(DatabaseExecutor db) async {
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS payment_captures ('
+    'id TEXT PRIMARY KEY, txn_time TEXT NOT NULL, payload TEXT NOT NULL)',
+  );
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS payee_rules ('
+    'payee_key TEXT PRIMARY KEY, payload TEXT NOT NULL)',
+  );
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS capture_texts ('
+    'id INTEGER PRIMARY KEY AUTOINCREMENT, capture_id TEXT NOT NULL, '
+    'received_at TEXT NOT NULL, source TEXT NOT NULL, sender TEXT NOT NULL, '
+    'body TEXT NOT NULL)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS capture_texts_capture_idx '
+    'ON capture_texts(capture_id)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS capture_texts_received_idx '
+    'ON capture_texts(received_at)',
+  );
+}
+
+Map<String, String> _decodeStringMap(String? raw) {
+  final decoded = _decodeSavingsPlanning(raw);
+  if (decoded is! Map) return const {};
+  return {
+    for (final e in decoded.entries)
+      if (e.key is String && e.value is String)
+        e.key as String: e.value as String,
+  };
 }
 
 Object? _decodeSavingsPlanning(String? raw) {

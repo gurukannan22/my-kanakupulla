@@ -18,6 +18,8 @@ import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
 import 'plan_presentation.dart';
+import 'payment_shortfall.dart';
+import '../gold_loans/gold_loans_screen.dart';
 import 'record_planned_payment_button.dart';
 
 class PlannerScreen extends ConsumerWidget {
@@ -169,7 +171,9 @@ class PlannerScreen extends ConsumerWidget {
 
       return KCard(
         padding: EdgeInsets.zero,
-        borderColor: isOverdue ? K.destructive.withValues(alpha: .45) : K.border,
+        borderColor: isOverdue
+            ? K.destructive.withValues(alpha: .45)
+            : K.border,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -243,9 +247,7 @@ class PlannerScreen extends ConsumerWidget {
                                 style: K.amount.copyWith(
                                   color: !app.showBalance || itemClosed
                                       ? K.muted
-                                      : (item.isTransfer
-                                            ? K.transfer
-                                            : K.text),
+                                      : (item.isTransfer ? K.transfer : K.text),
                                 ),
                               ),
                             if (item.done) ...[
@@ -335,9 +337,7 @@ class PlannerScreen extends ConsumerWidget {
                               messenger.showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    ok
-                                        ? 'Reminder set for around 9 am.'
-                                        : 'Choose a future date and allow notifications.',
+                                    ok ? 'Reminder set for around 9 am.' : 'Choose a future date and allow notifications.',
                                   ),
                                 ),
                               );
@@ -373,8 +373,7 @@ class PlannerScreen extends ConsumerWidget {
                           onPressed: () => _recordRepayment(context, app, item),
                           child: const Text('Record repayment'),
                         ),
-                      if (canRecordPlan)
-                        RecordPlannedPaymentButton(item: item),
+                      if (canRecordPlan) RecordPlannedPaymentButton(item: item),
                     ],
                   ),
                 ),
@@ -389,6 +388,15 @@ class PlannerScreen extends ConsumerWidget {
       eyebrow: app.together ? 'Together' : null,
       title: planLabels[type]!,
       actions: [
+        if (type == PlanType.bill && app.paymentShortfalls().isNotEmpty)
+          IconButton(
+            tooltip: 'Review upcoming shortfalls',
+            icon: Icon(Icons.warning_amber_rounded, color: K.badgeAmber.fg),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const ShortfallsScreen()),
+            ),
+          ),
         IconButton(
           tooltip: addLabel,
           onPressed: () => edit(),
@@ -396,6 +404,15 @@ class PlannerScreen extends ConsumerWidget {
         ),
       ],
       children: [
+        if (type == PlanType.loan && app.workspace == 'me')
+          ListTile(
+            title: const Text('Gold loans'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const GoldLoansScreen()),
+            ),
+          ),
         if (items.isEmpty)
           EmptyState(
             title: 'No entries yet',
@@ -589,7 +606,10 @@ class PlannerScreen extends ConsumerWidget {
       ),
     );
     final source = from, destination = to;
-    if (ok != true || !context.mounted || source == null || destination == null) {
+    if (ok != true ||
+        !context.mounted ||
+        source == null ||
+        destination == null) {
       return;
     }
     final p = await amountDialog(
@@ -602,9 +622,7 @@ class PlannerScreen extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            recorded
-                ? 'Repayment recorded'
-                : 'No repayment was recorded. Check the statement and payment accounts.',
+            recorded ? 'Repayment recorded' : 'No repayment was recorded. Check the statement and payment accounts.',
           ),
         ),
       );

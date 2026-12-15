@@ -15,6 +15,7 @@ import '../screens/online_couple/together_tab.dart';
 import '../screens/planner/plan_hub.dart';
 import '../screens/transactions/transactions_screen.dart';
 import '../theme.dart';
+import 'capture_request_opener.dart';
 
 // Critically damped: quick acceleration without elastic overshoot at screen edges.
 final _shellSpring = SpringDescription.withDampingRatio(
@@ -103,7 +104,7 @@ class _ShellState extends ConsumerState<Shell>
     final pending = ref.watch(
       bookStateProvider.select((book) => book.controller.pendingReviewCount),
     );
-    return PopScope(
+    final shell = PopScope(
       canPop: _tab == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
@@ -214,5 +215,6 @@ class _ShellState extends ConsumerState<Shell>
         ),
       ),
     );
+    return CaptureRequestOpener(child: shell);
   }
 }
