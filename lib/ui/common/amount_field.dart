@@ -60,7 +60,8 @@ class IndianAmountFormatter extends TextInputFormatter {
 /// Validator for a required rupee amount that must be greater than zero.
 String? Function(String?) positiveRupees([
   String message = 'Enter a positive amount',
-]) => (value) => parseRupees(value ?? '') == null ? message : null;
+]) =>
+    (value) => parseRupees(value ?? '') == null ? message : null;
 
 /// The one amount input for rupee fields. It groups digits in Indian style,
 /// shows the amount in words below the field, and keeps the ₹ prefix.

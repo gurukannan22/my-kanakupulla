@@ -21,9 +21,7 @@ Future<void> showAddSheet(BuildContext context) => showModalBottomSheet<void>(
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-      ? AnimationStyle.noAnimation
-      : kSheetAnimationStyle,
+  sheetAnimationStyle: sheetStyleOf(context),
   builder: (_) => const _AddSheet(),
 );
 
@@ -124,8 +122,10 @@ class _AddSheet extends ConsumerWidget {
                   label: const Text('Templates'),
                   onPressed: () => _then(
                     context,
-                    (context) =>
-                        pushPage(context, const PlannerScreen(PlanType.template)),
+                    (context) => pushPage(
+                      context,
+                      const PlannerScreen(PlanType.template),
+                    ),
                   ),
                 ),
                 TextButton.icon(

@@ -76,9 +76,9 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
           excludeSemantics: true,
           child: Material(
             color: K.keypad,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(K.rXs),
             child: InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(K.rXs),
               onTap: () => _press(key),
               child: SizedBox(
                 height: 58,
@@ -108,7 +108,7 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
       backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rXl)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

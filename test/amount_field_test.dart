@@ -67,7 +67,9 @@ void main() {
   group('AmountField widget', () {
     setUp(() => TestWidgetsFlutterBinding.ensureInitialized());
 
-    testWidgets('groups digits and shows the words below the field', (tester) async {
+    testWidgets('groups digits and shows the words below the field', (
+      tester,
+    ) async {
       final controller = TextEditingController();
       addTearDown(controller.dispose);
       await tester.pumpWidget(
@@ -86,7 +88,9 @@ void main() {
       expect(find.text(amountWordsFor('1250000')!), findsOneWidget);
     });
 
-    testWidgets('leaves non-rupee amounts ungrouped without a prefix', (tester) async {
+    testWidgets('leaves non-rupee amounts ungrouped without a prefix', (
+      tester,
+    ) async {
       final controller = TextEditingController();
       addTearDown(controller.dispose);
       await tester.pumpWidget(
@@ -108,7 +112,9 @@ void main() {
       expect(find.text('₹ '), findsNothing);
     });
 
-    testWidgets('groups an initial value supplied through initialValue', (tester) async {
+    testWidgets('groups an initial value supplied through initialValue', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(

@@ -7,6 +7,7 @@ import '../../../domain/money.dart';
 import '../../common/calendar_date_field.dart';
 import '../../theme.dart' show money;
 import '../../common/amount_field.dart';
+import '../../common/sheet_select_field.dart';
 
 typedef JewelleryRedemption = ({
   int advance,
@@ -81,22 +82,27 @@ class _JewelleryRedemptionDialogState extends State<JewelleryRedemptionDialog> {
                   ? 'Enter a valid amount'
                   : null,
             ),
-            if ((parseRupees(topUp.text) ?? 0) > 0)
-              DropdownButtonFormField<LedgerAccount>(
-                initialValue: source,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Extra paid from'),
-                items: [
+            if ((parseRupees(topUp.text) ?? 0) > 0) ...[
+              const SizedBox(height: 12),
+              SheetSelectField<LedgerAccount>(
+                value: source,
+                labelText: 'Extra paid from',
+                options: [
                   for (final account in widget.sources)
-                    DropdownMenuItem(
+                    SheetSelectOption(
                       value: account,
+                      label: account.name,
+                      searchText:
+                          account.bankDetails?.bankName ??
+                          account.cardDetails?.coBrand,
                       child: AccountLabel(account),
                     ),
                 ],
-                onChanged: (value) => source = value,
+                onChanged: (value) => setState(() => source = value),
                 validator: (value) =>
                     value == null ? 'Choose a payment account' : null,
               ),
+            ],
           ],
           CalendarDateField(
             label: 'Purchase date',

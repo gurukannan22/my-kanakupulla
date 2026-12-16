@@ -45,16 +45,12 @@ class GoalCard extends ConsumerWidget {
       haptic: true,
       onTap: () => pushPage(
         context,
-        GoalDetailScreen(
-          id: goal.id,
-          workspace: goal.workspaceId,
-          tone: tone,
-        ),
+        GoalDetailScreen(id: goal.id, workspace: goal.workspaceId, tone: tone),
       ),
       child: Material(
         color: K.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(K.rSm),
           side: BorderSide(color: K.border),
         ),
         clipBehavior: Clip.antiAlias,
@@ -115,7 +111,7 @@ class GoalCard extends ConsumerWidget {
                     height: 16,
                     decoration: BoxDecoration(
                       color: K.track,
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(K.rXs),
                     ),
                     alignment: Alignment.centerLeft,
                     child: AnimatedFractionallySizedBox(
@@ -126,7 +122,7 @@ class GoalCard extends ConsumerWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: green,
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(K.rXs),
                         ),
                       ),
                     ),

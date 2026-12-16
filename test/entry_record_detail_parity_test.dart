@@ -4,6 +4,7 @@ import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/money.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/record_label_chip.dart';
+import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/ui/common/segmented.dart';
 import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
 import 'package:finance_app/ui/screens/record_editor/record_editor.dart';
@@ -27,10 +28,7 @@ Future<void> _mount(
   await tester.pumpWidget(
     BookScope(
       controller: app,
-      child: MaterialApp(
-        theme: buildTheme(),
-        home: child,
-      ),
+      child: MaterialApp(theme: buildTheme(), home: child),
     ),
   );
   await tester.pumpAndSettle();
@@ -106,7 +104,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(RecordLabelChip, 'Work'), findsOneWidget);
 
-      await _tap(tester, find.byType(DropdownButtonFormField<RecordStatus>));
+      await _tap(tester, find.byType(SheetSelectField<RecordStatus>));
       await tester.tap(find.text('Uncleared').last);
       await tester.pumpAndSettle();
 
@@ -164,7 +162,7 @@ void main() {
 
       expect(find.text('DETAILS'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('ACTIONS'),
+        find.text('Duplicate transaction'),
         150,
         scrollable: _vertical.last,
       );
@@ -179,7 +177,7 @@ void main() {
 
       // Set foreign currency via shared currency dialog.
       await _tap(tester, find.text('INR'));
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byType(SheetSelectField<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('USD').last);
       await tester.pumpAndSettle();
@@ -263,18 +261,15 @@ void main() {
       await tester.tap(find.byTooltip('Save transaction'));
       await tester.pumpAndSettle();
 
-      final sharedTx = app.ledger.transactionsFor('together').firstWhere(
-        (t) => t.title == 'Shared dinner',
-      );
+      final sharedTx = app.ledger
+          .transactionsFor('together')
+          .firstWhere((t) => t.title == 'Shared dinner');
       expect(sharedTx.split?.paidByMe, isFalse);
 
       await tester.pumpWidget(
         BookScope(
           controller: app,
-          child: MaterialApp(
-            theme: buildTheme(),
-            home: RecordEditor(sharedTx),
-          ),
+          child: MaterialApp(theme: buildTheme(), home: RecordEditor(sharedTx)),
         ),
       );
       await tester.pumpAndSettle();
@@ -299,9 +294,9 @@ void main() {
       await tester.tap(find.byTooltip('Save transaction'));
       await tester.pumpAndSettle();
 
-      final editedShared = app.ledger.transactionsFor('together').firstWhere(
-        (t) => t.id == sharedTx.id,
-      );
+      final editedShared = app.ledger
+          .transactionsFor('together')
+          .firstWhere((t) => t.id == sharedTx.id);
       expect(editedShared.split?.paidByMe, isTrue);
     },
   );

@@ -27,7 +27,7 @@ class ChipRow extends StatelessWidget {
               button: true,
               selected: o == selected,
               child: InkWell(
-                borderRadius: BorderRadius.circular(99),
+                borderRadius: BorderRadius.circular(K.rPill),
                 onTap: () {
                   if (o != selected) HapticFeedback.selectionClick();
                   onSelected(o);
@@ -44,7 +44,7 @@ class ChipRow extends StatelessWidget {
                     color: o == selected
                         ? K.pick(const Color(0xff3a3a3a), K.navy)
                         : K.soft,
-                    borderRadius: BorderRadius.circular(99),
+                    borderRadius: BorderRadius.circular(K.rPill),
                     border: Border.all(
                       color: o == selected ? K.button : K.border,
                       width: 1,

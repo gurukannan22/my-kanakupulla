@@ -67,8 +67,7 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
         due.isBefore(start) ||
         renew.isBefore(start)) {
       setState(
-        () => error =
-            'Enter an annual rate from 0–100%, a valid fee and dates on or after the receipt.',
+        () => error = 'Enter an annual rate from 0–100%, a valid fee and dates on or after the receipt.',
       );
       return;
     }
@@ -88,8 +87,7 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
             borrower.trim().isEmpty ||
             lender.trim().isEmpty)) {
       setState(
-        () => error =
-            'Enter the borrower, lender, opening principal and unpaid interest.',
+        () => error = 'Enter the borrower, lender, opening principal and unpaid interest.',
       );
       return;
     }
@@ -116,8 +114,7 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
       Navigator.pop(context);
     } else {
       setState(
-        () => error =
-            'Check the dates. Renewal must follow the previous terms and include all recorded payments.',
+        () => error = 'Check the dates. Renewal must follow the previous terms and include all recorded payments.',
       );
     }
   }
@@ -148,7 +145,7 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
               children: [
                 _field('Borrower', (s) => borrower = s, initial: borrower),
                 InkWell(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(K.rSm),
                   onTap: () async {
                     final result = await showBankPicker(
                       context,
@@ -172,7 +169,7 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
                     margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
                       color: K.soft,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(K.rSm),
                       border: Border.all(color: K.border),
                     ),
                     child: Row(
@@ -338,13 +335,17 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
                   numeric: true,
                 ),
                 if ((parseRupees(paidFee) ?? 0) > 0) ...[
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Fee paid from'),
-                    initialValue: feeAccount,
-                    items: [
+                  SheetSelectField<String>(
+                    value: feeAccount,
+                    labelText: 'Fee paid from',
+                    options: [
                       for (final a in assetAccounts)
-                        DropdownMenuItem(value: a.id, child: AccountLabel(a)),
+                        SheetSelectOption(
+                          value: a.id,
+                          label: a.name,
+                          searchText: a.bankDetails?.bankName,
+                          child: AccountLabel(a),
+                        ),
                     ],
                     onChanged: (v) => setState(() => feeAccount = v),
                   ),
@@ -403,7 +404,11 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
                 first: start,
               ),
               const SizedBox(height: 8),
-              _field('Repayment terms (optional)', (s) => note = s, initial: note),
+              _field(
+                'Repayment terms (optional)',
+                (s) => note = s,
+                initial: note,
+              ),
             ],
           ),
         ),

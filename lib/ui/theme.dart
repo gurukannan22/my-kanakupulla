@@ -118,7 +118,29 @@ abstract final class K {
       : const Tone(Color(0xff3a2e1a), Color(0xfff0c27a));
 
   static const pad = 16.0;
-  static const radius = 8.0;
+
+  /// Corner radius scale. Cards use [radius]; pick the nearest step instead of
+  /// a one-off value so surfaces read as one family.
+  static const rBar = 3.0;
+  static const rXs = 6.0;
+  static const rSm = 10.0;
+  static const rMd = 14.0;
+  static const rLg = 20.0;
+  static const rXl = 28.0;
+  static const rPill = 999.0;
+  static const radius = rMd;
+
+  /// Spacing scale on a 4dp rhythm.
+  static const s1 = 4.0;
+  static const s2 = 8.0;
+  static const s3 = 12.0;
+  static const s4 = 16.0;
+  static const s5 = 20.0;
+  static const s6 = 24.0;
+  static const s8 = 32.0;
+
+  /// Shared masked figure shown while balances are hidden.
+  static const masked = '₹ ••••';
 
   static TextStyle _s(
     double size,
@@ -190,11 +212,11 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
     cupertinoOverrideTheme: CupertinoThemeData(primaryColor: K.button),
   );
   final buttonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(8),
+    borderRadius: BorderRadius.circular(K.rSm),
   );
   const buttonText = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
   OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(8),
+    borderRadius: BorderRadius.circular(K.rSm),
     borderSide: BorderSide(color: c, width: w),
   );
   return base.copyWith(
@@ -307,7 +329,7 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       backgroundColor: K.button,
       foregroundColor: Colors.white,
       elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rLg)),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: dark ? const Color(0xff2a2a2a) : Colors.white,
@@ -320,19 +342,19 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       dragHandleColor: dark ? const Color(0xff555555) : const Color(0xffc4c7cc),
       dragHandleSize: const Size(38, 4.5),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(K.rXl)),
       ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rXl)),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: dark ? const Color(0xff333333) : const Color(0xff2b2e33),
       contentTextStyle: const TextStyle(color: Color(0xfff2f2f2)),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rSm)),
     ),
   );
 }

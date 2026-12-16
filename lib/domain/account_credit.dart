@@ -1,4 +1,32 @@
-const cardNetworks = ['Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners Club'];
+/// Card networks offered when adding a card. Stored as these labels, so
+/// keep existing ones unchanged.
+const cardNetworks = [
+  'Visa',
+  'Mastercard',
+  'RuPay',
+  'Amex',
+  'Diners Club',
+  'Maestro',
+  'JCB',
+  'Discover',
+  'UnionPay',
+];
+
+/// Logo key for a card network or UPI, or null when there is no logo.
+String? paymentNetworkKey(String? name) =>
+    switch (name?.trim().toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '')) {
+      'visa' => 'visa',
+      'mastercard' || 'mc' => 'mastercard',
+      'rupay' => 'rupay',
+      'amex' || 'americanexpress' => 'amex',
+      'diners' || 'dinersclub' || 'dinersclubinternational' => 'diners',
+      'maestro' => 'maestro',
+      'jcb' => 'jcb',
+      'discover' => 'discover',
+      'unionpay' || 'chinaunionpay' => 'unionpay',
+      'upi' => 'upi',
+      _ => null,
+    };
 
 const cardCoBrands = [
   'Amazon Pay',
@@ -53,6 +81,7 @@ class CardDetails {
     this.limitPaise,
     this.providerBank,
     this.coBrand,
+    this.catalogueCard,
     this.network,
     this.lastFour,
     this.colorValue,
@@ -65,6 +94,7 @@ class CardDetails {
   final int? limitPaise;
   final String? providerBank;
   final String? coBrand;
+  final String? catalogueCard;
   final String? network;
   final String? lastFour;
   final int? colorValue;
@@ -94,6 +124,7 @@ class CardDetails {
     if (limitPaise != null) 'limit': limitPaise,
     if (providerBank != null) 'providerBank': providerBank,
     if (coBrand != null) 'coBrand': coBrand,
+    if (catalogueCard != null) 'catalogueCard': catalogueCard,
     if (network != null) 'network': network,
     if (lastFour != null) 'lastFour': lastFour,
     if (colorValue != null) 'color': colorValue,
@@ -132,6 +163,7 @@ class CardDetails {
       limitPaise: amount('limit', minimum: 1),
       providerBank: bank,
       coBrand: text('coBrand'),
+      catalogueCard: text('catalogueCard'),
       network: text('network'),
       lastFour: normalizeLastFour(text('lastFour')),
       colorValue: (json['color'] as num?)?.toInt(),

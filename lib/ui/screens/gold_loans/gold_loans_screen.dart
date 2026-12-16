@@ -23,6 +23,7 @@ import '../../common/money_label.dart';
 import '../../common/notice.dart';
 import '../../common/pill_choices.dart';
 import '../../common/push_page.dart';
+import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart' show K;
 import '../planner/payment_shortfall.dart';
@@ -38,7 +39,7 @@ void _open(BuildContext context, Widget page) {
 }
 
 String _value(AppController app, int p) =>
-    app.showBalance ? planAmount(p) : '₹ ••••';
+    app.showBalance ? planAmount(p) : K.masked;
 
 DateTime get _today => DateUtils.dateOnly(DateTime.now());
 
@@ -51,7 +52,7 @@ Widget _dateField(
   DateTime? last,
 }) {
   return InkWell(
-    borderRadius: BorderRadius.circular(10),
+    borderRadius: BorderRadius.circular(K.rSm),
     onTap: () async {
       final min = first ?? DateTime(1900), max = last ?? DateTime(2200);
       final picked = await showDatePicker(
@@ -123,7 +124,10 @@ void _cancelReminder(WidgetRef ref, GoldLoan loan) {
 }
 
 class _ResponsivePair extends StatelessWidget {
-  const _ResponsivePair({required this.primary, required this.secondaryBuilder});
+  const _ResponsivePair({
+    required this.primary,
+    required this.secondaryBuilder,
+  });
 
   final Widget primary;
   final Widget Function(bool stacked) secondaryBuilder;
@@ -202,7 +206,9 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
     );
     final dueSoonCount = activeLoans
         .where(
-          (l) => !l.terms.last.renewal.isAfter(today.add(const Duration(days: 30))),
+          (l) => !l.terms.last.renewal.isAfter(
+            today.add(const Duration(days: 30)),
+          ),
         )
         .length;
 
@@ -211,7 +217,10 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
       final closed = balance.principal + balance.interest == 0;
       final renewal = DateUtils.dateOnly(loan.terms.last.renewal);
       final overdue = !closed && renewal.isBefore(today);
-      final dueSoon = !closed && !overdue && !renewal.isAfter(today.add(const Duration(days: 30)));
+      final dueSoon =
+          !closed &&
+          !overdue &&
+          !renewal.isAfter(today.add(const Duration(days: 30)));
       final weightMg = loan.pieces.fold(0, (s, p) => s + p.mg);
       final rateText = '${loan.terms.last.rateBps / 100}% p.a.';
       final metaParts = [
@@ -287,7 +296,10 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
                           children: [
                             if (!closed) ...[
                               MoneyLabel(
-                                _value(app, balance.principal + balance.interest),
+                                _value(
+                                  app,
+                                  balance.principal + balance.interest,
+                                ),
                                 style: K.amount,
                               ),
                               const SizedBox(height: 4),
@@ -357,8 +369,10 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
           IconButton(
             tooltip: 'Compare payoff plans',
             icon: const Icon(Icons.timeline_rounded),
-            onPressed: () =>
-                _open(context, _PayoffScreen(selected.map((l) => l.id).toList())),
+            onPressed: () => _open(
+              context,
+              _PayoffScreen(selected.map((l) => l.id).toList()),
+            ),
           ),
         if (app.workspace == 'me')
           IconButton(
@@ -371,8 +385,7 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
         if (loans.isEmpty)
           EmptyState(
             title: 'No gold pledges yet',
-            message:
-                'Start with the principal and unpaid interest on your latest pledge receipt.',
+            message: 'Start with the principal and unpaid interest on your latest pledge receipt.',
             icon: Icons.diamond_outlined,
             actionLabel: app.workspace == 'me' ? 'Add pledge' : null,
             onAction: app.workspace == 'me'
@@ -510,7 +523,9 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
       (renewalDate.difference(_today).inDays / 7).ceil(),
     );
     final month = loan.payments
-        .where((p) => p.date.year == _today.year && p.date.month == _today.month)
+        .where(
+          (p) => p.date.year == _today.year && p.date.month == _today.month,
+        )
         .toList();
     final monthPrincipal = month.fold(0, (s, p) => s + p.principal);
     final monthInterest = month.fold(0, (s, p) => s + p.interest);
@@ -760,7 +775,9 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
                 'Estimated at renewal',
                 '${_value(app, renewalBalance.interest + asOf.fee)} incl. fee',
               ),
-              if (!closed && asOf == terms && !terms.renewal.isBefore(_today)) ...[
+              if (!closed &&
+                  asOf == terms &&
+                  !terms.renewal.isBefore(_today)) ...[
                 const Divider(height: 1),
                 DetailRow(
                   'To set aside by renewal',
@@ -795,7 +812,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
                           height: 32,
                           decoration: BoxDecoration(
                             color: K.badgeAmber.bg,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(K.rSm),
                           ),
                           child: Icon(
                             Icons.diamond_outlined,

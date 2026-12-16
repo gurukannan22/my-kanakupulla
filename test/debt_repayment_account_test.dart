@@ -1,4 +1,5 @@
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart';
@@ -61,7 +62,7 @@ void main() {
           CheckboxListTile,
           'Update account balance',
         );
-        final account = find.byType(DropdownButton<String>);
+        final account = find.byType(SheetSelectField<String>);
         final submit = find.text('Record');
         await open();
         expect(tester.widget<CheckboxListTile>(checkbox).value, bound);
@@ -74,7 +75,10 @@ void main() {
           expect(app.transactions, isEmpty);
           await open();
           await tap(tester, checkbox);
-          expect(tester.widget<DropdownButton<String>>(account).value, isNull);
+          expect(
+            tester.widget<SheetSelectField<String>>(account).initialValue,
+            isNull,
+          );
           await tap(tester, submit);
           expect(find.text('Choose an active account'), findsOneWidget);
           expect(app.debts.single.remainingPaise, 90000);
@@ -83,7 +87,10 @@ void main() {
           await tap(tester, find.text('Sample Bank').hitTestable().last);
         }
 
-        expect(tester.widget<DropdownButton<String>>(account).value, bank.id);
+        expect(
+          tester.widget<SheetSelectField<String>>(account).initialValue,
+          bank.id,
+        );
         await tap(tester, submit);
         expect(app.transactions.single.postings.map((p) => p.accountId), [
           'bank',

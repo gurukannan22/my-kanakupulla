@@ -1,6 +1,6 @@
 part of 'home_screen.dart';
 
-/// Small square outlined icon button, as beside "My accounts".
+/// Rounded square action button beside Home section headers.
 class _BoxIconButton extends StatelessWidget {
   const _BoxIconButton({
     required this.icon,
@@ -23,16 +23,16 @@ class _BoxIconButton extends StatelessWidget {
         child: Container(
           width: 48,
           height: 48,
-          alignment: Alignment.center,
+          alignment: Alignment.centerRight,
           child: Container(
-            width: 30,
-            height: 30,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               color: K.surface,
-              border: Border.all(color: K.outline),
-              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: K.border),
+              borderRadius: BorderRadius.circular(K.rSm),
             ),
-            child: Icon(icon, size: 18, color: K.text),
+            child: Icon(icon, size: 19, color: K.text),
           ),
         ),
       ),

@@ -335,6 +335,9 @@ class LocalDatabase {
       lock: meta['lock'] == 'true',
       smsEnabled: meta['autoSms'] == 'true',
       hidden: hidden,
+      order: meta['home_order'] != null
+          ? List<String>.from(jsonDecode(meta['home_order']!) as List)
+          : const [],
       loadedBudgets: [
         for (final b in budgetRows)
           Budget(
@@ -436,6 +439,7 @@ class LocalDatabase {
         'key': 'hidden',
         'value': jsonEncode(app.hiddenSections.toList()..sort()),
       },
+      {'key': 'home_order', 'value': jsonEncode(app.homeOrder)},
       {
         'key': 'capture_app_accounts',
         'value': jsonEncode(app.captureQueue.appLinkedAccounts),

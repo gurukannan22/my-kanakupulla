@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/gold_weight.dart';
@@ -15,7 +18,7 @@ import '../../common/amount_field.dart';
 
 Future<void> openAddGoal(BuildContext context, {Goal? existing}) =>
     Navigator.of(context).push(
-      MaterialPageRoute(
+      SnappyPageRoute(
         fullscreenDialog: true,
         builder: (_) => AddGoalScreen(existing: existing),
       ),

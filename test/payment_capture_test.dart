@@ -11,13 +11,16 @@ const _gpay = 'com.google.android.apps.nbu.paisa.user';
 const _phonepe = 'com.phonepe.app';
 final _t0 = DateTime(2026, 12, 5, 10, 22);
 
-ParsedMoneyMessage _sms(String text, {DateTime? at, String sender = 'HDFCBK'}) =>
-    parseMoneyMessage(
-      source: CaptureSource.sms,
-      sender: sender,
-      text: text,
-      receivedAt: at ?? _t0,
-    )!;
+ParsedMoneyMessage _sms(
+  String text, {
+  DateTime? at,
+  String sender = 'HDFCBK',
+}) => parseMoneyMessage(
+  source: CaptureSource.sms,
+  sender: sender,
+  text: text,
+  receivedAt: at ?? _t0,
+)!;
 
 ParsedMoneyMessage _app(String text, {DateTime? at, String app = _gpay}) =>
     parseMoneyMessage(
@@ -448,11 +451,7 @@ void main() {
     });
 
     test('then the last category used for the payee, skipping Other', () {
-      final s = suggestCategory(
-        c,
-        history,
-        rules: {'saravana bhavan': rule()},
-      );
+      final s = suggestCategory(c, history, rules: {'saravana bhavan': rule()});
       expect(s.category, 'Family food');
       expect(s.reason, SuggestionReason.lastUsed);
     });

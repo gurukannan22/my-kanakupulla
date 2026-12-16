@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'control_animation.dart';
 
+/// Thin meter that springs to its value and keeps momentum when retargeted.
 class KProgress extends StatelessWidget {
   const KProgress(this.value, {super.key, this.track, this.fill});
   final double value;
@@ -12,27 +13,12 @@ class KProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final target = value.clamp(0.0, 1.0);
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    if (reduced) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(3),
-        child: LinearProgressIndicator(
-          value: target,
-          minHeight: 5,
-          backgroundColor: track ?? K.track,
-          valueColor: AlwaysStoppedAnimation(fill ?? K.positive),
-          semanticsValue: '${(target * 100).round()}%',
-        ),
-      );
-    }
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: target),
-      duration: kMeterDuration,
-      curve: kSnapCurve,
-      builder: (context, animatedValue, _) => ClipRRect(
-        borderRadius: BorderRadius.circular(3),
-        child: LinearProgressIndicator(
-          value: animatedValue,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(K.rBar),
+      child: SpringValue(
+        value: target,
+        builder: (context, v, _) => LinearProgressIndicator(
+          value: v.clamp(0.0, 1.0),
           minHeight: 5,
           backgroundColor: track ?? K.track,
           valueColor: AlwaysStoppedAnimation(fill ?? K.positive),

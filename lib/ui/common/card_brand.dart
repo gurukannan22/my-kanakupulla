@@ -1,6 +1,16 @@
-import 'package:flutter/material.dart';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../application/device_services.dart';
 import '../../domain/account_credit.dart';
+import '../theme.dart';
+import 'app_services.dart';
+import 'bank_logo.dart';
+
+String coBrandSlug(String brand) => 'cobrand:${bankSlug(brand)}';
 
 const _coBrandColors = <String, int>{
   'amazon pay': 0xFF232F3E,
@@ -134,8 +144,9 @@ String? cardMetaSubtitle(CardDetails? card, {bool compact = false}) {
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
-/// Crisp brand mark for co-branded credit cards (e.g. Amazon Pay, Flipkart).
-class CoBrandLogo extends StatelessWidget {
+/// Brand mark for co-branded credit cards (e.g. Amazon Pay, Flipkart, Swiggy).
+/// Loads and caches the brand icon when available; falls back to its monogram.
+class CoBrandLogo extends ConsumerStatefulWidget {
   const CoBrandLogo(this.brand, {super.key, this.size = 36, this.radius});
 
   final String brand;
@@ -143,32 +154,90 @@ class CoBrandLogo extends StatelessWidget {
   final double? radius;
 
   @override
+  ConsumerState<CoBrandLogo> createState() => _CoBrandLogoState();
+}
+
+class _CoBrandLogoState extends ConsumerState<CoBrandLogo> {
+  Uint8List? _bytes;
+  BankLogoSource? _source;
+  int _request = 0;
+
+  @override
+  void didUpdateWidget(CoBrandLogo old) {
+    super.didUpdateWidget(old);
+    if (old.brand != widget.brand) _load();
+  }
+
+  void _load() {
+    final cache = _source;
+    final request = ++_request;
+    final slug = coBrandSlug(widget.brand);
+    _bytes = cache?.peek(slug);
+    if (cache == null || _bytes != null) return;
+    cache.load(slug).then((bytes) {
+      if (mounted && bytes != null && request == _request) {
+        setState(() => _bytes = bytes);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(radius ?? size * .3);
-    if (brand.trim().toLowerCase() == 'amazon pay') {
-      return Container(
+    final source = ref.watch(bankLogoSourceProvider);
+    if (!identical(source, _source)) {
+      _source = source;
+      _load();
+    }
+    final size = widget.size;
+    final r = BorderRadius.circular(widget.radius ?? size * .3);
+    if (_bytes case final bytes?) {
+      if (isRasterLogo(bytes)) {
+        return ClipRRect(
+          borderRadius: r,
+          child: Image.memory(
+            bytes,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+            gaplessPlayback: true,
+            semanticLabel: '${widget.brand} logo',
+            errorBuilder: (_, _, _) => _monogram(r),
+          ),
+        );
+      }
+      return SvgPicture.memory(
+        bytes,
         width: size,
         height: size,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: r),
-        child: Semantics(
-          label: '$brand logo',
-          excludeSemantics: true,
-          child: Padding(
-            padding: EdgeInsets.all(size * .1),
-            child: CustomPaint(painter: _AmazonPayMarkPainter()),
-          ),
+        semanticsLabel: '${widget.brand} logo',
+        placeholderBuilder: (_) => _monogram(r),
+        errorBuilder: (_, _, _) => _monogram(r),
+        imageBuilder: (_, child) => Container(
+          width: size,
+          height: size,
+          padding: EdgeInsets.all(size * .1),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: r),
+          child: child,
         ),
       );
     }
+    return _monogram(r);
+  }
 
-    final letters = coBrandMonogram(brand);
+  Widget _monogram(BorderRadius r) {
+    final size = widget.size;
+    final letters = coBrandMonogram(widget.brand);
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: coBrandColor(brand), borderRadius: r),
+      decoration: BoxDecoration(
+        color: coBrandColor(widget.brand),
+        borderRadius: r,
+      ),
       child: Semantics(
-        label: brand,
+        label: widget.brand,
         excludeSemantics: true,
         child: Padding(
           padding: EdgeInsets.all(size * .1),
@@ -189,45 +258,139 @@ class CoBrandLogo extends StatelessWidget {
   }
 }
 
-class _AmazonPayMarkPainter extends CustomPainter {
+/// A card network or UPI mark in a 3:2 card-shaped frame, as printed on the
+/// card. Falls back to the network's short name while the logo loads or when
+/// it is unavailable.
+class PaymentNetworkLogo extends ConsumerStatefulWidget {
+  const PaymentNetworkLogo(
+    this.network, {
+    super.key,
+    this.height = 20,
+    this.placeholder,
+  });
+
+  final String network;
+  final double height;
+
+  /// Shown instead of the short name when the logo is unavailable, for spots
+  /// that already print the network's name beside it.
+  final Widget? placeholder;
+
   @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
+  ConsumerState<PaymentNetworkLogo> createState() => _PaymentNetworkLogoState();
+}
 
-    final tp = TextPainter(
-      text: TextSpan(
-        text: 'pay',
-        style: TextStyle(
-          color: const Color(0xFF232F3E),
-          fontSize: h * .44,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -.4,
-          height: 1.0,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, Offset((w - tp.width) / 2, h * .08));
+class _PaymentNetworkLogoState extends ConsumerState<PaymentNetworkLogo> {
+  Uint8List? _bytes;
+  BankLogoSource? _source;
+  String? _slug;
+  int _request = 0;
 
-    final arcPaint = Paint()
-      ..color = const Color(0xFFFF9900)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = (h * .11).clamp(1.6, 4.0)
-      ..strokeCap = StrokeCap.round;
+  /// The brand-colour version reads better on dark surfaces.
+  String? _slugFor(String? key) {
+    if (key == null) return null;
+    final alt = '$key-alt';
+    final useAlt =
+        !K.light && key != 'upi' && _source?.hasLogo('network:$alt') == true;
+    return 'network:${useAlt ? alt : key}';
+  }
 
-    final smile = Path()
-      ..moveTo(w * .14, h * .68)
-      ..quadraticBezierTo(w * .48, h * .92, w * .84, h * .66);
-    canvas.drawPath(smile, arcPaint);
-
-    final head = Path()
-      ..moveTo(w * .74, h * .61)
-      ..lineTo(w * .87, h * .65)
-      ..lineTo(w * .81, h * .77);
-    canvas.drawPath(head, arcPaint..strokeJoin = StrokeJoin.round);
+  void _load() {
+    final cache = _source;
+    final slug = _slugFor(paymentNetworkKey(widget.network));
+    final request = ++_request;
+    _slug = slug;
+    _bytes = slug == null ? null : cache?.peek(slug);
+    if (cache == null || slug == null || _bytes != null) return;
+    cache.load(slug).then((bytes) {
+      if (mounted && bytes != null && request == _request) {
+        setState(() => _bytes = bytes);
+      }
+    });
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  Widget build(BuildContext context) {
+    final source = ref.watch(bankLogoSourceProvider);
+    if (!identical(source, _source) ||
+        _slug != _slugFor(paymentNetworkKey(widget.network))) {
+      _source = source;
+      _load();
+    }
+    final h = widget.height;
+    final w = h * 1.5;
+    final r = BorderRadius.circular(h * .18);
+    final fallback = switch (widget.placeholder) {
+      final p? => SizedBox(
+        width: w,
+        height: h,
+        child: Center(child: p),
+      ),
+      null => _label(w, h, r),
+    };
+    final bytes = _bytes;
+    if (bytes == null) return fallback;
+    final logo = SvgPicture.memory(
+      bytes,
+      width: w,
+      height: h,
+      fit: BoxFit.contain,
+      placeholderBuilder: (_) => fallback,
+      errorBuilder: (_, _, _) => fallback,
+    );
+    final framed = paymentNetworkKey(widget.network) == 'upi'
+        // The UPI mark has no card frame of its own.
+        ? Container(
+            width: w,
+            height: h,
+            padding: EdgeInsets.symmetric(horizontal: h * .12),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: r),
+            child: logo,
+          )
+        : ClipRRect(
+            borderRadius: r,
+            child: SizedBox(width: w, height: h, child: logo),
+          );
+    return Semantics(
+      label: widget.network,
+      excludeSemantics: true,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: r,
+          border: Border.all(color: K.border, width: .5),
+        ),
+        child: framed,
+      ),
+    );
+  }
+
+  Widget _label(double w, double h, BorderRadius r) => Container(
+    width: w,
+    height: h,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: K.surface,
+      borderRadius: r,
+      border: Border.all(color: K.border),
+    ),
+    child: Semantics(
+      label: widget.network,
+      excludeSemantics: true,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: h * .12),
+        child: FittedBox(
+          child: Text(
+            cardNetworkShortLabel(widget.network),
+            style: TextStyle(
+              color: K.text,
+              fontWeight: FontWeight.w800,
+              fontSize: h * .5,
+              letterSpacing: -.2,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

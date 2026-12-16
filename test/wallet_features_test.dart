@@ -280,7 +280,9 @@ void main() {
     expect(find.text('Change opening balance'), findsOneWidget);
   });
 
-  testWidgets('Plan and More expose planning tools and record settings', (tester) async {
+  testWidgets('Plan and More expose planning tools and record settings', (
+    tester,
+  ) async {
     final app = AppController(repo: InMemoryLedger(), local: true);
     addTearDown(app.dispose);
     await tester.pumpWidget(FinanceApp(controller: app));

@@ -12,13 +12,13 @@ class _AdjustOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
-    borderRadius: BorderRadius.circular(12),
+    borderRadius: BorderRadius.circular(K.rMd),
     child: Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: K.soft,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(K.rMd),
         border: Border.all(color: K.border),
       ),
       child: Column(

@@ -19,7 +19,7 @@ class DateField extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: Colors.transparent,
     child: InkWell(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(K.rMd),
       onTap: onTap,
       child: InputDecorator(
         isEmpty: false,

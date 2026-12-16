@@ -201,8 +201,9 @@ class SupabaseTogetherRepository implements TogetherRepository {
       _guard(() async => await _db.rpc('create_pairing_invite'));
 
   @override
-  Future<void> cancelInvite(String code) =>
-      _guard(() async => await _db.from('pairing_invites').delete().eq('code', code));
+  Future<void> cancelInvite(String code) => _guard(
+    () async => await _db.from('pairing_invites').delete().eq('code', code),
+  );
 
   @override
   Future<bool> join(String code) async {
@@ -333,30 +334,24 @@ class SupabaseTogetherRepository implements TogetherRepository {
       });
 
   @override
-  Future<void> addBudget(
-    String workspaceId,
-    String title,
-    int limitPaise,
-  ) => _guard(() async {
-    await _db.from('shared_budgets').insert({
-      'workspace_id': workspaceId,
-      'title': title,
-      'limit_paise': limitPaise,
-    });
-  });
+  Future<void> addBudget(String workspaceId, String title, int limitPaise) =>
+      _guard(() async {
+        await _db.from('shared_budgets').insert({
+          'workspace_id': workspaceId,
+          'title': title,
+          'limit_paise': limitPaise,
+        });
+      });
 
   @override
-  Future<void> addGoal(
-    String workspaceId,
-    String title,
-    int targetPaise,
-  ) => _guard(() async {
-    await _db.from('goals').insert({
-      'workspace_id': workspaceId,
-      'title': title,
-      'target_paise': targetPaise,
-    });
-  });
+  Future<void> addGoal(String workspaceId, String title, int targetPaise) =>
+      _guard(() async {
+        await _db.from('goals').insert({
+          'workspace_id': workspaceId,
+          'title': title,
+          'target_paise': targetPaise,
+        });
+      });
 
   @override
   Future<void> contribute(String goalId, int amountPaise) => _guard(() async {

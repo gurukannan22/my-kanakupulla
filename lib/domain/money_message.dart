@@ -322,15 +322,16 @@ ParsedMoneyMessage? parseMoneyMessage({
   final message = text.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (message.isEmpty || _otp.hasMatch(message)) return null;
   if (_collect.hasMatch(message) && !_debitVerb.hasMatch(message)) return null;
-  if (_mandateSetup.hasMatch(message) && !_re(r'\bdebited\b').hasMatch(message)) {
+  if (_mandateSetup.hasMatch(message) &&
+      !_re(r'\bdebited\b').hasMatch(message)) {
     return null;
   }
 
   final debit = _debitVerb.firstMatch(message);
   final credit = _creditVerb.firstMatch(message);
   final lite = _lite.hasMatch(message);
-  final hasMoneyWord = _currencyAmount.hasMatch(message) ||
-      _bareAmount.hasMatch(message);
+  final hasMoneyWord =
+      _currencyAmount.hasMatch(message) || _bareAmount.hasMatch(message);
   if (debit == null &&
       credit == null &&
       !_reversal.hasMatch(message) &&
@@ -340,7 +341,8 @@ ParsedMoneyMessage? parseMoneyMessage({
   if (!hasMoneyWord && debit == null && credit == null) return null;
 
   final suffix = _firstGroup(_suffix.firstMatch(message));
-  final ref = _ref.firstMatch(message)?.group(1) ??
+  final ref =
+      _ref.firstMatch(message)?.group(1) ??
       _re(r'\b(?:upi|imps)/(?:[a-z0-9]+/)?(\d{12})(?!\d)')
           .firstMatch(message)
           ?.group(1);
@@ -398,7 +400,8 @@ CaptureDirection _direction(
   if (_refund.hasMatch(message)) return CaptureDirection.refund;
   if (_pending.hasMatch(message)) return CaptureDirection.pending;
   if (lite && _liteTopup.hasMatch(message)) return CaptureDirection.liteTopup;
-  final isDebit = debit != null && (credit == null || debit.start < credit.start);
+  final isDebit =
+      debit != null && (credit == null || debit.start < credit.start);
   if (isDebit && _mandate.hasMatch(message)) {
     return CaptureDirection.mandateDebit;
   }
@@ -442,7 +445,10 @@ const _vpaMark = '#vpa#';
 
 String? _cleanName(String raw) {
   if (raw.contains(_vpaMark)) return null;
-  var name = raw.trim().replaceAll(RegExp(r'''^[\s:'"()-]+|[\s:'",.()-]+$'''), '');
+  var name = raw.trim().replaceAll(
+    RegExp(r'''^[\s:'"()-]+|[\s:'",.()-]+$'''),
+    '',
+  );
   if (name.isEmpty || name.length > 60) return null;
   if (_vpa.hasMatch(name) && _vpa.firstMatch(name)!.group(0) == name) {
     return null; // a bare VPA is kept as the VPA, not the name

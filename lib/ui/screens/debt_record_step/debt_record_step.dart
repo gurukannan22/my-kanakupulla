@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../common/control_animation.dart';
+
 import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
 import '../../theme.dart';
@@ -15,11 +17,11 @@ class DebtRecordStep extends StatelessWidget {
 
   Future<void> _select(BuildContext context) async {
     final record = await Navigator.of(context).push<LedgerTransaction>(
-      MaterialPageRoute(builder: (_) => const DebtRecordPicker()),
+      SnappyPageRoute(builder: (_) => const DebtRecordPicker()),
     );
     if (record == null || !context.mounted) return;
     await Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
+      SnappyPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => DebtFormPage(kind: kind, record: record),
       ),
@@ -28,7 +30,7 @@ class DebtRecordStep extends StatelessWidget {
 
   Future<void> _skip(BuildContext context) =>
       Navigator.of(context).pushReplacement<void, void>(
-        MaterialPageRoute<void>(
+        SnappyPageRoute<void>(
           fullscreenDialog: true,
           builder: (_) => DebtFormPage(kind: kind),
         ),

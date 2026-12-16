@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -150,7 +151,7 @@ void main() {
     await _tap(tester, find.text('Budgets & Goals'));
     expect(find.text('Budgets'), findsWidgets);
     await _tap(tester, find.text('Accounts'));
-    await _tap(tester, find.text('Add more cards'));
+    await _tap(tester, find.text('Customise Home'));
     final cardSwitch = find.widgetWithText(
       SwitchListTile,
       'Last records overview',
@@ -225,8 +226,8 @@ void main() {
           ),
         ),
       );
-      await _tap(tester, find.byType(DropdownButton<String>));
-      await _tap(tester, find.text('Cash'));
+      await _tap(tester, find.byType(SheetSelectField<String>));
+      await _tap(tester, find.text('Cash').last);
       await _tap(tester, find.text('Choose statement'));
       final row = find.text(
         'Synthetic long merchant description for a compact screen',

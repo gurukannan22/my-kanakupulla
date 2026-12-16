@@ -74,7 +74,7 @@ class _DataControlsState extends ConsumerState<DataControls> {
     final posted = _amount(evidence, account);
     if (before == null || posted == null) return null;
     String format(int value) =>
-        app.showBalance ? money(value, showPaise: true) : '₹ ••••';
+        app.showBalance ? money(value, showPaise: true) : K.masked;
     return 'Original SMS: ${format(before)}\nPosted statement: ${format(posted)}';
   }
 

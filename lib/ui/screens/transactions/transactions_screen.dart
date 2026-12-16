@@ -14,6 +14,7 @@ import '../../common/money_label.dart';
 import '../../common/picker_field.dart';
 import '../../common/pill_choices.dart';
 import '../../common/record_presentation.dart';
+import '../../common/sheet_select_field.dart';
 import '../../common/tx_row.dart';
 import '../../common/workspace_switch.dart';
 import '../../theme.dart';
@@ -65,9 +66,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : kSheetAnimationStyle,
+      sheetAnimationStyle: sheetStyleOf(context),
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setSheet) {
@@ -101,61 +100,52 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Account'),
-                      initialValue: accountFilter ?? '',
-                      items: [
-                        const DropdownMenuItem(
+                    SheetSelectField<String>(
+                      value: accountFilter ?? '',
+                      labelText: 'Account',
+                      options: [
+                        const SheetSelectOption(
                           value: '',
-                          child: Text('All accounts'),
+                          label: 'All accounts',
                         ),
                         for (final a in accounts)
-                          DropdownMenuItem(value: a.id, child: AccountLabel(a)),
+                          SheetSelectOption(
+                            value: a.id,
+                            label: a.name,
+                            searchText:
+                                a.bankDetails?.bankName ??
+                                a.cardDetails?.coBrand,
+                            child: AccountLabel(a),
+                          ),
                       ],
                       onChanged: (v) =>
                           setSheet(() => accountFilter = v == '' ? null : v),
                     ),
                     if (labels.isNotEmpty) ...[
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Label'),
-                        initialValue: label ?? '',
-                        items: [
-                          const DropdownMenuItem(
+                      SheetSelectField<String>(
+                        value: label ?? '',
+                        labelText: 'Label',
+                        options: [
+                          const SheetSelectOption(
                             value: '',
-                            child: Text('All labels'),
+                            label: 'All labels',
                           ),
                           for (final entry in labels)
-                            DropdownMenuItem(
-                              value: entry,
-                              child: Text(
-                                entry,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
+                            SheetSelectOption(value: entry, label: entry),
                         ],
                         onChanged: (value) =>
                             setSheet(() => label = value == '' ? null : value),
                       ),
                     ],
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<bool>(
-                      isExpanded: true,
-                      initialValue: oldestFirst,
-                      decoration: const InputDecoration(
-                        labelText: 'Sort by date',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: false,
-                          child: Text('Newest first'),
-                        ),
-                        DropdownMenuItem(
-                          value: true,
-                          child: Text('Oldest first'),
-                        ),
+                    SheetSelectField<bool>(
+                      value: oldestFirst,
+                      labelText: 'Sort by date',
+                      searchable: false,
+                      options: const [
+                        SheetSelectOption(value: false, label: 'Newest first'),
+                        SheetSelectOption(value: true, label: 'Oldest first'),
                       ],
                       onChanged: (value) =>
                           setSheet(() => oldestFirst = value ?? false),
@@ -316,7 +306,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ? '${dayMonth(range!.start)} – ${dayMonth(range!.end)}'
         : _periodName(period);
     final total = list.fold<int>(0, (sum, t) => sum + recordSignedPaise(t));
-    final balances = balancesAfter(app.accounts, transactions);
+    // Filtered: that account's own balance. All accounts: every active bank
+    // account together, so investments, cards and loans stay out.
+    final balances = filteredAccount == null
+        ? combinedBalancesAfter(
+            app.activeAccounts.where(
+              (a) => a.kind == AccountKind.asset && a.icon == 'bank',
+            ),
+            transactions,
+          )
+        : balancesAfter(filteredAccount, transactions);
+    final balanceLabel = filteredAccount == null ? 'Bank bal' : 'Bal';
     final filterCount =
         (_reviewOnly ? 1 : 0) +
         (filteredAccount != null ? 1 : 0) +
@@ -353,11 +353,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           vertical: 11,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(K.rMd),
           borderSide: BorderSide(color: K.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(K.rMd),
           borderSide: BorderSide(color: K.button, width: 1.5),
         ),
         prefixIcon: Icon(Icons.search_rounded, size: 20, color: K.muted),
@@ -384,7 +384,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             : K.surface,
         foregroundColor: filterCount > 0 ? K.text : K.muted,
         side: BorderSide(color: filterCount > 0 ? K.button : K.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(K.rMd),
+        ),
       ),
       icon: Icon(
         Icons.tune_rounded,
@@ -394,11 +396,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       label: Text(filterCount > 0 ? 'Filters · $filterCount' : 'Filters'),
     );
     final select = Material(
-      color: selecting
-          ? K.pick(const Color(0xff27344d), K.navy)
-          : K.surface,
+      color: selecting ? K.pick(const Color(0xff27344d), K.navy) : K.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(K.rMd),
         side: BorderSide(color: selecting ? K.button : K.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -497,7 +497,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             if (range != null)
                               InputChip(
                                 label: Text(periodTitle),
-                                deleteButtonTooltipMessage: 'Remove date filter',
+                                deleteButtonTooltipMessage:
+                                    'Remove date filter',
                                 onDeleted: () => setState(() => range = null),
                               ),
                             if (activeLabel != null)
@@ -564,152 +565,154 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   padding: selecting
                       ? const EdgeInsets.fromLTRB(12, 8, 8, 8)
                       : const EdgeInsets.fromLTRB(6, 6, 14, 6),
-                borderColor: selecting ? K.button : K.border,
-                color: selecting
-                    ? K.pick(const Color(0xff1e2738), K.navy)
-                    : K.surface,
-                child: selecting
-                    ? Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 4,
-                        runSpacing: 2,
-                        children: [
-                          Text(
-                            '${picked.length} of ${list.length} selected',
-                            style: K.bodyStrong,
-                          ),
-                          TextButton(
-                            onPressed: () => setState(() {
-                              if (allPicked) {
-                                selected.clear();
-                              } else {
-                                selected.addAll(list.map((t) => t.id));
-                              }
-                            }),
-                            child: Text(allPicked ? 'Clear' : 'Select all'),
-                          ),
-                          TextButton(
-                            onPressed: picked.isEmpty
-                                ? null
-                                : () => _categorize(picked),
-                            child: Text('Categorize (${picked.length})'),
-                          ),
-                          IconButton(
-                            tooltip: 'Exit selection',
-                            onPressed: () => setState(() {
-                              selecting = false;
-                              selected.clear();
-                            }),
-                            icon: Icon(
-                              Icons.close_rounded,
-                              size: 20,
-                              color: K.muted,
-                            ),
-                          ),
-                        ],
-                      )
-                    : LayoutBuilder(
-                        builder: (context, constraints) => Wrap(
+                  borderColor: selecting ? K.button : K.border,
+                  color: selecting
+                      ? K.pick(const Color(0xff1e2738), K.navy)
+                      : K.surface,
+                  child: selecting
+                      ? Wrap(
                           alignment: WrapAlignment.spaceBetween,
                           crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 4,
+                          spacing: 4,
+                          runSpacing: 2,
                           children: [
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: constraints.maxWidth,
-                              ),
-                              child: Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 2,
-                                runSpacing: 2,
-                                children: [
-                                  PopupMenuButton<AccountRecordRange?>(
-                                    tooltip: 'Change period',
-                                    onSelected: (p) => _pickPeriod(p, today),
-                                    itemBuilder: (context) => [
-                                      for (final p in AccountRecordRange.values)
-                                        CheckedPopupMenuItem(
-                                          value: p,
-                                          checked: p == period,
-                                          child: Text(_periodName(p)),
-                                        ),
-                                      const PopupMenuDivider(),
-                                      const PopupMenuItem(
-                                        value: null,
-                                        child: Text('Custom range…'),
-                                      ),
-                                    ],
-                                    child: ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        minHeight: 40,
-                                        maxWidth: constraints.maxWidth,
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                periodTitle,
-                                                style: K.bodyStrong,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 2),
-                                            Icon(
-                                              Icons.expand_more_rounded,
-                                              size: 18,
-                                              color: K.muted,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    '· ${list.length} record${list.length == 1 ? '' : 's'}',
-                                    style: K.small.copyWith(color: K.muted),
-                                  ),
-                                ],
-                              ),
+                            Text(
+                              '${picked.length} of ${list.length} selected',
+                              style: K.bodyStrong,
                             ),
-                            Padding(
-                              padding: const EdgeInsets.only(left: 8),
-                              child: Semantics(
-                                label: app.showBalance
-                                    ? 'Net for $periodTitle: ${money(total, signed: total != 0, showPaise: true)}'
-                                    : 'Net hidden',
-                                child: MoneyLabel(
-                                  app.showBalance
-                                      ? money(
-                                          total,
-                                          signed: total != 0,
-                                          showPaise: true,
-                                        )
-                                      : '₹ ••••',
-                                  style: K.bodyStrong.copyWith(
-                                    fontSize: 16,
-                                    color: !app.showBalance
-                                        ? K.muted
-                                        : total > 0
-                                        ? K.positive
-                                        : total < 0
-                                        ? K.destructive
-                                        : K.text,
-                                    fontFeatures: figures,
-                                  ),
-                                ),
+                            TextButton(
+                              onPressed: () => setState(() {
+                                if (allPicked) {
+                                  selected.clear();
+                                } else {
+                                  selected.addAll(list.map((t) => t.id));
+                                }
+                              }),
+                              child: Text(allPicked ? 'Clear' : 'Select all'),
+                            ),
+                            TextButton(
+                              onPressed: picked.isEmpty
+                                  ? null
+                                  : () => _categorize(picked),
+                              child: Text('Categorize (${picked.length})'),
+                            ),
+                            IconButton(
+                              tooltip: 'Exit selection',
+                              onPressed: () => setState(() {
+                                selecting = false;
+                                selected.clear();
+                              }),
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 20,
+                                color: K.muted,
                               ),
                             ),
                           ],
+                        )
+                      : LayoutBuilder(
+                          builder: (context, constraints) => Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: constraints.maxWidth,
+                                ),
+                                child: Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 2,
+                                  runSpacing: 2,
+                                  children: [
+                                    PopupMenuButton<AccountRecordRange?>(
+                                      tooltip: 'Change period',
+                                      onSelected: (p) => _pickPeriod(p, today),
+                                      itemBuilder: (context) => [
+                                        for (final p
+                                            in AccountRecordRange.values)
+                                          CheckedPopupMenuItem(
+                                            value: p,
+                                            checked: p == period,
+                                            child: Text(_periodName(p)),
+                                          ),
+                                        const PopupMenuDivider(),
+                                        const PopupMenuItem(
+                                          value: null,
+                                          child: Text('Custom range…'),
+                                        ),
+                                      ],
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          minHeight: 40,
+                                          maxWidth: constraints.maxWidth,
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  periodTitle,
+                                                  style: K.bodyStrong,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 2),
+                                              Icon(
+                                                Icons.expand_more_rounded,
+                                                size: 18,
+                                                color: K.muted,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '· ${list.length} record${list.length == 1 ? '' : 's'}',
+                                      style: K.small.copyWith(color: K.muted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Semantics(
+                                  label: app.showBalance
+                                      ? 'Net for $periodTitle: ${money(total, signed: total != 0, showPaise: true)}'
+                                      : 'Net hidden',
+                                  child: MoneyLabel(
+                                    app.showBalance
+                                        ? money(
+                                            total,
+                                            signed: total != 0,
+                                            showPaise: true,
+                                          )
+                                        : K.masked,
+                                    style: K.bodyStrong.copyWith(
+                                      fontSize: 16,
+                                      color: !app.showBalance
+                                          ? K.muted
+                                          : total > 0
+                                          ? K.positive
+                                          : total < 0
+                                          ? K.destructive
+                                          : K.text,
+                                      fontFeatures: figures,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-              ),
+                ),
               ),
             ),
           ),
@@ -726,95 +729,103 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     padding: EdgeInsets.only(
                       bottom: i < groups.length - 1 ? 16 : 0,
                     ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Eyebrow(_dayHeader(day, today)),
-                            ),
-                            if (dayItems.length > 1)
-                              Text(
-                                '${dayItems.length} records',
-                                style: K.small,
-                              ),
-                          ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                          child: Row(
+                            children: [
+                              Expanded(child: Eyebrow(_dayHeader(day, today))),
+                              if (dayItems.length > 1)
+                                Text(
+                                  '${dayItems.length} records',
+                                  style: K.small,
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                      KCard(
-                        padding: EdgeInsets.zero,
-                        borderColor: K.border,
-                        child: Column(
-                          children: [
-                            for (var j = 0; j < dayItems.length; j++)
-                              selecting
-                                  ? Column(
-                                      children: [
-                                        if (j > 0)
-                                          const Divider(height: 1, indent: 56),
-                                        CheckboxListTile(
-                                          title: Text(
-                                            recordHeading(dayItems[j]),
-                                            style: K.title,
-                                          ),
-                                          subtitle: Text(
-                                            [
-                                              recordRoute(
-                                                dayItems[j],
-                                                accountNames,
-                                              ),
-                                              if (dayItems[j].title
-                                                  .trim()
-                                                  .isNotEmpty)
-                                                '"${dayItems[j].title.trim()}"',
-                                            ].where((s) => s.isNotEmpty).join(' · '),
-                                            style: K.small.copyWith(
-                                              color: K.muted,
+                        KCard(
+                          padding: EdgeInsets.zero,
+                          borderColor: K.border,
+                          child: Column(
+                            children: [
+                              for (var j = 0; j < dayItems.length; j++)
+                                selecting
+                                    ? Column(
+                                        children: [
+                                          if (j > 0)
+                                            const Divider(
+                                              height: 1,
+                                              indent: 56,
                                             ),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          secondary: Text(
-                                            app.showBalance
-                                                ? signedAmount(dayItems[j])
-                                                : '₹ ••••',
-                                            style: K.bodyStrong.copyWith(
-                                              color: app.showBalance
-                                                  ? recordAmountColor(
+                                          CheckboxListTile(
+                                            title: Text(
+                                              recordHeading(dayItems[j]),
+                                              style: K.title,
+                                            ),
+                                            subtitle: Text(
+                                              [
+                                                    recordRoute(
                                                       dayItems[j],
-                                                    )
-                                                  : K.muted,
-                                              fontFeatures: figures,
+                                                      accountNames,
+                                                    ),
+                                                    if (dayItems[j].title
+                                                        .trim()
+                                                        .isNotEmpty)
+                                                      '"${dayItems[j].title.trim()}"',
+                                                  ]
+                                                  .where((s) => s.isNotEmpty)
+                                                  .join(' · '),
+                                              style: K.small.copyWith(
+                                                color: K.muted,
+                                              ),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            secondary: Text(
+                                              app.showBalance
+                                                  ? signedAmount(dayItems[j])
+                                                  : K.masked,
+                                              style: K.bodyStrong.copyWith(
+                                                color: app.showBalance
+                                                    ? recordAmountColor(
+                                                        dayItems[j],
+                                                      )
+                                                    : K.muted,
+                                                fontFeatures: figures,
+                                              ),
+                                            ),
+                                            controlAffinity:
+                                                ListTileControlAffinity.leading,
+                                            value: selected.contains(
+                                              dayItems[j].id,
+                                            ),
+                                            onChanged: (checked) => setState(
+                                              () {
+                                                if (checked == true) {
+                                                  selected.add(dayItems[j].id);
+                                                } else {
+                                                  selected.remove(
+                                                    dayItems[j].id,
+                                                  );
+                                                }
+                                              },
                                             ),
                                           ),
-                                          controlAffinity:
-                                              ListTileControlAffinity.leading,
-                                          value: selected.contains(
-                                            dayItems[j].id,
-                                          ),
-                                          onChanged: (checked) => setState(() {
-                                            if (checked == true) {
-                                              selected.add(dayItems[j].id);
-                                            } else {
-                                              selected.remove(dayItems[j].id);
-                                            }
-                                          }),
-                                        ),
-                                      ],
-                                    )
-                                  : TxRow(
-                                      dayItems[j],
-                                      showDivider: j < dayItems.length - 1,
-                                      balanceAfter: balances[dayItems[j].id],
-                                    ),
-                          ],
+                                        ],
+                                      )
+                                    : TxRow(
+                                        dayItems[j],
+                                        showDivider: j < dayItems.length - 1,
+                                        balanceAfter: balances[dayItems[j].id],
+                                        balanceLabel: balanceLabel,
+                                      ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
                   ),
                 );
               },

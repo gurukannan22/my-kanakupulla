@@ -251,6 +251,14 @@ abstract class _BookState {
     _notifyDurable();
   }
 
+  /// Home section keys in the owner's chosen order; unknown keys are ignored
+  /// and missing ones fall back to the default order. Kept on this device.
+  List<String> homeOrder = const [];
+  void setHomeOrder(List<String> order) {
+    homeOrder = List.unmodifiable(order);
+    _notifyDurable();
+  }
+
   void setLock(bool value) {
     lockEnabled = value;
     _notifyDurable();
@@ -263,6 +271,7 @@ abstract class _BookState {
     required bool lock,
     required bool smsEnabled,
     required Set<String> hidden,
+    List<String> order = const [],
     required Iterable<Budget> loadedBudgets,
     required Iterable<PlannerItem> loadedItems,
     required Iterable<Debt> loadedDebts,
@@ -279,6 +288,7 @@ abstract class _BookState {
     loadSavingsPlanning(savingsPlanning);
     loadGoldLoans(goldLoanData);
     hiddenSections = {...hidden};
+    homeOrder = List.unmodifiable(order);
     _budgets
       ..clear()
       ..addAll(loadedBudgets);
@@ -327,6 +337,7 @@ abstract class _BookState {
     appearance = restored.appearance;
     autoSms = restored.autoSms;
     hiddenSections = {...restored.hiddenSections};
+    homeOrder = restored.homeOrder;
     _notifyDurable();
   }
 
@@ -488,7 +499,9 @@ abstract class _BookState {
         .accountsFor(space)
         .where((x) => x.id == a.id)
         .firstOrNull;
-    if (name.trim().isEmpty || current == null || _goldLoans.containsKey(a.id)) {
+    if (name.trim().isEmpty ||
+        current == null ||
+        _goldLoans.containsKey(a.id)) {
       return;
     }
     final requestedIcon = icon ?? current.icon;
@@ -995,7 +1008,10 @@ abstract class _BookState {
       return false;
     }
     if (offlineGoldPlan != null && !offline) return false;
-    final preset = investmentFundingPreset(a.icon);
+    final preset = investmentFundingPreset(
+      a.icon,
+      product: a.investmentProduct,
+    );
     final goalId = funding?.goalId;
     if (goalId != null &&
         !_goalsFor('me').any(
@@ -1013,8 +1029,13 @@ abstract class _BookState {
             funding.amountPaise <= 0 ||
             funding.intervalMonths < 0 ||
             funding.sourceId == a.id ||
-            !investmentFundingSources.any(
-              (source) => source.id == funding.sourceId,
+            !investmentFundingSources(
+              preset,
+              depositBank: a.bankDetails?.bankName,
+            ).any(
+              (source) =>
+                  source.id == funding.sourceId &&
+                  (goalId == null || source.kind == AccountKind.asset),
             ) ||
             (fundingEnd != null &&
                 paymentDay(funding.dueDate).isAfter(paymentDay(fundingEnd))))) {
@@ -1052,9 +1073,14 @@ abstract class _BookState {
     return true;
   }
 
-  Iterable<LedgerAccount> get investmentFundingSources =>
-      activeAccountsFor('me')
-          .where((a) => a.kind == AccountKind.asset && !isInvestmentHolding(a));
+  Iterable<LedgerAccount> investmentFundingSources(
+    PaymentPreset preset, {
+    String? depositBank,
+  }) => activeAccountsFor('me').where(
+    (a) =>
+        !isInvestmentHolding(a) &&
+        acceptsPaymentSource(a, preset, depositBank: depositBank),
+  );
 
   bool isInvestmentHolding(LedgerAccount account);
 

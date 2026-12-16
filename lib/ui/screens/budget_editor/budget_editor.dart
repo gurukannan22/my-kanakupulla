@@ -7,6 +7,7 @@ import '../../common/book_scope.dart';
 import '../../common/form_page.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
+import '../../common/sheet_select_field.dart';
 
 class BudgetEditor extends ConsumerStatefulWidget {
   const BudgetEditor({super.key, this.existing, this.initialPeriod = 1});
@@ -74,7 +75,7 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
   Widget _dateField(String label, DateTime value, VoidCallback onTap) =>
       InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(K.rXs),
         child: InputDecorator(
           decoration: InputDecoration(
             labelText: label,
@@ -108,12 +109,12 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
                   v == null || v.trim().isEmpty ? 'Enter a name' : null,
             ),
             const SizedBox(height: 14),
-            DropdownButtonFormField<int>(
-              isExpanded: true,
+            SheetSelectField<int>(
               key: const ValueKey('budget-period'),
-              initialValue: period,
-              decoration: const InputDecoration(labelText: 'Budget period'),
-              items: [
+              value: period,
+              labelText: 'Budget period',
+              searchable: false,
+              options: [
                 for (final e in {
                   1: 'Monthly',
                   3: 'Quarterly',
@@ -122,14 +123,7 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
                   if (!const {0, 1, 3, 12}.contains(period))
                     period: '$period months (existing)',
                 }.entries)
-                  DropdownMenuItem(
-                    value: e.key,
-                    child: Text(
-                      e.value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+                  SheetSelectOption(value: e.key, label: e.value),
               ],
               onChanged: (v) => setState(() => period = v ?? 1),
             ),

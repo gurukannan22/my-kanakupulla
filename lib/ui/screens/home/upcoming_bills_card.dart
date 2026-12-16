@@ -99,7 +99,7 @@ class _UpcomingBillsCard extends ConsumerWidget {
                     : (b.isTransfer ? 'Scheduled transfer' : 'Scheduled bill');
 
                 final amountText = !app.showBalance
-                    ? '₹ ••••'
+                    ? K.masked
                     : b.payment.variableAmount
                     ? (b.amount > 0
                           ? 'Est. ${planAmount(b.amount)}'

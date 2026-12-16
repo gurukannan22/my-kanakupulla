@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/debt.dart';
@@ -31,7 +34,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
   Future<void> _start(DebtKind kind) async {
     setState(() => _menuOpen = false);
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      SnappyPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => DebtRecordStep(kind: kind),
       ),
@@ -92,7 +95,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
                     tooltip: 'Gold loans',
                     onPressed: () => Navigator.push(
                       context,
-                      MaterialPageRoute<void>(
+                      SnappyPageRoute<void>(
                         builder: (_) => const GoldLoansScreen(),
                       ),
                     ),

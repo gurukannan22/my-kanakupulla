@@ -54,7 +54,7 @@ class _DebtRecordPickerState extends ConsumerState<DebtRecordPicker> {
                 filled: true,
                 fillColor: K.surface,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(K.rMd),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -124,7 +124,7 @@ class _DebtRecordPickerState extends ConsumerState<DebtRecordPicker> {
                               final amount = MoneyLabel(
                                 app.showBalance
                                     ? money(t.amountPaise, showPaise: true)
-                                    : '₹ ••••',
+                                    : K.masked,
                                 style: K.amount.copyWith(color: color),
                               );
                               return Row(

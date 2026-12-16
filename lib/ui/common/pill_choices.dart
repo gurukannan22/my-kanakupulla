@@ -28,7 +28,7 @@ class PillChoices extends StatelessWidget {
               button: true,
               selected: o == selected,
               child: InkWell(
-                borderRadius: BorderRadius.circular(99),
+                borderRadius: BorderRadius.circular(K.rPill),
                 onTap: () {
                   if (o == selected) return;
                   HapticFeedback.selectionClick();
@@ -49,7 +49,7 @@ class PillChoices extends StatelessWidget {
                           color: o == selected
                               ? K.pick(const Color(0xff27344d), K.navy)
                               : K.surface,
-                          borderRadius: BorderRadius.circular(99),
+                          borderRadius: BorderRadius.circular(K.rPill),
                           border: Border.all(
                             color: o == selected ? K.button : K.border,
                           ),

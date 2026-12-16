@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -60,7 +61,7 @@ void main() {
       );
 
       final choose = find.widgetWithText(FilledButton, 'Choose statement');
-      final selector = find.byType(DropdownButton<String>);
+      final selector = find.byType(SheetSelectField<String>);
       final scroll = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(choose, 140, scrollable: scroll);
       expect(tester.widget<FilledButton>(choose).onPressed, isNull);
@@ -98,7 +99,7 @@ void main() {
     final choose = find.widgetWithText(FilledButton, 'Choose statement');
     expect(tester.widget<FilledButton>(choose).onPressed, isNull);
 
-    await _tap(tester, find.byType(DropdownButton<String>));
+    await _tap(tester, find.byType(SheetSelectField<String>));
     await _tap(tester, find.text('${cash.name} (archived)').last);
     await _tap(tester, choose);
     expect(find.text('History'), findsOneWidget);
@@ -113,7 +114,7 @@ void main() {
       addTearDown(second.dispose);
       Future<_Preview?> load() async => _statement('Bank debit');
       await tester.pumpWidget(_screen(first, load));
-      await _tap(tester, find.byType(DropdownButton<String>));
+      await _tap(tester, find.byType(SheetSelectField<String>));
       await _tap(tester, find.text(_other.name).last);
       final choose = find.widgetWithText(FilledButton, 'Choose statement');
       expect(tester.widget<FilledButton>(choose).onPressed, isNotNull);
@@ -147,7 +148,7 @@ void main() {
           }),
         );
 
-        await _tap(tester, find.byType(DropdownButton<String>));
+        await _tap(tester, find.byType(SheetSelectField<String>));
         await _tap(tester, find.text(initial.name).last);
         await _tap(tester, find.text('Choose statement'));
         await _tap(tester, find.text('Add as expense'));
@@ -156,7 +157,7 @@ void main() {
           initial.id,
         );
 
-        await _tap(tester, find.byType(DropdownButton<String>));
+        await _tap(tester, find.byType(SheetSelectField<String>));
         await _tap(tester, find.text(_other.name).last);
         expect(find.text('Statement preview'), findsNothing);
         await _tap(tester, find.text('Choose statement'));

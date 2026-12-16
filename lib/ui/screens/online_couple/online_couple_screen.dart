@@ -64,8 +64,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         if (mounted) overview = refreshed;
       } catch (_) {}
     } catch (_) {
-      error =
-          'Could not update the shared space. Pull down or tap Refresh to try again.';
+      error = 'Could not update the shared space. Pull down or tap Refresh to try again.';
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -82,8 +81,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
             final normalized = normalizePairingCode(input);
             if (normalized == null) {
               set(() {
-                validation =
-                    'Enter a 6-character code like ABC-234 (no 0, O, 1, I, or L).';
+                validation = 'Enter a 6-character code like ABC-234 (no 0, O, 1, I, or L).';
               });
               return;
             }
@@ -185,9 +183,10 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     final app = ref.read(bookControllerProvider);
     final now = DateTime.now();
     final summary = summarize(app.ledger.transactionsFor('me'), now);
-    final month = DateTime(now.year, now.month)
-        .toIso8601String()
-        .substring(0, 10);
+    final month = DateTime(
+      now.year,
+      now.month,
+    ).toIso8601String().substring(0, 10);
     final replacing = current.summaries.any(
       (total) => total.ownerId == current.memberId && total.month == month,
     );
@@ -195,7 +194,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text(replacing ? 'Update monthly totals?' : 'Share monthly totals?'),
+        title: Text(
+          replacing ? 'Update monthly totals?' : 'Share monthly totals?',
+        ),
         content: Text(
           '${monthYear(now)} income ${money(summary.incomePaise)} and spending ${money(summary.expensePaise)} will be shared with your partner as monthly totals only.',
         ),
@@ -213,16 +214,12 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     );
     if (ok != true || !mounted) return;
     await run(
-      () => repository.publishTotals(
-        space,
-        (
-          ownerId: current.memberId,
-          month: month,
-          incomePaise: summary.incomePaise,
-          expensePaise: summary.expensePaise,
-        ),
-        replace: replacing,
-      ),
+      () => repository.publishTotals(space, (
+        ownerId: current.memberId,
+        month: month,
+        incomePaise: summary.incomePaise,
+        expensePaise: summary.expensePaise,
+      ), replace: replacing),
     );
   }
 
@@ -278,9 +275,8 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   Future<void> _copyInvite(String formattedCode) async {
     await Clipboard.setData(ClipboardData(text: formattedCode));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Invitation code copied')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Invitation code copied')));
   }
 
   String _formatMonth(String isoMonth) {
@@ -344,7 +340,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                       label: const Text('Copy code'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: busy ? null : () => run(repository.createInvite),
+                      onPressed: busy
+                          ? null
+                          : () => run(repository.createInvite),
                       icon: const Icon(Icons.refresh_rounded, size: 18),
                       label: const Text('New code'),
                     ),
@@ -403,7 +401,6 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                     IconSquare(
                       Icons.people_outline_rounded,
                       size: 46,
-                      radius: 12,
                       tone: K.blue,
                     ),
                     const SizedBox(width: 14),
@@ -470,8 +467,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   Widget _buildLinked(TogetherOverview current, String space) {
     final net = current.balancePaise;
     final partnerName = current.partnerName?.trim();
-    final partnerLabel =
-        (partnerName == null || partnerName.isEmpty) ? 'Partner' : partnerName;
+    final partnerLabel = (partnerName == null || partnerName.isEmpty)
+        ? 'Partner'
+        : partnerName;
     final now = DateTime.now();
     final monthlySpent = current.spendingIn(now);
     final partnerInitial = partnerLabel[0].toUpperCase();
@@ -651,11 +649,8 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                           onPressed: busy
                               ? null
                               : () => run(
-                                    () => repository.removeTotals(
-                                      space,
-                                      s.month,
-                                    ),
-                                  ),
+                                  () => repository.removeTotals(space, s.month),
+                                ),
                           icon: const Icon(
                             Icons.visibility_off_outlined,
                             size: 19,
@@ -739,10 +734,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                         style: K.small,
                       ),
                       const SizedBox(height: 10),
-                      KProgress(
-                        ratio,
-                        fill: over ? K.destructive : K.positive,
-                      ),
+                      KProgress(ratio, fill: over ? K.destructive : K.positive),
                     ],
                   ),
                 );
@@ -845,10 +837,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                     ),
                     child: Row(
                       children: [
-                        IconSquare(
-                          Icons.receipt_long_outlined,
-                          tone: K.peach,
-                        ),
+                        IconSquare(Icons.receipt_long_outlined, tone: K.peach),
                         const SizedBox(width: 12),
                         Expanded(
                           child: AdaptivePair(
@@ -858,7 +847,11 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                                 Text(t.title, style: K.bodyStrong),
                                 const SizedBox(height: 2),
                                 Text(
-                                  _expenseSubtitle(t, current.memberId, partnerLabel),
+                                  _expenseSubtitle(
+                                    t,
+                                    current.memberId,
+                                    partnerLabel,
+                                  ),
                                   style: K.small,
                                 ),
                               ],
@@ -934,7 +927,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: K.badgeRed.bg,
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(K.rSm),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -990,7 +983,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                         )
                       : space == null
                       ? KeyedSubtree(
-                          key: ValueKey('together-solo-${current.inviteCode != null}'),
+                          key: ValueKey(
+                            'together-solo-${current.inviteCode != null}',
+                          ),
                           child: _buildSolo(current),
                         )
                       : KeyedSubtree(

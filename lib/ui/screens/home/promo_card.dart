@@ -9,6 +9,7 @@ class _PromoCard extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 12),
     child: KCard(
       borderColor: K.border,
+      radius: 14,
       padding: const EdgeInsets.fromLTRB(16, 14, 6, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -19,7 +20,6 @@ class _PromoCard extends StatelessWidget {
               Icons.verified_user_outlined,
               tone: K.blue,
               size: 40,
-              radius: 10,
             ),
           ),
           const SizedBox(width: 14),

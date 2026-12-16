@@ -10,6 +10,7 @@ import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
 import '../../common/notice.dart';
 import '../../common/section_title.dart';
+import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 
@@ -246,19 +247,18 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
               : 'CSV and first-sheet XLSX files need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per line. For a refund or transfer, match the corresponding record instead of adding it as income or spending.',
         ),
         const SizedBox(height: 14),
-        DropdownButtonFormField<String>(
+        SheetSelectField<String>(
           key: ValueKey(selectedAccount?.id),
-          isExpanded: true,
-          initialValue: selectedAccount?.id,
-          decoration: InputDecoration(
-            labelText: widget.sms
-                ? 'Account for other alerts'
-                : 'Post to account',
-          ),
-          items: [
+          value: selectedAccount?.id,
+          labelText: widget.sms
+              ? 'Account for other alerts'
+              : 'Post to account',
+          options: [
             for (final a in accounts)
-              DropdownMenuItem(
+              SheetSelectOption(
                 value: a.id,
+                label: a.archived ? '${a.name} (archived)' : a.name,
+                searchText: a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
                 child: AccountLabel(
                   a,
                   label: a.archived ? '${a.name} (archived)' : a.name,
@@ -335,14 +335,18 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                   .toSet())
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: DropdownButtonFormField<String>(
+              child: SheetSelectField<String>(
                 key: ValueKey('hdfc-$suffix-${app.hdfcSmsAccount(suffix)?.id}'),
-                isExpanded: true,
-                initialValue: app.hdfcSmsAccount(suffix)?.id,
-                decoration: InputDecoration(labelText: 'HDFC •$suffix'),
-                items: [
+                value: app.hdfcSmsAccount(suffix)?.id,
+                labelText: 'HDFC •$suffix',
+                options: [
                   for (final a in app.smsBankAccounts)
-                    DropdownMenuItem(value: a.id, child: AccountLabel(a)),
+                    SheetSelectOption(
+                      value: a.id,
+                      label: a.name,
+                      searchText: a.bankDetails?.bankName,
+                      child: AccountLabel(a),
+                    ),
                 ],
                 onChanged: busy
                     ? null

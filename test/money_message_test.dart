@@ -296,7 +296,7 @@ final _cases = <_Case>[
     () => _app(
       _paytm,
       'Rs.250 sent to Saravana Bhavan from HDFC Bank a/c xx1234. '
-          'UPI Ref No: 434512345689',
+      'UPI Ref No: 434512345689',
     ),
     direction: CaptureDirection.debit,
     amount: 25000,
@@ -408,7 +408,7 @@ final _cases = <_Case>[
     () => _app(
       _gpay,
       'ravi@ybl has requested Rs.500.00 from you on Google Pay. '
-          'Approve only if you want to pay',
+      'Approve only if you want to pay',
     ),
     ignored: true,
   ),

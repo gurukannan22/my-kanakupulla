@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../common/control_animation.dart';
+
 import '../../../domain/ledger.dart';
 import 'record_editor.dart';
 
@@ -9,4 +11,4 @@ Future<void> showTransactionDetails(
   LedgerTransaction t,
 ) =>
     Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => RecordEditor(t)));
+        .push<void>(SnappyPageRoute(builder: (_) => RecordEditor(t)));

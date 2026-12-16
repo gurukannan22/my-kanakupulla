@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/ledger.dart';
+import '../../domain/investment_product.dart';
+import '../theme.dart';
 import '../../domain/term_deposit.dart';
 import 'ledger_icons.dart';
+import 'sheet_select_field.dart';
 
-/// One selector for ledger account types. Term deposits appear alongside
-/// general investments and never in the optional bank details selector.
+/// Select the broad account category first, then its investment product.
 class AccountTypeField extends StatelessWidget {
   const AccountTypeField({
     super.key,
@@ -22,49 +24,89 @@ class AccountTypeField extends StatelessWidget {
   final AccountKind? kind;
   final bool onlyTermDeposits;
 
+  static String _investmentCategory(String type) => switch (type) {
+    'fd' || 'rd' || 'gold' => 'Deposits & gold',
+    'ppf' ||
+    'epf' ||
+    'nps' ||
+    'sukanya' ||
+    'nsc' ||
+    'kvp' ||
+    'scss' ||
+    'mis' ||
+    'government' => 'Govt & savings',
+    _ => 'Funds & market',
+  };
+
   @override
   Widget build(BuildContext context) {
+    final subtypes = {
+      if (!onlyTermDeposits) 'invest': 'General investment',
+      if (personal)
+        for (final d in TermDepositType.values) d.icon: d.label,
+      if (!onlyTermDeposits) ...{
+        'gold': 'Gold',
+        for (final p in InvestmentProduct.values) p.name: p.label,
+      },
+    };
+    final category = subtypes.containsKey(value) ? 'invest' : value;
     final options = {
       if (!onlyTermDeposits && kind != AccountKind.liability) ...{
         'bank': 'Bank',
         'cash': 'Cash',
-        'invest': 'Investment',
       },
-      if (personal && kind != AccountKind.liability)
-        for (final deposit in TermDepositType.values)
-          deposit.icon: deposit.label,
-      if (!onlyTermDeposits && kind != AccountKind.liability) 'gold': 'Gold',
+      if (kind != AccountKind.liability) 'invest': 'Investment',
       if (!onlyTermDeposits && kind != AccountKind.asset) ...{
         'card': 'Credit card',
-        if (value == 'loan') 'loan': 'Loan',
+        'loan': 'Loan',
       },
     };
-    return DropdownButtonFormField<String>(
-      key: ValueKey(value),
-      isExpanded: true,
-      initialValue: value,
-      decoration: const InputDecoration(labelText: 'Account type'),
-      items: [
-        for (final option in {
-          ...options,
-          if (!options.containsKey(value)) value: 'Existing type',
-        }.entries)
-          DropdownMenuItem(
-            value: option.key,
-            child: Row(
-              children: [
-                Icon(accountIcon(option.key), size: 18),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(option.value, overflow: TextOverflow.ellipsis),
+    final categoryOptions = {
+      ...options,
+      if (!options.containsKey(category)) category: 'Existing type',
+    };
+    return Column(
+      children: [
+        SheetSelectField<String>(
+          key: ValueKey(category),
+          value: category,
+          labelText: 'Account type',
+          searchable: false,
+          options: [
+            for (final option in categoryOptions.entries)
+              SheetSelectOption(
+                value: option.key,
+                label: option.value,
+                leading: Icon(accountIcon(option.key), size: 18),
+              ),
+          ],
+          onChanged: (type) {
+            if (type != null && type != category) onChanged(type);
+          },
+        ),
+        if (category == 'invest') ...[
+          const SizedBox(height: K.s3),
+          SheetSelectField<String>(
+            key: ValueKey(('investment-type', value)),
+            value: value,
+            labelText: 'Investment type',
+            searchable: true,
+            searchHintText: 'Search investment types',
+            options: [
+              for (final entry in subtypes.entries)
+                SheetSelectOption(
+                  value: entry.key,
+                  label: entry.value,
+                  category: _investmentCategory(entry.key),
+                  leading: Icon(accountIcon(entry.key), size: 18),
                 ),
-              ],
-            ),
+            ],
+            onChanged: (type) {
+              if (type != null) onChanged(type);
+            },
           ),
+        ],
       ],
-      onChanged: (type) {
-        if (type != null) onChanged(type);
-      },
     );
   }
 }

@@ -1,9 +1,19 @@
 import 'gold_investment.dart';
 import 'planned_payment.dart';
+import 'ledger.dart';
+import 'investment_product.dart';
 
-PaymentPreset? investmentFundingPreset(String icon) => switch (icon) {
+PaymentPreset? investmentFundingPreset(
+  String icon, {
+  InvestmentProduct? product,
+}) => switch (icon) {
   'rd' => PaymentPreset.rd,
   'fd' => PaymentPreset.fd,
+  'invest'
+      when product != null &&
+          product != InvestmentProduct.mutualFund &&
+          product != InvestmentProduct.elss =>
+    PaymentPreset.investment,
   'invest' => PaymentPreset.sip,
   'gold' || 'digital-gold' => PaymentPreset.digitalGold,
   'gold-etf' => PaymentPreset.goldEtf,
@@ -26,7 +36,7 @@ String? suggestedInvestmentName(
   };
   if (label == null) return null;
   final provider = switch (icon) {
-    'rd' || 'fd' => bank.trim(),
+    'rd' || 'fd' || 'digital-gold' => bank.trim(),
     'jewellery' => jeweller.trim(),
     _ => '',
   };
@@ -46,4 +56,32 @@ class InvestmentFunding {
   final String? goalId;
   final int amountPaise, intervalMonths;
   final DateTime dueDate;
+}
+
+/// Eligibility shared by plan creation, editing and posting.
+bool acceptsPaymentSource(
+  LedgerAccount source,
+  PaymentPreset preset, {
+  LedgerAccount? destination,
+  String? depositBank,
+}) {
+  if (source.id == destination?.id) return false;
+  final deposit =
+      preset == PaymentPreset.fd ||
+      preset == PaymentPreset.rd ||
+      destination?.termDepositType != null;
+  if (deposit) {
+    if (source.kind != AccountKind.asset || source.icon != 'bank') return false;
+    final bank = (depositBank ?? destination?.bankDetails?.bankName ?? '')
+        .trim()
+        .toLowerCase();
+    return bank.isEmpty ||
+        (source.bankDetails?.bankName ?? source.name).trim().toLowerCase() ==
+            bank;
+  }
+  if (source.kind == AccountKind.liability) {
+    return source.icon == 'card';
+  }
+  return source.kind == AccountKind.asset &&
+      (!preset.transfer || source.icon != 'jewellery');
 }

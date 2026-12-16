@@ -65,12 +65,7 @@ void main() {
         MaterialApp(
           theme: buildTheme(brightness),
           home: const Scaffold(
-            body: Column(
-              children: [
-                Brand(),
-                Brand(tile: false),
-              ],
-            ),
+            body: Column(children: [Brand(), Brand(tile: false)]),
           ),
         ),
       );

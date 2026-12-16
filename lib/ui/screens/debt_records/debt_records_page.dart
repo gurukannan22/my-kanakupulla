@@ -121,7 +121,7 @@ class DebtRecordsPage extends ConsumerWidget {
                     child: MoneyLabel(
                       app.showBalance
                           ? money(total, showPaise: true, signed: total != 0)
-                          : '₹ ••••',
+                          : K.masked,
                       style: K.amount.copyWith(
                         color: total > 0
                             ? K.positive

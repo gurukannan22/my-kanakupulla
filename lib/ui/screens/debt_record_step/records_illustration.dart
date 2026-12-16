@@ -10,7 +10,7 @@ class _RecordsIllustration extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: K.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(K.rMd),
         border: Border.all(color: K.border),
         boxShadow: const [
           BoxShadow(

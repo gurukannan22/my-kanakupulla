@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/device_services.dart';
@@ -147,6 +150,7 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
   }) async {
     final agreed = await showModalBottomSheet<bool>(
       context: context,
+      sheetAnimationStyle: sheetStyleOf(context),
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: Padding(

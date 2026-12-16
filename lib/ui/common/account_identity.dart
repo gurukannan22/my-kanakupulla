@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/investment_product.dart';
 import '../../domain/ledger.dart';
 import '../../domain/planned_payment.dart';
 import '../theme.dart';
@@ -18,6 +19,7 @@ class AccountBadge extends ConsumerWidget {
     this.radius,
     this.color,
     this.preset,
+    this.cornerMarker = true,
   });
 
   final LedgerAccount account;
@@ -25,6 +27,9 @@ class AccountBadge extends ConsumerWidget {
   final double? radius;
   final Color? color;
   final PaymentPreset? preset;
+
+  /// False in rows that show the type at their right end with [TypeMarker].
+  final bool cornerMarker;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,13 +40,15 @@ class AccountBadge extends ConsumerWidget {
           .goldLoans
           .where((l) => l.id == account.id)
           .firstOrNull;
-      if (loan != null) return ProductBadge.pledge(loan.lender, size: size);
+      if (loan != null) {
+        return ProductBadge.pledge(
+          loan.lender,
+          size: size,
+          cornerMarker: cornerMarker,
+        );
+      }
     }
-    final defaultIcon =
-        (account.kind == AccountKind.liability || account.cardDetails != null) &&
-            account.icon == 'bank'
-        ? 'card'
-        : account.icon;
+    final defaultIcon = accountProductType(account);
     final product = switch (preset) {
       PaymentPreset.digitalGold => 'digital-gold',
       PaymentPreset.jewellery => 'jewellery',
@@ -53,11 +60,23 @@ class AccountBadge extends ConsumerWidget {
     };
     return ProductBadge.forType(
       product,
-      bank: bankNameForAccount(account),
+      bank: account.icon == 'jewellery'
+          ? ref
+                .watch(bookStateProvider)
+                .controller
+                .offlineGoldPlanDetails(account)
+                ?.jeweller
+          : bankNameForAccount(account),
       coBrand: preset == null ? account.cardDetails?.coBrand : null,
       size: size,
       radius: radius,
       color: color ?? accountTileColor(account, 0),
+      icon:
+          preset == null &&
+              (account.loanType != null || account.investmentProduct != null)
+          ? ledgerAccountIcon(account)
+          : null,
+      cornerMarker: cornerMarker,
     );
   }
 }
@@ -74,6 +93,7 @@ class ProductBadge extends StatelessWidget {
     this.radius,
     required this.color,
     required this.markerColor,
+    this.cornerMarker = true,
   });
   factory ProductBadge.forType(
     String type, {
@@ -82,33 +102,47 @@ class ProductBadge extends StatelessWidget {
     double size = 28,
     double? radius,
     Color? color,
+    IconData? icon,
+    bool cornerMarker = true,
   }) {
     final gold = accountIcon(type) == Icons.diamond_outlined;
     return ProductBadge(
       bank: bank,
       coBrand: coBrand,
-      marker: accountIcon(type),
+      marker: icon ?? accountIcon(type),
       size: size,
       radius: radius,
       color: color ?? (gold ? K.badgeAmber.fg : K.button),
       markerColor: gold ? K.badgeAmber.fg : K.text,
+      cornerMarker: cornerMarker,
     );
   }
-  factory ProductBadge.pledge(String lender, {double size = 36}) =>
-      ProductBadge.forType('gold', bank: lender, size: size);
+  factory ProductBadge.pledge(
+    String lender, {
+    double size = 36,
+    bool cornerMarker = true,
+  }) => ProductBadge.forType(
+    'gold',
+    bank: lender,
+    size: size,
+    cornerMarker: cornerMarker,
+  );
   final String? bank;
   final String? coBrand;
   final IconData marker;
   final double size;
   final double? radius;
   final Color color, markerColor;
+
+  /// Marks a logo with its product type in the bottom-right corner. Lists
+  /// turn it off and put a [TypeMarker] at the right end instead.
+  final bool cornerMarker;
   @override
   Widget build(BuildContext context) {
     final brand = coBrand?.trim();
     final name = bank?.trim();
     final hasCoBrand = brand != null && brand.isNotEmpty;
     final hasBank = name != null && name.isNotEmpty;
-    final markSize = (size * .53).clamp(10.0, 21.0);
     if (!hasCoBrand && !hasBank) {
       return Container(
         width: size,
@@ -120,6 +154,15 @@ class ProductBadge extends StatelessWidget {
         child: Icon(marker, size: size * .65, color: Colors.white),
       );
     }
+    if (!cornerMarker) {
+      return SizedBox.square(
+        dimension: size,
+        child: hasCoBrand
+            ? CoBrandLogo(brand, size: size, radius: radius)
+            : BankLogo(name!, size: size, radius: radius),
+      );
+    }
+    final markSize = (size * .53).clamp(10.0, 21.0);
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -150,6 +193,82 @@ class ProductBadge extends StatelessWidget {
   }
 }
 
+/// The product key an account's badge and marker use.
+String accountProductType(LedgerAccount account) =>
+    (account.kind == AccountKind.liability || account.cardDetails != null) &&
+        account.icon == 'bank'
+    ? 'card'
+    : account.icon;
+
+/// Whether the account's badge is a bank or co-brand logo rather than its
+/// type symbol, so a row needs a [TypeMarker] to say what it is.
+bool accountShowsLogo(LedgerAccount account) =>
+    (account.cardDetails?.coBrand?.trim().isNotEmpty ?? false) ||
+    (bankNameForAccount(account)?.trim().isNotEmpty ?? false);
+
+/// An account's type as a small tonal mark for the right end of a row.
+class TypeMarker extends StatelessWidget {
+  const TypeMarker(
+    this.type, {
+    super.key,
+    this.size = 22,
+    this.icon,
+    this.label,
+  });
+  TypeMarker.forAccount(LedgerAccount account, {Key? key, double size = 22})
+    : this(
+        accountProductType(account),
+        key: key,
+        size: size,
+        icon: account.loanType == null && account.investmentProduct == null
+            ? null
+            : ledgerAccountIcon(account),
+        label: account.loanType?.label ?? account.investmentProduct?.label,
+      );
+
+  final String type;
+  final double size;
+
+  /// Overrides the type's icon and name, as loan types and investment products do.
+  final IconData? icon;
+  final String? label;
+
+  static String labelFor(String type) => switch (type) {
+    'cash' => 'Cash',
+    'card' => 'Credit card',
+    'invest' => 'Investment',
+    'rd' => 'Recurring deposit',
+    'fd' => 'Fixed deposit',
+    'gold' || 'digital-gold' || 'gold-etf' || 'jewellery' => 'Gold',
+    'loan' => 'Loan',
+    _ => InvestmentProduct.fromKey(type)?.label ?? 'Bank account',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = this.icon ?? accountIcon(type);
+    final name = label ?? labelFor(type);
+    final gold = icon == Icons.diamond_outlined;
+    final fg = gold ? K.badgeAmber.fg : K.muted;
+    return Tooltip(
+      message: name,
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: name,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: fg.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(K.rXs),
+          ),
+          child: Icon(icon, size: size * .64, color: fg),
+        ),
+      ),
+    );
+  }
+}
+
 class AccountLabel extends StatelessWidget {
   const AccountLabel(
     this.account, {
@@ -157,6 +276,7 @@ class AccountLabel extends StatelessWidget {
     this.label,
     this.maxLines = 1,
     this.style,
+    this.marker = true,
   });
 
   final LedgerAccount account;
@@ -164,11 +284,14 @@ class AccountLabel extends StatelessWidget {
   final int maxLines;
   final TextStyle? style;
 
+  /// Shows the account type at the right end when the badge is a logo.
+  final bool marker;
+
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      AccountBadge(account),
-      const SizedBox(width: 8),
+      AccountBadge(account, cornerMarker: !marker),
+      const SizedBox(width: K.s2),
       Expanded(
         child: Text(
           label ?? account.name,
@@ -177,6 +300,10 @@ class AccountLabel extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
       ),
+      if (marker && accountShowsLogo(account)) ...[
+        const SizedBox(width: K.s2),
+        TypeMarker.forAccount(account, size: 20),
+      ],
     ],
   );
 }

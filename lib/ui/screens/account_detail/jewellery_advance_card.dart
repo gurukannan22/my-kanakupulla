@@ -31,6 +31,8 @@ class JewelleryAdvanceCard extends ConsumerWidget {
           if (details != null) ...[
             if (details.jeweller.isNotEmpty)
               DetailRow('Jeweller', details.jeweller),
+            if (details.scheme.isNotEmpty) DetailRow('Scheme', details.scheme),
+            if (details.planType.isNotEmpty) DetailRow('Plan type', details.planType),
             if (details.reference.isNotEmpty)
               DetailRow('Policy or reference number', details.reference),
             if (details.maturity case final date?)

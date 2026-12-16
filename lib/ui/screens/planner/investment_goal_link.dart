@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
@@ -140,7 +143,7 @@ Future<void> linkInvestmentGoal(
   if (previousWorkspace != 'me') app.setWorkspace('me');
   try {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      SnappyPageRoute(
         builder: (_) => PlanEditor(
           PlanType.bill,
           existing: existing,

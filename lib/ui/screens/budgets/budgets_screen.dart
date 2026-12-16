@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/budget.dart';
@@ -113,7 +116,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
             indicatorSize: TabBarIndicatorSize.label,
             indicator: UnderlineTabIndicator(
               borderSide: BorderSide(color: K.text, width: 3),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(K.rBar)),
             ),
             labelColor: K.text,
             unselectedLabelColor: K.text,
@@ -131,7 +134,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           backgroundColor: K.button,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(K.rMd),
           ),
           onPressed: () => _edit(context, null, period: period),
           child: const Icon(Icons.add_rounded, size: 32),
@@ -227,7 +230,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     const Color(0xff161616),
                     const Color(0xff2a5bb5),
                   ),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(K.rXs),
                 ),
                 child: Text(
                   title,
@@ -375,7 +378,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                         height: 10,
                         decoration: BoxDecoration(
                           color: color,
-                          borderRadius: BorderRadius.circular(2),
+                          borderRadius: BorderRadius.circular(K.rBar),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -518,7 +521,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                         height: 10,
                         decoration: BoxDecoration(
                           color: _remaining ? Colors.transparent : _track,
-                          borderRadius: BorderRadius.circular(3),
+                          borderRadius: BorderRadius.circular(K.rBar),
                         ),
                         alignment: _remaining
                             ? Alignment.centerRight
@@ -529,7 +532,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: color,
-                              borderRadius: BorderRadius.circular(3),
+                              borderRadius: BorderRadius.circular(K.rBar),
                             ),
                           ),
                         ),
@@ -549,7 +552,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 height: 22,
                 decoration: BoxDecoration(
                   color: K.soft,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(K.rXs),
                 ),
                 child: Icon(
                   Icons.chevron_right_rounded,
@@ -566,7 +569,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 
   void _edit(BuildContext context, Budget? budget, {int period = 1}) =>
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        SnappyPageRoute<void>(
           builder: (_) => BudgetEditor(existing: budget, initialPeriod: period),
         ),
       );

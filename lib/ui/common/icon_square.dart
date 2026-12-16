@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
+/// Tonal icon tile: one flat tint, no rim, so it sits cleanly on light and
+/// dark surfaces and paints in a single pass.
 class IconSquare extends StatelessWidget {
   const IconSquare(
     this.icon, {
     super.key,
     this.tone,
     this.size = 36,
-    this.radius = 10,
+    this.radius = K.rSm,
   });
   final IconData icon;
   final Tone? tone;
@@ -16,24 +18,14 @@ class IconSquare extends StatelessWidget {
   final double size, radius;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          _tone.bg,
-          Color.lerp(_tone.bg, Colors.white, 0.35) ?? _tone.bg,
-        ],
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: _tone.bg,
+        borderRadius: BorderRadius.circular(radius),
       ),
-      borderRadius: BorderRadius.circular(radius + 2),
-      border: Border.all(
-        color: Colors.white.withValues(alpha: 0.8),
-        width: 0.9,
-      ),
+      child: Icon(icon, size: size * .5, color: _tone.fg),
     ),
-    child: Icon(icon, size: size * .5, color: _tone.fg),
   );
 }

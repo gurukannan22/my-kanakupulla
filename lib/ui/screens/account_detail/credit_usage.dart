@@ -23,7 +23,7 @@ class _CreditUsage extends StatelessWidget {
           LinearProgressIndicator(
             value: usage.clamp(0.0, 1.0),
             minHeight: 10,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(K.rSm),
             backgroundColor: K.sage.bg,
             color: owed > limit ? K.destructive : K.navActive,
             semanticsLabel: 'Credit limit used',

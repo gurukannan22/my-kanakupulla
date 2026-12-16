@@ -4,6 +4,7 @@ import '../../common/account_identity.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/calendar_date_field.dart';
+import '../../common/sheet_select_field.dart';
 
 typedef DepositPayoutDetails = ({LedgerAccount destination, DateTime date});
 
@@ -34,13 +35,18 @@ class _DepositPayoutDialogState extends State<DepositPayoutDialog> {
         const Text(
           'Use this for a payout you received. If you already recorded it as a transfer, check Activity first.',
         ),
-        DropdownButtonFormField<LedgerAccount>(
-          initialValue: _destination,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Received in'),
-          items: [
+        const SizedBox(height: 12),
+        SheetSelectField<LedgerAccount>(
+          value: _destination,
+          labelText: 'Received in',
+          options: [
             for (final account in widget.accounts)
-              DropdownMenuItem(value: account, child: AccountLabel(account)),
+              SheetSelectOption(
+                value: account,
+                label: account.name,
+                searchText: account.bankDetails?.bankName,
+                child: AccountLabel(account),
+              ),
           ],
           onChanged: (account) => setState(() => _destination = account),
         ),

@@ -100,7 +100,8 @@ PayeeRule? learnPayeeRule(
   required DateTime now,
 }) {
   if (key == null) return rule;
-  final same = rule != null &&
+  final same =
+      rule != null &&
       rule.category == choice.category &&
       rule.accountId == choice.accountId &&
       rule.shared == choice.shared;
@@ -154,7 +155,9 @@ PayeeRule? ruleFor(PaymentCapture capture, Map<String, PayeeRule> rules) {
   if (number != null && number.length >= 4) {
     suffix = number.substring(number.length - 4);
   } else {
-    suffix = RegExp(r'(?:^|[^\d])(\d{4})\s*$').firstMatch(account.name)?.group(1);
+    suffix = RegExp(r'(?:^|[^\d])(\d{4})\s*$')
+        .firstMatch(account.name)
+        ?.group(1);
   }
   return (bank: bank, suffix: suffix);
 }
@@ -196,11 +199,10 @@ AccountMatch matchAccount(
       AccountMatch(id, confidence, transferToAccountId: transferTo);
 
   if (capture.viaUpiLite) {
-    final lite = usable.where(
-      (a) => a.name.toLowerCase().contains('upi lite'),
-    );
+    final lite = usable.where((a) => a.name.toLowerCase().contains('upi lite'));
     final byBank = lite.where(
-      (a) => capture.bankCode != null &&
+      (a) =>
+          capture.bankCode != null &&
           accountIdentity(a).bank == capture.bankCode,
     );
     final pick = byBank.isNotEmpty ? byBank.first : lite.firstOrNull;
@@ -215,7 +217,8 @@ AccountMatch matchAccount(
     }).toList();
     final exact = bySuffix
         .where(
-          (a) => capture.bankCode != null &&
+          (a) =>
+              capture.bankCode != null &&
               accountIdentity(a).bank == capture.bankCode,
         )
         .toList();
@@ -287,14 +290,16 @@ CategorySuggestion suggestCategory(
   Iterable<LedgerTransaction> history, {
   Map<String, PayeeRule> rules = const {},
 }) {
-  final expenses = history
-      .where(
-        (t) => t.kind == TransactionKind.expense &&
-            t.category.isNotEmpty &&
-            t.refundOf == null,
-      )
-      .toList()
-    ..sort((a, b) => b.date.compareTo(a.date));
+  final expenses =
+      history
+          .where(
+            (t) =>
+                t.kind == TransactionKind.expense &&
+                t.category.isNotEmpty &&
+                t.refundOf == null,
+          )
+          .toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
   final counts = <String, int>{};
   for (final t in expenses) {
     counts[t.category] = (counts[t.category] ?? 0) + 1;
@@ -303,10 +308,14 @@ CategorySuggestion suggestCategory(
     ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
 
   CategorySuggestion result(String? category, SuggestionReason reason) =>
-      CategorySuggestion(category, reason, [
-        for (final c in ranked)
-          if (c != category) c,
-      ].take(5).toList());
+      CategorySuggestion(
+        category,
+        reason,
+        [
+          for (final c in ranked)
+            if (c != category) c,
+        ].take(5).toList(),
+      );
 
   final rule = ruleFor(capture, rules);
   if (rule != null && rule.pinned) {
@@ -337,5 +346,4 @@ bool suggestShared(
   LedgerAccount? account, {
   Map<String, PayeeRule> rules = const {},
 }) =>
-    ruleFor(capture, rules)?.shared ??
-    account?.visibility == Visibility.shared;
+    ruleFor(capture, rules)?.shared ?? account?.visibility == Visibility.shared;

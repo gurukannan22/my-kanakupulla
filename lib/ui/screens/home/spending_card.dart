@@ -8,7 +8,6 @@ import '../../common/adaptive_pair.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
 import '../../common/empty_state.dart';
-import '../../common/eyebrow.dart';
 import '../../common/k_card.dart';
 import '../../common/money_label.dart';
 import '../../theme.dart';
@@ -77,43 +76,78 @@ class SpendingCard extends ConsumerWidget {
       Color(0xff82934f),
     ];
     final colors = palette.take(topEntries.length).toList();
-    final fractions = [for (final entry in topEntries) entry.value / sliceTotal];
+    final fractions = [
+      for (final entry in topEntries) entry.value / sliceTotal,
+    ];
 
-    final legend = Column(
-      children: [
-        for (final (i, entry) in topEntries.indexed)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: colors[i],
-                      borderRadius: BorderRadius.circular(2),
+    final legend = LayoutBuilder(
+      builder: (context, box) {
+        // Amounts need room; drop them on narrow or large-text layouts.
+        final withAmounts =
+            app.showBalance &&
+            box.maxWidth >= 200 * MediaQuery.textScalerOf(context).scale(1);
+        return Column(
+          children: [
+            for (final (i, entry) in topEntries.indexed)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: colors[i],
+                          borderRadius: BorderRadius.circular(K.rBar),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        entry.key.isEmpty ? 'Other' : entry.key,
+                        style: K.label.copyWith(color: K.text),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    if (withAmounts)
+                      Flexible(
+                        flex: 2,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: MoneyLabel(
+                            money(entry.value),
+                            style: K.label.copyWith(
+                              color: K.text,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 38),
+                      child: Text(
+                        '${(entry.value * 100 / sliceTotal).round()}%',
+                        textAlign: TextAlign.end,
+                        style: K.small.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    entry.key.isEmpty ? 'Other' : entry.key,
-                    style: K.label.copyWith(color: K.text),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '${(entry.value * 100 / sliceTotal).round()}%',
-                  style: K.small,
-                ),
-              ],
-            ),
-          ),
-      ],
+              ),
+          ],
+        );
+      },
     );
     final chart = ExcludeSemantics(
       child: RepaintBoundary(
@@ -143,11 +177,11 @@ class SpendingCard extends ConsumerWidget {
           primary: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Eyebrow('Net spending'),
-              const SizedBox(height: 4),
+              Text('Net spending', style: K.label),
+              const SizedBox(height: 2),
               SnappySwitcher(
                 child: MoneyLabel(
-                  app.showBalance ? money(net, showPaise: true) : '₹ ••••',
+                  app.showBalance ? money(net, showPaise: true) : K.masked,
                   key: ValueKey((app.showBalance, net)),
                   style: K.h2,
                 ),
@@ -156,20 +190,36 @@ class SpendingCard extends ConsumerWidget {
           ),
           secondary: deltaPct == null
               ? const SizedBox.shrink()
-              : Text(
-                  '${deltaPct > 0
-                      ? '+'
-                      : deltaPct < 0
-                      ? '−'
-                      : ''}'
-                  '${deltaPct.abs()}% vs prior month',
-                  style: K.small.copyWith(
+              : DecoratedBox(
+                  decoration: BoxDecoration(
                     color: deltaPct > 0
-                        ? K.destructive
+                        ? K.badgeRed.bg
                         : deltaPct < 0
-                        ? K.positive
-                        : K.muted,
-                    fontWeight: FontWeight.w600,
+                        ? K.badgeGreen.bg
+                        : K.soft,
+                    borderRadius: BorderRadius.circular(K.rSm),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      '${deltaPct > 0
+                          ? '+'
+                          : deltaPct < 0
+                          ? '−'
+                          : ''}'
+                      '${deltaPct.abs()}% vs prior month',
+                      style: K.small.copyWith(
+                        color: deltaPct > 0
+                            ? K.badgeRed.fg
+                            : deltaPct < 0
+                            ? K.badgeGreen.fg
+                            : K.muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
         ),
@@ -184,7 +234,7 @@ class SpendingCard extends ConsumerWidget {
         else ...[
           LayoutBuilder(
             builder: (context, limits) {
-              if (limits.maxWidth < 300 ||
+              if (limits.maxWidth < 250 ||
                   MediaQuery.textScalerOf(context).scale(14) > 19) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -198,7 +248,7 @@ class SpendingCard extends ConsumerWidget {
               return Row(
                 children: [
                   chart,
-                  const SizedBox(width: 16),
+                  const SizedBox(width: K.s5),
                   Expanded(child: legend),
                 ],
               );
@@ -226,12 +276,22 @@ class _DonutPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 13.0;
+    const stroke = 14.0;
     final rect = Rect.fromLTWH(
       stroke / 2,
       stroke / 2,
       size.width - stroke,
       size.height - stroke,
+    );
+    canvas.drawArc(
+      rect,
+      0,
+      2 * math.pi,
+      false,
+      Paint()
+        ..color = K.track.withValues(alpha: .45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke,
     );
     var start = -math.pi / 2;
     const gap = .04;

@@ -22,7 +22,8 @@ enum PaymentPreset {
   refundableDeposit('Refundable deposit', transfer: true),
   creditCardEmi('Credit card EMI', monthly: true, transfer: true),
   instalment('Instalment', monthly: true),
-  goldEtf('Gold ETF', monthly: true, transfer: true);
+  goldEtf('Gold ETF', monthly: true, transfer: true),
+  investment('Investment contribution', transfer: true);
 
   const PaymentPreset(
     this.label, {

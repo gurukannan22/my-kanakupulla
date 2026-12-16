@@ -16,6 +16,7 @@ import '../../common/record_presentation.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
+import '../../common/control_animation.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 
@@ -123,7 +124,8 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         for (final a in app.ledger.accountsFor(t.workspaceId))
           if (a.isFinancialAccount) a.id: a,
       };
-      final parsedAmount = t.postings.length == 2 && t.balanceAdjustmentPaise == null
+      final parsedAmount =
+          t.postings.length == 2 && t.balanceAdjustmentPaise == null
           ? parseRupees(amount.text)
           : null;
       final paise = parsedAmount ?? t.amountPaise;
@@ -308,14 +310,11 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         ? null
         : (app.showBalance
               ? money(accountBalance(account, workspaceTx))
-              : '₹ ••••');
+              : K.masked);
 
     final primaryAccount = _fromAccountId != null
         ? accountsById[_fromAccountId]
-        : t.postings
-              .map((p) => accountsById[p.accountId])
-              .nonNulls
-              .firstOrNull;
+        : t.postings.map((p) => accountsById[p.accountId]).nonNulls.firstOrNull;
     final secondaryAccount = _toAccountId != null
         ? accountsById[_toAccountId]
         : t.postings
@@ -347,9 +346,8 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         t.refundOf == null &&
         app.refundable(t) > 0;
     final split = t.split;
-    final time = MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(TimeOfDay.fromDateTime(date));
+    final time = MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(date));
 
     final livePaise = t.postings.length == 2 && !adjustment
         ? (parseRupees(amount.text) ?? t.amountPaise)
@@ -416,7 +414,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
           K.lilac,
           () {
             Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(
+              SnappyPageRoute<void>(
                 builder: (_) => RecordEditor(t, copy: true),
               ),
             );
@@ -628,7 +626,10 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                               : null;
                         },
                       ),
-                      !shared && !transfer && !adjustment && t.postings.length == 2
+                      !shared &&
+                              !transfer &&
+                              !adjustment &&
+                              t.postings.length == 2
                           ? TransactionPickerRow(
                               label: 'Currency',
                               value: foreignAmount?.display ?? 'INR',

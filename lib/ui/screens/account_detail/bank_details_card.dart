@@ -54,7 +54,7 @@ class _BankDetailsCardState extends State<_BankDetailsCard> {
         Container(
           decoration: BoxDecoration(
             color: K.surface,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(K.rMd),
             border: Border.all(color: K.border),
           ),
           child: Column(
@@ -69,9 +69,22 @@ class _BankDetailsCardState extends State<_BankDetailsCard> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              label,
-                              style: K.small.copyWith(color: K.muted),
+                            Row(
+                              children: [
+                                Text(
+                                  label,
+                                  style: K.small.copyWith(color: K.muted),
+                                ),
+                                if (label == 'UPI ID') ...[
+                                  const SizedBox(width: K.s2),
+                                  const ExcludeSemantics(
+                                    child: PaymentNetworkLogo(
+                                      'UPI',
+                                      height: 14,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                             const SizedBox(height: 2),
                             SelectableText(

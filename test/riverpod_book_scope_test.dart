@@ -70,6 +70,14 @@ void main() {
     final book = _book('Laptop');
     book.addAccount(
       const LedgerAccount(
+        id: 'bank',
+        name: 'Bank',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+      ),
+    );
+    book.addAccount(
+      const LedgerAccount(
         id: 'rd',
         name: 'RD',
         kind: AccountKind.asset,
@@ -77,7 +85,7 @@ void main() {
         icon: 'rd',
       ),
       funding: InvestmentFunding(
-        sourceId: 'cash',
+        sourceId: 'bank',
         amountPaise: 20000,
         dueDate: DateTime(2025, 1, 1),
         goalId: book.goals.single.id,

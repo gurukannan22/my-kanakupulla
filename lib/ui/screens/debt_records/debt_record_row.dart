@@ -20,7 +20,7 @@ class _DebtRecordRow extends ConsumerWidget {
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final stackAmount = MediaQuery.sizeOf(context).width < 310 * textScale;
     final amount = MoneyLabel(
-      showBalance ? money(signed, showPaise: true, signed: true) : '₹ ••••',
+      showBalance ? money(signed, showPaise: true, signed: true) : K.masked,
       style: K.bodyStrong.copyWith(
         color: signed >= 0 ? K.positive : K.destructive,
       ),

@@ -17,14 +17,8 @@ import '../screens/transactions/transactions_screen.dart';
 import '../theme.dart';
 import 'capture_request_opener.dart';
 
-// Critically damped: quick acceleration without elastic overshoot at screen edges.
-final _shellSpring = SpringDescription.withDampingRatio(
-  mass: 1,
-  stiffness: 2600,
-);
-
 SpringSimulation _newShellSpring() => SpringSimulation(
-  _shellSpring,
+  shellSpring,
   0,
   1,
   0,
@@ -190,10 +184,8 @@ class _ShellState extends ConsumerState<Shell>
         ),
         floatingActionButton: AnimatedSwitcher(
           duration: _reducedMotion ? Duration.zero : kSnapDuration,
-          reverseDuration: _reducedMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 120),
-          switchInCurve: kSnapCurve,
+          reverseDuration: _reducedMotion ? Duration.zero : kFastDuration,
+          switchInCurve: kSpringCurve,
           switchOutCurve: Curves.easeIn,
           transitionBuilder: (child, animation) => _reducedMotion
               ? child

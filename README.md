@@ -105,10 +105,19 @@ account or goal. Shared expenses appear after pairing. On Goals, **+** opens
 goal creation directly. When adding a bank account, choose **Add optional bank
 details** to enter the account number, IFSC or other identifiers.
 
+Choose **Investment** for deposits, gold, mutual funds, ELSS, shares, ETFs,
+bonds, government securities, REITs, InvITs, PPF, EPF, NPS and post office
+savings schemes. The product determines which optional fields appear, such as
+scheme and folio, company and trading symbol, or post office and certificate
+reference. These details can be edited after creating the account.
+
 ### Plan bills, purchases and savings
 
 Open **Plan → Planned payments → Add payment** and choose a preset. The same
 list shows rent, subscriptions, purchases and savings transfers as they come due.
+From and To must be different accounts. Credit cards can fund eligible payments.
+FD and RD funding uses a bank account. When the deposit has an issuing bank,
+select an account at that bank. A payment schedule records activity in the book.
 
 - **SIP, RD, FD and digital gold** send a planned transfer to an account you
   track. Use a one-time FD transfer for each new deposit, and link a savings
@@ -141,7 +150,7 @@ Home flags the earliest projected shortfall among overdue payments and those due
 
 ### Fund a goal through a deposit
 
-1. In **Add account → Account type**, choose **Recurring deposit (RD)** or
+1. In **Add account → Investment → Investment type**, choose **Recurring deposit (RD)** or
    **Fixed deposit (FD)**. Both appear under **Investment accounts** on the
    Accounts page. Choose a maturity date 3 months, 6 months, or 1 year
    from today, or pick a custom date. Enter an optional annual interest rate.
@@ -193,9 +202,8 @@ and rollovers need manual reconciliation.
 
 Accounts lists financial accounts such as Cash, bank accounts, and credit cards.
 Home shows investment holdings in **Investments**, separate from the everyday
-account grid. Under **Gold**, choose **Digital Gold**, **Gold ETF** (including
-Gold BeES), or **Offline Gold Plan**. An offline plan can store the jeweller,
-policy or reference number, and maturity date. Create it under Gold or from
+account grid. Under **Investment → Gold**, choose **Digital Gold**, **Gold ETF** (including
+Gold BeES), or **Offline Gold Plan**. In an offline plan, tap the search icon beside **Jeweller name** to find a jeweller by name, scheme, region or plan type. Select an optional scheme and plan type, or enter a local jeweller directly. You can also record a policy or reference number and maturity date. Create it under Gold or from
 the **Offline Gold Plan** payment preset. Existing jewellery advances appear
 as offline plans with their account history intact.
 Income and Expense stay in the ledger for reports. Identified banks and card

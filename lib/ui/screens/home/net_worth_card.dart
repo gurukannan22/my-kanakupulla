@@ -23,6 +23,16 @@ class NetWorthCard extends ConsumerWidget {
       tx.where((t) => t.date.isBefore(app.month)),
     );
     final change = now - before;
+    // Split today's figure so it reads as what you have minus what you owe.
+    var owned = 0, owed = 0;
+    for (final a in accounts) {
+      final bal = netWorth([a], tx);
+      if (bal >= 0) {
+        owned += bal;
+      } else {
+        owed -= bal;
+      }
+    }
     final lastDay = app.month.subtract(const Duration(days: 1));
     final months = [
       for (var i = 5; i >= 0; i--)
@@ -50,43 +60,43 @@ class NetWorthCard extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('TODAY', style: K.eyebrow),
-        const SizedBox(height: 4),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: K.s2,
+          runSpacing: K.s1,
           children: [
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: SnappySwitcher(
-                  child: Text(
-                    hidden ? '₹ ••••••' : money(now),
-                    key: ValueKey((hidden, now)),
-                    style: K.h1.copyWith(fontSize: 24),
-                  ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: SnappySwitcher(
+                child: Text(
+                  hidden ? '₹ ••••••' : money(now),
+                  key: ValueKey((hidden, now)),
+                  style: K.h1.copyWith(fontSize: 24),
                 ),
               ),
             ),
-            if (!hidden && pct != null)
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'vs past period',
-                      style: K.small,
-                      textAlign: TextAlign.end,
+            if (!hidden && pct != null) ...[
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: pct >= 0 ? K.badgeGreen.bg : K.badgeRed.bg,
+                  borderRadius: BorderRadius.circular(K.rSm),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    '${pct >= 0 ? '+' : '−'}${pct.abs()}% this month',
+                    style: K.small.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: pct >= 0 ? K.badgeGreen.fg : K.badgeRed.fg,
                     ),
-                    Text(
-                      '${pct >= 0 ? '+' : '−'}${pct.abs()}%',
-                      style: K.bodyStrong.copyWith(
-                        color: pct >= 0 ? K.positive : K.destructive,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 14),
@@ -130,8 +140,13 @@ class NetWorthCard extends ConsumerWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Assets minus liabilities · balance on ${dayMonth(lastDay)} '
-            '${lastDay.year} was ${money(before)}',
+            'You have ${money(owned)} · you owe ${money(owed)}',
+            key: const ValueKey('net-worth-split'),
+            style: K.small.copyWith(color: K.text),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'On ${dayMonth(lastDay)} ${lastDay.year} it was ${money(before)}',
             style: K.small,
           ),
         ] else
@@ -148,6 +163,12 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final guide = Paint()
+      ..color = K.divider.withValues(alpha: .75)
+      ..strokeWidth = 1;
+    for (final y in [size.height * .2, size.height * .55, size.height * .9]) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), guide);
+    }
     final pts = [
       for (var i = 0; i < values.length; i++)
         Offset(

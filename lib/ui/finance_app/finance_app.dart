@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/app_controller.dart';
 import '../../application/auth_service.dart';
 import '../../application/device_services.dart';
+import '../../application/provider_directory.dart';
 import '../../application/together_repository.dart';
 import '../common/app_services.dart';
 import '../common/book_scope.dart';
@@ -20,6 +21,7 @@ class FinanceApp extends StatelessWidget {
     this.services,
     this.bankLogos,
     this.together,
+    this.providers,
   });
 
   /// Sign-in provider. Null (as in tests) skips the sign-in screen.
@@ -30,6 +32,9 @@ class FinanceApp extends StatelessWidget {
   final BankLogoSource? bankLogos;
   final TogetherRepository? together;
 
+  /// Banks, lenders and platforms people added for everyone.
+  final ProviderDirectory? providers;
+
   @override
   Widget build(BuildContext context) {
     final book = BookScope(
@@ -38,6 +43,7 @@ class FinanceApp extends StatelessWidget {
         deviceServicesProvider.overrideWithValue(services),
         bankLogoSourceProvider.overrideWithValue(bankLogos),
         togetherRepositoryProvider.overrideWithValue(together),
+        providerDirectoryProvider.overrideWithValue(providers),
       ],
       child: const _FinanceView(),
     );

@@ -66,24 +66,42 @@ Color recordAmountColor(LedgerTransaction t) {
   return K.text;
 }
 
-/// Running total of every account after each record, newest first.
+/// Balance of [account] after each record that touches it, newest first,
+/// the way a passbook shows it. Records shows it when filtered to that
+/// account.
 Map<String, int> balancesAfter(
+  LedgerAccount account,
+  Iterable<LedgerTransaction> transactions,
+) => combinedBalancesAfter([account], transactions);
+
+/// Combined balance of [accounts] after each record that touches one of
+/// them, newest first. The unfiltered Records list uses it for every bank
+/// account together; investments, cards, loans and cash stay out.
+Map<String, int> combinedBalancesAfter(
   Iterable<LedgerAccount> accounts,
   Iterable<LedgerTransaction> transactions,
 ) {
-  final ids = {
-    for (final a in accounts)
-      if (a.isFinancialAccount) a.id,
-  };
-  final ordered = transactions.toList()
-    ..sort((a, b) => b.date.compareTo(a.date));
-  var running = netWorth(accounts, transactions);
+  final ids = {for (final a in accounts) a.id};
+  // Newest first; records on the same date keep their list order, so each
+  // row's balance lines up with the row above it.
+  final given = transactions.toList();
+  final position = {for (var i = 0; i < given.length; i++) given[i]: i};
+  final ordered = [...given]
+    ..sort((a, b) {
+      final byDate = b.date.compareTo(a.date);
+      return byDate != 0 ? byDate : position[a]!.compareTo(position[b]!);
+    });
+  var running = accounts.fold<int>(
+    0,
+    (sum, a) => sum + accountBalance(a, transactions),
+  );
   final result = <String, int>{};
   for (final t in ordered) {
+    if (t.postings.every((p) => !ids.contains(p.accountId))) continue;
     result[t.id] = running;
-    for (final p in t.postings) {
-      if (ids.contains(p.accountId)) running -= p.amountPaise;
-    }
+    running -= t.postings
+        .where((p) => ids.contains(p.accountId))
+        .fold<int>(0, (sum, p) => sum + p.amountPaise);
   }
   return result;
 }

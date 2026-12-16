@@ -7,6 +7,7 @@ import '../../../domain/debt.dart';
 import '../../../domain/money.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
+import '../../common/sheet_select_field.dart';
 
 /// Repayment dialog shared by the debts list and Debt Records.
 Future<void> repayDebtDialog(
@@ -64,13 +65,18 @@ Future<void> repayDebtDialog(
                   title: const Text('Update account balance'),
                 ),
                 if (updateAccount)
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: accountId,
-                    decoration: const InputDecoration(labelText: 'Account'),
-                    items: [
+                  SheetSelectField<String>(
+                    value: accountId,
+                    labelText: 'Account',
+                    options: [
                       for (final a in accounts)
-                        DropdownMenuItem(value: a.id, child: AccountLabel(a)),
+                        SheetSelectOption(
+                          value: a.id,
+                          label: a.name,
+                          searchText:
+                              a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                          child: AccountLabel(a),
+                        ),
                     ],
                     onChanged: (v) => setState(() => accountId = v),
                     validator: (v) =>

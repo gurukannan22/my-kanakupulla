@@ -36,11 +36,8 @@ class _FakeAuthService implements AuthService {
 }
 
 class _FakeTogetherRepository implements TogetherRepository {
-  _FakeTogetherRepository({
-    TogetherOverview? initial,
-    this.joinResult = true,
-  }) : _current =
-           initial ?? TogetherOverview(memberId: 'me');
+  _FakeTogetherRepository({TogetherOverview? initial, this.joinResult = true})
+    : _current = initial ?? TogetherOverview(memberId: 'me');
 
   TogetherOverview _current;
   bool joinResult;
@@ -166,7 +163,9 @@ class _FakeTogetherRepository implements TogetherRepository {
       repayments: [
         ..._current.repayments,
         (
-          payerId: expectedPaise < 0 ? 'me' : (_current.partnerId ?? 'partner-1'),
+          payerId: expectedPaise < 0
+              ? 'me'
+              : (_current.partnerId ?? 'partner-1'),
           amountPaise: amountPaise,
         ),
       ],
@@ -222,7 +221,11 @@ class _FakeTogetherRepository implements TogetherRepository {
   }
 
   @override
-  Future<void> addBudget(String workspaceId, String title, int limitPaise) async {
+  Future<void> addBudget(
+    String workspaceId,
+    String title,
+    int limitPaise,
+  ) async {
     lastBudget = (title: title, limit: limitPaise);
     _current = TogetherOverview(
       memberId: _current.memberId,
@@ -239,7 +242,11 @@ class _FakeTogetherRepository implements TogetherRepository {
   }
 
   @override
-  Future<void> addGoal(String workspaceId, String title, int targetPaise) async {
+  Future<void> addGoal(
+    String workspaceId,
+    String title,
+    int targetPaise,
+  ) async {
     lastGoal = (title: title, target: targetPaise);
     _current = TogetherOverview(
       memberId: _current.memberId,
@@ -253,12 +260,7 @@ class _FakeTogetherRepository implements TogetherRepository {
       budgets: _current.budgets,
       goals: [
         ..._current.goals,
-        (
-          id: 'goal-new',
-          title: title,
-          savedPaise: 0,
-          targetPaise: targetPaise,
-        ),
+        (id: 'goal-new', title: title, savedPaise: 0, targetPaise: targetPaise),
       ],
     );
   }
@@ -338,39 +340,43 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  testWidgets('partner invitation stays usable with large text and a keyboard', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 640);
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    addTearDown(tester.view.reset);
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    final repo = _FakeTogetherRepository();
-    await _mountTab(tester, repo: repo);
-    await _scrollTo(tester, find.text('Join partner'));
-    await tester.tap(find.text('Join partner'));
-    await tester.pumpAndSettle();
-    tester.view.viewInsets = const FakeViewPadding(bottom: 250);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, '01O');
-    await tester.ensureVisible(find.text('Join'));
-    await tester.tap(find.text('Join'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('6-character code'), findsOneWidget);
-    expect(repo.lastJoinedCode, isNull);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'partner invitation stays usable with large text and a keyboard',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final repo = _FakeTogetherRepository();
+      await _mountTab(tester, repo: repo);
+      await _scrollTo(tester, find.text('Join partner'));
+      await tester.tap(find.text('Join partner'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, '01O');
+      await tester.ensureVisible(find.text('Join'));
+      await tester.tap(find.text('Join'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('6-character code'), findsOneWidget);
+      expect(repo.lastJoinedCode, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('TogetherTab renders clear states when unavailable or signed out', (
-    tester,
-  ) async {
-    await _mountTab(tester);
-    expect(find.text('Together is unavailable'), findsOneWidget);
-    expect(find.text('HOW TOGETHER WORKS'), findsOneWidget);
+  testWidgets(
+    'TogetherTab renders clear states when unavailable or signed out',
+    (tester) async {
+      await _mountTab(tester);
+      expect(find.text('Together is unavailable'), findsOneWidget);
+      expect(find.text('HOW TOGETHER WORKS'), findsOneWidget);
 
-    await _mountTab(tester, auth: _FakeAuthService());
-    expect(find.text('Plan finances together'), findsOneWidget);
-    expect(find.text('Sign in with Google'), findsOneWidget);
-  });
+      await _mountTab(tester, auth: _FakeAuthService());
+      expect(find.text('Plan finances together'), findsOneWidget);
+      expect(find.text('Sign in with Google'), findsOneWidget);
+    },
+  );
 
   testWidgets('invite, copy, cancel, and join partner code validation flow', (
     tester,

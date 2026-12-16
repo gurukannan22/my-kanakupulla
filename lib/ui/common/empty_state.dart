@@ -23,7 +23,7 @@ class EmptyState extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
     child: Column(
       children: [
-        IconSquare(icon, size: 44, radius: 12),
+        IconSquare(icon, size: 44),
         const SizedBox(height: 14),
         Text(title, style: K.h3, textAlign: TextAlign.center),
         const SizedBox(height: 6),

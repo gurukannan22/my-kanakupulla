@@ -112,13 +112,17 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
               ),
               const SizedBox(height: 8),
               _field('Paid by', (s) => payer = s, initial: payer),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Paying account'),
-                initialValue: account,
-                items: [
+              SheetSelectField<String>(
+                value: account,
+                labelText: 'Paying account',
+                options: [
                   for (final a in sources)
-                    DropdownMenuItem(value: a.id, child: AccountLabel(a)),
+                    SheetSelectOption(
+                      value: a.id,
+                      label: a.name,
+                      searchText: a.bankDetails?.bankName,
+                      child: AccountLabel(a),
+                    ),
                 ],
                 onChanged: (v) => setState(() {
                   account = v;
@@ -159,25 +163,25 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
           ),
           KCard(
             borderColor: K.border,
-            child: DropdownButtonFormField<String>(
+            child: SheetSelectField<String>(
               key: ValueKey((account, amount, date)),
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Existing bank debit',
-              ),
-              items: [
+              value: matchId,
+              labelText: 'Existing bank debit',
+              options: [
                 for (final m in matches)
-                  DropdownMenuItem(value: m.id, child: Text(m.title)),
-                const DropdownMenuItem(
+                  SheetSelectOption(value: m.id, label: m.title),
+                const SheetSelectOption(
                   value: 'separate',
-                  child: Text('Record separate payment'),
+                  label: 'Record separate payment',
                 ),
               ],
               onChanged: (v) => setState(() => matchId = v),
             ),
           ),
         ],
-        if (split != null && amount > 0 && amount - split == balance.principal) ...[
+        if (split != null &&
+            amount > 0 &&
+            amount - split == balance.principal) ...[
           const SizedBox(height: 14),
           KCard(
             padding: EdgeInsets.zero,
@@ -222,8 +226,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
                   settled: settled && amount - split == balance.principal,
                 )) {
               setState(
-                () => error =
-                    'Check the amount, payer, account and receipt split. Choose a matching debit if shown.',
+                () => error = 'Check the amount, payer, account and receipt split. Choose a matching debit if shown.',
               );
               return;
             }
