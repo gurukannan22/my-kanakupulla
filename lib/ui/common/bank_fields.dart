@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'control_animation.dart';
 
 import '../../domain/bank_details.dart';
+import '../../domain/finance_providers.dart';
 import '../theme.dart';
+import 'suggest_provider_sheet.dart';
 import 'bank_logo.dart' show bankSlug;
 import 'account_identity.dart';
+import 'picker_bottom_bar.dart';
+import 'sheet_select_field.dart';
 
 part 'bank_picker.dart';
 
@@ -137,10 +144,16 @@ class _BankFieldsState extends State<BankFields> {
 
   @override
   Widget build(BuildContext context) {
+    final gold = widget.product == 'digital-gold';
+    final loan = widget.product == 'loan';
     final bankLabel = draft.customBank
-        ? 'Other bank'
+        ? (gold ? 'Other platform' : (loan ? 'Other lender' : 'Other bank'))
         : draft.bankName.isEmpty
-        ? 'Choose your bank'
+        ? (gold
+              ? 'Choose the platform'
+              : loan
+              ? 'Choose the lender'
+              : 'Choose your bank')
         : draft.bankName;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -157,17 +170,32 @@ class _BankFieldsState extends State<BankFields> {
         ],
         Semantics(
           button: true,
-          label: 'Bank, $bankLabel',
+          label:
+              '${gold
+                  ? 'Platform'
+                  : loan
+                  ? 'Lender'
+                  : 'Bank'}, $bankLabel',
           excludeSemantics: true,
           child: InkWell(
             key: const ValueKey('bank-picker'),
             onTap: _pickBank,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(K.rMd),
             child: InputDecorator(
               decoration: InputDecoration(
-                labelText: widget.bankOnly ? 'Provider bank' : 'Bank',
+                labelText: gold
+                    ? 'Platform'
+                    : loan
+                    ? 'Lender'
+                    : widget.bankOnly
+                    ? 'Provider bank'
+                    : 'Bank',
                 prefixIcon: draft.bankName.trim().isEmpty
-                    ? const Icon(Icons.account_balance_outlined)
+                    ? Icon(
+                        gold
+                            ? Icons.diamond_outlined
+                            : Icons.account_balance_outlined,
+                      )
                     : Padding(
                         padding: const EdgeInsets.all(10),
                         child: ProductBadge.forType(
@@ -193,7 +221,11 @@ class _BankFieldsState extends State<BankFields> {
         if (draft.customBank)
           _field(
             key: const ValueKey('custom-bank-name'),
-            label: 'Bank name',
+            label: gold
+                ? 'Platform name'
+                : loan
+                ? 'Lender name'
+                : 'Bank name',
             initial: draft.bankName,
             caps: TextCapitalization.words,
             onChanged: (v) {
@@ -201,29 +233,40 @@ class _BankFieldsState extends State<BankFields> {
               widget.onChanged();
             },
             validator: (v) => draft.customBank && (v ?? '').trim().isEmpty
-                ? 'Type the bank name'
+                ? (gold
+                      ? 'Type the platform name'
+                      : loan
+                      ? 'Type the lender name'
+                      : 'Type the bank name')
                 : null,
+          ),
+        if (draft.customBank)
+          SuggestProviderButton(
+            kind: gold
+                ? ProviderKind.digitalGold
+                : loan || widget.product == 'gold'
+                ? ProviderKind.lender
+                : ProviderKind.bank,
+            name: () => draft.bankName,
           ),
         if (!widget.bankOnly) ...[
           const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
+          SheetSelectField<String>(
             key: const ValueKey('bank-account-type'),
-            isExpanded: true,
-            initialValue: bankAccountTypes.contains(draft.accountType)
+            value: bankAccountTypes.contains(draft.accountType)
                 ? draft.accountType
                 : '',
-            decoration: InputDecoration(
-              labelText: 'Bank account type (optional)',
-              helperText: switch (draft.accountType) {
-                final type? when !bankAccountTypes.contains(type) =>
-                  'Previously saved as $type',
-                _ => null,
-              },
-            ),
-            items: [
-              const DropdownMenuItem(value: '', child: Text('Not specified')),
+            labelText: 'Bank account type (optional)',
+            helperText: switch (draft.accountType) {
+              final type? when !bankAccountTypes.contains(type) =>
+                'Previously saved as $type',
+              _ => null,
+            },
+            searchable: false,
+            options: [
+              const SheetSelectOption(value: '', label: 'Not specified'),
               for (final type in bankAccountTypes)
-                DropdownMenuItem(value: type, child: Text(type)),
+                SheetSelectOption(value: type, label: type),
             ],
             onChanged: (type) {
               setState(() => draft.accountType = type == '' ? null : type);

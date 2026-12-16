@@ -7,6 +7,7 @@ import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
 import '../../common/full_date.dart';
+import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
 import 'amount_calculator_dialog.dart';
 
@@ -232,28 +233,29 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
           ),
           _FieldRow(
             label: 'Account',
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String?>(
-                isExpanded: true,
-                value: _accountId,
-                dropdownColor: K.surface,
-                iconEnabledColor: K.muted,
-                style: valueStyle,
-                hint: Text('Select an account, please.', style: hintStyle),
-                items: [
-                  if (_accountId != null)
-                    DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('No account', style: valueStyle),
-                    ),
-                  for (final a in accounts)
-                    DropdownMenuItem<String?>(
-                      value: a.id,
-                      child: AccountLabel(a),
-                    ),
-                ],
-                onChanged: (v) => setState(() => _accountId = v),
-              ),
+            child: SheetSelectField<String?>(
+              value: _accountId,
+              sheetTitle: 'Account',
+              plain: true,
+              plainStyle: valueStyle,
+              plainHintStyle: hintStyle,
+              hintText: 'Select an account, please.',
+              options: [
+                if (_accountId != null)
+                  SheetSelectOption<String?>(
+                    value: null,
+                    label: 'No account',
+                    child: Text('No account', style: valueStyle),
+                  ),
+                for (final a in accounts)
+                  SheetSelectOption<String?>(
+                    value: a.id,
+                    label: a.name,
+                    searchText: a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                    child: AccountLabel(a),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _accountId = v),
             ),
           ),
           _FieldRow(

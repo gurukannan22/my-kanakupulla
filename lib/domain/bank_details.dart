@@ -11,6 +11,9 @@ class BankDetails {
     this.upiId,
     this.customerId,
     this.crn,
+    this.investmentProduct,
+    this.investmentDescription,
+    this.investmentReference,
   });
 
   final String? bankName;
@@ -22,6 +25,7 @@ class BankDetails {
   final String? upiId;
   final String? customerId;
   final String? crn;
+  final String? investmentProduct, investmentDescription, investmentReference;
 
   bool get isEmpty => toJson().isEmpty;
 
@@ -55,6 +59,10 @@ class BankDetails {
     if (branch != null) 'branch': branch,
     if (upiId != null) 'upi': upiId,
     if (customerId != null) 'customerId': customerId,
+    if (investmentProduct != null) 'investmentProduct': investmentProduct,
+    if (investmentDescription != null)
+      'investmentDescription': investmentDescription,
+    if (investmentReference != null) 'investmentReference': investmentReference,
     if (crn != null) 'crn': crn,
   };
 
@@ -74,6 +82,9 @@ class BankDetails {
       branch: text('branch'),
       upiId: text('upi'),
       customerId: text('customerId'),
+      investmentProduct: text('investmentProduct'),
+      investmentDescription: text('investmentDescription'),
+      investmentReference: text('investmentReference'),
       crn: text('crn'),
     );
     return details.isEmpty ? null : details;
@@ -165,10 +176,12 @@ const indianBanks = <String, List<String>>{
     'Paytm Payments Bank',
   ],
   'Foreign banks': [
+    'American Express',
     'Citibank',
     'DBS Bank India',
     'Deutsche Bank',
     'HSBC',
+    'SBM Bank India',
     'Standard Chartered',
   ],
   'Co-operative and rural banks': [

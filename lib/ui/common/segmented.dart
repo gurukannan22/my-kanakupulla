@@ -82,7 +82,7 @@ class _SegmentedState<T> extends State<Segmented<T>>
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: K.hover,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(K.rMd),
       ),
       child: Stack(
         children: [
@@ -93,7 +93,7 @@ class _SegmentedState<T> extends State<Segmented<T>>
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: K.surface,
-                    borderRadius: BorderRadius.all(Radius.circular(11)),
+                    borderRadius: BorderRadius.all(Radius.circular(K.rSm)),
                     boxShadow: [
                       BoxShadow(
                         color: Color(0x14141c18),
@@ -124,7 +124,7 @@ class _SegmentedState<T> extends State<Segmented<T>>
                     child: Material(
                       type: MaterialType.transparency,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(11),
+                        borderRadius: BorderRadius.circular(K.rSm),
                         onTap: () {
                           if (entry.key == widget.value) return;
                           HapticFeedback.selectionClick();

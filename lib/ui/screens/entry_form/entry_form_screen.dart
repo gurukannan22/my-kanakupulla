@@ -419,7 +419,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     child: Material(
       color: Colors.white.withValues(alpha: .13),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(K.rMd),
         side: BorderSide(color: Colors.white.withValues(alpha: .18)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -499,7 +499,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     if (account == null) return '';
     return showBalance
         ? money(accountBalance(account, transactions))
-        : '₹ ••••';
+        : K.masked;
   }
 
   Widget _amountPanel(AppController app, bool shared) {
@@ -553,7 +553,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: .16),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(K.rMd),
                   ),
                   child: LayoutBuilder(
                     builder: (context, stripBox) {
@@ -575,11 +575,11 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                                     color: o.key == _entry
                                         ? Colors.white.withValues(alpha: .22)
                                         : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(9),
+                                    borderRadius: BorderRadius.circular(K.rSm),
                                   ),
                                   child: Material(
                                     type: MaterialType.transparency,
-                                    borderRadius: BorderRadius.circular(9),
+                                    borderRadius: BorderRadius.circular(K.rSm),
                                     clipBehavior: Clip.antiAlias,
                                     child: InkWell(
                                       onTap: () => setState(() {
@@ -701,7 +701,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                                   message: 'Choose currency',
                                   child: Material(
                                     color: Colors.white.withValues(alpha: .16),
-                                    borderRadius: BorderRadius.circular(20),
+                                    borderRadius: BorderRadius.circular(K.rLg),
                                     clipBehavior: Clip.antiAlias,
                                     child: InkWell(
                                       onTap: _editCurrency,
@@ -746,7 +746,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: Colors.white.withValues(alpha: .14),
-                                    borderRadius: BorderRadius.circular(20),
+                                    borderRadius: BorderRadius.circular(K.rLg),
                                   ),
                                   child: const Text(
                                     'INR',
@@ -883,11 +883,11 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                           color: Colors.white,
                           elevation: 2,
                           borderRadius: const BorderRadius.horizontal(
-                            left: Radius.circular(24),
+                            left: Radius.circular(K.rLg),
                           ),
                           child: InkWell(
                             borderRadius: const BorderRadius.horizontal(
-                              left: Radius.circular(24),
+                              left: Radius.circular(K.rLg),
                             ),
                             onTap: () => _toggleDetails(true),
                             child: SizedBox(

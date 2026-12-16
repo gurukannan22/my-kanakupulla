@@ -16,7 +16,7 @@ class _HomeInvestments extends ConsumerWidget {
     final workspaceId = app.workspace;
     final transactions = app.transactions;
     Widget row(int index, LedgerAccount account) => MenuRow(
-      icon: accountIcon(account.icon),
+      icon: ledgerAccountIcon(account),
       leading: AccountBadge(
         account,
         size: 34,
@@ -25,11 +25,13 @@ class _HomeInvestments extends ConsumerWidget {
       ),
       title: account.name,
       subtitle:
-          account.termDepositType?.label ?? account.goldInvestmentType?.label,
+          account.investmentProduct?.label ??
+          account.termDepositType?.label ??
+          account.goldInvestmentType?.label,
       value: MoneyLabel(
         app.showBalance
             ? money(accountBalance(account, transactions))
-            : '₹ ••••',
+            : K.masked,
       ),
       onTap: () => pushPage(
         context,
@@ -38,11 +40,21 @@ class _HomeInvestments extends ConsumerWidget {
     );
 
     final gold = accounts.where((entry) => entry.$2.isGoldInvestment);
+    final total = accounts.fold<int>(
+      0,
+      (sum, entry) => sum + accountBalance(entry.$2, transactions),
+    );
     return Padding(
-      padding: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.only(bottom: K.s6),
       child: MenuGroup(
         title: 'Investments',
+        header: _SectionHeader(
+          'Investments',
+          summary:
+              'Worth ${app.showBalance ? money(total) : K.masked} · ${accounts.length} ${accounts.length == 1 ? 'holding' : 'holdings'}',
+        ),
         borderColor: K.border,
+        radius: K.rMd,
         children: [
           for (final (index, account) in accounts)
             if (!account.isGoldInvestment) row(index, account),

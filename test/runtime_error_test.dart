@@ -1,5 +1,6 @@
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
@@ -90,7 +91,10 @@ void main() {
       expect(app.accounts.last.icon, 'savings-legacy');
       await tester.tap(find.byTooltip('Edit account'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), 'Unsaved');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Account name'),
+        'Unsaved',
+      );
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(app.accounts.last.name, 'Old savings');
@@ -115,7 +119,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(
       tester
-          .widget<DropdownButtonFormField<int>>(
+          .widget<SheetSelectField<int>>(
             find.byKey(const ValueKey('budget-period')),
           )
           .initialValue,
@@ -133,7 +137,7 @@ void main() {
     final interval = find.byKey(const ValueKey('bill-interval'));
     await tester.scrollUntilVisible(interval, 140, scrollable: _vertical.last);
     expect(
-      tester.widget<DropdownButtonFormField<int>>(interval).initialValue,
+      tester.widget<SheetSelectField<int>>(interval).initialValue,
       6,
     );
     expect(tester.takeException(), isNull);

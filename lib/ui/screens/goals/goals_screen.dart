@@ -52,7 +52,7 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen>
             indicatorSize: TabBarIndicatorSize.label,
             indicator: UnderlineTabIndicator(
               borderSide: BorderSide(color: K.text, width: 3),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(K.rBar)),
             ),
             labelColor: K.text,
             unselectedLabelColor: K.text,

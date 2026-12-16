@@ -7,6 +7,7 @@ import '../../domain/planned_payment.dart';
 import 'account_identity.dart';
 import 'calendar_date_field.dart';
 import 'amount_field.dart';
+import 'sheet_select_field.dart';
 
 class InvestmentFundingDraft {
   String? sourceId, goalId;
@@ -29,7 +30,11 @@ class InvestmentFundingDraft {
       amountPaise: paise,
       dueDate: date!,
       intervalMonths: once ? 0 : interval,
-      goalId: goals.any((goal) => goal.id == goalId) ? goalId : null,
+      goalId:
+          sources.any((a) => a.id == source && a.kind == AccountKind.asset) &&
+              goals.any((goal) => goal.id == goalId)
+          ? goalId
+          : null,
     );
   }
 
@@ -74,7 +79,9 @@ class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
           ),
           subtitle: Text(
             widget.sources.isEmpty
-                ? 'Add a cash or bank account to schedule a payment.'
+                ? (widget.recurringDeposit || once
+                      ? 'Add a matching bank account to schedule funding.'
+                      : 'Add a payment account to schedule funding.')
                 : 'Show this in Planned payments.',
           ),
           value: draft.enabled && widget.sources.isNotEmpty,
@@ -83,15 +90,22 @@ class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
               : (enabled) => setState(() => draft.enabled = enabled),
         ),
         if (draft.enabled && widget.sources.isNotEmpty) ...[
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            initialValue: draft.selectedSource(widget.sources),
-            decoration: const InputDecoration(labelText: 'Pay from'),
-            items: [
+          SheetSelectField<String>(
+            key: ValueKey(draft.selectedSource(widget.sources)),
+            value: draft.selectedSource(widget.sources),
+            labelText: 'Pay from',
+            options: [
               for (final source in widget.sources)
-                DropdownMenuItem(value: source.id, child: AccountLabel(source)),
+                SheetSelectOption(
+                  value: source.id,
+                  label: source.name,
+                  searchText:
+                      source.bankDetails?.bankName ??
+                      source.cardDetails?.coBrand,
+                  child: AccountLabel(source),
+                ),
             ],
-            onChanged: (id) => draft.sourceId = id,
+            onChanged: (id) => setState(() => draft.sourceId = id),
           ),
           const SizedBox(height: 12),
           AmountField(
@@ -135,36 +149,37 @@ class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
               ],
             ),
           ),
-          if (widget.goals.isNotEmpty) ...[
+          if (widget.goals.isNotEmpty &&
+              widget.sources.any(
+                (a) =>
+                    a.id == draft.selectedSource(widget.sources) &&
+                    a.kind == AccountKind.asset,
+              )) ...[
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: widget.goals.any((goal) => goal.id == draft.goalId)
+            SheetSelectField<String>(
+              value: widget.goals.any((goal) => goal.id == draft.goalId)
                   ? draft.goalId
                   : '',
-              decoration: const InputDecoration(labelText: 'Link to goal'),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('None')),
+              labelText: 'Link to goal',
+              options: [
+                const SheetSelectOption(value: '', label: 'None'),
                 for (final goal in widget.goals)
-                  DropdownMenuItem(
-                    value: goal.id,
-                    child: Text(goal.title, overflow: TextOverflow.ellipsis),
-                  ),
+                  SheetSelectOption(value: goal.id, label: goal.title),
               ],
               onChanged: (id) => draft.goalId = id == '' ? null : id,
             ),
           ],
           if (!once && !widget.recurringDeposit) ...[
             const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              isExpanded: true,
-              initialValue: draft.interval,
-              decoration: const InputDecoration(labelText: 'Repeat payments'),
-              items: const [
-                DropdownMenuItem(value: 0, child: Text('Once')),
-                DropdownMenuItem(value: 1, child: Text('Monthly')),
-                DropdownMenuItem(value: 3, child: Text('Quarterly')),
-                DropdownMenuItem(value: 12, child: Text('Yearly')),
+            SheetSelectField<int>(
+              value: draft.interval,
+              labelText: 'Repeat payments',
+              searchable: false,
+              options: const [
+                SheetSelectOption(value: 0, label: 'Once'),
+                SheetSelectOption(value: 1, label: 'Monthly'),
+                SheetSelectOption(value: 3, label: 'Quarterly'),
+                SheetSelectOption(value: 12, label: 'Yearly'),
               ],
               onChanged: (months) => draft.interval = months ?? 1,
             ),

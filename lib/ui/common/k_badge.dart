@@ -15,7 +15,7 @@ class KBadge extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
     decoration: BoxDecoration(
       color: _tone.bg.withValues(alpha: 0.9),
-      borderRadius: BorderRadius.circular(99),
+      borderRadius: BorderRadius.circular(K.rPill),
       border: Border.all(
         color: Colors.white.withValues(alpha: 0.75),
         width: 0.8,

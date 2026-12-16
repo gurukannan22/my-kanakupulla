@@ -22,7 +22,7 @@ class Notice extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
     decoration: BoxDecoration(
       color: _tone.bg,
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(K.rSm),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,

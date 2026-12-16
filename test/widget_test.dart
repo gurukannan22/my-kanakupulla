@@ -3,6 +3,7 @@ import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
+import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:finance_app/ui/common/chip_row.dart';
@@ -163,7 +164,7 @@ void main() {
       await _tapText(tester, 'Expense');
       await tester.tap(find.byTooltip('Choose currency'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byType(SheetSelectField<String>));
       await tester.pumpAndSettle();
       await _tapText(tester, 'USD');
       await _tapText(tester, 'Apply currency');
@@ -221,7 +222,8 @@ void main() {
 
     await _tab(tester, 'Accounts');
     expect(find.text('Wallet'), findsOneWidget);
-    expect(find.text('₹750'), findsOneWidget);
+    // The row and its Cash section total.
+    expect(find.text('₹750'), findsNWidgets(2));
     expect(find.text('Add account'), findsOneWidget);
   });
 

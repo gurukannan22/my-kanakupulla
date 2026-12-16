@@ -39,6 +39,7 @@ String encodeBook(AppController app) => jsonEncode({
   'matched': app.matchedImports,
   'lock': app.lockEnabled,
   'hidden': app.hiddenSections.toList(),
+  'home_order': app.homeOrder,
   'accounts': [
     for (final a in app.ledger.accountsFor('me'))
       {
@@ -114,6 +115,7 @@ AppController decodeBook(String? raw, String name) {
   app.appearance = AppController.normalizeAppearance(j['theme']);
   app.lockEnabled = j['lock'] ?? false;
   app.hiddenSections = Set<String>.from(j['hidden'] ?? []);
+  app.homeOrder = List<String>.unmodifiable(j['home_order'] ?? const []);
   for (final a in j['accounts']) {
     repo.addAccount(
       LedgerAccount(
@@ -196,7 +198,7 @@ AppController decodeBook(String? raw, String name) {
         (item.type == PlanType.bill && item.date == null)) {
       throw const FormatException('Invalid private book');
     }
-    app.saveItem(item);
+    app.restorePlanItem(item);
   }
   for (final d in (j['debts'] as List? ?? const [])) {
     if (d is Map<String, dynamic>) {

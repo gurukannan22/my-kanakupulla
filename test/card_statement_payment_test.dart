@@ -3,6 +3,7 @@ import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/ui/screens/planner/planner_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -121,7 +122,7 @@ void main() {
 
     final next = find.widgetWithText(FilledButton, 'Continue');
     expect(tester.widget<FilledButton>(next).onPressed, isNull);
-    final fields = find.byType(DropdownButtonFormField<String>);
+    final fields = find.byType(SheetSelectField<String>);
     await tap(fields.last);
     expect(find.text('Fixture loan'), findsNothing);
     await tap(find.text('Second card').last);

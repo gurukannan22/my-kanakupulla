@@ -7,6 +7,7 @@ import '../data/device_book_store.dart';
 import '../data/platform_device_services.dart';
 import '../data/supabase_auth.dart';
 import '../data/supabase_config.dart';
+import '../data/supabase_provider_directory.dart';
 import '../data/supabase_together_repository.dart';
 import '../ui/common/app_services.dart';
 import '../ui/device_session/device_session.dart';
@@ -44,6 +45,7 @@ Future<Widget> openKanakupulla({
   final client = Supabase.instance.client;
   final auth = SupabaseAuthService(client.auth);
   final store = DeviceBookStore(cloudClient: client);
+  final providers = SupabaseProviderDirectory(client);
   String? previousUserId;
   SupabaseTogetherRepository? together;
   return ProviderScope(
@@ -69,6 +71,7 @@ Future<Widget> openKanakupulla({
           services: services,
           builder: (controller) => FinanceApp(
             together: together,
+            providers: providers,
             controller: controller,
             services: services,
             bankLogos: logos,

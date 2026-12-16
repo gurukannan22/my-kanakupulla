@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../common/calendar_date_field.dart';
+import '../../common/sheet_select_field.dart';
 
 class PaymentScheduleFields extends StatelessWidget {
   const PaymentScheduleFields({
@@ -49,14 +50,14 @@ class PaymentScheduleFields extends StatelessWidget {
             title: Text('One-time payment'),
           )
         else
-          DropdownButtonFormField<int>(
-            isExpanded: true,
+          SheetSelectField<int>(
             key: const ValueKey('bill-interval'),
-            initialValue: repeat,
-            decoration: const InputDecoration(labelText: 'Repeat'),
-            items: [
+            value: repeat,
+            labelText: 'Repeat',
+            searchable: false,
+            options: [
               for (final option in choices.entries)
-                DropdownMenuItem(value: option.key, child: Text(option.value)),
+                SheetSelectOption(value: option.key, label: option.value),
             ],
             onChanged: (value) => onRepeat(value ?? 0),
           ),

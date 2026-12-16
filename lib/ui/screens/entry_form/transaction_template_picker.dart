@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/planner.dart';
@@ -16,6 +19,7 @@ Future<PlannerItem?> chooseTransactionTemplate(
       .toList();
   return showModalBottomSheet<PlannerItem>(
     context: context,
+    sheetAnimationStyle: sheetStyleOf(context),
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,

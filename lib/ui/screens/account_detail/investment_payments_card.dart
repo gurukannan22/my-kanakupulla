@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
@@ -25,7 +28,7 @@ class InvestmentPaymentsCard extends ConsumerWidget {
         .firstOrNull;
     final dates = MaterialLocalizations.of(context);
     void edit([PlannerItem? item]) => Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      SnappyPageRoute(
         builder: (_) => PlanEditor(
           PlanType.bill,
           existing: item,

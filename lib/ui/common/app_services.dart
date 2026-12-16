@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/auth_service.dart';
 import '../../application/device_services.dart';
 import '../../application/personal_sync_policy.dart';
+import '../../application/provider_directory.dart';
 import '../../application/together_repository.dart';
 
 final authServiceProvider = Provider<AuthService?>(
@@ -22,6 +23,11 @@ final togetherRepositoryProvider = Provider<TogetherRepository?>(
   dependencies: [],
 );
 final personalSyncControlProvider = Provider<PersonalSyncControl?>(
+  (ref) => null,
+  dependencies: [],
+);
+
+final providerDirectoryProvider = Provider<ProviderDirectory?>(
   (ref) => null,
   dependencies: [],
 );

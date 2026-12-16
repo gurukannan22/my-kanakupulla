@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 
-const kAppVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.0');
+const kAppVersion = String.fromEnvironment(
+  'APP_VERSION',
+  defaultValue: '1.0.0',
+);
 
 class AppVersionLabel extends StatefulWidget {
   const AppVersionLabel({super.key});

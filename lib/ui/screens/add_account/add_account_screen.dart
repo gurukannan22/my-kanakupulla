@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../domain/card_catalogue.dart';
 import '../../../domain/gold_investment.dart';
 import '../../../domain/investment_funding.dart';
+import '../../../domain/investment_product.dart';
+import '../../common/investment_product_fields.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/term_deposit.dart';
+import '../../../domain/planned_payment.dart';
 import '../../common/account_type_field.dart';
 import '../../common/book_scope.dart';
 import '../../common/bank_fields.dart';
+import '../../common/loan_fields.dart';
+import '../../common/card_catalogue_picker.dart';
 import '../../common/card_fields.dart';
 import '../../common/creation_fields.dart';
 import '../../common/deposit_fields.dart';
@@ -16,13 +22,14 @@ import '../../common/gold_investment_fields.dart';
 import '../../common/investment_funding_fields.dart';
 import '../../common/space_picker.dart';
 import '../../common/amount_field.dart';
+import '../../common/control_animation.dart';
 
 Future<void> openAddAccount(
   BuildContext context, {
   String initialType = 'bank',
   bool fromPlannedPayment = false,
 }) => Navigator.of(context).push(
-  MaterialPageRoute(
+  SnappyPageRoute(
     fullscreenDialog: true,
     builder: (_) => AddAccountScreen(
       initialType: initialType,
@@ -52,18 +59,27 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   late final _funding = InvestmentFundingDraft()
     ..enabled = _depositType == TermDepositType.recurring;
 
-  String get _accountIcon => _type == 'gold' ? _goldType?.icon ?? _type : _type;
+  InvestmentProduct? get _product => InvestmentProduct.fromKey(_type);
+  var _productDraft = InvestmentProductDraft();
+  String get _accountIcon => _product != null
+      ? 'invest'
+      : _type == 'gold'
+      ? _goldType?.icon ?? _type
+      : _type;
+  PaymentPreset? get _fundingPreset =>
+      investmentFundingPreset(_accountIcon, product: _product);
   bool get _once => _depositType == TermDepositType.fixed;
-  String? get _suggestedName => suggestedInvestmentName(
-    _accountIcon,
-    bank: _bank.bankName,
-    jeweller: _goldDetails.jeweller,
-  );
+  String? get _suggestedName => _type == 'loan'
+      ? suggestedLoanName(_bank.accountType, _bank.bankName)
+      : _product?.label ??
+            suggestedInvestmentName(
+              _accountIcon,
+              bank: _bank.bankName,
+              jeweller: _goldDetails.jeweller,
+            );
 
   bool _canSchedule(bool together) =>
-      !widget.fromPlannedPayment &&
-      !together &&
-      investmentFundingPreset(_accountIcon) != null;
+      !widget.fromPlannedPayment && !together && _fundingPreset != null;
 
   List<Goal> _fundingGoals(Iterable<Goal> goals) => goals
       .where(
@@ -91,6 +107,23 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   String _annualRate = '';
 
   bool get _owed => _type == 'card' || _type == 'loan';
+  bool get _isInvestment =>
+      _type == 'invest' ||
+      _depositType != null ||
+      _type == 'gold' ||
+      _product != null;
+
+  Future<void> _pickCatalogueCard() async {
+    final card = await showCardCataloguePicker(
+      context,
+      bank: _card.providerBank,
+    );
+    if (card == null || !mounted) return;
+    setState(() {
+      _name.text = card.name;
+      _card.applyCatalogueCard(card);
+    });
+  }
 
   @override
   void dispose() {
@@ -121,16 +154,25 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
         openingPaise: _owed ? -paise : paise,
         icon: _accountIcon,
         cardDetails: _type == 'card' ? _card.build() : null,
-        bankDetails: _type == 'bank'
+        bankDetails: _product != null
+            ? _productDraft.build(_product!)
+            : _type == 'bank' || _type == 'loan'
             ? (_bank.build().isEmpty ? null : _bank.build())
-            : depositType != null && _bank.bankName.trim().isNotEmpty
+            : (depositType != null ||
+                      _accountIcon == GoldInvestmentType.digital.icon) &&
+                  _bank.bankName.trim().isNotEmpty
             ? _bank.build(includeType: false)
             : null,
       ),
       offlineGoldPlan: _offlinePlan ? _goldDetails : null,
       funding: _canSchedule(together)
           ? _funding.build(
-              sources: app.investmentFundingSources.toList(),
+              sources: app
+                  .investmentFundingSources(
+                    _fundingPreset!,
+                    depositBank: _bank.bankName,
+                  )
+                  .toList(),
               once: _once,
               goals: _fundingGoals(app.allGoals),
             )
@@ -158,6 +200,16 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
+    final catalogue =
+        ref.watch(cardCatalogueProvider).value ?? CardCatalogue.empty;
+    final matchedCard = _type == 'card'
+        ? catalogue.match(
+            name: _name.text,
+            bank: _card.providerBank,
+            coBrand: _card.coBrand,
+            catalogueCard: _card.catalogueCard,
+          )
+        : null;
     final together = app.linked && (_together ?? app.together);
     return FormPage(
       formKey: _form,
@@ -175,6 +227,10 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
             personal: !together,
             onChanged: (type) => setState(() {
               final wasRecurring = _depositType == TermDepositType.recurring;
+              if ((type == 'loan') != (_type == 'loan')) {
+                _bank.accountType = null;
+              }
+              if (_type != type) _productDraft = InvestmentProductDraft();
               _type = type;
               if (wasRecurring != (_depositType == TermDepositType.recurring)) {
                 _funding.enabled = _depositType == TermDepositType.recurring;
@@ -192,6 +248,24 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
           ),
           const SizedBox(height: 14),
         ],
+        if (_product case final product?) ...[
+          InvestmentProductFields(
+            key: ValueKey(product),
+            product: product,
+            draft: _productDraft,
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_accountIcon == GoldInvestmentType.digital.icon) ...[
+          BankFields(
+            key: const ValueKey('gold-platform'),
+            draft: _bank,
+            bankOnly: true,
+            product: GoldInvestmentType.digital.icon,
+            onChanged: () => setState(() {}),
+          ),
+          const SizedBox(height: 14),
+        ],
         if (_depositType != null) ...[
           BankFields(
             draft: _bank,
@@ -199,6 +273,10 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
             product: _depositType!.icon,
             onChanged: () => setState(() {}),
           ),
+          const SizedBox(height: 14),
+        ],
+        if (_type == 'loan') ...[
+          LoanFields(draft: _bank, onChanged: () => setState(() {})),
           const SizedBox(height: 14),
         ],
         if (_offlinePlan) ...[
@@ -214,12 +292,36 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
           decoration: InputDecoration(
             labelText: _type == 'card' ? 'Card name' : 'Account name',
             hintText: _suggestedName,
+            prefixIcon: matchedCard?.artworkUrl != null
+                ? Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: CardArtwork(matchedCard!, width: 42, radius: 5),
+                  )
+                : null,
+            suffixIcon: _type == 'card'
+                ? IconButton(
+                    key: const ValueKey('card-catalogue-picker'),
+                    tooltip: 'Choose from card list',
+                    icon: const Icon(Icons.style_outlined),
+                    onPressed: _pickCatalogueCard,
+                  )
+                : null,
           ),
           onChanged: _type == 'card'
               ? (value) {
                   final before = _card.coBrand;
                   _card.maybeInferCoBrand(value);
-                  if (_card.coBrand != before) setState(() {});
+                  if (_card.coBrand != before || matchedCard != null) {
+                    setState(() {});
+                  } else if (catalogue.match(
+                        name: value,
+                        bank: _card.providerBank,
+                        coBrand: _card.coBrand,
+                        catalogueCard: _card.catalogueCard,
+                      ) !=
+                      null) {
+                    setState(() {});
+                  }
                 }
               : null,
           validator: (v) =>
@@ -229,13 +331,16 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
         ),
         const SizedBox(height: 14),
         AmountField(
+          key: const ValueKey('add-account-balance'),
           controller: _balance,
           labelText: _owed
               ? 'Amount you owe now'
-              : investmentFundingPreset(_accountIcon) != null
-              ? 'Starting value (optional)'
+              : _isInvestment
+              ? 'Existing balance (optional)'
               : 'Current balance',
-          helperText: 'Leave empty to start at ₹0',
+          helperText: _isInvestment
+              ? 'Enter what you already hold for an existing investment, or leave empty for ₹0'
+              : 'Leave empty to start at ₹0',
           validator: (v) => optionalRupees(v ?? '') == null
               ? 'Enter an amount like 2500 or 99.50'
               : null,
@@ -253,7 +358,12 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
           const SizedBox(height: 16),
           InvestmentFundingFields(
             draft: _funding,
-            sources: app.investmentFundingSources.toList(),
+            sources: app
+                .investmentFundingSources(
+                  _fundingPreset!,
+                  depositBank: _bank.bankName,
+                )
+                .toList(),
             goals: _fundingGoals(app.allGoals),
             ends: _offlinePlan ? _goldDetails.maturity : _maturity,
             once: _once,

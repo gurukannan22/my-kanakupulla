@@ -304,8 +304,8 @@ PaymentCapture mergeCapture(
   PaymentCapture capture,
   ParsedMoneyMessage message,
 ) {
-  final definitive = capture.direction.isOutcomeUnknown &&
-      !message.direction.isOutcomeUnknown;
+  final definitive =
+      capture.direction.isOutcomeUnknown && !message.direction.isOutcomeUnknown;
   final fromNotification = message.source == CaptureSource.notification;
   return capture.copyWith(
     direction: definitive ? message.direction : null,
@@ -315,7 +315,8 @@ PaymentCapture mergeCapture(
         : (capture.payeeName ?? message.payeeName),
     payeeVpa: capture.payeeVpa ?? message.payeeVpa,
     bankCode: capture.bankCode ?? message.bankCode,
-    accountSuffix: (message.accountSuffix?.length ?? 0) >
+    accountSuffix:
+        (message.accountSuffix?.length ?? 0) >
             (capture.accountSuffix?.length ?? 0)
         ? message.accountSuffix
         : capture.accountSuffix,
@@ -369,9 +370,6 @@ PaymentCapture? originalFor(
 String? payeeKey({String? vpa, String? name}) {
   final v = vpa?.trim().toLowerCase();
   if (v != null && v.isNotEmpty) return v;
-  final n = name
-      ?.toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-      .trim();
+  final n = name?.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
   return n == null || n.isEmpty ? null : n;
 }

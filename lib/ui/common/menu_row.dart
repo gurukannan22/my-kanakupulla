@@ -55,7 +55,7 @@ class MenuRow extends StatelessWidget {
                 height: 34,
                 decoration: BoxDecoration(
                   color: color ?? Color.lerp(_tone.fg, Colors.black, 0.28),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(K.rSm),
                 ),
                 child: Icon(icon, size: 19, color: Colors.white),
               ),

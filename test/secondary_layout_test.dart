@@ -246,10 +246,18 @@ class _LayoutTogetherRepo implements TogetherRepository {
   Future<void> removeTotals(String workspaceId, String month) async {}
 
   @override
-  Future<void> addBudget(String workspaceId, String title, int limitPaise) async {}
+  Future<void> addBudget(
+    String workspaceId,
+    String title,
+    int limitPaise,
+  ) async {}
 
   @override
-  Future<void> addGoal(String workspaceId, String title, int targetPaise) async {}
+  Future<void> addGoal(
+    String workspaceId,
+    String title,
+    int targetPaise,
+  ) async {}
 
   @override
   Future<void> contribute(String goalId, int amountPaise) async {}

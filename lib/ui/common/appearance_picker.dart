@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'control_animation.dart';
+
 import '../../application/app_controller.dart';
 import '../theme.dart';
 
@@ -13,6 +15,7 @@ String appearanceLabel(String value) => switch (value) {
 Future<void> showAppearancePicker(BuildContext context, AppController app) =>
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: sheetStyleOf(context),
       showDragHandle: true,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(

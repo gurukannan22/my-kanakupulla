@@ -5,9 +5,14 @@ import 'dart:ui' as ui;
 
 import 'package:finance_app/data/bank_logo_cache.dart';
 import 'package:finance_app/data/bank_logo_sources.dart';
+import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/bank_details.dart';
+import 'package:finance_app/domain/finance_providers.dart';
+import 'package:finance_app/domain/gold_plan_jewellers.dart';
 import 'package:finance_app/ui/common/bank_logo.dart';
+import 'package:finance_app/ui/common/card_brand.dart';
 import 'package:finance_app/ui/common/app_services.dart';
+import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -36,10 +41,45 @@ final svgBytes = utf8.encode('''
 ''');
 
 void main() {
+  test('gold platforms and private lenders have site icons', () {
+    for (final provider in [...digitalGoldPlatforms, ...privateLenders]) {
+      expect(
+        BankLogoCache.urlFor(bankSlug(provider.name)),
+        providerLogoUrlsByDomain[provider.domain] ??
+            siteIconUrl(provider.domain),
+        reason: provider.name,
+      );
+    }
+    expect(loanLenders, contains('Cholamandalam Finance'));
+    expect(loanLenders.toSet(), hasLength(loanLenders.length));
+    expect(
+      [for (final lender in goldLoanLenders) lender.name],
+      containsAll(['Muthoot Finance', 'Muthoot FinCorp', 'Manappuram Finance']),
+    );
+    expect(groupProviders(digitalGoldPlatforms).keys.first, 'Gold providers');
+  });
+
+  test('every offline gold plan jeweller uses a verified non-favicon logo', () {
+    for (final jeweller in goldPlanJewellers) {
+      final slug = providerKey(jeweller.name);
+      final url = BankLogoCache.urlFor(slug);
+      expect(url, isNotNull, reason: jeweller.name);
+      expect(url, startsWith('https://'), reason: jeweller.name);
+      expect(
+        url,
+        isNot(contains('google.com/s2/favicons')),
+        reason: jeweller.name,
+      );
+      expect(logoStoreKey(slug), 'hd2:$slug', reason: jeweller.name);
+    }
+  });
+
   test('catalog covers exactly the banks with upstream symbols', () {
     final banks = indianBanks.values.expand((group) => group);
     final unsupported = {
       'NSDL Payments Bank',
+      'American Express', // Uses its own site icon from bankLogoUrls.
+      'SBM Bank India',
       ...indianBanks['Co-operative and rural banks']!,
     };
     expect(banks.map(bankSlug).toSet(), hasLength(banks.length));
@@ -78,11 +118,54 @@ void main() {
       );
     }
     expect(BankLogoCache.urlFor('nsdl-payments-bank'), isNull);
-    expect(bankLogoMonogramOnly, everyElement(isIn(bankLogoCodes.keys)));
-    for (final slug in bankLogoMonogramOnly) {
-      expect(BankLogoCache.urlFor(slug), isNull, reason: slug);
+    expect(bankLogoUnusableSymbols, everyElement(isIn(bankLogoCodes.keys)));
+    for (final slug in bankLogoUnusableSymbols) {
+      expect(BankLogoCache.urlFor(slug), bankLogoUrls[slug], reason: slug);
     }
     expect(BankLogoCache.maxBytes, 150 * 1024);
+  });
+
+  test('banks with unusable symbols use square icons from their sites', () {
+    for (final MapEntry(key: slug, value: url) in bankLogoUrls.entries) {
+      expect(BankLogoCache.urlFor(slug), url, reason: slug);
+    }
+    for (final bank in [
+      'IndusInd Bank',
+      'AU Small Finance Bank',
+      'HSBC',
+      'City Union Bank',
+      'American Express',
+    ]) {
+      expect(bankLogoUrls, contains(bankSlug(bank)), reason: bank);
+      expect(
+        indianBanks.values.expand((group) => group),
+        contains(bank),
+        reason: bank,
+      );
+    }
+    expect(
+      BankLogoCache.logoContentTypes,
+      containsAll(['image/svg+xml', 'image/png', 'image/jpeg']),
+    );
+  });
+
+  test('raster logos are told apart from SVG by their bytes', () {
+    expect(isRasterLogo(const [0x89, 0x50, 0x4e, 0x47, 0x0d]), isTrue);
+    expect(isRasterLogo(const [0xff, 0xd8, 0xff, 0xe0]), isTrue);
+    expect(isRasterLogo(utf8.encode('GIF89a')), isTrue);
+    expect(
+      isRasterLogo([
+        ...utf8.encode('RIFF'),
+        0,
+        0,
+        0,
+        0,
+        ...utf8.encode('WEBP'),
+      ]),
+      isTrue,
+    );
+    expect(isRasterLogo(svgBytes), isFalse);
+    expect(isRasterLogo(const []), isFalse);
   });
 
   test('the official logo source also matches the Tamilnadu spelling', () {
@@ -106,6 +189,32 @@ void main() {
     image.dispose();
     codec.dispose();
   });
+
+  test(
+    'an upgraded logo bypasses the old disk entry and downloads once',
+    () async {
+      final store = MemoryStore()
+        ..rows['city-union-bank'] = (Uint8List(1), DateTime.now());
+      var requests = 0;
+      final cache = BankLogoCache.test(store, (_) async {
+        requests++;
+        return svgBytes;
+      });
+      expect(
+        await Future.wait([
+          cache.load('city-union-bank'),
+          cache.load('city-union-bank'),
+        ]),
+        [svgBytes, svgBytes],
+      );
+      final reopened = BankLogoCache.test(
+        store,
+        (_) async => fail('unexpected repeat download'),
+      );
+      expect(await reopened.load('city-union-bank'), svgBytes);
+      expect(requests, 1);
+    },
+  );
 
   test('SVGs and misses are read from cache after relaunch', () async {
     final store = MemoryStore();
@@ -179,6 +288,47 @@ void main() {
     expect(tile, findsOneWidget);
   });
 
+  test('payment networks map to pinned logo URLs', () {
+    expect(paymentNetworkKey('Diners Club'), 'diners');
+    expect(paymentNetworkKey('American Express'), 'amex');
+    expect(paymentNetworkKey('Mastercard'), 'mastercard');
+    expect(paymentNetworkKey('UPI'), 'upi');
+    expect(paymentNetworkKey('Unknown'), isNull);
+    for (final net in cardNetworks) {
+      final url = BankLogoCache.urlFor('network:${paymentNetworkKey(net)}');
+      expect(url, isNotNull, reason: net);
+      expect(url, isNot(contains('@master')), reason: net);
+    }
+    expect(BankLogoCache.urlFor('network:visa-alt'), endsWith('visa-alt.svg'));
+    expect(BankLogoCache.urlFor('network:upi'), startsWith('https://'));
+  });
+
+  testWidgets('a network shows its name until the logo arrives', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    final source = BankLogoCache.test(MemoryStore(), (slug) async {
+      asked.add(slug);
+      return svgBytes;
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [bankLogoSourceProvider.overrideWithValue(source)],
+        child: const MaterialApp(
+          home: Center(child: PaymentNetworkLogo('Mastercard')),
+        ),
+      ),
+    );
+    expect(find.text('MC'), findsOneWidget);
+    await tester.runAsync(() => SvgBytesLoader(svgBytes).loadBytes(null));
+    await tester.pumpAndSettle();
+    expect(find.byType(SvgPicture), findsOneWidget);
+    expect(find.text('MC'), findsNothing);
+    // Dark surfaces use the version on the brand colour.
+    expect(asked, [K.light ? 'network:mastercard' : 'network:mastercard-alt']);
+    expect(tester.getSize(find.byType(PaymentNetworkLogo)), const Size(30, 20));
+  });
+
   testWidgets('unsupported banks use monograms without fetching', (
     tester,
   ) async {
@@ -193,9 +343,6 @@ void main() {
       ...indianBanks['Co-operative and rural banks']!.where(
         (bank) => bankSlug(bank) != tamilNaduGramaBankSlug,
       ),
-      ...indianBanks.values
-          .expand((group) => group)
-          .where((bank) => bankLogoMonogramOnly.contains(bankSlug(bank))),
       'Example Bank',
     ]) {
       await tester.pumpWidget(logoApp(source, bank));
@@ -206,6 +353,53 @@ void main() {
     expect(fetches, 0);
     expect(store.rows, isEmpty);
   });
+
+  test('every known co-brand has an https logo URL in coBrandLogoUrls', () {
+    for (final brand in {...knownCoBrands, ...cardCoBrands}) {
+      final slug = coBrandSlug(brand);
+      final url = BankLogoCache.urlFor(slug);
+      expect(url, startsWith('https://'), reason: brand);
+    }
+    expect(
+      BankLogoCache.urlFor(coBrandSlug('Amazon Pay')),
+      'https://pbs.twimg.com/profile_images/1214220012979920898/N4tFtfjN_400x400.png',
+    );
+  });
+
+  testWidgets(
+    'CoBrandLogo loads cached raster icon and falls back to monogram',
+    (tester) async {
+      final png1x1 = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      );
+      final source = BankLogoCache.test(MemoryStore(), (_) async => png1x1);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [bankLogoSourceProvider.overrideWithValue(source)],
+          child: const MaterialApp(
+            home: Center(child: CoBrandLogo('Amazon Pay')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('pay'), findsNothing);
+      expect(source.peek(coBrandSlug('Amazon Pay')), png1x1);
+
+      final offline = BankLogoCache.test(MemoryStore(), (_) async => null);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [bankLogoSourceProvider.overrideWithValue(offline)],
+          child: const MaterialApp(
+            home: Center(child: CoBrandLogo('Amazon Pay')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsNothing);
+      expect(find.text('pay'), findsOneWidget);
+    },
+  );
 }
 
 Widget logoApp(BankLogoCache source, String bank) => ProviderScope(

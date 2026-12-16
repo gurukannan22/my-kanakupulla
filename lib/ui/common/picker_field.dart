@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 /// A visible, keyboard-focusable form control. Clear is a separate action.
 class PickerField extends StatefulWidget {
   const PickerField({
@@ -44,7 +46,7 @@ class _PickerFieldState extends State<PickerField> {
             onTap: widget.onOpen,
             child: ExcludeSemantics(
               child: InkWell(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(K.rSm),
                 onFocusChange: (focused) {
                   if (mounted) setState(() => _focused = focused);
                 },

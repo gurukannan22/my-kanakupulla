@@ -208,6 +208,43 @@ void main() {
     },
   );
 
+  testWidgets('Accounts lists banks, cards, investments and loans apart', (
+    tester,
+  ) async {
+    final app = AppController(repo: DemoRepository(), local: true)
+      ..addAccount(sampleCard)
+      ..addAccount(
+        const LedgerAccount(
+          id: 'acct-loan',
+          name: 'Car loan',
+          ownerId: 'me',
+          kind: AccountKind.liability,
+          icon: 'loan',
+          openingPaise: -500000,
+        ),
+      )
+      ..addAccount(
+        const LedgerAccount(
+          id: 'acct-fund',
+          name: 'Index fund',
+          ownerId: 'me',
+          kind: AccountKind.asset,
+          icon: 'invest',
+          openingPaise: 200000,
+        ),
+      );
+    await show(tester, app, const AccountsScreen());
+    final headings = ['CREDIT CARDS', 'INVESTMENTS', 'LOANS'];
+    for (final heading in headings) {
+      expect(find.text(heading), findsOneWidget);
+    }
+    final tops = [for (final h in headings) tester.getTopLeft(find.text(h)).dy];
+    expect(tops, orderedEquals([...tops]..sort()));
+    // Each row sits under its own heading.
+    expect(tester.getTopLeft(find.text('Car loan')).dy, greaterThan(tops.last));
+    expect(find.text('Owed ₹5,000'), findsOneWidget);
+  });
+
   testWidgets('archived card opens from Accounts without losing its balance', (
     tester,
   ) async {
@@ -220,7 +257,7 @@ void main() {
       archived: true,
     );
     await show(tester, app, const AccountsScreen());
-    expect(find.text('PERSONAL · ARCHIVED'), findsOneWidget);
+    expect(find.text('ARCHIVED'), findsOneWidget);
     await tap(tester, find.text(sampleCard.name));
     expect(find.text('Available credit (est.)'), findsOneWidget);
     expect(find.text('Amount owed: ₹515.00'), findsOneWidget);
@@ -555,41 +592,38 @@ void main() {
     },
   );
 
-  test(
-    'card co-brand, network, last four and colour round-trip in backup',
-    () {
-      expect(inferCardCoBrand('Amazon Pay ICICI'), 'Amazon Pay');
-      expect(inferCardCoBrand('ICICI Coral RuPay'), isNull);
-      expect(normalizeLastFour('4821'), '4821');
-      expect(normalizeLastFour('48'), isNull);
+  test('card co-brand, network, last four and colour round-trip in backup', () {
+    expect(inferCardCoBrand('Amazon Pay ICICI'), 'Amazon Pay');
+    expect(inferCardCoBrand('ICICI Coral RuPay'), isNull);
+    expect(normalizeLastFour('4821'), '4821');
+    expect(normalizeLastFour('48'), isNull);
 
-      final app = decodeBook(null, 'Fixture');
-      addTearDown(app.dispose);
-      app.addAccount(
-        LedgerAccount(
-          id: 'c-coral',
-          name: 'Coral RuPay',
-          kind: AccountKind.liability,
-          ownerId: 'me',
-          icon: 'card',
-          cardDetails: CardDetails(
-            providerBank: 'ICICI Bank',
-            network: 'RuPay',
-            lastFour: '4821',
-            colorValue: cardSwatchColors[1].$1.toARGB32(),
-          ),
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    app.addAccount(
+      LedgerAccount(
+        id: 'c-coral',
+        name: 'Coral RuPay',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'card',
+        cardDetails: CardDetails(
+          providerBank: 'ICICI Bank',
+          network: 'RuPay',
+          lastFour: '4821',
+          colorValue: cardSwatchColors[1].$1.toARGB32(),
         ),
-      );
+      ),
+    );
 
-      final restored = decodeBook(encodeBook(app), 'Fixture');
-      addTearDown(restored.dispose);
-      final saved = restored.accounts.firstWhere((a) => a.id == 'c-coral');
-      expect(saved.cardDetails?.providerBank, 'ICICI Bank');
-      expect(saved.cardDetails?.network, 'RuPay');
-      expect(saved.cardDetails?.lastFour, '4821');
-      expect(saved.cardDetails?.colorValue, cardSwatchColors[1].$1.toARGB32());
-    },
-  );
+    final restored = decodeBook(encodeBook(app), 'Fixture');
+    addTearDown(restored.dispose);
+    final saved = restored.accounts.firstWhere((a) => a.id == 'c-coral');
+    expect(saved.cardDetails?.providerBank, 'ICICI Bank');
+    expect(saved.cardDetails?.network, 'RuPay');
+    expect(saved.cardDetails?.lastFour, '4821');
+    expect(saved.cardDetails?.colorValue, cardSwatchColors[1].$1.toARGB32());
+  });
 
   testWidgets(
     'AddAccountScreen auto-detects co-brand, validates last 4, and saves card colour',
@@ -708,26 +742,36 @@ void main() {
       expect(find.text('Owed ₹5,700 · 2 cards'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Visa · 1234'),
+        find.text('••1234'),
         120,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
       expect(find.byType(CoBrandLogo), findsOneWidget);
-      expect(find.text('Visa · 1234'), findsOneWidget);
+      // The network shows as its logo beside the last four digits.
+      expect(find.text('••1234'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is PaymentNetworkLogo && w.network == 'Visa',
+        ),
+        findsOneWidget,
+      );
 
       await tester.scrollUntilVisible(
-        find.text('RuPay · 4821'),
+        find.text('••4821'),
         120,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
       expect(find.byType(BankLogo), findsOneWidget);
-      expect(find.text('RuPay · 4821'), findsOneWidget);
+      expect(find.text('••4821'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await show(tester, app, const AccountsScreen());
-      expect(find.text('ICICI Bank · Amazon Pay · Visa · ••1234'), findsOneWidget);
+      expect(
+        find.text('ICICI Bank · Amazon Pay · Visa · ••1234'),
+        findsOneWidget,
+      );
       expect(find.text('ICICI Bank · RuPay · ••4821'), findsOneWidget);
 
       await show(

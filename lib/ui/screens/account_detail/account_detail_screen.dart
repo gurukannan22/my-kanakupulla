@@ -1,6 +1,11 @@
 import 'dart:math' as math;
 
+import '../../common/detail_row.dart';
+
 import 'package:flutter/material.dart';
+
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../gold_loans/gold_loans_screen.dart';
@@ -10,13 +15,16 @@ import 'package:flutter/services.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/account_credit.dart';
 import '../../../domain/bank_details.dart';
+import '../../../domain/card_catalogue.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/term_deposit.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/account_identity.dart';
+import '../../common/bank_logo.dart';
 import '../../common/book_scope.dart';
 import '../../common/card_brand.dart';
+import '../../common/card_catalogue_picker.dart';
 import '../../common/glass_app_bar.dart';
 import '../../common/k_card.dart';
 import '../../common/liquid_backdrop.dart';
@@ -39,13 +47,13 @@ part 'credit_usage.dart';
 String accountTypeLabel(LedgerAccount account) => switch (account.icon) {
   'cash' => 'Cash',
   'card' => 'Credit card',
-  'invest' => 'Investment',
+  'invest' => account.investmentProduct?.label ?? 'Investment',
   'rd' || 'fd' => account.termDepositType?.label ?? 'Investment',
   'gold' => 'Gold',
   'digital-gold' ||
   'gold-etf' ||
   'jewellery' => account.goldInvestmentType?.label ?? 'Gold',
-  'loan' => 'Loan',
+  'loan' => account.loanType?.label ?? 'Loan',
   _ =>
     account.kind == AccountKind.liability
         ? 'Credit / Liability'
@@ -242,7 +250,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     LedgerAccount account,
   ) async {
     final deleted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => EditAccountScreen(account: account)),
+      SnappyPageRoute(builder: (_) => EditAccountScreen(account: account)),
     );
     if (deleted == true && context.mounted) Navigator.pop(context);
   }
@@ -334,9 +342,11 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             account.icon == 'bank'
         ? account.bankDetails
         : null;
+    final product = account.investmentProduct;
     final kindLabel = card != null
         ? cardMetaSubtitle(card) ?? accountTypeLabel(account)
-        : account.termDepositType?.label ??
+        : product?.label ??
+              account.termDepositType?.label ??
               [
                 ?bankDetails?.bankName,
                 ?bankDetails?.accountType,
@@ -344,7 +354,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     final showKind =
         kindLabel.trim().toLowerCase() != account.name.trim().toLowerCase();
     final dates = MaterialLocalizations.of(context);
-    String hidden(String text) => app.showBalance ? text : '₹ ••••';
+    String hidden(String text) => app.showBalance ? text : K.masked;
 
     Widget sectionHeading(String title, {String? trailing}) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -361,12 +371,31 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
       ),
     );
 
+    final catalogue =
+        ref.watch(cardCatalogueProvider).value ?? CardCatalogue.empty;
+    final cardBadge = AccountBadge(account, size: 40, radius: 12, color: color);
+    final cardArt = card != null
+        ? catalogue.match(
+            name: account.name,
+            bank: bankNameForAccount(account),
+            coBrand: card.coBrand,
+            catalogueCard: card.catalogueCard,
+          )
+        : null;
+
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            AccountBadge(account, size: 40, radius: 12, color: color),
+            cardArt?.artworkUrl != null
+                ? CardArtwork(
+                    cardArt!,
+                    width: 68,
+                    radius: 7,
+                    fallback: cardBadge,
+                  )
+                : cardBadge,
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -559,6 +588,14 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                       limit: limit,
                     ),
                     const SizedBox(height: 20),
+                  ],
+                  if (product != null) ...[
+                    if (account.bankDetails?.investmentDescription
+                        case final description?)
+                      DetailRow(product.descriptionLabel, description),
+                    if (account.bankDetails?.investmentReference
+                        case final reference?)
+                      DetailRow(product.referenceLabel, reference),
                   ],
                   if (bankDetails != null) ...[
                     _BankDetailsCard(details: bankDetails),

@@ -209,25 +209,48 @@ class _InMemoryTransaction extends _InMemoryExecutor implements Transaction {
 void main() {
   setUp(() => kUseGoogleFonts = false);
 
-  test('SQLite retains the gold pledge and its payment ledger together', () async {
-    final db = LocalDatabase.withDatabase(_InMemoryDatabase());
-    final app = decodeBook(null, 'Fixture');
-    final day = DateTime(2025, 1, 15);
-    final loan = GoldLoan(id:'test-pledge', borrower:'Fixture', lender:'Bank',
-      opening:10000,unpaid:100,terms:[PledgeTerms(day,0,day,day)]);
-    expect(app.createGoldLoan(loan),isTrue);
-    expect(app.payGoldLoan(loan,from:'cash',payer:'Fixture',date:day,amount:1100,interest:100),isTrue);
-    await db.saveBook(app);
-    final restored = (await db.loadBookWithStatus('Fixture')).app;
-    expect(restored.goldLoans.single.balance(day),(principal:9000,interest:0));
-    expect(restored.transactions.length,2);
-  });
+  test(
+    'SQLite retains the gold pledge and its payment ledger together',
+    () async {
+      final db = LocalDatabase.withDatabase(_InMemoryDatabase());
+      final app = decodeBook(null, 'Fixture');
+      final day = DateTime(2025, 1, 15);
+      final loan = GoldLoan(
+        id: 'test-pledge',
+        borrower: 'Fixture',
+        lender: 'Bank',
+        opening: 10000,
+        unpaid: 100,
+        terms: [PledgeTerms(day, 0, day, day)],
+      );
+      expect(app.createGoldLoan(loan), isTrue);
+      expect(
+        app.payGoldLoan(
+          loan,
+          from: 'cash',
+          payer: 'Fixture',
+          date: day,
+          amount: 1100,
+          interest: 100,
+        ),
+        isTrue,
+      );
+      await db.saveBook(app);
+      final restored = (await db.loadBookWithStatus('Fixture')).app;
+      expect(restored.goldLoans.single.balance(day), (
+        principal: 9000,
+        interest: 0,
+      ));
+      expect(restored.transactions.length, 2);
+    },
+  );
 
   test('SQLite book retains goal transfer links and deposit terms', () async {
     final db = LocalDatabase.withDatabase(_InMemoryDatabase());
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
     final due = DateTime(2025, 3, 1);
+    app.addAccount(const LedgerAccount(id: 'bank', name: 'Bank', kind: AccountKind.asset, ownerId: 'me'));
     app.addAccount(
       const LedgerAccount(
         id: 'rd',
@@ -255,7 +278,7 @@ void main() {
       title: 'Deposit',
       date: due,
       amount: 5000,
-      account: 'cash',
+      account: 'bank',
       destinationAccount: 'rd',
     );
     app.saveItem(plan, goalId: 'goal');
@@ -294,7 +317,9 @@ void main() {
         plan.name,
         plan.openingPaise,
         offlineGoldPlan: OfflineGoldPlanDetails(
-          jeweller: '  Local Jeweller  ',
+          jeweller: '  GRT Jewellers  ',
+          scheme: 'Gold Tree',
+          planType: 'Monthly Value Plan',
           reference: 'PL-713',
           maturity: DateTime(2025, 9, 3),
         ),
@@ -306,7 +331,9 @@ void main() {
       final details = restored.offlineGoldPlanDetails(account)!;
       expect(account.goldInvestmentType, GoldInvestmentType.offlinePlan);
       expect(account.openingPaise, 50000);
-      expect(details.jeweller, 'Local Jeweller');
+      expect(details.jeweller, 'GRT Jewellers');
+      expect(details.scheme, 'Gold Tree');
+      expect(details.planType, 'Monthly Value Plan');
       expect(details.reference, 'PL-713');
       expect(details.maturity, DateTime(2025, 9, 3));
       expect(restored.accountMaturity(account), isNull);
@@ -328,6 +355,7 @@ void main() {
     app.toggleBalance();
     app.setLock(true);
     app.setHidden('Net worth', true);
+    app.setHomeOrder(const ['Loans', 'Accounts']);
     app.addAccount(
       const LedgerAccount(
         id: 'card-1',
@@ -438,6 +466,7 @@ void main() {
     expect(loadedApp.showBalance, isFalse);
     expect(loadedApp.lockEnabled, isTrue);
     expect(loadedApp.hiddenSections, contains('Net worth'));
+    expect(loadedApp.homeOrder, ['Loans', 'Accounts']);
     expect(
       loadedApp.ledger
           .accountsFor('me')

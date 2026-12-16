@@ -14,6 +14,8 @@ class _BudgetLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ratio = limit <= 0 ? 0.0 : spent / limit;
+    final over = limit > 0 && spent > limit;
+    final pct = (ratio * 100).round();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
@@ -29,8 +31,20 @@ class _BudgetLine extends StatelessWidget {
           const SizedBox(height: 8),
           KProgress(
             ratio.clamp(0, 1).toDouble(),
-            fill: ratio > 1 ? K.destructive : K.positive,
+            fill: over ? K.destructive : K.positive,
           ),
+          if (!hidden && limit > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              over
+                  ? 'Over by ${money(spent - limit)}'
+                  : '$pct% used · ${money(limit - spent)} left',
+              style: K.small.copyWith(
+                color: over ? K.destructive : K.muted,
+                fontWeight: over ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ],
         ],
       ),
     );

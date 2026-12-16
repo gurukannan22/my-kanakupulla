@@ -3,6 +3,8 @@ import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/account_credit.dart';
+import 'package:finance_app/domain/bank_details.dart';
+import 'package:finance_app/domain/gold_loan.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
@@ -12,6 +14,7 @@ import 'package:finance_app/ui/common/record_presentation.dart';
 import 'package:finance_app/ui/common/tx_row.dart';
 import 'package:finance_app/ui/screens/home/home_screen.dart';
 import 'package:finance_app/ui/screens/home/month_card.dart';
+import 'package:finance_app/ui/screens/home/net_worth_card.dart';
 import 'package:finance_app/ui/screens/home/spending_card.dart';
 import 'package:finance_app/ui/screens/import_review/import_review.dart';
 import 'package:finance_app/ui/screens/transactions/transactions_screen.dart';
@@ -151,7 +154,7 @@ void main() {
           const SingleChildScrollView(child: SpendingCard()),
         );
 
-        expect(find.text('NET SPENDING'), findsOneWidget);
+        expect(find.text('Net spending'), findsOneWidget);
         expect(find.text('₹400.00'), findsOneWidget);
         expect(find.text('−60% vs prior month'), findsOneWidget);
         expect(find.text(_category), findsOneWidget);
@@ -171,6 +174,48 @@ void main() {
       }
     },
   );
+
+  testWidgets('Balance Trend splits net worth into what you have and owe', (
+    tester,
+  ) async {
+    final app = _fixture();
+    final base = app.accounts.map((a) => netWorth([a], app.transactions));
+    final have0 = base.where((b) => b > 0).fold<int>(0, (s, b) => s + b);
+    final owe0 = base.where((b) => b < 0).fold<int>(0, (s, b) => s - b);
+    app.addAccount(
+      const LedgerAccount(
+        id: 'fd',
+        name: 'FD',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+        icon: 'fd',
+        openingPaise: 27425900,
+      ),
+    );
+    app.addAccount(
+      const LedgerAccount(
+        id: 'gold',
+        name: 'Gold loan',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'loan',
+        openingPaise: -25000000,
+      ),
+    );
+    await _mount(
+      tester,
+      app,
+      const SingleChildScrollView(child: NetWorthCard()),
+    );
+    final split = tester.widget<Text>(
+      find.byKey(const ValueKey('net-worth-split')),
+    );
+    expect(
+      split.data,
+      'You have ${money(have0 + 27425900)} · you owe ${money(owe0 + 25000000)}',
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Home chart puts linked refunds in the edited category', (
     tester,
@@ -375,10 +420,7 @@ void main() {
           child: MaterialApp(
             theme: buildTheme(),
             home: Scaffold(
-              body: HomeScreen(
-                onTab: (tab) => selectedTab = tab,
-                onAdd: () {},
-              ),
+              body: HomeScreen(onTab: (tab) => selectedTab = tab, onAdd: () {}),
             ),
           ),
         ),
@@ -387,7 +429,7 @@ void main() {
 
       expect(find.text('My accounts'), findsOneWidget);
       expect(find.textContaining('Total '), findsOneWidget);
-      expect(find.text('QUICK ACTIONS'), findsOneWidget);
+      expect(find.text('Quick actions'), findsOneWidget);
       expect(find.text('Records'), findsOneWidget);
       expect(find.text('Debts'), findsOneWidget);
       expect(find.text('Spending'), findsOneWidget);
@@ -413,6 +455,222 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Add budget'), findsOneWidget);
       expect(find.text('Create goal'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('home Loans section stays visible and lists any non-card debt', (
+    tester,
+  ) async {
+    final app = _fixture();
+    kUseGoogleFonts = false;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 2400);
+    addTearDown(tester.view.reset);
+
+    Future<void> pump() async {
+      await tester.pumpWidget(
+        BookScope(
+          controller: app,
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: Scaffold(
+              body: HomeScreen(onTab: (_) {}, onAdd: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // Nothing owed yet: the shown section offers to add a loan.
+    await pump();
+    expect(find.text('Add a loan'), findsOneWidget);
+    expect(find.text('Nothing owed'), findsOneWidget);
+
+    // A liability saved under another type still counts as a loan.
+    app.addAccount(
+      const LedgerAccount(
+        id: 'home-loan',
+        name: 'Home loan',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'bank',
+        openingPaise: -2500000,
+      ),
+    );
+    await pump();
+    expect(find.text('Add a loan'), findsNothing);
+    expect(find.text('Home loan'), findsOneWidget);
+
+    // A typed loan shows its type; a gold pledge shows with its renewal.
+    app.addAccount(
+      const LedgerAccount(
+        id: 'car-loan',
+        name: 'Car EMI',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'loan',
+        openingPaise: -800000,
+        bankDetails: BankDetails(
+          bankName: 'HDFC Bank',
+          accountType: 'Car loan',
+        ),
+      ),
+    );
+    final now = DateTime.now();
+    expect(
+      app.createGoldLoan(
+        GoldLoan(
+          id: 'pledge',
+          borrower: 'Me',
+          lender: 'Muthoot Finance',
+          pieces: const [(name: 'Chain', mg: 14500)],
+          opening: 5000000,
+          unpaid: 0,
+          terms: [
+            PledgeTerms(
+              now.subtract(const Duration(days: 10)),
+              1200,
+              now.add(const Duration(days: 20)),
+              now.add(const Duration(days: 20)),
+            ),
+          ],
+        ),
+      ),
+      isTrue,
+    );
+    await pump();
+    expect(find.text('Car EMI'), findsOneWidget);
+    expect(find.text('Car loan'), findsOneWidget);
+    expect(find.textContaining('Gold loan · Muthoot Finance'), findsOneWidget);
+
+    app.setHidden('Loans', true);
+    await pump();
+    expect(find.text('Home loan'), findsNothing);
+  });
+
+  testWidgets(
+    'home credit card tile with nothing owed draws no usage line and dues show a pill',
+    (tester) async {
+      final app = _fixture();
+      final today = DateTime.now();
+      app.addAccount(
+        const LedgerAccount(
+          id: 'card-clear',
+          name: 'Amazon Pay',
+          kind: AccountKind.liability,
+          ownerId: 'me',
+          icon: 'card',
+          cardDetails: CardDetails(
+            providerBank: 'ICICI Bank',
+            coBrand: 'Amazon Pay',
+            network: 'Visa',
+            lastFour: '1111',
+            limitPaise: 1000000,
+          ),
+        ),
+      );
+      app.addAccount(
+        LedgerAccount(
+          id: 'card-due',
+          name: 'Coral',
+          kind: AccountKind.liability,
+          ownerId: 'me',
+          icon: 'card',
+          openingPaise: -100000,
+          cardDetails: CardDetails(
+            providerBank: 'ICICI Bank',
+            network: 'RuPay',
+            lastFour: '2222',
+            limitPaise: 1000000,
+            paymentDue: DateTime(today.year, today.month, today.day + 3),
+          ),
+        ),
+      );
+      kUseGoogleFonts = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        BookScope(
+          controller: app,
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: Scaffold(
+              body: HomeScreen(onTab: (_) {}, onAdd: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Only the card that owes money draws a meter.
+      expect(find.bySemanticsLabel(RegExp('limit used')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('^Amazon Pay.*limit used')),
+        findsNothing,
+      );
+      expect(find.text('Due in 3d'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'home credit card tiles show utilisation bar when limit is set and hide it when masked',
+    (tester) async {
+      final app = _fixture();
+      app.addAccount(
+        const LedgerAccount(
+          id: 'card-limit',
+          name: 'Tata Neu Plus',
+          kind: AccountKind.liability,
+          ownerId: 'me',
+          icon: 'card',
+          openingPaise: -250000,
+          cardDetails: CardDetails(
+            providerBank: 'HDFC Bank',
+            coBrand: 'Tata Neu',
+            network: 'RuPay',
+            lastFour: '9012',
+            limitPaise: 1000000,
+          ),
+        ),
+      );
+      kUseGoogleFonts = false;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        BookScope(
+          controller: app,
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: Scaffold(
+              body: HomeScreen(onTab: (_) {}, onAdd: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final used = find.bySemanticsLabel(RegExp('25% of limit used'));
+      expect(used, findsOneWidget);
+      final bar = find.byWidgetPredicate(
+        (w) => w is FractionallySizedBox && w.widthFactor != null,
+      );
+      expect(bar, findsOneWidget);
+      expect(
+        tester.widget<FractionallySizedBox>(bar).widthFactor,
+        closeTo(.25, .001),
+      );
+
+      app.toggleBalance();
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp('limit used')), findsNothing);
+      expect(bar, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -488,7 +746,9 @@ void main() {
           controller: app,
           child: MaterialApp(
             theme: buildTheme(),
-            home: Scaffold(body: HomeScreen(onTab: (_) {}, onAdd: () {})),
+            home: Scaffold(
+              body: HomeScreen(onTab: (_) {}, onAdd: () {}),
+            ),
           ),
         ),
       );
@@ -555,7 +815,10 @@ void main() {
         date: today,
         kind: TransactionKind.income,
         category: 'Salary',
-        postings: [const Posting('bank', 50000), const Posting('income', -50000)],
+        postings: [
+          const Posting('bank', 50000),
+          const Posting('income', -50000),
+        ],
       );
       final expense = _expense('exp-1', today, 20000, 'Groceries');
       final refund = LedgerTransaction(
@@ -566,7 +829,10 @@ void main() {
         kind: TransactionKind.expense,
         category: 'Groceries',
         refundOf: 'exp-1',
-        postings: [const Posting('cash', 10000), const Posting('expense', -10000)],
+        postings: [
+          const Posting('cash', 10000),
+          const Posting('expense', -10000),
+        ],
       );
       final transfer = LedgerTransaction(
         id: 'trf-1',

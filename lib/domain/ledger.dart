@@ -1,6 +1,8 @@
 import 'account_credit.dart';
 import 'bank_details.dart';
 import 'gold_investment.dart';
+import 'loan_type.dart';
+import 'investment_product.dart';
 import 'money.dart';
 import 'term_deposit.dart';
 
@@ -49,6 +51,15 @@ class LedgerAccount {
   bool get isGoldInvestment =>
       kind == AccountKind.asset &&
       (icon == 'gold' || goldInvestmentType != null);
+
+  /// The kind of loan, for loan accounts; unlabelled loans are [LoanType.other].
+  LoanType? get loanType => kind == AccountKind.liability && icon == 'loan'
+      ? LoanType.fromLabel(bankDetails?.accountType) ?? LoanType.other
+      : null;
+  InvestmentProduct? get investmentProduct => icon == 'invest'
+      ? InvestmentProduct.fromKey(bankDetails?.investmentProduct)
+      : null;
+
   bool get isInvestmentAccount =>
       icon == 'invest' || isGoldInvestment || termDepositType != null;
 

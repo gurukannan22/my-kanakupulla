@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import '../../theme.dart';
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
@@ -20,7 +24,7 @@ class PaymentShortfallCard extends ConsumerWidget {
     if (item == null) return const SizedBox.shrink();
     final source = app.accounts.where((a) => a.id == item.account).firstOrNull;
     final name = source?.name ?? 'Paying account';
-    String amount(int p) => app.showBalance ? planAmount(p) : '₹ ••••';
+    String amount(int p) => app.showBalance ? planAmount(p) : K.masked;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -33,7 +37,7 @@ class PaymentShortfallCard extends ConsumerWidget {
             TextButton(
               onPressed: () => Navigator.push(
                 context,
-                MaterialPageRoute<void>(
+                SnappyPageRoute<void>(
                   builder: (_) => PlanEditor(item.type, existing: item),
                 ),
               ),

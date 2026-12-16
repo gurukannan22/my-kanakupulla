@@ -17,7 +17,7 @@ class ReportsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    String amount(int paise) => app.showBalance ? planAmount(paise) : '₹ ••••';
+    String amount(int paise) => app.showBalance ? planAmount(paise) : K.masked;
     final transactions = app.transactions;
     final shares = expenseShares(transactions);
     final expenseCategory = expenseCategories(transactions);

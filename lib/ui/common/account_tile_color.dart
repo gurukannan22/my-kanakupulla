@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../domain/investment_product.dart';
 import '../../domain/ledger.dart';
 import 'bank_logo.dart';
 import 'card_brand.dart';
@@ -34,11 +35,34 @@ Color accountTileColor(LedgerAccount account, int index) {
     return coBrandColor(brand);
   }
   if (account.colorValue != null) return Color(account.colorValue!);
+  if (account.investmentProduct case final product?) {
+    return switch (product) {
+      InvestmentProduct.mutualFund ||
+      InvestmentProduct.elss ||
+      InvestmentProduct.stock ||
+      InvestmentProduct.etf => const Color(0xFF1F6E5C),
+      InvestmentProduct.bond ||
+      InvestmentProduct.government ||
+      InvestmentProduct.nsc ||
+      InvestmentProduct.kvp ||
+      InvestmentProduct.mis => const Color(0xFF1D5D8A),
+      InvestmentProduct.reit ||
+      InvestmentProduct.invit => const Color(0xFF5B4B8A),
+      InvestmentProduct.ppf ||
+      InvestmentProduct.epf ||
+      InvestmentProduct.nps ||
+      InvestmentProduct.sukanya ||
+      InvestmentProduct.scss => const Color(0xFF2D6A4F),
+    };
+  }
   return switch (account.icon) {
     'cash' => const Color(0xFFD9822B),
     'card' => const Color(0xFF433878),
     'invest' || 'rd' || 'fd' => const Color(0xFF2D6A4F),
-    'gold' => const Color(0xFFCA7A22),
+    'gold' ||
+    'digital-gold' ||
+    'gold-etf' ||
+    'jewellery' => const Color(0xFFCA7A22),
     'loan' => const Color(0xFFB83B5E),
     _ => _walletTileColors[index % _walletTileColors.length],
   };

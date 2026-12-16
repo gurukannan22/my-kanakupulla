@@ -6,6 +6,7 @@ import '../../../domain/ledger.dart';
 import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
+import '../../common/account_tile_color.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
@@ -13,12 +14,17 @@ import '../../common/empty_state.dart';
 import '../../common/eyebrow.dart';
 import '../../common/k_badge.dart';
 import '../../common/k_card.dart';
+import '../../common/ledger_icons.dart';
+import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
 import '../../common/money_label.dart';
 import '../../common/notice.dart';
 import '../../common/push_page.dart';
+import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
+import '../account_detail/account_detail_screen.dart';
+import '../add_account/add_account_screen.dart';
 import '../plan_editor/plan_editor.dart';
 import 'plan_presentation.dart';
 import 'payment_shortfall.dart';
@@ -50,6 +56,30 @@ class PlannerScreen extends ConsumerWidget {
         : 'Add entry';
     void edit([PlannerItem? item]) =>
         pushPage(context, PlanEditor(type, existing: item));
+    void addEntry() {
+      if (type == PlanType.loan) {
+        openAddAccount(context, initialType: 'loan');
+        return;
+      }
+      edit();
+    }
+
+    final loanAccounts = type == PlanType.loan
+        ? app.activeAccounts
+              .where(
+                (a) =>
+                    !app.isMatured(a) &&
+                    a.kind == AccountKind.liability &&
+                    a.icon != 'card' &&
+                    a.cardDetails == null,
+              )
+              .toList()
+        : const <LedgerAccount>[];
+    final investmentAccounts = type == PlanType.investment
+        ? app.activeAccounts
+              .where((a) => !app.isMatured(a) && app.isInvestmentHolding(a))
+              .toList()
+        : const <LedgerAccount>[];
     final today = DateUtils.dateOnly(DateTime.now());
     final activeGold = type == PlanType.loan && app.workspace == 'me'
         ? app.goldLoans.where((l) {
@@ -142,7 +172,7 @@ class PlannerScreen extends ConsumerWidget {
       final String? amountText;
       if (type == PlanType.bill) {
         if (!app.showBalance) {
-          amountText = '₹ ••••';
+          amountText = K.masked;
         } else if (item.payment.variableAmount) {
           amountText = item.amount > 0
               ? 'Est. ${planAmount(item.amount)}'
@@ -152,7 +182,7 @@ class PlannerScreen extends ConsumerWidget {
         }
       } else if (type == PlanType.loan) {
         amountText = item.amount != 0
-            ? (app.showBalance ? planAmount(item.amount) : '₹ ••••')
+            ? (app.showBalance ? planAmount(item.amount) : K.masked)
             : null;
       } else {
         amountText = item.amount != 0 ? planAmount(item.amount) : null;
@@ -174,7 +204,8 @@ class PlannerScreen extends ConsumerWidget {
       if (due != null) {
         final formatted = planDateLabel(due, now: today);
         dateText = switch (type) {
-          PlanType.bill || PlanType.loan when isOverdue => 'Overdue · $formatted',
+          PlanType.bill ||
+          PlanType.loan when isOverdue => 'Overdue · $formatted',
           PlanType.bill || PlanType.loan when isDueToday => 'Due today',
           PlanType.bill || PlanType.card || PlanType.loan => 'Due $formatted',
           _ => formatted,
@@ -227,7 +258,7 @@ class PlannerScreen extends ConsumerWidget {
                         height: 40,
                         decoration: BoxDecoration(
                           color: tone.bg,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(K.rSm),
                         ),
                         child: Icon(
                           item.isTransfer
@@ -431,7 +462,7 @@ class PlannerScreen extends ConsumerWidget {
           ),
         IconButton(
           tooltip: addLabel,
-          onPressed: () => edit(),
+          onPressed: addEntry,
           icon: const Icon(Icons.add_rounded),
         ),
       ],
@@ -459,7 +490,7 @@ class PlannerScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         MoneyLabel(
-                          app.showBalance ? planAmount(goldTotal) : '₹ ••••',
+                          app.showBalance ? planAmount(goldTotal) : K.masked,
                           style: K.amount,
                         ),
                         if (goldDueSoon) ...[
@@ -472,23 +503,122 @@ class PlannerScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 20),
+        ],
+        if (type == PlanType.loan && loanAccounts.isNotEmpty) ...[
+          MenuGroup(
+            title: 'Loan accounts',
+            borderColor: K.border,
+            children: [
+              for (final (index, account) in loanAccounts.indexed)
+                Builder(
+                  builder: (context) {
+                    final balance = accountBalance(account, app.transactions);
+                    final owed = balance < 0 ? -balance : 0;
+                    return MenuRow(
+                      icon: ledgerAccountIcon(account),
+                      leading: AccountBadge(
+                        account,
+                        size: 34,
+                        radius: K.rSm,
+                        color: accountTileColor(account, index),
+                      ),
+                      title: account.name,
+                      subtitle: account.loanType?.label ?? 'Loan',
+                      value: MoneyLabel(
+                        app.showBalance ? money(owed) : K.masked,
+                      ),
+                      onTap: () => pushPage(
+                        context,
+                        AccountDetailScreen(
+                          accountId: account.id,
+                          workspaceId: app.workspace,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 18),
+        ],
+        if (type == PlanType.investment && investmentAccounts.isNotEmpty) ...[
+          MenuGroup(
+            title: 'Investments',
+            borderColor: K.border,
+            children: [
+              for (final (index, account) in investmentAccounts.indexed)
+                MenuRow(
+                  icon: ledgerAccountIcon(account),
+                  leading: AccountBadge(
+                    account,
+                    size: 34,
+                    radius: K.rSm,
+                    color: accountTileColor(account, index),
+                  ),
+                  title: account.name,
+                  subtitle:
+                      account.investmentProduct?.label ??
+                      account.termDepositType?.label ??
+                      account.goldInvestmentType?.label,
+                  value: MoneyLabel(
+                    app.showBalance
+                        ? money(accountBalance(account, app.transactions))
+                        : K.masked,
+                  ),
+                  onTap: () => pushPage(
+                    context,
+                    AccountDetailScreen(
+                      accountId: account.id,
+                      workspaceId: app.workspace,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => openAddAccount(context, initialType: 'invest'),
+            icon: const Icon(Icons.add),
+            label: const Text('Add investment'),
+          ),
+          const SizedBox(height: 20),
           if (items.isNotEmpty)
             const Padding(
               padding: EdgeInsets.only(left: 4, bottom: 9),
-              child: Eyebrow('LOAN ACCOUNTS'),
+              child: Eyebrow('VALUATIONS'),
             ),
         ],
-        if (items.isEmpty)
+        if (items.isEmpty && loanAccounts.isEmpty) ...[
           EmptyState(
-            title: type == PlanType.loan ? 'No personal loans yet' : 'No entries yet',
+            title: type == PlanType.loan
+                ? 'No personal loans yet'
+                : type == PlanType.investment && investmentAccounts.isEmpty
+                ? 'No investments or valuations yet'
+                : 'No entries yet',
             message: type == PlanType.loan
                 ? 'Add an EMI, personal, or vehicle loan to track principal, interest, and repayments.'
+                : type == PlanType.investment && investmentAccounts.isEmpty
+                ? 'Add an investment account or record a valuation entry to track it here.'
                 : 'Add your first item in ${planLabels[type]!.toLowerCase()} to track it here.',
             icon: type == PlanType.loan
                 ? Icons.request_quote_outlined
                 : Icons.event_note_outlined,
-            actionLabel: addLabel,
-            onAction: () => edit(),
+            actionLabel: type == PlanType.investment ? 'Add valuation' : addLabel,
+            onAction: addEntry,
+          ),
+          if (type == PlanType.card) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => openAddAccount(context, initialType: 'card'),
+              icon: const Icon(Icons.credit_card_outlined),
+              label: const Text('Add credit card'),
+            ),
+          ],
+        ] else if (items.isEmpty && type == PlanType.loan)
+          FilledButton.icon(
+            onPressed: addEntry,
+            icon: const Icon(Icons.add),
+            label: Text(addLabel),
           )
         else ...[
           if (type == PlanType.bill || type == PlanType.loan) ...[
@@ -525,7 +655,7 @@ class PlannerScreen extends ConsumerWidget {
                 secondaryBuilder: (stacked) => upcoming.isEmpty
                     ? const SizedBox.shrink()
                     : MoneyLabel(
-                        app.showBalance ? planAmount(total) : '₹ ••••',
+                        app.showBalance ? planAmount(total) : K.masked,
                         style: K.h2,
                       ),
               ),
@@ -543,9 +673,7 @@ class PlannerScreen extends ConsumerWidget {
               if (completed.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.only(left: 4, bottom: 10),
-                  child: Eyebrow(
-                    type == PlanType.loan ? 'Active' : 'Upcoming',
-                  ),
+                  child: Eyebrow(type == PlanType.loan ? 'Active' : 'Upcoming'),
                 ),
               ],
               for (var i = 0; i < upcoming.length; i++) ...[
@@ -569,11 +697,29 @@ class PlannerScreen extends ConsumerWidget {
               if (i > 0) const SizedBox(height: 12),
               buildCard(items[i]),
             ],
+          if (type == PlanType.investment && investmentAccounts.isEmpty) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => openAddAccount(context, initialType: 'invest'),
+              icon: const Icon(Icons.add),
+              label: const Text('Add investment'),
+            ),
+          ],
+          if (type == PlanType.card) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => openAddAccount(context, initialType: 'card'),
+              icon: const Icon(Icons.credit_card_outlined),
+              label: const Text('Add credit card'),
+            ),
+          ],
           const SizedBox(height: 20),
           FilledButton.icon(
-            onPressed: () => edit(),
+            onPressed: addEntry,
             icon: const Icon(Icons.add),
-            label: Text(addLabel),
+            label: Text(
+              type == PlanType.investment ? 'Add valuation' : addLabel,
+            ),
           ),
         ],
       ],
@@ -634,14 +780,15 @@ class PlannerScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
               ],
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: from,
-                decoration: const InputDecoration(labelText: 'Pay from'),
-                items: [
+              SheetSelectField<String>(
+                value: from,
+                labelText: 'Pay from',
+                options: [
                   for (final a in assets)
-                    DropdownMenuItem(
+                    SheetSelectOption(
                       value: a.id,
+                      label: a.name,
+                      searchText: a.bankDetails?.bankName,
                       child: AccountLabel(a, maxLines: 2),
                     ),
                 ],
@@ -651,16 +798,16 @@ class PlannerScreen extends ConsumerWidget {
               if (boundCard != null)
                 AccountLabel(boundCard, label: 'Credit card: ${boundCard.name}')
               else
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: to,
-                  decoration: InputDecoration(
-                    labelText: card ? 'Credit card' : 'Credit to',
-                  ),
-                  items: [
+                SheetSelectField<String>(
+                  value: to,
+                  labelText: card ? 'Credit card' : 'Credit to',
+                  options: [
                     for (final a in liabilities)
-                      DropdownMenuItem(
+                      SheetSelectOption(
                         value: a.id,
+                        label: a.name,
+                        searchText:
+                            a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
                         child: AccountLabel(a, maxLines: 2),
                       ),
                   ],

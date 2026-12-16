@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
 import '../../common/book_scope.dart';
-import '../../common/eyebrow.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
@@ -19,7 +18,7 @@ class MonthCard extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final s = summarize(app.transactions, app.month);
     final hidden = !app.showBalance;
-    String v(int p) => hidden ? '₹ ••••' : money(p);
+    String v(int p) => hidden ? K.masked : money(p);
     Widget metric(
       IconData icon,
       Tone tone,
@@ -33,7 +32,7 @@ class MonthCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              IconSquare(icon, tone: tone, size: 25, radius: 6),
+              IconSquare(icon, tone: tone, size: 25, radius: K.rXs),
               const SizedBox(width: 8),
               Flexible(child: Text(label, style: K.label)),
             ],
@@ -67,22 +66,19 @@ class MonthCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Eyebrow('The month so far'),
-                    const SizedBox(height: 4),
-                    Text('Small steps. Clearer picture.', style: K.h3),
+                    Text('The month so far', style: K.h3),
+                    const SizedBox(height: 2),
+                    Text('Income, spending and savings', style: K.small),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: K.soft,
                   border: Border.all(color: K.border),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(K.rXs),
                 ),
                 child: Text(monthYear(app.month), style: K.label),
               ),

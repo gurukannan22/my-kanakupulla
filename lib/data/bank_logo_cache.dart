@@ -26,9 +26,19 @@ class BankLogoCache implements BankLogoSource {
   static const retryMissingAfter = Duration(days: 7);
 
   static String? urlFor(String slug) {
+    if (slug.startsWith(coBrandLogoPrefix)) {
+      return coBrandLogoUrls[slug.substring(coBrandLogoPrefix.length)];
+    }
+    if (slug.startsWith(paymentNetworkLogoPrefix)) {
+      return paymentNetworkLogoUrls[slug.substring(
+        paymentNetworkLogoPrefix.length,
+      )];
+    }
     if (slug == tamilNaduGramaBankSlug) return tamilNaduGramaBankLogo;
+    if (bankLogoUrls[slug] case final url?) return url;
+    if (financeProviderLogoUrl(slug) case final url?) return url;
     final code = bankLogoCodes[slug];
-    if (code == null || bankLogoMonogramOnly.contains(slug)) return null;
+    if (code == null || bankLogoUnusableSymbols.contains(slug)) return null;
     return 'https://cdn.jsdelivr.net/gh/praveenpuglia/indian-banks@3f23351'
         '/assets/logos/$code/symbol.svg';
   }
@@ -60,9 +70,10 @@ class BankLogoCache implements BankLogoSource {
       DateTime.now().difference(cached.$2) < retryMissingAfter;
 
   Future<Uint8List?> _load(String slug) async {
+    final storeKey = logoStoreKey(slug);
     (Uint8List?, DateTime)? cached;
     try {
-      cached = await _store.read(slug);
+      cached = await _store.read(storeKey);
     } catch (_) {
       // The cache may be unavailable on a fresh installation.
     }
@@ -81,14 +92,22 @@ class BankLogoCache implements BankLogoSource {
     final checked = DateTime.now();
     _memory[slug] = (bytes, checked);
     try {
-      await _store.write(slug, bytes, checked);
+      await _store.write(storeKey, bytes, checked);
     } catch (_) {
       // Keep the in-memory copy when SQLite cannot save it.
     }
     return bytes;
   }
 
-  /// Null when the SVG is missing or unusable. Network failures are retryable.
+  /// SVG symbols plus the raster icons in [bankLogoUrls].
+  static const logoContentTypes = {
+    'image/svg+xml',
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+  };
+
+  /// Null when the logo is missing or unusable. Network failures are retryable.
   static Future<Uint8List?> _download(String slug) async {
     final url = urlFor(slug);
     if (url == null) return null;
@@ -106,7 +125,7 @@ class BankLogoCache implements BankLogoSource {
       }
       final type = response.headers.contentType?.mimeType;
       if (response.statusCode != 200 ||
-          type != 'image/svg+xml' ||
+          !logoContentTypes.contains(type) ||
           response.contentLength > downloadLimit) {
         return null;
       }

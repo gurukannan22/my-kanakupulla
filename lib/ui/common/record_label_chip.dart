@@ -34,7 +34,7 @@ class RecordLabelChip extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(10, 3, onDeleted == null ? 10 : 4, 3),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(K.rSm),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

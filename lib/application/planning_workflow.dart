@@ -5,6 +5,25 @@ enum _PlanRecordResult { unchanged, recovered, recorded }
 mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
   void saveItem(PlannerItem item, {String? goalId}) {
     if (item.workspace != workspace) throw StateError('Workspace changed');
+    if (item.isTransfer) {
+      final accounts = activeAccountsFor(item.workspace);
+      final source = accounts.where((a) => a.id == item.account).firstOrNull;
+      final target = accounts
+          .where((a) => a.id == item.destinationAccount)
+          .firstOrNull;
+      if (source == null ||
+          target == null ||
+          !acceptsPaymentSource(
+            source,
+            item.payment.preset,
+            destination: target,
+          ) ||
+          (goalId?.isNotEmpty == true && source.kind != AccountKind.asset)) {
+        throw StateError(
+          'Choose an eligible payment account and a different destination.',
+        );
+      }
+    }
     if (goalId != null) {
       if (goalId.isNotEmpty) {
         final goal = _goalsFor('me').where((g) => g.id == goalId).firstOrNull;
@@ -29,6 +48,12 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
         }
       }
     }
+    restorePlanItem(item);
+    _notifyDurable();
+  }
+
+  /// Load saved schedules even if their accounts now need correction.
+  void restorePlanItem(PlannerItem item) {
     final isFixedDeposit =
         item.isTransfer &&
         _repo
@@ -43,7 +68,6 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
           ? item.once()
           : item,
     );
-    _notifyDurable();
   }
 
   void _storeItem(PlannerItem item) {
@@ -60,7 +84,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
 
   bool applyValuation(PlannerItem item) {
     final account = activeAccounts
-        .where((a) => a.id == item.account && a.icon == 'invest')
+        .where((a) => a.id == item.account && a.isInvestmentAccount)
         .firstOrNull;
     if (item.type != PlanType.investment ||
         !items.contains(item) ||
@@ -347,7 +371,11 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     if (item.isTransfer &&
         (space != 'me' ||
             destination == null ||
-            destination.id == account.id)) {
+            !acceptsPaymentSource(
+              account,
+              item.payment.preset,
+              destination: destination,
+            ))) {
       return _PlanRecordResult.unchanged;
     }
     if (destination != null &&
@@ -357,20 +385,17 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     }
     if (item.payment.preset == PaymentPreset.jewellery &&
         (destination?.icon != 'jewellery' ||
-            destination?.kind != AccountKind.asset ||
-            account.kind != AccountKind.asset)) {
+            destination?.kind != AccountKind.asset)) {
       return _PlanRecordResult.unchanged;
     }
     if (item.payment.preset == PaymentPreset.creditCardEmi &&
-        (account.kind != AccountKind.asset ||
-            destination?.kind != AccountKind.liability ||
+        (destination?.kind != AccountKind.liability ||
             destination?.icon != 'card')) {
       return _PlanRecordResult.unchanged;
     }
     if (item.payment.preset.transfer &&
         item.payment.preset != PaymentPreset.creditCardEmi &&
-        (account.kind != AccountKind.asset ||
-            destination?.kind != AccountKind.asset)) {
+        destination?.kind != AccountKind.asset) {
       return _PlanRecordResult.unchanged;
     }
     final bill = item.type == PlanType.bill;

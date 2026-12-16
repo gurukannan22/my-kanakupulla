@@ -21,6 +21,7 @@ import '../add_account/add_account_screen.dart';
 import '../planner/plan_presentation.dart';
 import 'payment_schedule_fields.dart';
 import '../../common/amount_field.dart';
+import '../../common/sheet_select_field.dart';
 
 class PlanEditor extends ConsumerStatefulWidget {
   const PlanEditor(
@@ -63,7 +64,10 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
   late int interval = widget.existing?.interval ?? (preset.monthly ? 1 : 0);
   late PaymentPreset preset =
       widget.existing?.payment.preset ??
-      investmentFundingPreset(widget.fundingAccount?.icon ?? '') ??
+      investmentFundingPreset(
+        widget.fundingAccount?.icon ?? '',
+        product: widget.fundingAccount?.investmentProduct,
+      ) ??
       PaymentPreset.custom;
   late final days = TextEditingController(
     text: widget.existing?.payment.everyDays.toString(),
@@ -192,13 +196,19 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
         type != PlanType.warranty &&
         type != PlanType.shopping;
     final hasBasis = type == PlanType.investment || type == PlanType.loan;
-    final sources = app.activeAccounts.where(
-      (a) =>
-          (!preset.transfer && widget.fundingAccount == null) ||
-          (a.kind == AccountKind.asset && a.icon != 'jewellery'),
-    );
+    final requestedTarget = transfer
+        ? app.activeAccounts
+              .where((a) => a.id == destinationAccount)
+              .firstOrNull
+        : null;
+    final sources = payment
+        ? app.activeAccounts.where(
+            (a) =>
+                acceptsPaymentSource(a, preset, destination: requestedTarget),
+          )
+        : app.activeAccounts;
     final selected = account == null || account!.isEmpty
-        ? sources.where((a) => a.id != destinationAccount).firstOrNull
+        ? sources.firstOrNull
         : sources.where((a) => a.id == account).firstOrNull;
     final destinations = app.activeAccounts.where((a) {
       if (a.id == selected?.id) return false;
@@ -223,6 +233,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
               (widget.existing?.payment.preset == preset &&
                   widget.existing?.destinationAccount == a.id),
         PaymentPreset.goldEtf => a.goldInvestmentType == GoldInvestmentType.etf,
+        PaymentPreset.investment => a.isInvestmentAccount,
         PaymentPreset.sip || PaymentPreset.refundableDeposit =>
           a.kind == AccountKind.asset && a.icon != 'jewellery',
         _ => true,
@@ -260,20 +271,14 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
             spacing: 14,
             children: [
               if (type == PlanType.bill) ...[
-                DropdownButtonFormField<PaymentPreset>(
-                  isExpanded: true,
-                  initialValue: preset,
-                  menuMaxHeight: 400,
-                  decoration: const InputDecoration(
-                    labelText: 'Payment preset',
-                  ),
-                  items: [
+                SheetSelectField<PaymentPreset>(
+                  value: preset,
+                  labelText: 'Payment preset',
+                  searchHintText: 'Search presets',
+                  options: [
                     for (final option in PaymentPreset.values)
                       if (!app.together || !option.transfer)
-                        DropdownMenuItem(
-                          value: option,
-                          child: Text(option.label),
-                        ),
+                        SheetSelectOption(value: option, label: option.label),
                   ],
                   onChanged: (value) =>
                       _usePreset(value ?? PaymentPreset.custom),
@@ -298,23 +303,18 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                     v == null || v.trim().isEmpty ? 'Enter a name' : null,
               ),
               if (type == PlanType.receipt || type == PlanType.warranty)
-                DropdownButtonFormField<String>(
-                  initialValue: app.transactions.any((t) => t.id == record)
+                SheetSelectField<String>(
+                  value: app.transactions.any((t) => t.id == record)
                       ? record
                       : '',
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Related transaction',
-                  ),
-                  items: [
-                    const DropdownMenuItem(value: '', child: Text('None')),
+                  labelText: 'Related transaction',
+                  searchHintText: 'Search transactions',
+                  options: [
+                    const SheetSelectOption(value: '', label: 'None'),
                     for (final t in app.transactions)
-                      DropdownMenuItem(
+                      SheetSelectOption(
                         value: t.id,
-                        child: Text(
-                          '${t.title} · ${planAmount(t.amountPaise)}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        label: '${t.title} · ${planAmount(t.amountPaise)}',
                       ),
                   ],
                   onChanged: (v) => setState(
@@ -338,7 +338,8 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                     PlanType.loan => 'Outstanding principal',
                     PlanType.card => 'Statement balance',
                     PlanType.bill when once => 'Deposit principal',
-                    PlanType.bill when variable => 'Estimated amount (optional)',
+                    PlanType.bill when variable =>
+                      'Estimated amount (optional)',
                     _ => 'Amount',
                   },
                   validator: (v) {
@@ -367,75 +368,145 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                       ? 'Enter a valid amount'
                       : null,
                 ),
-              if (type == PlanType.investment)
-                DropdownButtonFormField<String>(
-                  initialValue:
+              if (type == PlanType.investment) ...[
+                SheetSelectField<String>(
+                  value:
                       app.activeAccounts.any(
-                        (a) => a.id == account && a.icon == 'invest',
+                        (a) => a.id == account && a.isInvestmentAccount,
                       )
                       ? account
                       : '',
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Investment account',
-                  ),
-                  items: [
-                    const DropdownMenuItem(
+                  labelText: 'Investment account',
+                  options: [
+                    const SheetSelectOption(
                       value: '',
-                      child: Text('Track separately'),
+                      label: 'Track separately',
                     ),
                     for (final a in app.activeAccounts.where(
-                      (a) => a.icon == 'invest',
+                      (a) => a.isInvestmentAccount,
                     ))
-                      DropdownMenuItem(value: a.id, child: AccountLabel(a)),
+                      SheetSelectOption(
+                        value: a.id,
+                        label: a.name,
+                        searchText: a.bankDetails?.bankName,
+                        child: AccountLabel(a),
+                      ),
                   ],
-                  onChanged: (v) => account = v,
+                  onChanged: (v) => setState(() => account = v),
                 ),
+                TextButton.icon(
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add investment account'),
+                  onPressed: () => openAddAccount(
+                    context,
+                    initialType: 'invest',
+                    fromPlannedPayment: true,
+                  ),
+                ),
+              ],
+              if (type == PlanType.card) ...[
+                SheetSelectField<String>(
+                  value:
+                      app.repaymentDestinations(PlanType.card).any(
+                        (a) => a.id == destinationAccount,
+                      )
+                      ? destinationAccount
+                      : '',
+                  labelText: 'Credit card',
+                  options: [
+                    const SheetSelectOption(
+                      value: '',
+                      label: 'Choose later',
+                    ),
+                    for (final a in app.repaymentDestinations(PlanType.card))
+                      SheetSelectOption(
+                        value: a.id,
+                        label: a.name,
+                        searchText:
+                            a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                        child: AccountLabel(a),
+                      ),
+                  ],
+                  onChanged: (v) =>
+                      setState(() => destinationAccount = v ?? ''),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add credit card'),
+                  onPressed: () => openAddAccount(
+                    context,
+                    initialType: 'card',
+                    fromPlannedPayment: true,
+                  ),
+                ),
+              ],
               if (type == PlanType.bill && !app.together && !preset.transfer)
-                DropdownButtonFormField<bool>(
+                SheetSelectField<bool>(
                   key: ValueKey(preset),
-                  isExpanded: true,
-                  initialValue: transfer,
-                  decoration: const InputDecoration(labelText: 'Plan type'),
-                  items: const [
-                    DropdownMenuItem(value: false, child: Text('Expense')),
-                    DropdownMenuItem(value: true, child: Text('Transfer')),
+                  value: transfer,
+                  labelText: 'Plan type',
+                  searchable: false,
+                  options: const [
+                    SheetSelectOption(value: false, label: 'Expense'),
+                    SheetSelectOption(value: true, label: 'Transfer'),
                   ],
                   onChanged: (value) =>
                       setState(() => transfer = value ?? false),
                 ),
               if (payment)
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: selected?.id,
-                  decoration: InputDecoration(
-                    labelText: transfer ? 'From account' : 'Payment account',
-                  ),
-                  items: [
+                SheetSelectField<String>(
+                  key: ValueKey((
+                    'source',
+                    preset,
+                    selected?.id,
+                    requestedTarget?.id,
+                  )),
+                  value: selected?.id,
+                  labelText: transfer ? 'From account' : 'Payment account',
+                  options: [
                     for (final a in sources)
-                      DropdownMenuItem(value: a.id, child: AccountLabel(a)),
+                      SheetSelectOption(
+                        value: a.id,
+                        label: a.name,
+                        searchText:
+                            a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                        child: AccountLabel(a),
+                      ),
                   ],
                   onChanged: (v) => setState(() => account = v),
-                  validator: (v) =>
-                      selected == null ? 'Choose an active account' : null,
+                  validator: (v) => selected == null
+                      ? (preset == PaymentPreset.fd ||
+                                preset == PaymentPreset.rd ||
+                                requestedTarget?.termDepositType != null
+                            ? 'Choose a bank account for this deposit'
+                            : 'Choose an active account')
+                      : null,
                 ),
               if (transfer)
-                DropdownButtonFormField<String>(
-                  key: ValueKey((selected?.id, preset)),
-                  isExpanded: true,
-                  initialValue: target?.id,
-                  decoration: InputDecoration(
-                    labelText: preset == PaymentPreset.jewellery
-                        ? 'Offline Gold Plan'
-                        : 'To account',
-                  ),
-                  items: [
+                SheetSelectField<String>(
+                  key: ValueKey(('target', selected?.id, preset, target?.id)),
+                  value: target?.id ?? '',
+                  labelText: preset == PaymentPreset.jewellery
+                      ? 'Offline Gold Plan'
+                      : 'To account',
+                  options: [
+                    const SheetSelectOption(
+                      value: '',
+                      label: 'Choose destination',
+                    ),
                     for (final a in destinations)
-                      DropdownMenuItem(value: a.id, child: AccountLabel(a)),
+                      SheetSelectOption(
+                        value: a.id,
+                        label: a.name,
+                        searchText:
+                            a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                        child: AccountLabel(a),
+                      ),
                   ],
                   onChanged: (value) =>
                       setState(() => destinationAccount = value ?? ''),
-                  validator: (value) => value == null
+                  validator: (value) =>
+                      target == null || target.id == selected?.id
                       ? 'Choose a different active account'
                       : null,
                 ),
@@ -456,7 +527,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                       PaymentPreset.digitalGold =>
                         GoldInvestmentType.digital.icon,
                       PaymentPreset.goldEtf => GoldInvestmentType.etf.icon,
-                      PaymentPreset.sip => 'invest',
+                      PaymentPreset.sip || PaymentPreset.investment => 'invest',
                       PaymentPreset.rd => TermDepositType.recurring.icon,
                       PaymentPreset.fd => TermDepositType.fixed.icon,
                       PaymentPreset.creditCardEmi => 'card',
@@ -465,15 +536,14 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                   ),
                 ),
               if (canLinkGoal && availableGoals.isNotEmpty)
-                DropdownButtonFormField<String>(
+                SheetSelectField<String>(
                   key: ValueKey(('goal', selected?.id, destinationAccount)),
-                  isExpanded: true,
-                  initialValue: linkedGoal ?? '',
-                  decoration: const InputDecoration(labelText: 'Link to goal'),
-                  items: [
-                    const DropdownMenuItem(value: '', child: Text('None')),
+                  value: linkedGoal ?? '',
+                  labelText: 'Link to goal',
+                  options: [
+                    const SheetSelectOption(value: '', label: 'None'),
                     for (final goal in availableGoals)
-                      DropdownMenuItem(value: goal.id, child: Text(goal.title)),
+                      SheetSelectOption(value: goal.id, label: goal.title),
                   ],
                   onChanged: (value) => setState(() {
                     goalId = value;
@@ -534,6 +604,8 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                   Image.memory(
                     bytes,
                     height: 160,
+                    cacheHeight: (160 * MediaQuery.devicePixelRatioOf(context))
+                        .ceil(),
                     errorBuilder: (_, _, _) => const Text(_receiptUnavailable),
                   )
                 else if (_photo != null)
@@ -652,6 +724,8 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                                 ? (account ?? '')
                                 : (selected?.id ?? ''),
                             destinationAccount: transfer
+                                ? target!.id
+                                : type == PlanType.card
                                 ? destinationAccount
                                 : old?.repaymentCardId ?? '',
                             done: old?.done ?? false,

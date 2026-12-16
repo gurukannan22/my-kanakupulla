@@ -6,6 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../application/device_services.dart';
 import '../../domain/bank_details.dart';
+import '../../domain/investment_product.dart';
 import '../../domain/ledger.dart';
 import 'app_services.dart';
 
@@ -45,6 +46,15 @@ String? bankNameForAccount(LedgerAccount account) {
   ]) {
     if (name != null && name.trim().isNotEmpty) {
       return _catalogBankName(name) ?? name.trim();
+    }
+  }
+  if (account.investmentProduct case InvestmentProduct.ppf ||
+      InvestmentProduct.sukanya ||
+      InvestmentProduct.scss) {
+    final description = account.bankDetails?.investmentDescription?.trim();
+    if (description != null && description.isNotEmpty) {
+      final bank = _catalogBankName(description);
+      if (bank != null) return bank;
     }
   }
   if (account.icon != 'bank' && account.icon != 'card') return null;
@@ -98,6 +108,8 @@ const _brandColors = <String, int>{
   'HSBC': 0xFFDB0011,
   'Standard Chartered': 0xFF0072AA,
   'Deutsche Bank': 0xFF0018A8,
+  'American Express': 0xFF006FCF,
+  'SBM Bank India': 0xFF00205B,
 };
 
 Color bankColor(String bank) {
@@ -132,6 +144,8 @@ String bankMonogram(String bank) {
     'City Union Bank': 'CUB',
     'IndusInd Bank': 'IIB',
     'Tamil Nadu Grama Bank': 'TNGB',
+    'American Express': 'AMEX',
+    'SBM Bank India': 'SBM',
   };
   if (known[bank] case final m?) return m;
   final first = bank.split(' ').first;
@@ -194,16 +208,14 @@ class _BankLogoState extends ConsumerState<BankLogo> {
     final size = widget.size;
     final r = BorderRadius.circular(widget.radius ?? size * .3);
     if (_bytes case final bytes?) {
-      if (bytes.length >= 4 &&
-          bytes[0] == 0x89 &&
-          bytes[1] == 0x50 &&
-          bytes[2] == 0x4e &&
-          bytes[3] == 0x47) {
+      if (isRasterLogo(bytes)) {
         return _tile(
           r,
           Image.memory(
             bytes,
             fit: BoxFit.contain,
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+            gaplessPlayback: true,
             semanticLabel: '${widget.bank} logo',
             errorBuilder: (_, _, _) => _monogram(r),
           ),
@@ -258,4 +270,17 @@ class _BankLogoState extends ConsumerState<BankLogo> {
       ),
     );
   }
+}
+
+/// PNG, JPEG, GIF or WebP bytes, drawn as an image rather than as SVG.
+bool isRasterLogo(List<int> bytes) {
+  bool starts(List<int> magic, [int at = 0]) =>
+      bytes.length >= at + magic.length &&
+      [for (var i = 0; i < magic.length; i++) bytes[at + i] == magic[i]]
+          .every((same) => same);
+  return starts(const [0x89, 0x50, 0x4e, 0x47]) ||
+      starts(const [0xff, 0xd8, 0xff]) ||
+      starts(const [0x47, 0x49, 0x46, 0x38]) ||
+      (starts(const [0x52, 0x49, 0x46, 0x46]) &&
+          starts(const [0x57, 0x45, 0x42, 0x50], 8));
 }

@@ -9,6 +9,7 @@ import 'package:finance_app/domain/term_deposit.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/calendar_date_field.dart';
+import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
 import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
 import 'package:finance_app/ui/screens/goal_detail/goal_detail_screen.dart';
@@ -20,6 +21,13 @@ import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_test/flutter_test.dart';
 
+const fundingBank = LedgerAccount(
+  id: 'hdfc',
+  name: 'Savings',
+  bankDetails: BankDetails(bankName: 'HDFC Bank'),
+  kind: AccountKind.asset,
+  ownerId: 'me',
+);
 const deposit = LedgerAccount(
   id: 'rd',
   name: 'Laptop RD',
@@ -134,6 +142,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
+    app.addAccount(fundingBank);
     const fd = LedgerAccount(
       id: 'funded-fd',
       name: 'Bank FD',
@@ -146,7 +155,7 @@ void main() {
     app.addAccount(
       fd,
       funding: InvestmentFunding(
-        sourceId: 'cash',
+        sourceId: fundingBank.id,
         amountPaise: 250000,
         dueDate: DateTime.now(),
       ),
@@ -184,6 +193,7 @@ void main() {
   test('linking a funded FD does not count an attributed transfer twice', () {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
+    app.addAccount(fundingBank);
     const fd = LedgerAccount(
       id: 'transfer-fd',
       name: 'Bank FD',
@@ -195,7 +205,7 @@ void main() {
     app.addAccount(
       fd,
       funding: InvestmentFunding(
-        sourceId: 'cash',
+        sourceId: fundingBank.id,
         amountPaise: 250000,
         dueDate: DateTime.now(),
         goalId: goal.id,
@@ -255,6 +265,7 @@ void main() {
   test('FD funding is one-time even when a repeat interval is supplied', () {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
+    app.addAccount(fundingBank);
     const fd = LedgerAccount(
       id: 'fd',
       name: 'Fixed deposit',
@@ -266,7 +277,7 @@ void main() {
       app.addAccount(
         fd,
         funding: InvestmentFunding(
-          sourceId: 'cash',
+          sourceId: fundingBank.id,
           amountPaise: 50000,
           dueDate: due,
         ),
@@ -286,6 +297,7 @@ void main() {
   test('FD also normalizes repeating custom schedules tied to its account', () {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
+    app.addAccount(fundingBank);
     app.addAccount(
       const LedgerAccount(
         id: 'fd',
@@ -301,7 +313,7 @@ void main() {
         workspace: 'me',
         type: PlanType.bill,
         title: 'Fund deposit',
-        account: 'cash',
+        account: fundingBank.id,
         destinationAccount: 'fd',
         date: due,
         amount: 50000,
@@ -322,6 +334,7 @@ void main() {
         controller: app,
         child: MaterialApp(theme: buildTheme(), home: child),
       );
+      app.addAccount(fundingBank);
       await tester.pumpWidget(host(const AccountsScreen()));
       Future<void> tap(Finder finder) async {
         await tester.ensureVisible(finder);
@@ -331,6 +344,14 @@ void main() {
 
       await tap(find.text('Add account'));
       await tap(find.byType(AccountTypeField));
+      await tap(find.text('Investment').last);
+      await tap(
+        find.byWidgetPredicate(
+          (w) =>
+              w is SheetSelectField<String> &&
+              w.labelText == 'Investment type',
+        ),
+      );
       await tap(find.text('Recurring deposit (RD)').last);
       await tap(find.byKey(const ValueKey('bank-picker')));
       await tester.enterText(
@@ -389,7 +410,13 @@ void main() {
     await tap(find.byType(AccountTypeField));
     await tap(find.text('Investment').last);
     expect(find.text('Maturity date'), findsNothing);
-    await tap(find.byType(AccountTypeField));
+    await tap(
+      find.byWidgetPredicate(
+        (w) =>
+            w is SheetSelectField<String> &&
+            w.labelText == 'Investment type',
+      ),
+    );
     await tap(find.text('Fixed deposit (FD)').last);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Account name'),
@@ -634,6 +661,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
+    app.addAccount(fundingBank);
     const rd = LedgerAccount(
       id: 'link-rd',
       name: 'Goal RD',
@@ -646,7 +674,7 @@ void main() {
       app.addAccount(
         rd,
         funding: InvestmentFunding(
-          sourceId: 'cash',
+          sourceId: fundingBank.id,
           amountPaise: 20000,
           dueDate: DateTime.now(),
         ),
@@ -693,6 +721,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
+    app.addAccount(fundingBank);
     const rd = LedgerAccount(
       id: 'unused-rd',
       name: 'Unused RD',
@@ -708,7 +737,7 @@ void main() {
     app.addAccount(
       rd,
       funding: InvestmentFunding(
-        sourceId: 'cash',
+        sourceId: fundingBank.id,
         amountPaise: 50000,
         dueDate: due,
         goalId: goal.id,
@@ -759,6 +788,7 @@ void main() {
   test('confirmed RD instalments prevent deletion', () {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
+    app.addAccount(fundingBank);
     const rd = LedgerAccount(
       id: 'paid-rd',
       name: 'Paid RD',
@@ -769,7 +799,7 @@ void main() {
     app.addAccount(
       rd,
       funding: InvestmentFunding(
-        sourceId: 'cash',
+        sourceId: fundingBank.id,
         amountPaise: 50000,
         dueDate: due,
       ),

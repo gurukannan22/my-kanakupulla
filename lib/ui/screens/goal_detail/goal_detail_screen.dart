@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../common/control_animation.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/gold_weight.dart';
@@ -158,7 +161,7 @@ class GoalDetailScreen extends ConsumerWidget {
               }),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                SnappyPageRoute<void>(
                   builder: (_) => AccountDetailScreen(
                     accountId: account.id,
                     workspaceId: workspace,

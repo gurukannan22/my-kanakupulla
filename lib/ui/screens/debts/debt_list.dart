@@ -59,14 +59,14 @@ class _DebtList extends StatelessWidget {
             ? '${d.person.toUpperCase()} OWES ME'
             : 'I OWE ${d.person.toUpperCase()}';
         final statusLabel = switch (d.status) {
-          DebtStatus.active => showBalance ? money(d.remainingPaise) : '₹ ••••',
+          DebtStatus.active => showBalance ? money(d.remainingPaise) : K.masked,
           DebtStatus.repaid => 'Repaid',
           DebtStatus.forgiven => 'Forgiven',
         };
         final displayDate = d.closedDate ?? d.date;
         return KCard(
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
+            SnappyPageRoute<void>(
               builder: (_) => DebtRecordsPage(debtId: d.id),
             ),
           ),
@@ -140,7 +140,7 @@ class _DebtList extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Repaid ${showBalance ? money(d.repaidPaise) : '₹ ••••'} of ${showBalance ? money(d.amountPaise) : '₹ ••••'}',
+                  'Repaid ${showBalance ? money(d.repaidPaise) : K.masked} of ${showBalance ? money(d.amountPaise) : K.masked}',
                   style: K.small,
                 ),
               ],

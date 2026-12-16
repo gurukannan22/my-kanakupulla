@@ -66,7 +66,18 @@ class FormPage extends StatelessWidget {
               ),
             ),
           ),
-          const Divider(),
+        ],
+      ),
+    ),
+    // The save bar lives in the bottom slot so floating snackbars rise above
+    // it instead of covering it; the keyboard inset keeps it reachable.
+    bottomNavigationBar: Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Divider(height: 1),
           SafeArea(
             top: false,
             minimum: const EdgeInsets.fromLTRB(20, 8, 20, 10),

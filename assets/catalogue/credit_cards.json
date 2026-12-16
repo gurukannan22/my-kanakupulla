@@ -1,0 +1,261 @@
+{
+  "checked_on": "2026-12-15",
+  "note": "Card face images from issuer websites and CDNs. Each returned HTTP 200 with an image type on checked_on. Keep in step with supabase/migrations/20261215120000_credit_card_catalogue.sql.",
+  "cards": [
+    {
+      "bank": "American Express",
+      "name": "American Express Platinum Reserve",
+      "artwork": "https://www.americanexpress.com/content/dam/amex/in/benefits/reserve-new-card-art/bold_reserve_in_480x304.gif"
+    },
+    {
+      "bank": "American Express",
+      "name": "American Express Platinum Travel",
+      "artwork": "https://www.americanexpress.com/content/dam/amex/in/benefits/Plat_Travel_New_Card_Art.png"
+    },
+    {
+      "bank": "American Express",
+      "name": "American Express SmartEarn",
+      "artwork": "https://www.americanexpress.com/content/dam/amex/in/homepage_new/cards/smart_earn.png"
+    },
+    {
+      "bank": "Axis Bank",
+      "name": "Magnus Credit Card",
+      "artwork": "https://www.axis.bank.in/images/default-source/magnus/webp/card-front-lg.webp?sfvrsn=a0996d41_1"
+    },
+    {
+      "bank": "Axis Bank",
+      "name": "Neo Credit Card",
+      "artwork": "https://www.axis.bank.in/images/default-source/creditcard/webp/neo.webp?sfvrsn=51d35b85_2"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "Diners Club Black Credit Card",
+      "artwork": "https://s7ap1.scene7.com/is/image/hdfcbankPWS/diners-club-black?fmt=webp-alpha"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "Freedom Credit Card",
+      "artwork": "https://s7ap1.scene7.com/is/image/hdfcbankPWS/freedom-credit-card?fmt=webp-alpha"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "IRCTC HDFC Bank Credit Card",
+      "artwork": "https://s7ap1.scene7.com/is/image/hdfcbankPWS/Card-Facia-IRCTC?fmt=webp-alpha"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "Marriott Bonvoy HDFC Bank Credit Card",
+      "artwork": "https://s7ap1.scene7.com/is/image/hdfcbankPWS/Card-Facia-Marriott-Bonvoy?fmt=webp-alpha"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "Millennia Credit Card",
+      "artwork": "https://www.hdfc.bank.in/content/dam/hdfcbankpws/in/en/personal-banking/calculators/millennia-credit-card-savings-calculator/millennia_Card_Facia.png"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "MoneyBack Credit Card",
+      "artwork": "https://s7ap1.scene7.com/is/image/hdfcbankPWS/moneyback-credit-card?fmt=webp-alpha"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "Regalia Credit Card",
+      "artwork": "https://s7ap1.scene7.com/is/image/hdfcbankPWS/regalia-credit-card?fmt=webp-alpha"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "Regalia Gold Credit Card",
+      "artwork": "https://s7ap1.scene7.com/is/image/hdfcbankPWS/regalia-gold-credit-card?fmt=png-alpha"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "Swiggy HDFC Bank Credit Card",
+      "artwork": "https://s7ap1.scene7.com/is/image/hdfcbankPWS/card-facia-swiggy?fmt=webp-alpha"
+    },
+    {
+      "bank": "HDFC Bank",
+      "name": "Tata Neu Plus HDFC Bank Credit Card",
+      "artwork": "https://s7ap1.scene7.com/is/image/hdfcbankPWS/tata-neu-p?fmt=webp-alpha&cropN=0.302,0,0.396,1&rotate=270"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "Adani One ICICI Bank Signature",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank-revamp/images/cards/adani-one/adani-one-signature-desktop.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "Amazon Pay ICICI Bank Credit Card",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank/india/managed-assets/revamp-page-images/cards/amazon/amazon-card-banner.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "Chennai Super Kings ICICI Bank Credit Card",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank/india/managed-assets/revamp-page-images/credit-card/csk/csk-desktop.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "Emirates Skywards ICICI Bank Emeralde Credit Card",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank/india/managed-assets/revamp-page-images/credit-card/emirates-emeralde.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "Emirates Skywards ICICI Bank Rubyx",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank/india/managed-assets/revamp-page-images/cards/emeralde-rubyx/emirates-rubyx-crad-d.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "Emirates Skywards ICICI Bank Sapphiro",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank/india/managed-assets/revamp-page-images/cards/sapphiro-credit-card/sapphiro-desktop.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "ICICI Bank Coral RuPay Credit Card",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank-revamp/credit-card/pdp/coral.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "ICICI Bank Expressions",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank-revamp/credit-card/desktop/expressions-desk.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "ICICI Bank HPCL Coral",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank-revamp/images/cards/hpcl-coral/coral-desktop.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "ICICI Bank HPCL Super Saver",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank-revamp/credit-card/desktop/hpcl-supersaver.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "ICICI Bank Parakram",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank-revamp/credit-card/desktop/parakram.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "ICICI Bank Parakram Select",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank-revamp/credit-card/desktop/parakram-select.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "ICICI Bank Platinum Chip",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank/india/managed-assets/revamp-page-images/credit-card/platinum-chip/platinum-desktop.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "MakeMyTrip ICICI Bank Platinum",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank/india/managed-assets/revamp-page-images/cards/makemytrip/mmt-platinum-d.webp"
+    },
+    {
+      "bank": "ICICI Bank",
+      "name": "MakeMyTrip ICICI Bank Signature",
+      "artwork": "https://www.icici.bank.in/content/dam/icicibank/india/managed-assets/revamp-page-images/cards/makemytrip/mmt-signature-d.webp"
+    },
+    {
+      "bank": "IDFC FIRST Bank",
+      "name": "First Business",
+      "artwork": "https://www.idfcfirstbank.com/content/dam/idfcfirstbank/images/cc-landing-nobs/BUSINESS-Credit-Card-2X.webp"
+    },
+    {
+      "bank": "IDFC FIRST Bank",
+      "name": "FIRST WOW! Credit Card",
+      "artwork": "https://www.idfcfirstbank.com/content/dam/idfcfirstbank/images/cc-landing-nobs/WOW-2x-credit-card-image-updated.webp"
+    },
+    {
+      "bank": "IDFC FIRST Bank",
+      "name": "IDFC FIRST Mayura",
+      "artwork": "https://www.idfcfirstbank.com/content/dam/idfcfirstbank/images/cc-landing-nobs/MAYURA-2x-credit-card-image-updated.webp"
+    },
+    {
+      "bank": "IDFC FIRST Bank",
+      "name": "IDFC FIRST Millennia",
+      "artwork": "https://www.idfcfirstbank.com/content/dam/idfcfirstbank/images/cc-landing-nobs/MILLENNIA-2x-credit-card-image-updated.webp"
+    },
+    {
+      "bank": "IDFC FIRST Bank",
+      "name": "IDFC FIRST Power Plus",
+      "artwork": "https://www.idfcfirstbank.com/content/dam/idfcfirstbank/images/cc-landing-nobs/POWER-Plus-2x-credit-card-image-updated.webp"
+    },
+    {
+      "bank": "IDFC FIRST Bank",
+      "name": "IDFC FIRST Select",
+      "artwork": "https://www.idfcfirstbank.com/content/dam/idfcfirstbank/images/cc-landing-nobs/SELECT-2x-credit-card-image-updated.webp"
+    },
+    {
+      "bank": "IDFC FIRST Bank",
+      "name": "IDFC FIRST Wealth",
+      "artwork": "https://www.idfcfirstbank.com/content/dam/idfcfirstbank/images/cc-landing-nobs/WEALTH-2x-credit-card-image-updated.webp"
+    },
+    {
+      "bank": "Kotak Mahindra Bank",
+      "name": "Kotak Air",
+      "artwork": "https://www.kotak.bank.in/content/dam/Kotak/herosliderbanner/kotak-air-credit-card-new-d.jpg.transform/transformer-width-380-height-107/image.jpg"
+    },
+    {
+      "bank": "Kotak Mahindra Bank",
+      "name": "Kotak Air+ Prime",
+      "artwork": "https://www.kotak.bank.in/content/dam/Kotak/herosliderbanner/kotak-air-plus-prime-credit-card-d.jpg.transform/transformer-width-380-height-107/image.jpg"
+    },
+    {
+      "bank": "Kotak Mahindra Bank",
+      "name": "Kotak Cashback+ Prime",
+      "artwork": "https://www.kotak.bank.in/content/dam/Kotak/herosliderbanner/kotak-cashback-plus-prime-credit-card-d.jpg.transform/transformer-width-380-height-107/image.jpg"
+    },
+    {
+      "bank": "Kotak Mahindra Bank",
+      "name": "Kotak Privy League Signature",
+      "artwork": "https://www.kotak.bank.in/content/dam/Kotak/Product-Card-Images-Mobile/privy-league-signature-credit-card.jpg"
+    },
+    {
+      "bank": "Kotak Mahindra Bank",
+      "name": "Kotak Royale Signature",
+      "artwork": "https://www.kotak.bank.in/content/dam/Kotak/Product-Card-Images-Mobile/royale-signature-credit-card.jpg"
+    },
+    {
+      "bank": "Kotak Mahindra Bank",
+      "name": "Kotak White Reserve",
+      "artwork": "https://www.kotak.bank.in/content/dam/Kotak/herosliderbanner/White-Reserve-Card_360x216.jpg"
+    },
+    {
+      "bank": "Kotak Mahindra Bank",
+      "name": "PVR Gold",
+      "artwork": "https://www.kotak.bank.in/content/dam/Kotak/herosliderbanner/pvr-gold-cc-h.jpg"
+    },
+    {
+      "bank": "Kotak Mahindra Bank",
+      "name": "PVR Platinum",
+      "artwork": "https://www.kotak.bank.in/content/dam/Kotak/Product-Card-Images-Mobile/pvr-platinum-product-mobile.jpg"
+    },
+    {
+      "bank": "Standard Chartered",
+      "name": "Standard Chartered Digismart",
+      "artwork": "https://www.sc.com/content/dam/sc/in/credit-cards/digismart-credit-card-tile.jpg"
+    },
+    {
+      "bank": "Standard Chartered",
+      "name": "Standard Chartered Rewards",
+      "artwork": "https://www.sc.com/content/dam/sc/in/credit-cards/in-rewards-card-pintile.jpg"
+    },
+    {
+      "bank": "Standard Chartered",
+      "name": "Standard Chartered Super Value Titanium",
+      "artwork": "https://www.sc.com/content/dam/sc/in/credit-cards/my-svt-pintile.jpg"
+    },
+    {
+      "bank": "Standard Chartered",
+      "name": "Standard Chartered Ultimate",
+      "artwork": "https://www.sc.com/content/dam/sc/in/credit-cards/Ultimate-card-Banner-400-x-400-v1.jpg"
+    },
+    {
+      "bank": "State Bank of India",
+      "name": "SimplySAVE SBI Card",
+      "artwork": "https://www.sbicard.com/static-resources/img/card/card-face-assets/for-website/front/vertical/simply-save-card-face-min.png"
+    },
+    {
+      "bank": "State Bank of India",
+      "name": "Tata Neu Infinity SBI Card",
+      "artwork": "https://www.sbicard.com/static-resources/img/card/card-face-assets/for-website/front/vertical/tata-neu-infinity-card-face-min.png"
+    }
+  ]
+}

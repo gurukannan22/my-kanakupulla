@@ -1,10 +1,12 @@
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/bank_details.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/menu_row.dart';
+import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
 import 'package:finance_app/ui/screens/planner/plan_hub.dart';
 import 'package:finance_app/ui/screens/planner/planner_screen.dart';
@@ -24,6 +26,70 @@ const advance = LedgerAccount(
 void main() {
   setUp(() => kUseGoogleFonts = false);
 
+  test('payment sources exclude self and restrict deposit funding to the issuing bank', () {
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    const card = LedgerAccount(
+      id: 'visa',
+      name: 'Visa',
+      ownerId: 'me',
+      kind: AccountKind.liability,
+      icon: 'card',
+    );
+    const bank = LedgerAccount(
+      id: 'bank',
+      name: 'Savings',
+      ownerId: 'me',
+      kind: AccountKind.asset,
+      bankDetails: BankDetails(bankName: 'HDFC Bank'),
+    );
+    const other = LedgerAccount(
+      id: 'other',
+      name: 'Other Bank',
+      ownerId: 'me',
+      kind: AccountKind.asset,
+    );
+    const rd = LedgerAccount(
+      id: 'rd',
+      name: 'My RD',
+      ownerId: 'me',
+      kind: AccountKind.asset,
+      icon: 'rd',
+      bankDetails: BankDetails(bankName: 'HDFC Bank'),
+    );
+    for (final account in [card, bank, other, rd, advance]) {
+      app.addAccount(account);
+    }
+    PlannerItem plan(String from, LedgerAccount to, PaymentPreset preset) =>
+        PlannerItem(
+          id: 'p-${to.id}',
+          workspace: 'me',
+          type: PlanType.bill,
+          title: 'Test payment',
+          amount: 10000,
+          date: jan31,
+          account: from,
+          destinationAccount: to.id,
+          payment: PlannedPayment(preset: preset),
+        );
+    for (final from in [card.id, 'cash', other.id, rd.id]) {
+      expect(
+        () => app.saveItem(plan(from, rd, PaymentPreset.rd)),
+        throwsStateError,
+      );
+    }
+    expect(
+      () => app.saveItem(plan(bank.id, bank, PaymentPreset.custom)),
+      throwsStateError,
+    );
+    expect(app.items, isEmpty);
+    app.saveItem(plan(bank.id, rd, PaymentPreset.rd));
+    expect(app.recordPlan(app.items.single), isTrue);
+    app.saveItem(plan(card.id, advance, PaymentPreset.jewellery));
+    expect(app.recordPlan(app.items.last), isTrue);
+    expect(accountBalance(card, app.transactions), -10000);
+    expect(accountBalance(advance, app.transactions), 10000);
+  });
   test(
     '28-day recurrences and finite schedules survive backup and restore',
     () {
@@ -204,6 +270,77 @@ void main() {
     expect(book.items.single.payment.paymentsLeft, 2);
   });
 
+  testWidgets(
+    'transfer pickers exclude the opposite selection and offer credit cards',
+    (tester) async {
+      final book = decodeBook(null, 'Fixture');
+      addTearDown(book.dispose);
+      for (final a in [
+        const LedgerAccount(
+          id: 'bank',
+          name: 'Savings',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+        ),
+        const LedgerAccount(
+          id: 'visa',
+          name: 'Visa',
+          kind: AccountKind.liability,
+          icon: 'card',
+          ownerId: 'me',
+        ),
+      ]) {
+        book.addAccount(a);
+      }
+      final existing = PlannerItem(
+        id: 'transfer',
+        workspace: 'me',
+        type: PlanType.bill,
+        title: 'Transfer',
+        amount: 10000,
+        date: jan31,
+        account: 'cash',
+        destinationAccount: 'bank',
+      );
+      book.saveItem(existing);
+      await tester.pumpWidget(
+        BookScope(
+          controller: book,
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: PlanEditor(PlanType.bill, existing: existing),
+          ),
+        ),
+      );
+      SheetSelectField<String> picker(String label) =>
+          tester.widget<SheetSelectField<String>>(
+            find.byWidgetPredicate(
+              (w) => w is SheetSelectField<String> && w.labelText == label,
+            ),
+          );
+      expect(
+        picker('From account').options.map((e) => e.value),
+        unorderedEquals(['cash', 'visa']),
+      );
+      expect(
+        picker('To account').options.map((e) => e.value),
+        isNot(contains('cash')),
+      );
+      picker('From account').onChanged!('visa');
+      await tester.pumpAndSettle();
+      expect(
+        picker('To account').options.map((e) => e.value),
+        isNot(contains('visa')),
+      );
+      final save = find.widgetWithText(FilledButton, 'Save');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(book.items.single.account, 'visa');
+      expect(book.items.single.destinationAccount, 'bank');
+    },
+  );
+
   testWidgets('saving a long payment form reveals the missing name', (
     tester,
   ) async {
@@ -241,7 +378,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byType(DropdownButtonFormField<PaymentPreset>));
+    await tester.tap(find.byType(SheetSelectField<PaymentPreset>));
     await tester.pumpAndSettle();
     final jewellery = find.text('Offline Gold Plan').last;
     await tester.ensureVisible(jewellery);
@@ -254,6 +391,25 @@ void main() {
     expect(find.text('Add offline gold plan'), findsOneWidget);
     expect(find.byType(AccountTypeField), findsNothing);
     expect(find.text('Schedule investment payments'), findsNothing);
+    await tester.tap(find.byTooltip('Browse jewellers'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search jewellers or schemes'),
+      'gold tree',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GRT Jewellers'));
+    await tester.pumpAndSettle();
+    final scheme = find.widgetWithText(
+      SheetSelectField<String>,
+      'Scheme',
+    );
+    await tester.ensureVisible(scheme);
+    await tester.tap(scheme);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gold Tree').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Plan type'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Jeweller name'),
       'Local jeweller',
@@ -273,9 +429,10 @@ void main() {
     expect(account.visibility, Visibility.private);
     final details = book.offlineGoldPlanDetails(account)!;
     expect(details.jeweller, 'Local jeweller');
+    expect(details.scheme, isEmpty);
     expect(details.reference, 'GOLD-010');
     final destination = find.widgetWithText(
-      DropdownButtonFormField<String>,
+      SheetSelectField<String>,
       'Offline Gold Plan',
     );
     await tester.ensureVisible(destination);
@@ -305,14 +462,11 @@ void main() {
     final vertical = find.byWidgetPredicate(
       (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
     );
-    await tester.tap(find.byType(DropdownButtonFormField<PaymentPreset>));
+    await tester.tap(find.byType(SheetSelectField<PaymentPreset>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mobile recharge').last);
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Amount'),
-      '299',
-    );
+    await tester.enterText(find.widgetWithText(TextFormField, 'Amount'), '299');
     final repeat = find.byKey(const ValueKey('bill-interval'));
     await tester.scrollUntilVisible(repeat, 160, scrollable: vertical.first);
     await tester.tap(repeat);
@@ -396,10 +550,7 @@ void main() {
       expect(find.text('Known and estimated amounts'), findsOneWidget);
       expect(find.text('2 upcoming'), findsOneWidget);
       expect(find.text('₹1,500'), findsOneWidget);
-      expect(
-        find.text('1 payment to confirm the amount for'),
-        findsOneWidget,
-      );
+      expect(find.text('1 payment to confirm the amount for'), findsOneWidget);
       expect(find.text('UPCOMING'), findsOneWidget);
       expect(find.text('COMPLETED'), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
@@ -416,9 +567,7 @@ void main() {
     },
   );
 
-  testWidgets('PlanHub rows use distinct category icon colors', (
-    tester,
-  ) async {
+  testWidgets('PlanHub rows use distinct category icon colors', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildTheme(Brightness.light),

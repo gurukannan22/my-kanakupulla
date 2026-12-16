@@ -15,12 +15,22 @@ import 'record_presentation.dart';
 /// labels on the left; the signed amount and the balance after it on the
 /// right, sharing one right edge.
 class TxRow extends ConsumerWidget {
-  const TxRow(this.t, {super.key, this.showDivider = true, this.balanceAfter});
+  const TxRow(
+    this.t, {
+    super.key,
+    this.showDivider = true,
+    this.balanceAfter,
+    this.balanceLabel = 'Bal',
+  });
   final LedgerTransaction t;
   final bool showDivider;
 
-  /// Total of all accounts after this record, when the list knows it.
+  /// Balance after this record: the filtered account's, or every bank
+  /// account's together on the unfiltered list.
   final int? balanceAfter;
+
+  /// Prefix for [balanceAfter], such as 'Bal' or 'Bank bal'.
+  final String balanceLabel;
 
   static const _figures = [FontFeature.tabularFigures()];
 
@@ -59,7 +69,7 @@ class TxRow extends ConsumerWidget {
           : CrossAxisAlignment.end,
       children: [
         MoneyLabel(
-          app.showBalance ? signedAmount(t) : '₹ ••••',
+          app.showBalance ? signedAmount(t) : K.masked,
           style: K.bodyStrong.copyWith(
             fontSize: 16,
             color: app.showBalance ? recordAmountColor(t) : K.muted,
@@ -69,7 +79,7 @@ class TxRow extends ConsumerWidget {
         if (after != null && app.showBalance) ...[
           const SizedBox(height: 2),
           Text(
-            money(after, showPaise: true),
+            '$balanceLabel ${money(after, showPaise: true)}',
             style: secondary.copyWith(fontFeatures: _figures),
           ),
         ],
@@ -80,107 +90,109 @@ class TxRow extends ConsumerWidget {
       child: InkWell(
         onTap: () => showTransactionDetails(context, t),
         child: Container(
-        constraints: const BoxConstraints(minHeight: 72),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        decoration: BoxDecoration(
-          border: showDivider
-              ? Border(bottom: BorderSide(color: K.divider))
-              : null,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 40,
-              height: 40,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: tone.bg,
-                    child: Icon(icon, color: tone.fg, size: 20),
-                  ),
-                  if (t.status == RecordStatus.verified || review)
-                    Positioned(
-                      right: -2,
-                      bottom: -2,
-                      child: Tooltip(
-                        message: review ? 'Needs review' : 'Confirmed',
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: review ? K.badgeAmber.fg : K.positive,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: K.surface, width: 2),
-                          ),
-                          padding: const EdgeInsets.all(1),
-                          child: Icon(
-                            review ? Icons.priority_high_rounded : Icons.check,
-                            size: 10,
-                            color: K.surface,
+          constraints: const BoxConstraints(minHeight: 72),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: BoxDecoration(
+            border: showDivider
+                ? Border(bottom: BorderSide(color: K.divider))
+                : null,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: tone.bg,
+                      child: Icon(icon, color: tone.fg, size: 20),
+                    ),
+                    if (t.status == RecordStatus.verified || review)
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Tooltip(
+                          message: review ? 'Needs review' : 'Confirmed',
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: review ? K.badgeAmber.fg : K.positive,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: K.surface, width: 2),
+                            ),
+                            padding: const EdgeInsets.all(1),
+                            child: Icon(
+                              review
+                                  ? Icons.priority_high_rounded
+                                  : Icons.check,
+                              size: 10,
+                              color: K.surface,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    heading,
-                    style: K.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  AccountCaption(
-                    accounts: accountsOnRecord(accounts.values, t),
-                    caption: Text(
-                      route.isEmpty ? date : '$route · $date',
-                      style: secondary,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (showNote) ...[
-                    const SizedBox(height: 2),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      '"$note"',
-                      style: secondary.copyWith(fontStyle: FontStyle.italic),
+                      heading,
+                      style: K.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  ],
-                  if (shared || t.labels.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (shared) const RecordLabelChip('Shared'),
-                        for (final label in t.labels) RecordLabelChip(label),
-                      ],
+                    const SizedBox(height: 2),
+                    AccountCaption(
+                      accounts: accountsOnRecord(accounts.values, t),
+                      caption: Text(
+                        route.isEmpty ? date : '$route · $date',
+                        style: secondary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
+                    if (showNote) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '"$note"',
+                        style: secondary.copyWith(fontStyle: FontStyle.italic),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                    if (shared || t.labels.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (shared) const RecordLabelChip('Shared'),
+                          for (final label in t.labels) RecordLabelChip(label),
+                        ],
+                      ),
+                    ],
+                    if (stack) ...[const SizedBox(height: 6), right],
                   ],
-                  if (stack) ...[const SizedBox(height: 6), right],
-                ],
+                ),
               ),
-            ),
-            if (!stack) ...[
-              const SizedBox(width: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: right,
-              ),
+              if (!stack) ...[
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: right,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ),
     );
   }
 }
