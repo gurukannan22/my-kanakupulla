@@ -51,6 +51,16 @@ class AddAccountScreen extends ConsumerStatefulWidget {
 }
 
 class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
+  bool _hasEdits = false;
+  void _edit(VoidCallback change) => setState(() {
+    _hasEdits = true;
+    change();
+  });
+
+  void _markEdited() {
+    if (!_hasEdits) _edit(() {});
+  }
+
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _balance = TextEditingController();
@@ -119,7 +129,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       bank: _card.providerBank,
     );
     if (card == null || !mounted) return;
-    setState(() {
+    _edit(() {
       _name.text = card.name;
       _card.applyCatalogueCard(card);
     });
@@ -213,6 +223,8 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
     final together = app.linked && (_together ?? app.together);
     return FormPage(
       formKey: _form,
+      hasEdits: _hasEdits,
+      onChanged: _markEdited,
       eyebrow: 'New account',
       title: _fromOfflinePlan ? 'Add offline gold plan' : 'Add an account.',
       subtitle: _fromOfflinePlan
@@ -225,7 +237,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
           AccountTypeField(
             value: _type,
             personal: !together,
-            onChanged: (type) => setState(() {
+            onChanged: (type) => _edit(() {
               final wasRecurring = _depositType == TermDepositType.recurring;
               if ((type == 'loan') != (_type == 'loan')) {
                 _bank.accountType = null;
@@ -244,7 +256,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
           GoldTypeField(
             type: _goldType,
             personal: !together,
-            onChanged: (type) => setState(() => _goldType = type),
+            onChanged: (type) => _edit(() => _goldType = type),
           ),
           const SizedBox(height: 14),
         ],
@@ -262,7 +274,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
             draft: _bank,
             bankOnly: true,
             product: GoldInvestmentType.digital.icon,
-            onChanged: () => setState(() {}),
+            onChanged: () => _edit(() {}),
           ),
           const SizedBox(height: 14),
         ],
@@ -271,18 +283,18 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
             draft: _bank,
             bankOnly: true,
             product: _depositType!.icon,
-            onChanged: () => setState(() {}),
+            onChanged: () => _edit(() {}),
           ),
           const SizedBox(height: 14),
         ],
         if (_type == 'loan') ...[
-          LoanFields(draft: _bank, onChanged: () => setState(() {})),
+          LoanFields(draft: _bank, onChanged: () => _edit(() {})),
           const SizedBox(height: 14),
         ],
         if (_offlinePlan) ...[
           OfflineGoldPlanFields(
             details: _goldDetails,
-            onChanged: (details) => setState(() => _goldDetails = details),
+            onChanged: (details) => _edit(() => _goldDetails = details),
           ),
           const SizedBox(height: 14),
         ],
@@ -312,7 +324,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
                   final before = _card.coBrand;
                   _card.maybeInferCoBrand(value);
                   if (_card.coBrand != before || matchedCard != null) {
-                    setState(() {});
+                    _edit(() {});
                   } else if (catalogue.match(
                         name: value,
                         bank: _card.providerBank,
@@ -320,7 +332,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
                         catalogueCard: _card.catalogueCard,
                       ) !=
                       null) {
-                    setState(() {});
+                    _edit(() {});
                   }
                 }
               : null,
@@ -350,13 +362,14 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
           DepositFields(
             maturity: _maturity,
             annualRate: _annualRate,
-            onMaturity: (date) => setState(() => _maturity = date),
+            onMaturity: (date) => _edit(() => _maturity = date),
             onAnnualRate: (rate) => _annualRate = rate,
           ),
         ],
         if (_canSchedule(together)) ...[
           const SizedBox(height: 16),
           InvestmentFundingFields(
+            onToggle: _markEdited,
             draft: _funding,
             sources: app
                 .investmentFundingSources(
@@ -372,13 +385,13 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
         ],
         if (_type == 'card') ...[
           const SizedBox(height: 18),
-          CardFields(draft: _card, onChanged: () => setState(() {})),
+          CardFields(draft: _card, onChanged: () => _edit(() {})),
         ],
         if (_type == 'bank') ...[
           const SizedBox(height: 22),
           BankFields(
             draft: _bank,
-            onChanged: () => setState(() {}),
+            onChanged: () => _edit(() {}),
             onBankPicked: (bank) {
               final current = _name.text.trim();
               if (current.isEmpty || current == _autoName) {
@@ -391,7 +404,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
         if (app.linked && !_fromOfflinePlan)
           SpacePicker(
             together: _together ?? app.together,
-            onChanged: (v) => setState(() {
+            onChanged: (v) => _edit(() {
               _together = v;
               if (v && _offlinePlan) _goldType = null;
               if (v && _depositType != null) {

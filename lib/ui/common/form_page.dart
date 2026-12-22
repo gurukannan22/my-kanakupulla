@@ -25,11 +25,37 @@ class FormPage extends StatelessWidget {
     required this.saveLabel,
     required this.onSave,
     required this.children,
+    this.hasEdits = false,
+    this.onChanged,
   });
   final GlobalKey<FormState> formKey;
   final String title, saveLabel;
   final String? eyebrow, subtitle;
   final VoidCallback onSave;
+  final bool hasEdits;
+  final VoidCallback? onChanged;
+
+  Future<void> _confirmDiscard(BuildContext context) async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Discard changes?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Discard changes'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && context.mounted) Navigator.pop(context);
+  }
+
   final List<Widget> children;
 
   @override
@@ -40,11 +66,17 @@ class FormPage extends StatelessWidget {
       leading: IconButton(
         tooltip: 'Close',
         icon: const Icon(Icons.close_rounded),
-        onPressed: () => Navigator.pop(context),
+        onPressed: () =>
+            hasEdits ? _confirmDiscard(context) : Navigator.pop(context),
       ),
     ),
     body: Form(
       key: formKey,
+      canPop: !hasEdits,
+      onChanged: onChanged,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && hasEdits) _confirmDiscard(context);
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

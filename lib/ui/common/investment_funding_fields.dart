@@ -51,12 +51,14 @@ class InvestmentFundingFields extends StatefulWidget {
     required this.once,
     this.ends,
     this.recurringDeposit = false,
+    this.onToggle,
   });
 
   final InvestmentFundingDraft draft;
   final List<LedgerAccount> sources;
   final List<Goal> goals;
   final bool once, recurringDeposit;
+  final VoidCallback? onToggle;
   final DateTime? ends;
 
   @override
@@ -87,7 +89,10 @@ class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
           value: draft.enabled && widget.sources.isNotEmpty,
           onChanged: widget.sources.isEmpty
               ? null
-              : (enabled) => setState(() => draft.enabled = enabled),
+              : (enabled) {
+                  setState(() => draft.enabled = enabled);
+                  widget.onToggle?.call();
+                },
         ),
         if (draft.enabled && widget.sources.isNotEmpty) ...[
           SheetSelectField<String>(
