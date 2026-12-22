@@ -414,7 +414,7 @@ void main() {
       await _tapVisible(tester, find.text('Cancel'));
     });
 
-    testWidgets('$name category dialog closes without errors', (tester) async {
+    testWidgets('$name category sheet closes without errors', (tester) async {
       await _mount(
         tester,
         const _Launcher('Add record', showAddSheet),
@@ -430,7 +430,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, 'Groceries');
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Done'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('GROCERIES'), findsOneWidget);

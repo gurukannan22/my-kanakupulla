@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart' show ForeignAmount, parseRupees;
+import '../../common/category_picker.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/app_services.dart';
@@ -374,11 +375,6 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         ? app.lentDebtCandidatesForTransaction(t)
         : const [];
 
-    final used = {
-      for (final r in app.transactions)
-        if (r.kind == _kind && r.category.trim().isNotEmpty) r.category.trim(),
-    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-
     final refundable =
         !widget.copy &&
         (t.workspaceId == 'me' || app.linked) &&
@@ -606,7 +602,8 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                                 category.text = 'Repayment';
                               } else if (next == TransactionKind.income &&
                                   (category.text.trim() == 'Repayment' ||
-                                      category.text.trim() == 'Debt repayment')) {
+                                      category.text.trim() ==
+                                          'Debt repayment')) {
                                 category.text = 'Income';
                               }
                             })
@@ -625,22 +622,12 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                               : _kind == TransactionKind.income
                               ? 'Income'
                               : 'Other',
-                          suffixIcon: used.isEmpty
-                              ? null
-                              : PopupMenuButton<String>(
-                                  tooltip: 'Choose category',
-                                  icon: Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    color: K.muted,
-                                  ),
-                                  color: K.surface,
-                                  onSelected: (v) =>
-                                      setState(() => category.text = v),
-                                  itemBuilder: (_) => [
-                                    for (final c in used)
-                                      PopupMenuItem(value: c, child: Text(c)),
-                                  ],
-                                ),
+                          suffixIcon: CategoryPickButton(
+                            controller: category,
+                            kind: _kind,
+                            history: app.transactions,
+                            onPicked: () => setState(() {}),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),

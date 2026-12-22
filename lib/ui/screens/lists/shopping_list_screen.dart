@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/lists.dart';
 import '../../../domain/money.dart';
+import '../../common/category_picker.dart';
 import '../../common/account_identity.dart';
 import '../../common/amount_field.dart';
 import '../../common/book_scope.dart';
@@ -844,17 +845,9 @@ class _SaveExpenseSheet extends StatefulWidget {
 }
 
 class _SaveExpenseSheetState extends State<_SaveExpenseSheet> {
-  static const _categories = [
-    'Groceries',
-    'Home',
-    'Dining out',
-    'Health',
-    'Other',
-  ];
-
   var _splitMode = false;
   var _date = DateTime.now();
-  var _category = _categories.first;
+  var _category = 'Groceries';
   late String _firstAccountId;
   late String _secondAccountId;
   late final TextEditingController _totalController;
@@ -1011,16 +1004,10 @@ class _SaveExpenseSheetState extends State<_SaveExpenseSheet> {
                   ),
                 ],
                 const SizedBox(height: K.s3),
-                SheetSelectField<String>(
+                CategoryField(
                   value: _category,
-                  labelText: 'Category',
-                  options: [
-                    for (final c in _categories)
-                      SheetSelectOption(value: c, label: c),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _category = v);
-                  },
+                  history: widget.app.transactions,
+                  onChanged: (v) => setState(() => _category = v),
                 ),
                 const SizedBox(height: K.s3),
                 CalendarDateField(

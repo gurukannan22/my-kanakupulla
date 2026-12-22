@@ -11,6 +11,7 @@ import '../../../domain/money.dart' show parseRupees;
 import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
 import '../../../domain/term_deposit.dart';
+import '../../common/category_picker.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/calendar_date_field.dart';
@@ -677,6 +678,14 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                       : type == PlanType.receipt
                       ? 'Review receipt text'
                       : 'Notes',
+                  suffixIcon: type == PlanType.rule || (payment && !transfer)
+                      ? CategoryPickButton(
+                          controller: note,
+                          history: ref
+                              .read(bookControllerProvider)
+                              .transactions,
+                        )
+                      : null,
                 ),
                 validator: (v) =>
                     type == PlanType.rule && (v ?? '').trim().isEmpty

@@ -92,7 +92,7 @@ void main() {
       await _tap(tester, find.text('Expense'));
       await _tap(tester, find.text('Other'));
       await tester.enterText(find.byType(TextField).last, 'Dining out');
-      await tester.tap(find.text('Done'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, 'Lunch');

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/budget.dart';
 import '../../../domain/money.dart' show parseRupees;
+import '../../common/category_picker.dart';
 import '../../common/book_scope.dart';
 import '../../common/form_page.dart';
 import '../../theme.dart';
@@ -142,10 +143,14 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
             const SizedBox(height: 14),
             TextFormField(
               controller: category,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Category',
                 helperText: 'Leave blank to include all expenses.',
                 helperMaxLines: 3,
+                suffixIcon: CategoryPickButton(
+                  controller: category,
+                  history: ref.read(bookControllerProvider).transactions,
+                ),
               ),
             ),
             const SizedBox(height: 24),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/account_credit.dart';
 import '../../../domain/ledger.dart';
+import '../../common/category_picker.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
@@ -945,46 +946,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   Future<void> _categorize(List<LedgerTransaction> records) async {
     final app = ref.read(bookControllerProvider);
-    var category = '';
-    String? categoryError;
-    final v = await showDialog<String>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, setDialog) => AlertDialog(
-          title: const Text('Assign category'),
-          scrollable: true,
-          content: TextField(
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: 'Category',
-              errorText: categoryError,
-            ),
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: (s) {
-              category = s.trim();
-              if (categoryError != null) {
-                setDialog(() => categoryError = null);
-              }
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (category.isEmpty) {
-                  setDialog(() => categoryError = 'Enter a category');
-                  return;
-                }
-                Navigator.pop(c, category);
-              },
-              child: const Text('Apply'),
-            ),
-          ],
-        ),
-      ),
+    final kinds = {for (final t in records) t.kind};
+    final v = await pickCategory(
+      context,
+      kind: kinds.length == 1 ? kinds.first : TransactionKind.expense,
+      history: app.transactions,
     );
     if (v == null || !mounted) return;
     for (final t in records) {

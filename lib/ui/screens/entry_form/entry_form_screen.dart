@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
+import '../../../domain/categories.dart';
 import '../../../domain/amount_calculator.dart';
 import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
@@ -14,6 +15,7 @@ import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
+import '../../common/category_picker.dart';
 import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
 import '../../common/eyebrow.dart';
@@ -25,8 +27,6 @@ import '../../common/sheet_select_field.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
 import 'transaction_template_picker.dart';
-
-part 'category_dialog.dart';
 
 enum EntryKind { expense, income, transfer, repayment, shared }
 
@@ -90,6 +90,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   String? _from;
   String? _to;
   String _category = '';
+  bool _categoryChosen = false;
   DateTime _date = DateTime.now();
   CaptureDraft? _capture;
   bool _always = false;
@@ -134,6 +135,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _calculator.setAmount(draft.amountPaise);
     _date = draft.date;
     _category = draft.category;
+    _categoryChosen = draft.category.trim().isNotEmpty;
     _from = draft.accountId;
     _to = draft.toAccountId;
     _always = draft.always;
@@ -163,6 +165,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _entry = _entry == EntryKind.shared ? EntryKind.shared : EntryKind.expense;
     _title.text = template.title;
     _category = template.note;
+    _categoryChosen = template.note.trim().isNotEmpty;
     _from = template.account.isEmpty ? null : template.account;
     _foreignAmount = null;
     _calculator.setAmount(template.amount);
@@ -227,6 +230,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     setState(() {
       _entry = next;
       _category = '';
+      _categoryChosen = false;
       _foreignAmount = null;
       if (kind != TransactionKind.repayment) _repaymentTarget = null;
     });
@@ -409,17 +413,40 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   }
 
   Future<void> _chooseCategory(AppController app) async {
-    final used = <String>{
-      for (final t in app.transactions)
-        if (t.kind == _transactionKind && t.category.trim().isNotEmpty)
-          t.category.trim(),
-    }.take(12).toList();
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (context) => _CategoryDialog(initial: _category, used: used),
+    final picked = await pickCategory(
+      context,
+      kind: _transactionKind,
+      history: app.transactions,
+      selected: _category,
+      suggested: categoryForTitle(
+        _title.text,
+        _transactionKind,
+        app.transactions,
+      ),
     );
-    if (picked != null && mounted) setState(() => _category = picked.trim());
+    if (picked != null && mounted) {
+      setState(() {
+        _category = picked.trim();
+        _categoryChosen = true;
+      });
+    }
   }
+
+  /// Fills the category from the note until the owner picks one.
+  void _suggestCategory() => setState(() {
+    if (_categoryChosen ||
+        _transactionKind == TransactionKind.transfer ||
+        _transactionKind == TransactionKind.repayment) {
+      return;
+    }
+    _category =
+        categoryForTitle(
+          _title.text,
+          _transactionKind,
+          ref.read(bookControllerProvider).transactions,
+        ) ??
+        '';
+  });
 
   Future<void> _addLabel(AppController app) async {
     final suggestions = <String>{
@@ -1291,7 +1318,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                   TransactionKindStrip(
                     selected: kind,
                     allowTransfer: !app.together,
-                    allowRepayment: !app.together || kind == TransactionKind.repayment,
+                    allowRepayment:
+                        !app.together || kind == TransactionKind.repayment,
                     onChanged: _switchKind,
                   ),
                   const SizedBox(height: 14),
@@ -1299,7 +1327,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                 if (kind == TransactionKind.repayment &&
                     repaymentTargets.length > 1) ...[
                   SheetSelectField<String>(
-                    value: repaymentTargets.any((o) => o.value == _repaymentTarget)
+                    value:
+                        repaymentTargets.any((o) => o.value == _repaymentTarget)
                         ? _repaymentTarget
                         : '',
                     labelText: 'Link to debt or split (optional)',
@@ -1455,7 +1484,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                           ChoiceChip(
                             label: Text(c),
                             selected: _category.trim() == c,
-                            onSelected: (_) => setState(() => _category = c),
+                            onSelected: (_) => setState(() {
+                              _category = c;
+                              _categoryChosen = true;
+                            }),
                           ),
                       ],
                     ),
@@ -1481,6 +1513,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
               children: [
                 TextField(
                   controller: _title,
+                  onChanged: (_) => _suggestCategory(),
                   textCapitalization: TextCapitalization.sentences,
                   decoration: InputDecoration(
                     labelText: 'Note',
@@ -1494,12 +1527,12 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                                 ref.read(deviceServicesProvider),
                               );
                               if (picked != null && mounted) {
-                                setState(() => _title.text = picked);
+                                _title.text = picked;
+                                _suggestCategory();
                               }
                             },
                           ),
                   ),
-                  onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 14),
                 TransactionLabelsField(

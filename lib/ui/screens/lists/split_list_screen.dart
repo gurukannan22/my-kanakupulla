@@ -8,6 +8,7 @@ import '../../../domain/list_pdf_model.dart';
 import '../../../domain/list_split_engine.dart';
 import '../../../domain/lists.dart';
 import '../../../domain/money.dart';
+import '../../common/category_picker.dart';
 import '../../common/account_identity.dart';
 import '../../common/amount_field.dart';
 import '../../common/app_services.dart';
@@ -1218,17 +1219,6 @@ class _SplitItemDraft {
 }
 
 class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
-  static const _categories = [
-    'Dining out',
-    'Groceries',
-    'Travel',
-    'Stay',
-    'Utilities',
-    'Home',
-    'Health',
-    'Other',
-  ];
-
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _title;
   late final TextEditingController _inrAmount;
@@ -1262,7 +1252,7 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
     _linkedTransactionId = e?.linkedTransactionId;
     _currency = e?.currencyCode ?? widget.list.currency;
     _payerMemberId = e?.payerMemberId ?? me?.id ?? '';
-    _category = e?.category ?? _categories.first;
+    _category = e?.category ?? 'Dining out';
     _date = e?.date ?? DateTime.now();
     _splitMode = e?.splitMode ?? SplitMode.equal;
 
@@ -1412,9 +1402,7 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
       _currency = 'INR';
       _title.text = picked.title;
       _date = picked.date;
-      _category = _categories.contains(picked.category)
-          ? picked.category
-          : 'Other';
+      _category = picked.category;
       _inrAmount.text = _paiseToEditable(picked.amountPaise);
       if (me != null) _payerMemberId = me.id;
       final active = allMembers
@@ -1692,18 +1680,10 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
                 Row(
                   children: [
                     Expanded(
-                      child: SheetSelectField<String>(
-                        value: _categories.contains(_category)
-                            ? _category
-                            : 'Other',
-                        labelText: 'Category',
-                        options: [
-                          for (final c in _categories)
-                            SheetSelectOption(value: c, label: c),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _category = v);
-                        },
+                      child: CategoryField(
+                        value: _category,
+                        history: widget.app.transactions,
+                        onChanged: (v) => setState(() => _category = v),
                       ),
                     ),
                     const SizedBox(width: K.s3),
