@@ -60,6 +60,16 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
   bool? _together;
   late bool _gold = widget.existing?.isGold ?? false;
 
+  final _amountDrafts = <bool, (String, String)>{};
+
+  void _switchUnits(bool gold) {
+    _amountDrafts[_gold] = (_target.text, _saved.text);
+    _gold = gold;
+    final (target, saved) = _amountDrafts[gold] ?? ('', '');
+    _target.text = target;
+    _saved.text = saved;
+  }
+
   String? _initialTarget() {
     final goal = widget.existing;
     if (goal == null) return null;
@@ -167,11 +177,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Track gold in grams'),
             value: _gold,
-            onChanged: (gold) => _edit(() {
-              _gold = gold;
-              _target.clear();
-              _saved.clear();
-            }),
+            onChanged: (gold) => _edit(() => _switchUnits(gold)),
           ),
           const SizedBox(height: 12),
         ],
@@ -223,7 +229,13 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
             helperText: 'Optional',
           ),
         ),
-        if (!editing || !_gold) ...[
+        if (_gold)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(goalIcon('gold')),
+            title: const Text('Gold goal'),
+          )
+        else ...[
           const SizedBox(height: 20),
           Text('Icon', style: K.label),
           const SizedBox(height: 8),
@@ -247,11 +259,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
             together: _together ?? app.together,
             onChanged: (v) => _edit(() {
               _together = v;
-              if (v && _gold) {
-                _gold = false;
-                _target.clear();
-                _saved.clear();
-              }
+              if (v && _gold) _switchUnits(false);
             }),
           ),
       ],
