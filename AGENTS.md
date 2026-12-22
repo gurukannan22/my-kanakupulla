@@ -52,6 +52,6 @@ Other loans are liability accounts with icon `loan`. Their type (`lib/domain/loa
 
 - 2026-12-23: KANA-40: `add_goal_screen.dart` retains both rupee and gram drafts and shows the gold icon in weight mode. Physical Android check pending. No deployment required.
 - 2026-12-23: KANA-39: `planned_transfer_dialog.dart` shows each matching record’s debit or credit account even when amounts are hidden. Physical Android check pending. No deployment required.
-- 2026-12-23: KANA-38: `form_page.dart`, `add_account_screen.dart` and `add_goal_screen.dart` confirm discarding edited forms on Android Back and Close. Physical Android check pending. No deployment required.
+- 2026-12-23: KANA-38: `form_page.dart`, `add_account_screen.dart`, `edit_account_screen.dart` and `add_goal_screen.dart` confirm discarding edited forms on Android Back and Close. Physical Android check pending. No deployment required.
 - 2026-12-23: KANA-37: `repay_debt_dialog.dart`, `debt_workflow.dart`, `app_controller.dart` and `import_review.dart` use payment dates for repayments and settlement. Editing the date of the closing repayment also moves the debt's closing date. Physical Android check pending. No deployment required.
 - 2026-12-23: KANA-36: `debt_workflow.dart` and `repay_debt_dialog.dart` share repayment account eligibility. Cards can fund outgoing repayments. Investment accounts are excluded. Physical Android check pending. No deployment required.
