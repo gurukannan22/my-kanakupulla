@@ -2255,7 +2255,11 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
     final toMember = members.where((m) => m.id == _toMemberId).firstOrNull;
     final involvesMe = (fromMember?.isMe ?? false) || (toMember?.isMe ?? false);
     final toKitty = toMember?.isKitty ?? false;
-    final accounts = widget.app.activeAccountsFor('me');
+    final accounts = widget.app
+        .paymentAccountsFor('me', paying: fromMember?.isMe ?? false)
+        .toList();
+    // Swapping who pays can rule out the account picked earlier.
+    if (!accounts.any((a) => a.id == _accountId)) _accountId = '';
 
     return SafeArea(
       child: Padding(

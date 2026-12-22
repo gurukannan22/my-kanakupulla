@@ -64,14 +64,10 @@ mixin _DebtWorkflow on _BookState {
     _notifyDurable();
   }
 
-  Iterable<LedgerAccount> repaymentAccounts(Debt debt) =>
-      activeAccountsFor(debt.workspaceId).where(
-        (account) =>
-            account.kind == AccountKind.asset && !account.isInvestmentAccount ||
-            debt.kind == DebtKind.borrowed &&
-                account.icon == 'card' &&
-                account.kind == AccountKind.liability,
-      );
+  Iterable<LedgerAccount> repaymentAccounts(Debt debt) => paymentAccountsFor(
+    debt.workspaceId,
+    paying: debt.kind == DebtKind.borrowed,
+  );
 
   bool repayDebt(
     Debt debt,

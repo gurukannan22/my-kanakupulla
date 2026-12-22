@@ -66,7 +66,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
     AppList list,
     List<ListItem> items,
   ) async {
-    final accounts = app.activeAccountsFor(list.workspaceId);
+    final accounts = app.paymentAccountsFor(list.workspaceId, paying: true);
     if (accounts.isEmpty) {
       ScaffoldMessenger.of(
         context,
@@ -864,7 +864,9 @@ class _SaveExpenseSheetState extends State<_SaveExpenseSheet> {
   @override
   void initState() {
     super.initState();
-    final accounts = widget.app.activeAccountsFor(widget.list.workspaceId);
+    final accounts = widget.app
+        .paymentAccountsFor(widget.list.workspaceId, paying: true)
+        .toList();
     _firstAccountId = accounts.first.id;
     _secondAccountId = accounts.length > 1 ? accounts[1].id : accounts.first.id;
     final defaultTotal =
@@ -889,7 +891,9 @@ class _SaveExpenseSheetState extends State<_SaveExpenseSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final accounts = widget.app.activeAccountsFor(widget.list.workspaceId);
+    final accounts = widget.app
+        .paymentAccountsFor(widget.list.workspaceId, paying: true)
+        .toList();
     final totalPaise = parseRupees(_totalController.text) ?? 0;
     final partOnePaise = parseRupees(_partOneController.text) ?? 0;
     final partTwoPaise = totalPaise - partOnePaise;

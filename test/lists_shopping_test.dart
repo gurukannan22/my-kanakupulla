@@ -6,6 +6,7 @@ import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/supabase_db.dart';
 import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/list_split_engine.dart';
 import 'package:finance_app/domain/lists.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/common/amount_field.dart';
@@ -237,6 +238,75 @@ void main() {
       expect(_balance(app, 'wallet'), 140000);
       expect(_balance(app, 'bank'), 495000);
       expect(app.listById(list.id)!.linkedTransactionIds, hasLength(2));
+    });
+
+    test('list payments use cash, bank and card accounts only', () {
+      final app = _book();
+      addTearDown(app.dispose);
+      for (final icon in ['fd', 'rd', 'digital-gold', 'card', 'loan']) {
+        app.addAccount(
+          LedgerAccount(
+            id: icon,
+            name: icon,
+            ownerId: 'me',
+            kind: ['card', 'loan'].contains(icon)
+                ? AccountKind.liability
+                : AccountKind.asset,
+            icon: icon,
+          ),
+        );
+      }
+      List<String> ids({required bool paying}) => [
+        for (final a in app.paymentAccountsFor('me', paying: paying)) a.id,
+      ];
+      expect(ids(paying: true), unorderedEquals(['bank', 'wallet', 'card']));
+      expect(ids(paying: false), unorderedEquals(['bank', 'wallet']));
+
+      final date = DateTime(2026, 12, 16);
+      final shop = app.createShoppingList(name: 'Shop');
+      bool single(String id) => app.saveShoppingAsSingleExpense(
+        listId: shop.id,
+        accountId: id,
+        amountPaise: 100,
+        category: 'Groceries',
+        date: date,
+      );
+      expect(single('fd'), isFalse);
+      expect(
+        app.saveShoppingAsSplitPurchase(
+          listId: shop.id,
+          firstAccountId: 'bank',
+          firstPaise: 100,
+          secondAccountId: 'rd',
+          secondPaise: 100,
+          category: 'Groceries',
+          date: date,
+        ),
+        isFalse,
+      );
+      expect(single('card'), isTrue);
+
+      final split = app.createSplitList(
+        name: 'Trip',
+        initialMembers: const [(name: 'Asha', upiId: null)],
+      );
+      final members = app.membersForList(split.id);
+      final me = members.firstWhere((m) => m.isMe).id;
+      final asha = members.firstWhere((m) => !m.isMe).id;
+      ListPayment? pay(String from, String to, String account) =>
+          app.recordSplitPayment(
+            listId: split.id,
+            fromMemberId: from,
+            toMemberId: to,
+            amountPaise: 100,
+            date: date,
+            accountId: account,
+          );
+      expect(pay(asha, me, 'fd'), isNull);
+      expect(pay(asha, me, 'card'), isNull);
+      expect(pay(me, asha, 'digital-gold'), isNull);
+      expect(pay(asha, me, 'bank'), isNotNull);
+      expect(pay(me, asha, 'card'), isNotNull);
     });
 
     test('rollOverShoppingUnfound carries unfound items and clears prior carry candidate', () {

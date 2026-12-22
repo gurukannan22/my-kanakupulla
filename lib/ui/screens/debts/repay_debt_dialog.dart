@@ -8,6 +8,7 @@ import '../../../domain/money.dart';
 import '../../common/amount_field.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/sheet_select_field.dart';
+import '../../theme.dart';
 
 /// Repayment dialog shared by the debts list and Debt Records.
 Future<void> repayDebtDialog(
@@ -57,6 +58,7 @@ Future<void> repayDebtDialog(
                   return null;
                 },
               ),
+              const SizedBox(height: K.s3),
               CalendarDateField(
                 label: 'Payment date',
                 value: paidOn,

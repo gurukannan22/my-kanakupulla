@@ -14,18 +14,21 @@ mixin _ListsWorkflow on _BookState {
   /// All visible lists: personal lists, plus Together lists when linked
   /// (or already stored in this book).
   List<AppList> get allLists {
-    final result = _lists
-        .where(
-          (l) =>
-              l.workspaceId == 'me' ||
-              (l.workspaceId == 'together' && linked),
-        )
-        .toList()
-      ..sort((a, b) {
-        if (a.isArchived != b.isArchived) return a.isArchived ? 1 : -1;
-        final byUpdated = b.updatedAt.compareTo(a.updatedAt);
-        return byUpdated != 0 ? byUpdated : b.createdAt.compareTo(a.createdAt);
-      });
+    final result =
+        _lists
+            .where(
+              (l) =>
+                  l.workspaceId == 'me' ||
+                  (l.workspaceId == 'together' && linked),
+            )
+            .toList()
+          ..sort((a, b) {
+            if (a.isArchived != b.isArchived) return a.isArchived ? 1 : -1;
+            final byUpdated = b.updatedAt.compareTo(a.updatedAt);
+            return byUpdated != 0
+                ? byUpdated
+                : b.createdAt.compareTo(a.createdAt);
+          });
     return List.unmodifiable(result);
   }
 
@@ -45,8 +48,7 @@ mixin _ListsWorkflow on _BookState {
 
   List<ListPayment> get allListPayments => List.unmodifiable(_listPayments);
 
-  AppList? listById(String id) =>
-      _lists.where((l) => l.id == id).firstOrNull;
+  AppList? listById(String id) => _lists.where((l) => l.id == id).firstOrNull;
 
   List<ListItem> itemsForList(String listId) {
     final result = _listItems.where((i) => i.listId == listId).toList()
@@ -615,7 +617,8 @@ mixin _ListsWorkflow on _BookState {
               .firstOrNull;
     if (linkedTransactionId != null && linkedTx == null) return null;
 
-    final convertedPaise = overrideAmountPaise ??
+    final convertedPaise =
+        overrideAmountPaise ??
         (linkedTx != null &&
                 payerMemberId != null &&
                 listMembers
@@ -765,7 +768,8 @@ mixin _ListsWorkflow on _BookState {
               .transactionsFor('me')
               .where((t) => t.id == old.linkedTransactionId)
               .firstOrNull;
-    final convertedPaise = overrideAmountPaise ??
+    final convertedPaise =
+        overrideAmountPaise ??
         (linkedTx != null &&
                 payerMemberId != null &&
                 listMembers
@@ -947,9 +951,10 @@ mixin _ListsWorkflow on _BookState {
         _repo.addTransaction(updatedTx);
       }
     } else if (accountId != null && (toMember.isMe || fromMember.isMe)) {
-      final acct = activeAccountsFor('me')
-          .where((a) => a.id == accountId)
-          .firstOrNull;
+      final acct = paymentAccountsFor(
+        'me',
+        paying: fromMember.isMe,
+      ).where((a) => a.id == accountId).firstOrNull;
       if (acct == null) return null;
       final txId = 'split-pay-${now.microsecondsSinceEpoch}';
       linkedTxId = txId;
@@ -1061,12 +1066,7 @@ mixin _ListsWorkflow on _BookState {
   /// Active Split list receivables where another member owes `Me`, matched by
   /// [amountPaise] or payer name in [title].
   List<
-    ({
-      AppList list,
-      ListMember fromMember,
-      ListMember toMe,
-      int suggestedPaise,
-    })
+    ({AppList list, ListMember fromMember, ListMember toMe, int suggestedPaise})
   >
   openSplitRepaymentCandidates(int amountPaise, {String? title}) {
     if (amountPaise <= 0) return const [];
@@ -1305,8 +1305,9 @@ mixin _ListsWorkflow on _BookState {
       return false;
     }
     final space = list.workspaceId;
-    final account = activeAccountsFor(
+    final account = paymentAccountsFor(
       space,
+      paying: true,
     ).where((a) => a.id == accountId).firstOrNull;
     if (account == null) return false;
     final now = DateTime.now();
@@ -1360,7 +1361,7 @@ mixin _ListsWorkflow on _BookState {
       return false;
     }
     final space = list.workspaceId;
-    final accounts = activeAccountsFor(space);
+    final accounts = paymentAccountsFor(space, paying: true);
     final first = accounts.where((a) => a.id == firstAccountId).firstOrNull;
     final second = accounts.where((a) => a.id == secondAccountId).firstOrNull;
     if (first == null || second == null) return false;
@@ -1658,14 +1659,16 @@ mixin _ListsWorkflow on _BookState {
     final now = DateTime.now();
     final migratedLists = <AppList>[];
     final cleanMyName = myName.trim().isEmpty ? 'Me' : myName.trim();
-    final cleanPartnerName =
-        partnerName.trim().isEmpty ? 'Partner' : partnerName.trim();
+    final cleanPartnerName = partnerName.trim().isEmpty
+        ? 'Partner'
+        : partnerName.trim();
 
     for (final ym in sortedKeys) {
       final migrationKey = 'together_split:$ym';
       var list = _lists
           .where(
-            (l) => l.workspaceId == 'together' && l.migratedFrom == migrationKey,
+            (l) =>
+                l.workspaceId == 'together' && l.migratedFrom == migrationKey,
           )
           .firstOrNull;
       final String title;
@@ -1741,8 +1744,9 @@ mixin _ListsWorkflow on _BookState {
             ? ownerShare
             : exp.amountPaise - ownerShare;
         final partnerShare = exp.amountPaise - myShare;
-        final payerId =
-            exp.payerId == myUserId ? meMember.id : partnerMember.id;
+        final payerId = exp.payerId == myUserId
+            ? meMember.id
+            : partnerMember.id;
         final entry = ListEntry(
           id: entryId,
           listId: list.id,

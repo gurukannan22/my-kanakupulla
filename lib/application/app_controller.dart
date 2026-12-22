@@ -978,6 +978,19 @@ abstract class _BookState {
             !_goldLoans.containsKey(a.id),
       )
       .toList();
+
+  /// Cash and bank accounts, plus credit cards when money is going out.
+  Iterable<LedgerAccount> paymentAccountsFor(
+    String space, {
+    required bool paying,
+  }) => activeAccountsFor(space).where(
+    (account) =>
+        account.kind == AccountKind.asset && !account.isInvestmentAccount ||
+        paying &&
+            account.icon == 'card' &&
+            account.kind == AccountKind.liability,
+  );
+
   List<LedgerAccount> get activeAccounts => activeAccountsFor(workspace);
   List<Goal> get goals => _goalsFor(workspace);
 

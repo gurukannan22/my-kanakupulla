@@ -28,7 +28,7 @@ Android-first Flutter app (`finance_app`, Dart ^3.13) for INR personal books and
 ## Guardrails
 
 - Use signed integer paise and balanced postings. Exclude transfers and valuations from income and spending. Attribute refunds to the original category on the refund date.
-- Apply loan interest first and post principal as a transfer. Use `repaymentAccounts` for debt repayment account selection and validation. Apply the actual payment date to the posting and full settlement. Forecast budgets through today. Treat goals as allocations. When a scheduled bill occurrence is already recorded, advance the schedule without posting it again.
+- Apply loan interest first and post principal as a transfer. Use `repaymentAccounts` for debt repayment account selection and validation, and `paymentAccountsFor` for list payments. Apply the actual payment date to the posting and full settlement. Forecast budgets through today. Treat goals as allocations. When a scheduled bill occurrence is already recorded, advance the schedule without posting it again.
 - Keep private books separate by owner. Together shares explicitly added records and aggregate monthly totals. Enforce Supabase RLS using ownership or workspace membership. Keep `user_metadata` out of authorization.
 - Keep secrets out of project files and chat. Keep personal data out of external services. Exclude `.claude/`, `.agents/`, `skills-lock.json`, secrets and `.env` files from commits.
 - Leave existing edits and stashes alone. Commit only on request and create a branch before committing from `main`. Never push. Merge only on request.
@@ -51,8 +51,8 @@ Other loans are liability accounts with icon `loan`. Their type (`lib/domain/loa
 
 ## Recent changes
 
-- 2026-12-23: KANA-40: `add_goal_screen.dart` retains both rupee and gram drafts and shows the gold icon in weight mode. Physical Android check pending. No deployment required.
-- 2026-12-23: KANA-39: `planned_transfer_dialog.dart` shows each matching record’s debit or credit account even when amounts are hidden. Physical Android check pending. No deployment required.
-- 2026-12-23: KANA-38: `form_page.dart`, `add_account_screen.dart`, `edit_account_screen.dart` and `add_goal_screen.dart` confirm discarding edited forms on Android Back and Close. Physical Android check pending. No deployment required.
-- 2026-12-23: KANA-37: `repay_debt_dialog.dart`, `debt_workflow.dart`, `app_controller.dart` and `import_review.dart` use payment dates for repayments and settlement. Editing the date of the closing repayment also moves the debt's closing date. Physical Android check pending. No deployment required.
-- 2026-12-23: KANA-36: `debt_workflow.dart` and `repay_debt_dialog.dart` share repayment account eligibility. Cards can fund outgoing repayments. Investment accounts are excluded. Physical Android check pending. No deployment required.
+- 2026-12-23: KANA-21: `app_controller.dart` adds `paymentAccountsFor`, and `lists_workflow.dart`, `split_list_screen.dart` and `shopping_list_screen.dart` use it so list payments accept only cash, bank accounts and, when paying, credit cards. Checked on a physical Android phone. Hosted Lists migrations pending.
+- 2026-12-23: KANA-37: `repay_debt_dialog.dart` leaves a gap between the amount in words and the payment date. Checked on a physical Android phone. No deployment required.
+- 2026-12-23: KANA-40: `add_goal_screen.dart` retains both rupee and gram drafts and shows the gold icon in weight mode. Checked on a physical Android phone. No deployment required.
+- 2026-12-23: KANA-39: `planned_transfer_dialog.dart` shows each matching record’s debit or credit account even when amounts are hidden. Checked on a physical Android phone. No deployment required.
+- 2026-12-23: KANA-38: `form_page.dart`, `add_account_screen.dart`, `edit_account_screen.dart` and `add_goal_screen.dart` confirm discarding edited forms on Android Back and Close. Checked on a physical Android phone. No deployment required.
