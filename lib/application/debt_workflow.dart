@@ -64,7 +64,21 @@ mixin _DebtWorkflow on _BookState {
     _notifyDurable();
   }
 
-  bool repayDebt(Debt debt, int amountPaise, {String? accountId}) {
+  Iterable<LedgerAccount> repaymentAccounts(Debt debt) => paymentAccountsFor(
+    debt.workspaceId,
+    paying: debt.kind == DebtKind.borrowed,
+  );
+
+  bool repayDebt(
+    Debt debt,
+    int amountPaise, {
+    String? accountId,
+    DateTime? paidOn,
+  }) {
+    final now = DateTime.now();
+    final selected = paidOn ?? now;
+    final day = DateTime(selected.year, selected.month, selected.day);
+    if (day.isAfter(now)) return false;
     if (amountPaise <= 0) return false;
     final idx = _debts.indexWhere(
       (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
@@ -73,9 +87,7 @@ mixin _DebtWorkflow on _BookState {
     if (amountPaise > debt.remainingPaise) return false;
     final acct = accountId == null
         ? null
-        : activeAccountsFor(debt.workspaceId)
-              .where((a) => a.id == accountId)
-              .firstOrNull;
+        : repaymentAccounts(debt).where((a) => a.id == accountId).firstOrNull;
     if (accountId != null && acct == null) return false;
     final applied = amountPaise;
     final nextRepaid = debt.repaidPaise + applied;
@@ -83,7 +95,7 @@ mixin _DebtWorkflow on _BookState {
     _debts[idx] = debt.copyWith(
       repaidPaise: nextRepaid,
       status: done ? DebtStatus.repaid : DebtStatus.active,
-      closedDate: done ? DateTime.now() : null,
+      closedDate: done ? day : null,
     );
     if (acct != null) {
       final isLent = debt.kind == DebtKind.lent;
@@ -94,11 +106,12 @@ mixin _DebtWorkflow on _BookState {
           title: isLent
               ? 'Repaid by ${debt.person}'
               : 'Repaid to ${debt.person}',
-          date: DateTime.now(),
-          kind: TransactionKind.transfer,
+          date: day,
+          kind: isLent ? TransactionKind.repayment : TransactionKind.transfer,
           category: 'Debt repayment',
           accountLabel: acct.name,
           status: RecordStatus.verified,
+          settlesDebtId: isLent ? debt.id : null,
           postings: [
             Posting(acct.id, isLent ? applied : -applied),
             Posting('equity', isLent ? -applied : applied),
@@ -151,6 +164,7 @@ mixin _DebtWorkflow on _BookState {
     return _repo.transactionsFor(debt.workspaceId).where((t) {
       return t.id == 'debt-${debt.id}' ||
           t.id == source ||
+          t.settlesDebtId == debt.id ||
           _repaymentDebtId(t) == debt.id;
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
   }
@@ -158,6 +172,193 @@ mixin _DebtWorkflow on _BookState {
   void deleteDebt(Debt debt) {
     _debts.removeWhere(
       (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
+    );
+    _notifyDurable();
+  }
+
+  /// Open or matching `DebtKind.lent` rows that could explain an inflow of
+  /// [amountPaise] (with optional [title] person hint).
+  List<Debt> lentDebtCandidatesForInflow(
+    int amountPaise, {
+    String? title,
+    String space = 'me',
+  }) {
+    if (amountPaise <= 0) return const [];
+    final lowerTitle = (title ?? '').trim().toLowerCase();
+    final result = <Debt>[];
+    for (final debt in _debts) {
+      if (debt.workspaceId != space || debt.kind != DebtKind.lent) continue;
+      final person = debt.person.trim().toLowerCase();
+      final nameMatch =
+          person.isNotEmpty &&
+          lowerTitle.isNotEmpty &&
+          lowerTitle.contains(person) &&
+          debt.amountPaise >= amountPaise;
+      final exactOpen = !debt.isClosed && debt.remainingPaise == amountPaise;
+      if (nameMatch || exactOpen) result.add(debt);
+    }
+    result.sort((a, b) {
+      final aExact = !a.isClosed && a.remainingPaise == amountPaise ? 0 : 1;
+      final bExact = !b.isClosed && b.remainingPaise == amountPaise ? 0 : 1;
+      return aExact != bExact
+          ? aExact.compareTo(bExact)
+          : b.date.compareTo(a.date);
+    });
+    return result;
+  }
+
+  /// Returns lent debts likely matching a legacy ambiguous transfer or income
+  /// transaction that is pending review.
+  List<Debt> lentDebtCandidatesForTransaction(LedgerTransaction tx) {
+    if (tx.kind != TransactionKind.income &&
+        !(tx.kind == TransactionKind.transfer &&
+            tx.id.startsWith('debt-repay-'))) {
+      return const [];
+    }
+    return lentDebtCandidatesForInflow(
+      tx.amountPaise,
+      title: tx.title,
+      space: tx.workspaceId,
+    );
+  }
+
+  /// Migration 3 (idempotent): converts deterministic `debt-repay-<debtId>-*`
+  /// repayments on `DebtKind.lent` from `Transfer` to `Repayment` with
+  /// `settlesDebtId`, leaves `DebtKind.borrowed` as `Transfer`, and marks
+  /// ambiguous legacy `debt-repay-<ts>` / matching unlinked `Income` rows as
+  /// `RecordStatus.needsReview` without deleting or rewriting amounts.
+  bool migrateLegacyDebtRepayments() {
+    if (debtRepaymentsMigratedV1) return false;
+    debtRepaymentsMigratedV1 = true;
+    var converted = 0;
+    var needsReviewCount = 0;
+
+    for (final space in const ['me', 'together']) {
+      final snapshot = _repo.transactionsFor(space).toList();
+      for (final tx in snapshot) {
+        if (tx.kind == TransactionKind.transfer) {
+          final debtId = _repaymentDebtId(tx);
+          if (debtId != null) {
+            final debt = _debts
+                .where((d) => d.id == debtId && d.workspaceId == space)
+                .firstOrNull;
+            if (debt != null && debt.kind == DebtKind.lent) {
+              _repo.removeTransaction(space, tx.id);
+              _repo.addTransaction(
+                tx.revised(
+                  kind: TransactionKind.repayment,
+                  settlesDebtId: debt.id,
+                ),
+              );
+              converted++;
+            }
+          } else if (tx.id.startsWith('debt-repay-') &&
+              tx.status != RecordStatus.needsReview) {
+            _repo.removeTransaction(space, tx.id);
+            _repo.addTransaction(tx.revised(status: RecordStatus.needsReview));
+            needsReviewCount++;
+          }
+        } else if (tx.kind == TransactionKind.income &&
+            tx.status != RecordStatus.needsReview &&
+            lentDebtCandidatesForTransaction(tx).isNotEmpty) {
+          _repo.removeTransaction(space, tx.id);
+          _repo.addTransaction(tx.revised(status: RecordStatus.needsReview));
+          needsReviewCount++;
+        }
+      }
+    }
+
+    if (converted > 0 || needsReviewCount > 0) {
+      debtRepaymentMigrationNotice = (
+        converted: converted,
+        needsReview: needsReviewCount,
+        dismissed: false,
+      );
+    }
+    return true;
+  }
+
+  /// Resolves a flagged `Income` or legacy ambiguous `debt-repay-*` row as a
+  /// `TransactionKind.repayment` linked to [debt].
+  bool resolveTransactionAsDebtRepayment(
+    LedgerTransaction tx,
+    Debt debt, {
+    bool? updateDebtProgress,
+  }) {
+    if (debt.kind != DebtKind.lent ||
+        tx.workspaceId != debt.workspaceId ||
+        !_repo.transactionsFor(tx.workspaceId).contains(tx) ||
+        (tx.kind != TransactionKind.income &&
+            tx.kind != TransactionKind.transfer)) {
+      return false;
+    }
+    final assetPosting = tx.postings
+        .where((p) => p.accountId != 'income' && p.accountId != 'equity')
+        .firstOrNull;
+    if (assetPosting == null || assetPosting.amountPaise <= 0) return false;
+    final replacement = tx.revised(
+      kind: TransactionKind.repayment,
+      category: 'Debt repayment',
+      status: RecordStatus.verified,
+      settlesDebtId: debt.id,
+      postings: [
+        Posting(assetPosting.accountId, tx.amountPaise),
+        Posting('equity', -tx.amountPaise),
+      ],
+    );
+    final shouldAdvanceDebt =
+        updateDebtProgress ?? (tx.kind == TransactionKind.income);
+    if (shouldAdvanceDebt && !debt.isClosed) {
+      final idx = _debts.indexWhere(
+        (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
+      );
+      if (idx >= 0) {
+        final applied = tx.amountPaise.clamp(0, debt.remainingPaise);
+        final nextRepaid = debt.repaidPaise + applied;
+        final done = nextRepaid >= debt.amountPaise;
+        _debts[idx] = debt.copyWith(
+          repaidPaise: nextRepaid,
+          status: done ? DebtStatus.repaid : DebtStatus.active,
+          closedDate: done ? tx.date : null,
+        );
+      }
+    }
+    revise(tx, replacement);
+    return true;
+  }
+
+  bool applyDebtRepaymentProgress(
+    String debtId,
+    int amountPaise, {
+    String space = 'me',
+    DateTime? date,
+  }) {
+    if (amountPaise <= 0) return false;
+    final idx = _debts.indexWhere(
+      (d) => d.id == debtId && d.workspaceId == space,
+    );
+    if (idx < 0 || _debts[idx].isClosed) return false;
+    final debt = _debts[idx];
+    final applied = amountPaise.clamp(0, debt.remainingPaise);
+    if (applied <= 0) return false;
+    final nextRepaid = debt.repaidPaise + applied;
+    final done = nextRepaid >= debt.amountPaise;
+    _debts[idx] = debt.copyWith(
+      repaidPaise: nextRepaid,
+      status: done ? DebtStatus.repaid : DebtStatus.active,
+      closedDate: done ? (date ?? DateTime.now()) : null,
+    );
+    _notifyDurable();
+    return true;
+  }
+
+  void dismissDebtMigrationNotice() {
+    final current = debtRepaymentMigrationNotice;
+    if (current == null || current.dismissed) return;
+    debtRepaymentMigrationNotice = (
+      converted: current.converted,
+      needsReview: current.needsReview,
+      dismissed: true,
     );
     _notifyDurable();
   }

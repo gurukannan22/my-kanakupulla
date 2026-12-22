@@ -12,6 +12,7 @@ class CalendarDateField extends StatelessWidget {
     this.onClear,
     this.clearTooltip,
     this.initialDate,
+    this.lastDate,
   });
 
   final String label;
@@ -19,7 +20,7 @@ class CalendarDateField extends StatelessWidget {
   final ValueChanged<DateTime> onSelected;
   final VoidCallback? onClear;
   final String? clearTooltip;
-  final DateTime? initialDate;
+  final DateTime? initialDate, lastDate;
 
   @override
   Widget build(BuildContext context) => PickerField(
@@ -32,7 +33,7 @@ class CalendarDateField extends StatelessWidget {
     onOpen: () async {
       final date = DateUtils.dateOnly(value ?? initialDate ?? DateTime.now());
       final start = DateTime(1900);
-      final end = DateTime(2200, 12, 31);
+      final end = lastDate ?? DateTime(2200, 12, 31);
       final selected = await showDatePicker(
         context: context,
         initialDate: date,

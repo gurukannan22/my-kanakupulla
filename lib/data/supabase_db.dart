@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide ListType;
 
 import '../application/app_controller.dart';
 import '../domain/account_credit.dart';
@@ -10,6 +10,8 @@ import '../domain/bank_details.dart';
 import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
+import '../domain/list_split_engine.dart';
+import '../domain/lists.dart';
 import '../domain/money.dart';
 import '../domain/planner.dart';
 import '../domain/planned_payment.dart';
@@ -128,6 +130,21 @@ class SupabaseDbService {
         'labels': t.labels,
         'foreign_currency': t.foreignAmount?.currency.code,
         'foreign_minor': t.foreignAmount?.minorUnits,
+        'paid_by_me': t.split?.paidByMe,
+        'owner_share_bps': t.split?.myShareBps,
+        'owner_share_paise': t.split?.mySharePaise,
+        'settles_list_payment_id': t.settlesListPaymentId == null
+            ? null
+            : await _uuidFor('listpayment', t.settlesListPaymentId!),
+        'settles_debt_id': t.settlesDebtId == null
+            ? null
+            : await _uuidFor('debt', t.settlesDebtId!),
+        'linked_list_id': t.linkedListId == null
+            ? null
+            : await _uuidFor('list', t.linkedListId!),
+        'linked_list_entry_id': t.linkedListEntryId == null
+            ? null
+            : await _uuidFor('listentry', t.linkedListEntryId!),
         'postings': [
           for (final p in t.postings)
             {
@@ -141,6 +158,108 @@ class SupabaseDbService {
       });
     }
 
+    final meLists = book.listsFor('me');
+    final listMembersRows = <Map<String, dynamic>>[];
+    final listEntryRows = <Map<String, dynamic>>[];
+    final listEntryItemRows = <Map<String, dynamic>>[];
+    final listEntryShareRows = <Map<String, dynamic>>[];
+    final listPaymentRows = <Map<String, dynamic>>[];
+
+    for (final l in meLists) {
+      final listUuid = await _uuidFor('list', l.id);
+      for (final m in book.membersForList(l.id)) {
+        listMembersRows.add({
+          'id': await _uuidFor('listmember', m.id),
+          'local_id': m.id,
+          'list_id': listUuid,
+          'name': m.name,
+          'upi_id': m.upiId,
+          'user_id': m.userId,
+          'is_me': m.isMe,
+          'is_kitty': m.isKitty,
+          'couple_unit_id': m.coupleUnitId,
+          'joined_at': m.joinedAt.toUtc().toIso8601String(),
+          'left_at': m.leftAt?.toUtc().toIso8601String(),
+          'sort_order': m.sortOrder,
+          'archived': m.archived,
+        });
+      }
+      for (final e in book.entriesForList(l.id)) {
+        final entryUuid = await _uuidFor('listentry', e.id);
+        listEntryRows.add({
+          'id': entryUuid,
+          'local_id': e.id,
+          'list_id': listUuid,
+          'title': e.title,
+          'occurred_on': e.date.toIso8601String().split('T').first,
+          'category': e.category,
+          'note': e.note,
+          'kind': e.kind.name,
+          'refund_of_entry_id': e.refundOfEntryId == null
+              ? null
+              : await _uuidFor('listentry', e.refundOfEntryId!),
+          'payer_member_id': e.payerMemberId == null
+              ? null
+              : await _uuidFor('listmember', e.payerMemberId!),
+          'original_minor': e.originalMinor,
+          'currency_code': e.currencyCode,
+          'rate_to_inr_micros': e.rateToInrMicros,
+          'amount_paise': e.amountPaise,
+          'split_mode': e.splitMode.name,
+          'tax_paise': e.taxPaise,
+          'tip_paise': e.tipPaise,
+          'discount_paise': e.discountPaise,
+          'linked_transaction_id': e.linkedTransactionId == null
+              ? null
+              : await _uuidFor('tx', e.linkedTransactionId!),
+          'linked_planner_item_id': e.linkedPlannerItemId == null
+              ? null
+              : await _uuidFor('plan', e.linkedPlannerItemId!),
+          'occurrence_key': e.occurrenceKey,
+          'updated_at': e.updatedAt.toUtc().toIso8601String(),
+        });
+        for (final ei in book.entryItemsForEntry(e.id)) {
+          listEntryItemRows.add({
+            'id': await _uuidFor('listentryitem', ei.id),
+            'local_id': ei.id,
+            'entry_id': entryUuid,
+            'name': ei.name,
+            'amount_paise': ei.amountPaise,
+            'participant_member_ids': [
+              for (final mid in ei.participantMemberIds)
+                await _uuidFor('listmember', mid),
+            ],
+            'sort_order': ei.sortOrder,
+          });
+        }
+        for (final es in book.sharesForEntry(e.id)) {
+          listEntryShareRows.add({
+            'entry_id': entryUuid,
+            'member_id': await _uuidFor('listmember', es.memberId),
+            'share_paise': es.sharePaise,
+            'input_value': es.inputValue,
+            'included': es.included,
+          });
+        }
+      }
+      for (final p in book.paymentsForList(l.id)) {
+        listPaymentRows.add({
+          'id': await _uuidFor('listpayment', p.id),
+          'local_id': p.id,
+          'list_id': listUuid,
+          'from_member_id': await _uuidFor('listmember', p.fromMemberId),
+          'to_member_id': await _uuidFor('listmember', p.toMemberId),
+          'amount_paise': p.amountPaise,
+          'occurred_on': p.date.toIso8601String().split('T').first,
+          'note': p.note,
+          'linked_transaction_id': p.linkedTransactionId == null
+              ? null
+              : await _uuidFor('tx', p.linkedTransactionId!),
+          'updated_at': p.updatedAt.toUtc().toIso8601String(),
+        });
+      }
+    }
+
     return {
       'meta': {
         'visible': book.showBalance,
@@ -150,6 +269,14 @@ class SupabaseDbService {
         'hidden_sections': book.hiddenSections.toList()..sort(),
         'matched_imports': book.matchedImports,
         'savings_planning': book.savingsPlanning,
+        'debt_repayments_migrated_v1': book.debtRepaymentsMigratedV1,
+        'debt_migration_notice': book.debtRepaymentMigrationNotice == null
+            ? null
+            : {
+                'converted': book.debtRepaymentMigrationNotice!.converted,
+                'needsReview': book.debtRepaymentMigrationNotice!.needsReview,
+                'dismissed': book.debtRepaymentMigrationNotice!.dismissed,
+              },
       },
       'accounts': accountRows,
       'transactions': txRows,
@@ -224,6 +351,49 @@ class SupabaseDbService {
             'status': d.status.name,
           },
       ],
+      'lists': [
+        for (final l in meLists)
+          {
+            'id': await _uuidFor('list', l.id),
+            'local_id': l.id,
+            'name': l.name,
+            'type': l.type.name,
+            'visibility': l.visibility.name,
+            'currency': l.currency,
+            'status': l.status.name,
+            'locked_at': l.lockedAt?.toUtc().toIso8601String(),
+            'bill_total_paise': l.billTotalPaise,
+            'linked_transaction_ids': l.linkedTransactionIds,
+            'migrated_from': l.migratedFrom,
+            'created_at': l.createdAt.toUtc().toIso8601String(),
+            'updated_at': l.updatedAt.toUtc().toIso8601String(),
+          },
+      ],
+      'list_items': [
+        for (final l in meLists)
+          for (final li in book.itemsForList(l.id))
+            {
+              'id': await _uuidFor('listitem', li.id),
+              'local_id': li.id,
+              'list_id': await _uuidFor('list', li.listId),
+              'name': li.name,
+              'quantity_milli': li.quantityMilli,
+              'unit': li.unit,
+              'estimated_paise': li.estimatedPaise,
+              'actual_paise': li.actualPaise,
+              'state': li.state.name,
+              'carried_from_list_id': li.carriedFromListId == null
+                  ? null
+                  : await _uuidFor('list', li.carriedFromListId!),
+              'sort_order': li.sortOrder,
+              'updated_at': li.updatedAt.toUtc().toIso8601String(),
+            },
+      ],
+      'list_members': listMembersRows,
+      'list_entries': listEntryRows,
+      'list_entry_items': listEntryItemRows,
+      'list_entry_shares': listEntryShareRows,
+      'list_payments': listPaymentRows,
     };
   }
 
@@ -274,6 +444,7 @@ class SupabaseDbService {
           'budgets',
           'planner_items',
           'debts',
+          'lists',
         ].any((key) => (data[key] as List? ?? const []).isNotEmpty)) {
       return false;
     }
@@ -309,6 +480,8 @@ class SupabaseDbService {
       final statusName = t['status'] == 'needs_review'
           ? RecordStatus.needsReview
           : RecordStatus.values.byName(t['status'] as String);
+      final sharePaise = (t['owner_share_paise'] as num?)?.toInt();
+      final paidByMe = t['paid_by_me'];
       repo.addTransaction(
         LedgerTransaction(
           id: t['id'] as String,
@@ -317,6 +490,19 @@ class SupabaseDbService {
           date: DateTime.parse(t['occurred_on'] as String),
           kind: TransactionKind.values.byName(t['kind'] as String),
           refundOf: t['refund_of'] as String?,
+          split: paidByMe == null
+              ? null
+              : Split(
+                  paidByMe: paidByMe == true,
+                  myShareBps: (t['owner_share_bps'] as num?)?.toInt() ?? 5000,
+                  mySharePaise: sharePaise != null && sharePaise >= 0
+                      ? sharePaise
+                      : null,
+                ),
+          settlesListPaymentId: t['settles_list_payment_id'] as String?,
+          settlesDebtId: t['settles_debt_id'] as String?,
+          linkedListId: t['linked_list_id'] as String?,
+          linkedListEntryId: t['linked_list_entry_id'] as String?,
           foreignAmount: ForeignAmount.restore(
             t['foreign_currency'],
             t['foreign_minor'],
@@ -367,12 +553,28 @@ class SupabaseDbService {
         ? Map<String, String>.from(metaJson!['matched_imports'] as Map)
         : <String, String>{};
 
+    final rawNotice = metaJson?['debt_migration_notice'];
+    ({int converted, int needsReview, bool dismissed})? debtNotice;
+    if (rawNotice is Map) {
+      final converted = (rawNotice['converted'] as num?)?.toInt() ?? 0;
+      final needsReview = (rawNotice['needsReview'] as num?)?.toInt() ?? 0;
+      if (converted > 0 || needsReview > 0) {
+        debtNotice = (
+          converted: converted,
+          needsReview: needsReview,
+          dismissed: rawNotice['dismissed'] == true,
+        );
+      }
+    }
+
     restored.hydrateFromDb(
       savingsPlanning: metaJson?['savings_planning'],
       visible: metaJson?['visible'] != false,
       lock: book.lockEnabled,
       smsEnabled: metaJson?['auto_sms'] == true,
       hidden: hidden,
+      debtMigratedV1: metaJson?['debt_repayments_migrated_v1'] == true,
+      debtNotice: debtNotice,
       loadedBudgets: [
         for (final b in (data['budgets'] as List? ?? const []))
           Budget(
@@ -428,8 +630,149 @@ class SupabaseDbService {
       ],
       loadedMatched: matched,
       loadedHistory: const [],
+      loadedLists: [
+        for (final l in (data['lists'] as List? ?? const []))
+          AppList(
+            id: (l as Map)['id'] as String,
+            workspaceId: 'me',
+            name: l['name'] as String,
+            type: ListType.values.byName(l['type'] as String),
+            visibility: ListVisibility.values.byName(
+              (l['visibility'] as String?) ?? 'private',
+            ),
+            currency: (l['currency'] as String?) ?? 'INR',
+            status: ListStatus.values.byName(
+              (l['status'] as String?) ?? 'active',
+            ),
+            lockedAt: DateTime.tryParse((l['locked_at'] ?? '') as String),
+            billTotalPaise: (l['bill_total_paise'] as num?)?.toInt(),
+            linkedTransactionIds: List<String>.from(
+              l['linked_transaction_ids'] as List? ?? const [],
+            ),
+            migratedFrom: l['migrated_from'] as String?,
+            createdAt:
+                DateTime.tryParse((l['created_at'] ?? '') as String) ??
+                DateTime.now(),
+            updatedAt:
+                DateTime.tryParse((l['updated_at'] ?? '') as String) ??
+                DateTime.now(),
+          ),
+      ],
+      loadedListItems: [
+        for (final li in (data['list_items'] as List? ?? const []))
+          ListItem(
+            id: (li as Map)['id'] as String,
+            listId: li['list_id'] as String,
+            name: li['name'] as String,
+            quantityMilli: (li['quantity_milli'] as num?)?.toInt() ?? 1000,
+            unit: (li['unit'] as String?) ?? '',
+            estimatedPaise: (li['estimated_paise'] as num?)?.toInt() ?? 0,
+            actualPaise: (li['actual_paise'] as num?)?.toInt(),
+            state: ShoppingItemState.values.byName(
+              (li['state'] as String?) ?? 'pending',
+            ),
+            carriedFromListId: li['carried_from_list_id'] as String?,
+            sortOrder: (li['sort_order'] as num?)?.toInt() ?? 0,
+            updatedAt:
+                DateTime.tryParse((li['updated_at'] ?? '') as String) ??
+                DateTime.now(),
+          ),
+      ],
+      loadedListMembers: [
+        for (final m in (data['list_members'] as List? ?? const []))
+          ListMember(
+            id: (m as Map)['id'] as String,
+            listId: m['list_id'] as String,
+            name: m['name'] as String,
+            upiId: m['upi_id'] as String?,
+            userId: m['user_id'] as String?,
+            isMe: m['is_me'] == true,
+            isKitty: m['is_kitty'] == true,
+            coupleUnitId: m['couple_unit_id'] as String?,
+            joinedAt:
+                DateTime.tryParse((m['joined_at'] ?? '') as String) ??
+                DateTime.now(),
+            leftAt: DateTime.tryParse((m['left_at'] ?? '') as String),
+            sortOrder: (m['sort_order'] as num?)?.toInt() ?? 0,
+            archived: m['archived'] == true,
+          ),
+      ],
+      loadedListEntries: [
+        for (final e in (data['list_entries'] as List? ?? const []))
+          ListEntry(
+            id: (e as Map)['id'] as String,
+            listId: e['list_id'] as String,
+            title: e['title'] as String,
+            date: DateTime.parse(e['occurred_on'] as String),
+            category: (e['category'] as String?) ?? 'Other',
+            note: (e['note'] as String?) ?? '',
+            kind: ListEntryKind.values.byName(
+              (e['kind'] as String?) ?? 'expense',
+            ),
+            refundOfEntryId: e['refund_of_entry_id'] as String?,
+            payerMemberId: e['payer_member_id'] as String?,
+            originalMinor: (e['original_minor'] as num?)?.toInt() ?? 1,
+            currencyCode: (e['currency_code'] as String?) ?? 'INR',
+            rateToInrMicros:
+                (e['rate_to_inr_micros'] as num?)?.toInt() ?? 1000000,
+            amountPaise: (e['amount_paise'] as num?)?.toInt() ?? 1,
+            splitMode: SplitMode.values.byName(
+              (e['split_mode'] as String?) ?? 'equal',
+            ),
+            taxPaise: (e['tax_paise'] as num?)?.toInt() ?? 0,
+            tipPaise: (e['tip_paise'] as num?)?.toInt() ?? 0,
+            discountPaise: (e['discount_paise'] as num?)?.toInt() ?? 0,
+            linkedTransactionId: e['linked_transaction_id'] as String?,
+            linkedPlannerItemId: e['linked_planner_item_id'] as String?,
+            occurrenceKey: e['occurrence_key'] as String?,
+            updatedAt:
+                DateTime.tryParse((e['updated_at'] ?? '') as String) ??
+                DateTime.now(),
+          ),
+      ],
+      loadedListEntryItems: [
+        for (final ei in (data['list_entry_items'] as List? ?? const []))
+          ListEntryItem(
+            id: (ei as Map)['id'] as String,
+            entryId: ei['entry_id'] as String,
+            name: ei['name'] as String,
+            amountPaise: (ei['amount_paise'] as num?)?.toInt() ?? 0,
+            participantMemberIds: List<String>.from(
+              ei['participant_member_ids'] as List? ?? const [],
+            ),
+            sortOrder: (ei['sort_order'] as num?)?.toInt() ?? 0,
+          ),
+      ],
+      loadedListEntryShares: [
+        for (final es in (data['list_entry_shares'] as List? ?? const []))
+          ListEntryShare(
+            entryId: (es as Map)['entry_id'] as String,
+            memberId: es['member_id'] as String,
+            sharePaise: (es['share_paise'] as num?)?.toInt() ?? 0,
+            inputValue: (es['input_value'] as num?)?.toInt() ?? 0,
+            included: es['included'] != false,
+          ),
+      ],
+      loadedListPayments: [
+        for (final p in (data['list_payments'] as List? ?? const []))
+          ListPayment(
+            id: (p as Map)['id'] as String,
+            listId: p['list_id'] as String,
+            fromMemberId: p['from_member_id'] as String,
+            toMemberId: p['to_member_id'] as String,
+            amountPaise: (p['amount_paise'] as num).toInt(),
+            date: DateTime.parse(p['occurred_on'] as String),
+            note: (p['note'] as String?) ?? '',
+            linkedTransactionId: p['linked_transaction_id'] as String?,
+            updatedAt:
+                DateTime.tryParse((p['updated_at'] ?? '') as String) ??
+                DateTime.now(),
+          ),
+      ],
     );
 
+    restored.migrateLegacyShoppingPlans();
+    restored.migrateLegacyDebtRepayments();
     book.restorePersonal(restored);
     restored.dispose();
     return true;
@@ -448,6 +791,50 @@ class SupabaseDbService {
 
     final params = {'p_workspace_id': space, 'p_payload': payload};
     try {
+      await db.rpc('sync_personal_book_with_lists_v2', params: params);
+    } on PostgrestException catch (error) {
+      final hasPhase2Data =
+          (payload['list_members'] as List).isNotEmpty ||
+          (payload['list_entries'] as List).isNotEmpty ||
+          (payload['list_payments'] as List).isNotEmpty ||
+          (payload['transactions'] as List).any((tx) {
+            final m = tx as Map;
+            return m['kind'] == 'repayment' ||
+                m['owner_share_paise'] != null ||
+                m['settles_list_payment_id'] != null ||
+                m['settles_debt_id'] != null ||
+                m['linked_list_id'] != null;
+          });
+      if (error.code != 'PGRST202' || hasPhase2Data) rethrow;
+      await _pushWithPhase1Lists(db, params, payload);
+    }
+    _lastSyncedDigest = digest;
+    return true;
+  }
+
+  Future<void> _pushWithPhase1Lists(
+    SupabaseClient db,
+    Map<String, dynamic> params,
+    Map<String, dynamic> payload,
+  ) async {
+    try {
+      await db.rpc('sync_personal_book_with_lists', params: params);
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202' ||
+          (payload['lists'] as List).isNotEmpty ||
+          (payload['list_items'] as List).isNotEmpty) {
+        rethrow;
+      }
+      await _pushWithoutLists(db, params, payload);
+    }
+  }
+
+  Future<void> _pushWithoutLists(
+    SupabaseClient db,
+    Map<String, dynamic> params,
+    Map<String, dynamic> payload,
+  ) async {
+    try {
       await db.rpc('sync_personal_book_with_plans', params: params);
     } on PostgrestException catch (error) {
       if (error.code != 'PGRST202' ||
@@ -458,8 +845,6 @@ class SupabaseDbService {
       }
       await _pushOlderBook(db, params, payload);
     }
-    _lastSyncedDigest = digest;
-    return true;
   }
 
   Future<void> _pushOlderBook(

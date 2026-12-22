@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../application/together_repository.dart';
 import '../../../domain/couple_link.dart';
 import '../../../domain/ledger.dart' show summarize;
+import '../../../domain/lists.dart';
 import '../../../domain/shared_finances.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/amount_dialog.dart';
@@ -22,8 +23,10 @@ import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
 import '../../common/money_label.dart';
 import '../../common/notice.dart';
+import '../../common/push_page.dart';
 import '../../common/section_title.dart';
 import '../../theme.dart';
+import '../lists/lists_screen.dart';
 import 'shared_amount_form.dart';
 
 class OnlineCoupleScreen extends ConsumerStatefulWidget {
@@ -39,13 +42,58 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   TogetherRepository get repository => widget.repository;
   bool busy = true;
   String? error;
+  bool _togetherListsReady = false;
+  String? _migrationNotice;
 
   @override
   void initState() {
     super.initState();
     overview = repository.cached;
     busy = overview == null;
-    if (busy) unawaited(run(() async {}));
+    if (busy || repository is TogetherListsGateway) {
+      unawaited(run(() async {}));
+    }
+  }
+
+  Future<void> _syncTogetherLists(TogetherOverview? next) async {
+    final repo = repository;
+    if (repo is! TogetherListsGateway || !mounted) return;
+    final gateway = repo as TogetherListsGateway;
+    final app = ref.read(bookControllerProvider);
+    final space = next?.workspaceId;
+    if (space == null) {
+      app.setOnlineTogetherLinked(linked: false);
+      app.onSyncTogetherLists = null;
+      _togetherListsReady = false;
+      _migrationNotice = null;
+      return;
+    }
+    app.setOnlineTogetherLinked(linked: true);
+    app.onSyncTogetherLists = (snap) => gateway.pushTogetherLists(space, snap);
+    final remoteLists = await gateway.fetchTogetherLists(space);
+    app.replaceTogetherLists(remoteLists);
+    if (next!.expenses.isNotEmpty || next.repayments.isNotEmpty) {
+      final result = app.migrateLegacyTogetherSplits(
+        myUserId: next.memberId,
+        myName: app.profileName,
+        partnerUserId: next.partnerId ?? 'partner',
+        partnerName: next.partnerName ?? 'Partner',
+        expenses: next.expenses,
+        repayments: next.repayments,
+        expectedLegacyBalancePaise: next.balancePaise,
+      );
+      if (result.migrated) {
+        await gateway.pushTogetherLists(space, app.togetherListsSnapshot);
+        _togetherListsReady = true;
+        _migrationNotice = null;
+      } else {
+        _togetherListsReady = false;
+        _migrationNotice = result.error;
+      }
+    } else {
+      _togetherListsReady = true;
+      _migrationNotice = null;
+    }
   }
 
   Future<void> run(Future<void> Function() action) async {
@@ -56,6 +104,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     try {
       await action();
       final refreshed = await repository.refresh();
+      await _syncTogetherLists(refreshed);
       if (mounted) overview = refreshed;
     } on TogetherFailure catch (failure) {
       error = failure.message;
@@ -465,7 +514,13 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   }
 
   Widget _buildLinked(TogetherOverview current, String space) {
-    final net = current.balancePaise;
+    final app = ref.watch(bookStateProvider).controller;
+    final togetherLists = app.listsFor('together');
+    final togetherSplitLists =
+        togetherLists.where((l) => l.isSplit && !l.isArchived).toList();
+    final net = _togetherListsReady
+        ? app.togetherSplitNetPaise
+        : current.balancePaise;
     final partnerName = current.partnerName?.trim();
     final partnerLabel = (partnerName == null || partnerName.isEmpty)
         ? 'Partner'
@@ -477,6 +532,10 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_migrationNotice != null) ...[
+          Notice(_migrationNotice!, tone: K.noticeWarn),
+          const SizedBox(height: 12),
+        ],
         KCard(
           borderColor: K.border,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -568,7 +627,17 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                     : 'Recording a settlement updates this balance without altering budgets.',
                 style: K.small,
               ),
-              if (net != 0) ...[
+              if (_togetherListsReady) ...[
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: () => pushPage(
+                    context,
+                    const ListsScreen(initialVisibility: ListVisibility.together),
+                  ),
+                  icon: const Icon(Icons.checklist_rounded, size: 18),
+                  label: const Text('Open Shared Split Lists'),
+                ),
+              ] else if (net != 0) ...[
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: busy ? null : () => _settleBalance(net),
@@ -584,11 +653,21 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            FilledButton.icon(
-              onPressed: busy ? null : _addExpense,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Add shared expense'),
-            ),
+            if (_togetherListsReady)
+              FilledButton.icon(
+                onPressed: () => pushPage(
+                  context,
+                  const ListsScreen(initialVisibility: ListVisibility.together),
+                ),
+                icon: const Icon(Icons.checklist_rounded, size: 18),
+                label: const Text('Shared split lists'),
+              )
+            else
+              FilledButton.icon(
+                onPressed: busy ? null : _addExpense,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add shared expense'),
+              ),
             OutlinedButton.icon(
               onPressed: busy ? null : () => _shareTotals(current),
               icon: const Icon(Icons.bar_chart_rounded, size: 18),
@@ -807,68 +886,110 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
             const SizedBox(height: 8),
           ],
         const SizedBox(height: 16),
-        SectionTitle(
-          'Shared expenses',
-          subtitle: current.expenses.isEmpty
-              ? 'Shared bills appear here for both partners'
-              : '${current.expenses.length} recorded',
-        ),
-        const SizedBox(height: 10),
-        if (current.expenses.isEmpty)
+        if (_togetherListsReady) ...[
+          SectionTitle(
+            'Shared split lists',
+            subtitle: togetherSplitLists.isEmpty
+                ? 'Split bills and track settlements together'
+                : '${togetherSplitLists.length} active',
+          ),
+          const SizedBox(height: 10),
           KCard(
             borderColor: K.border,
-            child: Text(
-              'No shared expenses yet. Tap Add shared expense to log one.',
-              style: K.small,
+            onTap: () => pushPage(
+              context,
+              const ListsScreen(initialVisibility: ListVisibility.together),
             ),
-          )
-        else
-          KCard(
-            padding: EdgeInsets.zero,
-            borderColor: K.border,
-            child: Column(
+            child: Row(
               children: [
-                for (final (i, t) in current.expenses.indexed) ...[
-                  if (i > 0) const Divider(height: 1, indent: 64),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 13,
-                    ),
-                    child: Row(
-                      children: [
-                        IconSquare(Icons.receipt_long_outlined, tone: K.peach),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: AdaptivePair(
-                            primary: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(t.title, style: K.bodyStrong),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _expenseSubtitle(
-                                    t,
-                                    current.memberId,
-                                    partnerLabel,
-                                  ),
-                                  style: K.small,
-                                ),
-                              ],
-                            ),
-                            secondary: MoneyLabel(
-                              money(t.amountPaise, showPaise: true),
-                              style: K.amount,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                IconSquare(Icons.call_split_rounded, tone: K.lilac),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Shared split lists', style: K.bodyStrong),
+                      const SizedBox(height: 2),
+                      Text(
+                        togetherSplitLists.isEmpty
+                            ? 'Tap to create a shared split or shopping list'
+                            : togetherSplitLists
+                                  .take(2)
+                                  .map((l) => l.name)
+                                  .join(' · '),
+                        style: K.small,
+                      ),
+                    ],
                   ),
-                ],
+                ),
+                Icon(Icons.arrow_forward_rounded, size: 18, color: K.muted),
               ],
             ),
           ),
+        ] else ...[
+          SectionTitle(
+            'Shared expenses',
+            subtitle: current.expenses.isEmpty
+                ? 'Shared bills appear here for both partners'
+                : '${current.expenses.length} recorded',
+          ),
+          const SizedBox(height: 10),
+          if (current.expenses.isEmpty)
+            KCard(
+              borderColor: K.border,
+              child: Text(
+                'No shared expenses yet. Tap Add shared expense to log one.',
+                style: K.small,
+              ),
+            )
+          else
+            KCard(
+              padding: EdgeInsets.zero,
+              borderColor: K.border,
+              child: Column(
+                children: [
+                  for (final (i, t) in current.expenses.indexed) ...[
+                    if (i > 0) const Divider(height: 1, indent: 64),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 13,
+                      ),
+                      child: Row(
+                        children: [
+                          IconSquare(Icons.receipt_long_outlined, tone: K.peach),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: AdaptivePair(
+                              primary: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(t.title, style: K.bodyStrong),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _expenseSubtitle(
+                                      t,
+                                      current.memberId,
+                                      partnerLabel,
+                                    ),
+                                    style: K.small,
+                                  ),
+                                ],
+                              ),
+                              secondary: MoneyLabel(
+                                money(t.amountPaise, showPaise: true),
+                                style: K.amount,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
         const SizedBox(height: 24),
         KCard(
           borderColor: K.border,

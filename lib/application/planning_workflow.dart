@@ -219,7 +219,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
 
   bool needsPlanConfirmation(PlannerItem item) =>
       item.type == PlanType.bill &&
-      (goalForPlan(item) != null || !item.payment.isDefault);
+      (goalForPlan(item) != null || item.payment.hasPlanConfirmationTerms);
 
   List<LedgerTransaction> plannedTransferMatches(
     PlannerItem item, {
@@ -550,6 +550,37 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     if (goalId != null) _savings.fundingByTransfer[record.id] = funding();
     if (confirmed && space == 'me') {
       _savings.paymentOccurrences[record.id] = occurrence;
+    }
+    if (bill && destination == null && item.linkedListId != null) {
+      final self = this as AppController;
+      final targetList = self.listById(item.linkedListId!);
+      if (targetList != null && targetList.isSplit && !targetList.isLocked) {
+        final members = self.membersForList(targetList.id);
+        final me = members.where((m) => m.isMe).firstOrNull;
+        final active = eligibleMembersForDate(members, record.date);
+        final participants = active.isNotEmpty
+            ? active
+            : members.where((m) => !m.archived && !m.isKitty).toList();
+        if (participants.isNotEmpty) {
+          final dayKey = savingsDay(date);
+          self.addSplitEntry(
+            listId: targetList.id,
+            title: item.title,
+            date: record.date,
+            category: item.note.isEmpty ? 'Other' : item.note,
+            payerMemberId: me?.id,
+            originalMinor: record.amountPaise,
+            currencyCode: 'INR',
+            overrideAmountPaise: record.amountPaise,
+            mode: SplitMode.equal,
+            participants: participants,
+            linkedTransactionId: space == 'me' ? record.id : null,
+            linkedPlannerItemId: item.id,
+            occurrenceKey: dayKey,
+            deterministicId: 'plan-${item.id}-$dayKey',
+          );
+        }
+      }
     }
     audit(
       space,

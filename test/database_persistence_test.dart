@@ -12,6 +12,8 @@ import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/gold_investment.dart';
 import 'package:finance_app/domain/gold_loan.dart';
 import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/list_split_engine.dart';
+import 'package:finance_app/domain/lists.dart';
 import 'package:finance_app/domain/money.dart';
 import 'package:finance_app/domain/money_message.dart';
 import 'package:finance_app/domain/payment_capture.dart';
@@ -117,6 +119,8 @@ class _InMemoryDatabase implements Database {
     'payment_captures': [],
     'payee_rules': [],
     'capture_texts': [],
+    'lists': [],
+    'list_items': [],
   };
   int transactionCalls = 0;
   int queryCalls = 0;
@@ -782,6 +786,125 @@ void main() {
       );
       expect(app.pendingCaptureTexts, isEmpty);
       expect(encodeBook(app), isNot(contains('Sent Rs')));
+    },
+  );
+
+  test(
+    'v11 lists and list_items round-trip cleanly and dirty-slice write only changed slices',
+    () async {
+      final memDb = _InMemoryDatabase();
+      final localDb = LocalDatabase.withDatabase(memDb);
+      final app = (await localDb.loadBookWithStatus('Balli')).app;
+      addTearDown(app.dispose);
+
+      final created = app.createShoppingList(name: 'Weekly Market');
+      app.addShoppingItem(
+        listId: created.id,
+        name: 'Tomatoes',
+        quantityMilli: 1500,
+        unit: 'kg',
+        estimatedPaise: 9000,
+      );
+      final written = await localDb.saveBook(app);
+      expect(written, containsAll(['lists', 'list_items']));
+
+      app.saveAppList(created.copyWith(name: 'Weekly Market Updated'));
+      final listOnly = await localDb.saveBook(app);
+      expect(listOnly, contains('lists'));
+      expect(listOnly, isNot(contains('transactions')));
+      expect(listOnly, isNot(contains('accounts')));
+
+      final item = app.itemsForList(created.id).single;
+      app.setShoppingItemState(
+        created.id,
+        item.id,
+        ShoppingItemState.picked,
+      );
+      final itemOnly = await localDb.saveBook(app);
+      expect(itemOnly, contains('list_items'));
+      expect(itemOnly, isNot(contains('budgets')));
+
+      final restored = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Balli')).app;
+      addTearDown(restored.dispose);
+      final backList = restored.listById(created.id)!;
+      expect(backList.name, 'Weekly Market Updated');
+      final backItem = restored.itemsForList(created.id).single;
+      expect(backItem.name, 'Tomatoes');
+      expect(backItem.quantityMilli, 1500);
+      expect(backItem.unit, 'kg');
+      expect(backItem.estimatedPaise, 9000);
+      expect(backItem.state, ShoppingItemState.picked);
+    },
+  );
+
+  test(
+    'v12 split lists, items/shares, payments, repayment links, and linkedListId round-trip cleanly',
+    () async {
+      final memDb = _InMemoryDatabase();
+      final localDb = LocalDatabase.withDatabase(memDb);
+      final app = (await localDb.loadBookWithStatus('Leo')).app;
+      addTearDown(app.dispose);
+
+      app.ledger.accountsFor('me');
+      final split = app.createSplitList(
+        name: 'Bangkok',
+        currency: 'THB',
+        myName: 'Leo',
+        initialMembers: const [(name: 'Arun', upiId: 'arun@okaxis')],
+      );
+      final members = app.membersForList(split.id);
+      final me = members.firstWhere((m) => m.isMe);
+      final arun = members.firstWhere((m) => !m.isMe);
+
+      app.addSplitEntry(
+        listId: split.id,
+        title: 'Pad Thai',
+        date: DateTime(2026, 12, 16),
+        payerMemberId: me.id,
+        originalMinor: 100000,
+        currencyCode: 'THB',
+        rateToInrMicros: 2450000,
+        mode: SplitMode.item,
+        participants: members,
+        items: [
+          (
+            name: 'Noodles',
+            amountPaise: 200000,
+            participantMemberIds: [me.id, arun.id],
+          ),
+        ],
+        taxPaise: 45000,
+      );
+      app.recordSplitPayment(
+        listId: split.id,
+        fromMemberId: arun.id,
+        toMemberId: me.id,
+        amountPaise: 122500,
+        date: DateTime(2026, 12, 16),
+        accountId: 'cash',
+      );
+      await localDb.saveBook(app);
+
+      final restored = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Leo')).app;
+      addTearDown(restored.dispose);
+
+      expect(restored.listById(split.id)?.currency, 'THB');
+      expect(restored.membersForList(split.id), hasLength(2));
+      expect(restored.entriesForList(split.id), hasLength(1));
+      expect(
+        restored.entryItemsForEntry(restored.entriesForList(split.id).single.id),
+        hasLength(1),
+      );
+      expect(restored.paymentsForList(split.id), hasLength(1));
+      expect(restored.splitSummary(split.id)!.isSettled, isTrue);
+      expect(
+        restored.transactions.any((t) => t.kind == TransactionKind.repayment),
+        isTrue,
+      );
     },
   );
 }

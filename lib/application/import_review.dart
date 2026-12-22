@@ -34,7 +34,8 @@ mixin _ImportReview on _BookState {
       record.workspaceId == 'me' &&
       record.visibility == Visibility.private &&
       record.balanceAdjustmentPaise == null &&
-      !record.postings.any((posting) => posting.accountId == 'equity') &&
+      (!record.postings.any((posting) => posting.accountId == 'equity') ||
+          record.kind == TransactionKind.repayment) &&
       record.postings.any((posting) => posting.accountId == accountId) &&
       !_hasEvidence(record, accountId, sms: sms);
 
@@ -146,6 +147,93 @@ mixin _ImportReview on _BookState {
     _rememberStatementEvidence(line, record.id, record.id);
     addTransaction(record);
     return true;
+  }
+
+  /// Imports a positive credit statement line directly as a `Repayment` linked
+  /// to an open `DebtKind.lent` debt.
+  bool addStatementLineAsDebtRepayment(
+    StatementLine line,
+    LedgerAccount account,
+    String source,
+    Debt debt,
+  ) {
+    if (line.signed <= 0 ||
+        debt.kind != DebtKind.lent ||
+        debt.workspaceId != 'me' ||
+        account.visibility != Visibility.private ||
+        !_repo.accountsFor('me').any((a) => a.id == account.id)) {
+      return false;
+    }
+    final base = line.entry('me', account, source);
+    if (hasImportedRecord(base.id)) return false;
+    final record = base.revised(
+      kind: TransactionKind.repayment,
+      category: 'Debt repayment',
+      settlesDebtId: debt.id,
+      postings: [
+        Posting(account.id, line.signed),
+        Posting('equity', -line.signed),
+      ],
+    );
+    _rememberStatementEvidence(line, record.id, record.id);
+    final idx = _debts.indexWhere(
+      (d) => d.id == debt.id && d.workspaceId == 'me',
+    );
+    if (idx >= 0 && !debt.isClosed) {
+      final applied = line.signed.clamp(0, debt.remainingPaise);
+      final nextRepaid = debt.repaidPaise + applied;
+      final done = nextRepaid >= debt.amountPaise;
+      _debts[idx] = debt.copyWith(
+        repaidPaise: nextRepaid,
+        status: done ? DebtStatus.repaid : DebtStatus.active,
+        closedDate: done ? record.date : null,
+      );
+    }
+    addTransaction(record);
+    return true;
+  }
+
+  /// Imports a positive credit statement line as a `Repayment` settled against
+  /// a Split list member owing money to `Me`.
+  bool addStatementLineAsSplitRepayment(
+    StatementLine line,
+    LedgerAccount account,
+    String source, {
+    required AppList list,
+    required ListMember fromMember,
+    required ListMember toMe,
+  }) {
+    if (line.signed <= 0 ||
+        !list.isSplit ||
+        list.isLocked ||
+        !toMe.isMe ||
+        fromMember.id == toMe.id ||
+        account.visibility != Visibility.private ||
+        !_repo.accountsFor('me').any((a) => a.id == account.id)) {
+      return false;
+    }
+    final base = line.entry('me', account, source);
+    if (hasImportedRecord(base.id)) return false;
+    _rememberStatementEvidence(line, base.id, base.id);
+    final record = base.revised(
+      kind: TransactionKind.repayment,
+      category: 'Repayment',
+      postings: [
+        Posting(account.id, line.signed),
+        Posting('equity', -line.signed),
+      ],
+    );
+    addTransaction(record);
+    final payment = (this as AppController).recordSplitPayment(
+      listId: list.id,
+      fromMemberId: fromMember.id,
+      toMemberId: toMe.id,
+      amountPaise: line.signed,
+      date: line.date,
+      note: line.description,
+      matchTransaction: record,
+    );
+    return payment != null;
   }
 
   // Warn about identical rows from different exports where at least one row

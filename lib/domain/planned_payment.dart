@@ -45,6 +45,7 @@ class PlannedPayment {
     this.paymentsLeft,
     this.endDate,
     this.variableAmount = false,
+    this.linkedListId,
   });
 
   final PaymentPreset preset;
@@ -52,13 +53,18 @@ class PlannedPayment {
   final int? paymentsLeft;
   final DateTime? endDate;
   final bool variableAmount;
+  final String? linkedListId;
+
+  bool get hasPlanConfirmationTerms =>
+      preset != PaymentPreset.custom ||
+      everyDays > 0 ||
+      paymentsLeft != null ||
+      endDate != null ||
+      variableAmount;
 
   bool get isDefault =>
-      preset == PaymentPreset.custom &&
-      everyDays == 0 &&
-      paymentsLeft == null &&
-      endDate == null &&
-      !variableAmount;
+      !hasPlanConfirmationTerms &&
+      (linkedListId == null || linkedListId!.isEmpty);
 
   PlannedPayment afterPayment() => PlannedPayment(
     preset: preset,
@@ -68,6 +74,7 @@ class PlannedPayment {
         ? null
         : (paymentsLeft! - 1).clamp(0, paymentsLeft!),
     variableAmount: variableAmount,
+    linkedListId: linkedListId,
   );
 
   Map<String, Object> toJson() => {
@@ -76,11 +83,14 @@ class PlannedPayment {
     'left': ?paymentsLeft,
     if (endDate != null) 'ends': endDate!.toIso8601String(),
     if (variableAmount) 'variable': true,
+    if (linkedListId != null && linkedListId!.isNotEmpty)
+      'linkedListId': linkedListId!,
   };
 
   static PlannedPayment fromJson(Object? value) {
     if (value is! Map) return const PlannedPayment();
     final days = value['days'], left = value['left'], ends = value['ends'];
+    final listId = value['linkedListId'];
     return PlannedPayment(
       preset:
           PaymentPreset.values
@@ -91,6 +101,7 @@ class PlannedPayment {
       paymentsLeft: left is int && left >= 0 && left <= 1200 ? left : null,
       endDate: ends is String ? DateTime.tryParse(ends) : null,
       variableAmount: value['variable'] == true,
+      linkedListId: listId is String && listId.isNotEmpty ? listId : null,
     );
   }
 }

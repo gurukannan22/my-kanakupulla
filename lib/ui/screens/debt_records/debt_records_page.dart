@@ -17,7 +17,7 @@ part 'debt_record_row.dart';
 /// Money in (+) or out (−) for one of a debt's records, as seen from the
 /// person's own accounts.
 int debtRecordSigned(LedgerTransaction t) => switch (t.kind) {
-  TransactionKind.income => t.amountPaise,
+  TransactionKind.income || TransactionKind.repayment => t.amountPaise,
   TransactionKind.expense => -t.amountPaise,
   TransactionKind.transfer =>
     t.postings

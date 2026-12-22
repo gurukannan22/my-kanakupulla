@@ -348,8 +348,7 @@ void main() {
       await tap(
         find.byWidgetPredicate(
           (w) =>
-              w is SheetSelectField<String> &&
-              w.labelText == 'Investment type',
+              w is SheetSelectField<String> && w.labelText == 'Investment type',
         ),
       );
       await tap(find.text('Recurring deposit (RD)').last);
@@ -413,8 +412,7 @@ void main() {
     await tap(
       find.byWidgetPredicate(
         (w) =>
-            w is SheetSelectField<String> &&
-            w.labelText == 'Investment type',
+            w is SheetSelectField<String> && w.labelText == 'Investment type',
       ),
     );
     await tap(find.text('Fixed deposit (FD)').last);
@@ -558,7 +556,13 @@ void main() {
       find.widgetWithText(TextFormField, 'Goal name'),
       'Save gold',
     );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Target amount'),
+      '900',
+    );
     await tap(find.text('Track gold in grams'));
+    expect(find.text('Gold goal'), findsOneWidget);
+    expect(find.text('Gadget'), findsNothing);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Target weight (g)'),
       '100',
@@ -567,6 +571,13 @@ void main() {
       find.widgetWithText(TextFormField, 'Gold saved so far (g)'),
       '2.5',
     );
+    await tap(find.text('Track gold in grams'));
+    expect(find.text('900'), findsOneWidget);
+    await tap(find.text('Track gold in grams'));
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
     await tap(find.widgetWithText(FilledButton, 'Create goal'));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(host(const GoalsScreen()));

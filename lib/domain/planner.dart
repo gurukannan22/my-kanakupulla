@@ -2,6 +2,8 @@ import 'planned_payment.dart';
 
 enum PlanType {
   bill,
+
+  /// Legacy shopping checklist type, migrated automatically to [ListType.shopping].
   shopping,
   warranty,
   investment,
@@ -47,6 +49,7 @@ class PlannerItem {
   final String? attachment, recordId;
   final DateTime? cycleStart;
   final PlannedPayment payment;
+  String? get linkedListId => payment.linkedListId;
   bool get repeats =>
       payment.preset != PaymentPreset.fd &&
       (interval > 0 || payment.everyDays > 0);

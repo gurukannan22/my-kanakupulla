@@ -7,8 +7,10 @@ import '../../../domain/ledger.dart';
 import '../../../domain/money.dart' show ForeignAmount, parseRupees;
 import '../../common/account_tile_color.dart';
 import '../../common/amount_dialog.dart';
+import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
+import '../../common/contact_picker.dart';
 import '../../common/eyebrow.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
@@ -44,6 +46,13 @@ bool canCloneRecord(LedgerTransaction record, AppController app) {
           record.postings.any(
             (posting) => accounts.contains(posting.accountId),
           ),
+    TransactionKind.repayment =>
+      record.settlesDebtId == null &&
+          record.settlesListPaymentId == null &&
+          record.postings.any((posting) => posting.accountId == 'equity') &&
+          record.postings.any(
+            (posting) => accounts.contains(posting.accountId),
+          ),
   };
 }
 
@@ -67,6 +76,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
   late List<String> labels = [...t.labels];
   late ForeignAmount? foreignAmount = t.foreignAmount;
   late bool paidByMe = t.split?.paidByMe ?? true;
+  late TransactionKind _kind = t.kind;
 
   /// Editing a detected record confirms it, as before.
   late RecordStatus status = t.status == RecordStatus.needsReview
@@ -90,7 +100,11 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
             .map((p) => p.accountId)
             .firstOrNull;
       } else {
-        final counter = t.kind == TransactionKind.income ? 'income' : 'expense';
+        final counter = switch (t.kind) {
+          TransactionKind.income => 'income',
+          TransactionKind.repayment => 'equity',
+          _ => 'expense',
+        };
         _fromAccountId = t.postings
             .where((p) => p.accountId != counter)
             .map((p) => p.accountId)
@@ -132,30 +146,38 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
 
       List<Posting>? nextPostings;
       String? nextAccountLabel;
-      if (_canEditAccounts && _fromAccountId != null) {
-        if (t.kind == TransactionKind.transfer && _toAccountId != null) {
-          if (_fromAccountId == _toAccountId) {
+      final acctId =
+          _fromAccountId ??
+          t.postings
+              .where(
+                (p) =>
+                    p.accountId != 'income' &&
+                    p.accountId != 'expense' &&
+                    p.accountId != 'equity',
+              )
+              .map((p) => p.accountId)
+              .firstOrNull;
+      if ((_canEditAccounts || _kind != t.kind) && acctId != null) {
+        if (_kind == TransactionKind.transfer && _toAccountId != null) {
+          if (acctId == _toAccountId) {
             throw StateError('Choose two different accounts for a transfer.');
           }
           nextPostings = [
-            Posting(_fromAccountId!, -paise),
+            Posting(acctId, -paise),
             Posting(_toAccountId!, paise),
           ];
-          final fromName = accounts[_fromAccountId]?.name ?? t.accountLabel;
+          final fromName = accounts[acctId]?.name ?? t.accountLabel;
           final toName = accounts[_toAccountId]?.name ?? '';
           nextAccountLabel = toName.isEmpty ? fromName : '$fromName → $toName';
-        } else if (t.kind == TransactionKind.expense) {
-          nextPostings = [
-            Posting(_fromAccountId!, -paise),
-            Posting('expense', paise),
-          ];
-          nextAccountLabel = accounts[_fromAccountId]?.name ?? t.accountLabel;
-        } else if (t.kind == TransactionKind.income) {
-          nextPostings = [
-            Posting(_fromAccountId!, paise),
-            Posting('income', -paise),
-          ];
-          nextAccountLabel = accounts[_fromAccountId]?.name ?? t.accountLabel;
+        } else if (_kind == TransactionKind.expense) {
+          nextPostings = [Posting(acctId, -paise), Posting('expense', paise)];
+          nextAccountLabel = accounts[acctId]?.name ?? t.accountLabel;
+        } else if (_kind == TransactionKind.income) {
+          nextPostings = [Posting(acctId, paise), Posting('income', -paise)];
+          nextAccountLabel = accounts[acctId]?.name ?? t.accountLabel;
+        } else if (_kind == TransactionKind.repayment) {
+          nextPostings = [Posting(acctId, paise), Posting('equity', -paise)];
+          nextAccountLabel = accounts[acctId]?.name ?? t.accountLabel;
         }
       }
 
@@ -164,6 +186,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         category: category.text.trim(),
         accountLabel: nextAccountLabel,
         labels: labels,
+        kind: _kind,
         amount: t.postings.length == 2 && t.balanceAdjustmentPaise == null
             ? parsedAmount
             : null,
@@ -171,7 +194,11 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         status: status,
         postings: nextPostings,
         split: t.split != null && t.refundOf == null
-            ? Split(paidByMe: paidByMe, myShareBps: t.split!.myShareBps)
+            ? Split(
+                paidByMe: paidByMe,
+                myShareBps: t.split!.myShareBps,
+                mySharePaise: t.split!.mySharePaise,
+              )
             : null,
         foreignAmount: foreignAmount,
         clearForeignAmount: foreignAmount == null,
@@ -302,7 +329,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     final financial = accounts.where((a) => a.isFinancialAccount).toList();
     final activeFinancial = app.activeAccountsFor(t.workspaceId);
     final accountsById = {for (final a in financial) a.id: a};
-    final transfer = t.kind == TransactionKind.transfer;
+    final transfer = _kind == TransactionKind.transfer;
     final adjustment = t.balanceAdjustmentPaise != null;
     final shared = t.visibility == Visibility.shared;
     final partner = app.link.partnerName ?? 'Partner';
@@ -333,16 +360,29 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         _canEditAccounts &&
         activeFinancial.isNotEmpty &&
         (!transfer || activeFinancial.length >= 2);
+    final canToggleIncomeRepayment =
+        !widget.copy &&
+        !shared &&
+        !adjustment &&
+        t.refundOf == null &&
+        t.postings.length == 2 &&
+        t.settlesDebtId == null &&
+        t.settlesListPaymentId == null &&
+        (t.kind == TransactionKind.income ||
+            t.kind == TransactionKind.repayment);
+    final debtCandidates = !widget.copy && t.status == RecordStatus.needsReview
+        ? app.lentDebtCandidatesForTransaction(t)
+        : const [];
 
     final used = {
       for (final r in app.transactions)
-        if (r.kind == t.kind && r.category.trim().isNotEmpty) r.category.trim(),
+        if (r.kind == _kind && r.category.trim().isNotEmpty) r.category.trim(),
     }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
     final refundable =
         !widget.copy &&
         (t.workspaceId == 'me' || app.linked) &&
-        t.kind == TransactionKind.expense &&
+        _kind == TransactionKind.expense &&
         t.refundOf == null &&
         app.refundable(t) > 0;
     final split = t.split;
@@ -355,8 +395,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     final heroAmountText = switch (t.balanceAdjustmentPaise) {
       final adj? => money(adj, signed: true, showPaise: true),
       null when t.refundOf != null => money(livePaise, signed: true),
-      null => switch (t.kind) {
-        TransactionKind.income => money(livePaise, signed: true),
+      null => switch (_kind) {
+        TransactionKind.income ||
+        TransactionKind.repayment => money(livePaise, signed: true),
         TransactionKind.expense => money(-livePaise),
         TransactionKind.transfer => money(livePaise),
       },
@@ -471,7 +512,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
             padding: const EdgeInsets.fromLTRB(K.pad, K.pad, K.pad, 32),
             children: [
               TransactionHeroCard(
-                kind: t.kind,
+                kind: _kind,
                 category: effectiveCategory,
                 heading: heroHeading,
                 accounts: [
@@ -480,7 +521,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                 ],
                 route: heroRoute,
                 amountText: heroAmountText,
-                amountColor: recordAmountColor(t),
+                amountColor: _kind == TransactionKind.repayment
+                    ? K.positive
+                    : recordAmountColor(t),
                 status: status,
                 isAdjustment: adjustment,
                 isShared: shared,
@@ -488,6 +531,62 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                     ? foreignAmount?.display
                     : null,
               ),
+              if (debtCandidates.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                KCard(
+                  color: K.notice.bg,
+                  borderColor: K.notice.fg.withValues(alpha: .25),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Is this a repayment for ${debtCandidates.first.person}?',
+                        style: K.title,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        debtCandidates.first.isClosed
+                            ? 'Matched by name on your debt history. Repayments do not count as income.'
+                            : '${money(debtCandidates.first.remainingPaise)} still open · Repayments update your net worth without counting as income.',
+                        style: K.small.copyWith(color: K.muted),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          FilledButton(
+                            onPressed: () {
+                              app.resolveTransactionAsDebtRepayment(
+                                t,
+                                debtCandidates.first,
+                              );
+                              Navigator.pop(context);
+                            },
+                            child: Text(
+                              'Mark as repayment (${debtCandidates.first.person})',
+                            ),
+                          ),
+                          OutlinedButton(
+                            onPressed: () {
+                              app.revise(
+                                t,
+                                t.revised(status: RecordStatus.verified),
+                              );
+                              Navigator.pop(context);
+                            },
+                            child: Text(
+                              t.kind == TransactionKind.income
+                                  ? 'Keep as Income'
+                                  : 'Keep as Transfer',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
               const Eyebrow('DETAILS'),
               const SizedBox(height: 8),
@@ -496,7 +595,23 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TransactionKindStrip(selected: t.kind),
+                    TransactionKindStrip(
+                      selected: _kind,
+                      onlyIncomeAndRepayment: canToggleIncomeRepayment,
+                      onChanged: canToggleIncomeRepayment
+                          ? (next) => setState(() {
+                              _kind = next;
+                              if (next == TransactionKind.repayment &&
+                                  category.text.trim() == 'Income') {
+                                category.text = 'Repayment';
+                              } else if (next == TransactionKind.income &&
+                                  (category.text.trim() == 'Repayment' ||
+                                      category.text.trim() == 'Debt repayment')) {
+                                category.text = 'Income';
+                              }
+                            })
+                          : null,
+                    ),
                     const SizedBox(height: 14),
                     if (!transfer && !adjustment) ...[
                       TextFormField(
@@ -505,7 +620,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                           labelText: 'Category',
-                          hintText: t.kind == TransactionKind.income
+                          hintText: _kind == TransactionKind.repayment
+                              ? 'Repayment'
+                              : _kind == TransactionKind.income
                               ? 'Income'
                               : 'Other',
                           suffixIcon: used.isEmpty
@@ -670,9 +787,22 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                     TextFormField(
                       controller: title,
                       textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Note',
                         hintText: 'Add a note',
+                        suffixIcon: transfer || adjustment
+                            ? null
+                            : ContactPickerIconButton(
+                                onPressed: () async {
+                                  final picked = await pickContactName(
+                                    context,
+                                    ref.read(deviceServicesProvider),
+                                  );
+                                  if (picked != null && mounted) {
+                                    setState(() => title.text = picked);
+                                  }
+                                },
+                              ),
                       ),
                       onChanged: (_) => setState(() {}),
                       validator: (s) =>

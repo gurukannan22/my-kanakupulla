@@ -5,7 +5,6 @@ import '../../common/account_identity.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../common/calendar_date_field.dart';
-import '../../theme.dart' show money;
 import '../../common/amount_field.dart';
 import '../../common/sheet_select_field.dart';
 

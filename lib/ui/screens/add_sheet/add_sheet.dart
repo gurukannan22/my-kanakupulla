@@ -53,6 +53,13 @@ class _AddSheet extends ConsumerWidget {
       (EntryKind.income, Icons.south_west_rounded, 'Income', K.sage),
       if (!app.together)
         (EntryKind.transfer, Icons.swap_horiz_rounded, 'Transfer', K.blue),
+      if (!app.together)
+        (
+          EntryKind.repayment,
+          Icons.call_received_rounded,
+          'Repayment',
+          K.sage,
+        ),
       if (app.linked)
         (EntryKind.shared, Icons.handshake_outlined, 'Shared expense', K.lilac),
     ];

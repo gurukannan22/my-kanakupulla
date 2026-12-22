@@ -8,6 +8,7 @@ import '../../theme.dart';
 import '../add_goal/add_goal_screen.dart';
 import '../budgets/budgets_screen.dart';
 import '../goals/goals_screen.dart';
+import '../lists/lists_screen.dart';
 import 'plan_presentation.dart';
 import 'planner_screen.dart';
 
@@ -61,8 +62,13 @@ class PlanHub extends StatelessWidget {
         title: 'Lists and records',
         borderColor: K.border,
         children: [
+          MenuRow(
+            icon: Icons.checklist_rounded,
+            color: K.sage.fg,
+            title: 'Lists',
+            onTap: () => pushPage(context, const ListsScreen()),
+          ),
           for (final type in [
-            PlanType.shopping,
             PlanType.warranty,
             PlanType.receipt,
             PlanType.loan,

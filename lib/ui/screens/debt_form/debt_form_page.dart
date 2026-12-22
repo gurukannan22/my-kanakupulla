@@ -6,6 +6,7 @@ import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
+import '../../common/contact_picker.dart';
 import '../../common/full_date.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
@@ -73,17 +74,12 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   }
 
   Future<void> _pickContact() async {
-    final picked = await ref.read(deviceServicesProvider)?.pickContact();
-    if (picked == null) return;
-    if (!mounted) return;
-    if (picked.name != null) {
-      setState(() => _name.text = picked.name!);
-    } else if (picked.denied) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Contacts access is off. Type the name instead.'),
-        ),
-      );
+    final name = await pickContactName(
+      context,
+      ref.read(deviceServicesProvider),
+    );
+    if (name != null && mounted) {
+      setState(() => _name.text = name);
     }
   }
 
@@ -213,11 +209,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
                 _lent
                     ? 'To whom you have lent?'
                     : 'From whom you have borrowed?',
-                suffix: IconButton(
-                  tooltip: 'Choose from contacts',
-                  icon: Icon(Icons.contacts_outlined, color: K.muted),
-                  onPressed: _pickContact,
-                ),
+                suffix: ContactPickerIconButton(onPressed: _pickContact),
               ),
             ),
           ),

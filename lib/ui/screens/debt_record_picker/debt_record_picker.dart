@@ -104,6 +104,10 @@ class _DebtRecordPickerState extends ConsumerState<DebtRecordPicker> {
                           Icons.swap_horiz,
                           K.transfer,
                         ),
+                        TransactionKind.repayment => (
+                          Icons.call_received_rounded,
+                          K.positive,
+                        ),
                       };
                       return InkWell(
                         onTap: linked

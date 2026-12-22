@@ -237,7 +237,10 @@ void main() {
       ('SMS review', 'Review bank messages'),
       ('Import bank statement', 'Review a statement'),
       ('Reports', 'Monthly cash flow'),
-      for (final e in planLabels.entries.where((e) => e.key != PlanType.bill))
+      ('Lists', 'Lists'),
+      for (final e in planLabels.entries.where(
+        (e) => e.key != PlanType.bill && e.key != PlanType.shopping,
+      ))
         (e.value, e.value),
     ];
     final vertical = find.byWidgetPredicate(
@@ -246,6 +249,7 @@ void main() {
     for (final (option, heading) in routes) {
       final plan =
           option == 'Budgets' ||
+          option == 'Lists' ||
           planLabels.entries.any(
             (e) =>
                 e.value == option &&

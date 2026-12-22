@@ -5,14 +5,17 @@ import '../../common/control_animation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/debt.dart';
+import '../../../domain/lists.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/k_card.dart';
 import '../../common/money_label.dart';
+import '../../common/push_page.dart';
 import '../../theme.dart';
 import '../debt_record_step/debt_record_step.dart';
 import '../debt_records/debt_records_page.dart';
+import '../lists/lists_screen.dart';
 import 'repay_debt_dialog.dart';
 import '../gold_loans/gold_loans_screen.dart';
 
@@ -121,29 +124,77 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
                 ],
               ),
             ),
-            body: TabBarView(
+            body: Column(
               children: [
-                _DebtList(
-                  debts: active,
-                  emptyTitle: _query.isEmpty
-                      ? 'Track what you lent and borrowed'
-                      : 'No matching debts',
-                  emptyBody: _query.isEmpty
-                      ? 'Manage all your debts here. Tap the plus button to add the first one.'
-                      : 'Try another name or note.',
-                  onRepay: (d) => repayDebtDialog(context, app, d),
-                  onForgive: app.forgiveDebt,
-                  onDelete: delete,
-                  showBalance: app.showBalance,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(K.rMd),
+                    onTap: () => pushPage(
+                      context,
+                      const ListsScreen(initialType: ListType.split),
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: K.surface,
+                        borderRadius: BorderRadius.circular(K.rMd),
+                        border: Border.all(color: K.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.receipt_long_outlined,
+                            size: 18,
+                            color: K.button,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Split expenses live in Lists',
+                              style: K.bodyStrong,
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 18,
+                            color: K.muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-                _DebtList(
-                  debts: closed,
-                  emptyTitle: 'No closed debts yet',
-                  emptyBody: 'Repaid or forgiven debts will appear here.',
-                  onRepay: null,
-                  onForgive: null,
-                  onDelete: delete,
-                  showBalance: app.showBalance,
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _DebtList(
+                        debts: active,
+                        emptyTitle: _query.isEmpty
+                            ? 'Track what you lent and borrowed'
+                            : 'No matching debts',
+                        emptyBody: _query.isEmpty
+                            ? 'Manage all your debts here. Tap the plus button to add the first one.'
+                            : 'Try another name or note.',
+                        onRepay: (d) => repayDebtDialog(context, app, d),
+                        onForgive: app.forgiveDebt,
+                        onDelete: delete,
+                        showBalance: app.showBalance,
+                      ),
+                      _DebtList(
+                        debts: closed,
+                        emptyTitle: 'No closed debts yet',
+                        emptyBody: 'Repaid or forgiven debts will appear here.',
+                        onRepay: null,
+                        onForgive: null,
+                        onDelete: delete,
+                        showBalance: app.showBalance,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

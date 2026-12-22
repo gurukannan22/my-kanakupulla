@@ -1,12 +1,14 @@
 import 'dart:typed_data';
 
 import '../domain/ledger.dart';
+import '../domain/list_pdf_model.dart';
 import '../domain/money_message.dart';
 import '../domain/planner.dart';
 import '../domain/statement_line.dart';
 
 typedef PickedStatement = ({List<StatementLine> lines, String source});
-typedef PickedContact = ({String? name, bool denied});
+typedef DeviceContact = ({String name, String? phone});
+typedef ContactDirectory = ({List<DeviceContact> contacts, bool denied});
 typedef ScannedReceipt = ({Uint8List bytes, String text});
 
 /// One allow-listed bank SMS or payment-app notification waiting on the
@@ -64,7 +66,19 @@ abstract interface class DeviceServices {
   Future<List<StatementLine>> readSms({required bool askPermission});
   Future<PickedStatement?> pickStatement();
   Future<bool> exportActivity(Iterable<LedgerTransaction> records);
-  Future<PickedContact> pickContact();
+  Future<bool> exportSplitListPdf({
+    required String fileName,
+    required ListPdfReport report,
+  });
+  Future<bool> shareSplitListPdf({
+    required String fileName,
+    required ListPdfReport report,
+  });
+  Future<bool> shareText({
+    required String subject,
+    required String text,
+  });
+  Future<ContactDirectory> readContacts();
   Future<ScannedReceipt?> scanReceipt();
   Future<bool> scheduleReminder(PlannerItem item);
   Future<void> cancelReminder(PlannerItem item);

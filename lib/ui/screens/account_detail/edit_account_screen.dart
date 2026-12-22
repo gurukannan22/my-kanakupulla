@@ -43,6 +43,16 @@ class EditAccountScreen extends ConsumerStatefulWidget {
 }
 
 class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
+  bool _hasEdits = false;
+  void _edit(VoidCallback change) => setState(() {
+    _hasEdits = true;
+    change();
+  });
+
+  void _markEdited() {
+    if (!_hasEdits) _edit(() {});
+  }
+
   final _form = GlobalKey<FormState>();
   LedgerAccount get account => widget.account;
   late String _name = account.name;
@@ -210,7 +220,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
       bank: _card.providerBank,
     );
     if (card == null || !mounted) return;
-    setState(() {
+    _edit(() {
       _name = card.name;
       _nameField.text = card.name;
       _card.applyCatalogueCard(card);
@@ -243,6 +253,8 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
     final legacyDeposit = _icon == 'bank' && _maturity != null;
     return FormPage(
       formKey: _form,
+      hasEdits: _hasEdits,
+      onChanged: _markEdited,
       eyebrow: 'Account details',
       title: 'Edit account',
       subtitle: 'Update the details for this account.',
@@ -251,7 +263,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
       children: [
         TextFormField(
           controller: _nameField,
-          onChanged: (value) => setState(() => _name = value),
+          onChanged: (value) => _edit(() => _name = value),
           decoration: InputDecoration(
             labelText: _icon == 'card' ? 'Card name' : 'Account name',
             hintText: _suggestedName,
@@ -289,7 +301,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
             kind: account.kind,
             personal: account.visibility == Visibility.private,
             onlyTermDeposits: account.termDepositType != null,
-            onChanged: (type) => setState(() {
+            onChanged: (type) => _edit(() {
               if ((type == 'loan') != (_icon == 'loan')) {
                 _bank.accountType = null;
               }
@@ -305,7 +317,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
             type: _goldType,
             personal: account.visibility == Visibility.private,
             allowUnclassified: account.icon == 'gold',
-            onChanged: (type) => setState(() => _goldType = type),
+            onChanged: (type) => _edit(() => _goldType = type),
           ),
           const SizedBox(height: 14),
         ],
@@ -323,14 +335,14 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
             draft: _bank,
             bankOnly: true,
             product: GoldInvestmentType.digital.icon,
-            onChanged: () => setState(() {}),
+            onChanged: () => _edit(() {}),
           ),
           const SizedBox(height: 14),
         ],
         if (_offlinePlan) ...[
           OfflineGoldPlanFields(
             details: _goldDetails,
-            onChanged: (details) => setState(() => _goldDetails = details),
+            onChanged: (details) => _edit(() => _goldDetails = details),
           ),
           const SizedBox(height: 14),
         ],
@@ -339,31 +351,31 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
             draft: _bank,
             bankOnly: true,
             product: _depositType!.icon,
-            onChanged: () => setState(() {}),
+            onChanged: () => _edit(() {}),
           ),
           const SizedBox(height: 14),
           DepositFields(
             maturity: _maturity,
             annualRate: _annualRate,
             maturityLocked: _maturityLocked,
-            onMaturity: (date) => setState(() => _maturity = date),
+            onMaturity: (date) => _edit(() => _maturity = date),
             onAnnualRate: (rate) => _annualRate = rate,
           ),
           const SizedBox(height: 14),
         ],
         if (_loan) ...[
-          LoanFields(draft: _bank, onChanged: () => setState(() {})),
+          LoanFields(draft: _bank, onChanged: () => _edit(() {})),
           const SizedBox(height: 14),
         ],
         if (account.kind == AccountKind.liability && _icon == 'card') ...[
-          CardFields(draft: _card, onChanged: () => setState(() {})),
+          CardFields(draft: _card, onChanged: () => _edit(() {})),
           const SizedBox(height: 14),
         ],
         if (account.kind == AccountKind.asset && _icon == 'bank') ...[
           BankFields(
             draft: _bank,
             bankOnly: legacyDeposit,
-            onChanged: () => setState(() {}),
+            onChanged: () => _edit(() {}),
           ),
           const SizedBox(height: 14),
         ],
@@ -388,7 +400,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
           title: const Text('Archive account'),
           subtitle: const Text('Keep history; hide from new records.'),
           value: _archived,
-          onChanged: (value) => setState(() => _archived = value),
+          onChanged: (value) => _edit(() => _archived = value),
         ),
         const SizedBox(height: 24),
         const Divider(),

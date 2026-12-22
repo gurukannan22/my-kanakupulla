@@ -5,9 +5,10 @@ import '../../common/account_identity.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/debt.dart';
 import '../../../domain/money.dart';
-import '../../theme.dart';
 import '../../common/amount_field.dart';
+import '../../common/calendar_date_field.dart';
 import '../../common/sheet_select_field.dart';
+import '../../theme.dart';
 
 /// Repayment dialog shared by the debts list and Debt Records.
 Future<void> repayDebtDialog(
@@ -17,7 +18,8 @@ Future<void> repayDebtDialog(
 ) async {
   var amountInput =
       '${debt.remainingPaise ~/ 100}.${(debt.remainingPaise % 100).toString().padLeft(2, '0')}';
-  final accounts = app.activeAccountsFor(debt.workspaceId);
+  final accounts = app.repaymentAccounts(debt);
+  var paidOn = DateUtils.dateOnly(DateTime.now());
   String? accountId = accounts
       .where((account) => account.id == debt.accountId)
       .firstOrNull
@@ -56,6 +58,13 @@ Future<void> repayDebtDialog(
                   return null;
                 },
               ),
+              const SizedBox(height: K.s3),
+              CalendarDateField(
+                label: 'Payment date',
+                value: paidOn,
+                lastDate: DateTime.now(),
+                onSelected: (date) => setState(() => paidOn = date),
+              ),
               if (accounts.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 CheckboxListTile(
@@ -67,7 +76,9 @@ Future<void> repayDebtDialog(
                 if (updateAccount)
                   SheetSelectField<String>(
                     value: accountId,
-                    labelText: 'Account',
+                    labelText: debt.kind == DebtKind.lent
+                        ? 'Received in'
+                        : 'Paid from',
                     options: [
                       for (final a in accounts)
                         SheetSelectOption(
@@ -81,9 +92,7 @@ Future<void> repayDebtDialog(
                     onChanged: (v) => setState(() => accountId = v),
                     validator: (v) =>
                         updateAccount &&
-                            !app
-                                .activeAccountsFor(debt.workspaceId)
-                                .any((a) => a.id == v)
+                            !app.repaymentAccounts(debt).any((a) => a.id == v)
                         ? 'Choose an active account'
                         : null,
                   ),
@@ -112,6 +121,7 @@ Future<void> repayDebtDialog(
       debt,
       amount,
       accountId: updateAccount ? accountId : null,
+      paidOn: paidOn,
     );
     if (!saved) {
       ScaffoldMessenger.of(context).showSnackBar(

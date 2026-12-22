@@ -40,6 +40,16 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
     'laptop': 'Gadget',
   };
 
+  bool _hasEdits = false;
+  void _edit(VoidCallback change) => setState(() {
+    _hasEdits = true;
+    change();
+  });
+
+  void _markEdited() {
+    if (!_hasEdits) _edit(() {});
+  }
+
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.existing?.title);
   late final _target = TextEditingController(text: _initialTarget());
@@ -49,6 +59,16 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
   late DateTime? targetDate = widget.existing?.targetDate;
   bool? _together;
   late bool _gold = widget.existing?.isGold ?? false;
+
+  final _amountDrafts = <bool, (String, String)>{};
+
+  void _switchUnits(bool gold) {
+    _amountDrafts[_gold] = (_target.text, _saved.text);
+    _gold = gold;
+    final (target, saved) = _amountDrafts[gold] ?? ('', '');
+    _target.text = target;
+    _saved.text = saved;
+  }
 
   String? _initialTarget() {
     final goal = widget.existing;
@@ -127,6 +147,8 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
     final editing = widget.existing != null;
     return FormPage(
       formKey: _form,
+      hasEdits: _hasEdits,
+      onChanged: _markEdited,
       eyebrow: editing ? null : 'New goal',
       title: editing ? 'Edit goal' : "What's next?",
       subtitle: editing
@@ -146,8 +168,8 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
         CalendarDateField(
           label: 'Target date',
           value: targetDate,
-          onSelected: (value) => setState(() => targetDate = value),
-          onClear: () => setState(() => targetDate = null),
+          onSelected: (value) => _edit(() => targetDate = value),
+          onClear: () => _edit(() => targetDate = null),
         ),
         const SizedBox(height: 14),
         if (!editing && (!app.linked || !(_together ?? app.together))) ...[
@@ -155,11 +177,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Track gold in grams'),
             value: _gold,
-            onChanged: (gold) => setState(() {
-              _gold = gold;
-              _target.clear();
-              _saved.clear();
-            }),
+            onChanged: (gold) => _edit(() => _switchUnits(gold)),
           ),
           const SizedBox(height: 12),
         ],
@@ -211,7 +229,13 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
             helperText: 'Optional',
           ),
         ),
-        if (!editing || !_gold) ...[
+        if (_gold)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(goalIcon('gold')),
+            title: const Text('Gold goal'),
+          )
+        else ...[
           const SizedBox(height: 20),
           Text('Icon', style: K.label),
           const SizedBox(height: 8),
@@ -225,7 +249,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                   label: Text(label),
                   selected: _icon == k,
                   showCheckmark: false,
-                  onSelected: (_) => setState(() => _icon = k),
+                  onSelected: (_) => _edit(() => _icon = k),
                 ),
             ],
           ),
@@ -233,13 +257,9 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
         if (!editing && app.linked)
           SpacePicker(
             together: _together ?? app.together,
-            onChanged: (v) => setState(() {
+            onChanged: (v) => _edit(() {
               _together = v;
-              if (v && _gold) {
-                _gold = false;
-                _target.clear();
-                _saved.clear();
-              }
+              if (v && _gold) _switchUnits(false);
             }),
           ),
       ],

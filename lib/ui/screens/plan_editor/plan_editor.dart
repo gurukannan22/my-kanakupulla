@@ -85,6 +85,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
       widget.existing?.isTransfer ?? (widget.fundingAccount != null);
   String? goalId;
   bool goalInitialized = false;
+  late String linkedListId = widget.existing?.linkedListId ?? '';
   String? _photo;
   Uint8List? _photoBytes;
   DateTime? cycle;
@@ -201,6 +202,11 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
               .where((a) => a.id == destinationAccount)
               .firstOrNull
         : null;
+    final requiresBank =
+        preset == PaymentPreset.fd ||
+        preset == PaymentPreset.rd ||
+        requestedTarget?.termDepositType != null;
+    final depositBank = requestedTarget?.bankDetails?.bankName;
     final sources = payment
         ? app.activeAccounts.where(
             (a) =>
@@ -259,6 +265,14 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
     final linkedGoal = canLinkGoal && availableGoals.any((g) => g.id == goalId)
         ? goalId
         : null;
+    final splitLists = type == PlanType.bill && !transfer
+        ? app.allLists
+              .where((l) => l.isSplit && !l.isArchived && !l.isLocked)
+              .toList()
+        : const [];
+    final selectedSplitListId = splitLists.any((l) => l.id == linkedListId)
+        ? linkedListId
+        : '';
     return Scaffold(
       appBar: AppBar(title: Text(planLabels[type]!)),
       body: Form(
@@ -407,17 +421,14 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
               if (type == PlanType.card) ...[
                 SheetSelectField<String>(
                   value:
-                      app.repaymentDestinations(PlanType.card).any(
-                        (a) => a.id == destinationAccount,
-                      )
+                      app
+                          .repaymentDestinations(PlanType.card)
+                          .any((a) => a.id == destinationAccount)
                       ? destinationAccount
                       : '',
                   labelText: 'Credit card',
                   options: [
-                    const SheetSelectOption(
-                      value: '',
-                      label: 'Choose later',
-                    ),
+                    const SheetSelectOption(value: '', label: 'Choose later'),
                     for (final a in app.repaymentDestinations(PlanType.card))
                       SheetSelectOption(
                         value: a.id,
@@ -473,14 +484,33 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                         child: AccountLabel(a),
                       ),
                   ],
-                  onChanged: (v) => setState(() => account = v),
-                  validator: (v) => selected == null
-                      ? (preset == PaymentPreset.fd ||
-                                preset == PaymentPreset.rd ||
-                                requestedTarget?.termDepositType != null
+                  onChanged: sources.isEmpty
+                      ? null
+                      : (v) => setState(() => account = v),
+                  hintText: sources.isEmpty
+                      ? 'No eligible accounts'
+                      : 'Choose an account',
+                  validator: (_) => selected == null
+                      ? requiresBank
                             ? 'Choose a bank account for this deposit'
-                            : 'Choose an active account')
+                            : 'Choose an active account'
                       : null,
+                ),
+              if (payment && sources.isEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.add),
+                    label: Text(
+                      depositBank != null && requiresBank
+                          ? 'Add an account at $depositBank'
+                          : requiresBank
+                          ? 'Add a bank account'
+                          : 'Add a payment account',
+                    ),
+                    onPressed: () =>
+                        openAddAccount(context, fromPlannedPayment: true),
+                  ),
                 ),
               if (transfer)
                 SheetSelectField<String>(
@@ -549,6 +579,22 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                     goalId = value;
                     if (value != null && value.isNotEmpty) autoPost = false;
                   }),
+                ),
+              if (type == PlanType.bill && !transfer && splitLists.isNotEmpty)
+                SheetSelectField<String>(
+                  value: selectedSplitListId,
+                  labelText: 'Link to split list (optional)',
+                  options: [
+                    const SheetSelectOption(value: '', label: 'None'),
+                    for (final l in splitLists)
+                      SheetSelectOption(
+                        value: l.id,
+                        label:
+                            '${l.name} (${l.isTogether ? 'Together' : 'Private'})',
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => linkedListId = value ?? ''),
                 ),
               if (hasDate) ...[
                 CalendarDateField(
@@ -716,6 +762,11 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                                         : null,
                                     endDate: repeats ? ends : null,
                                     variableAmount: !once && variable,
+                                    linkedListId:
+                                        !transfer &&
+                                            selectedSplitListId.isNotEmpty
+                                        ? selectedSplitListId
+                                        : null,
                                   ),
                             anchorDay: old?.date == date
                                 ? old!.anchorDay
