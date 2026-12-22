@@ -484,9 +484,15 @@ class TransactionLabelsField extends StatelessWidget {
     required this.labels,
     required this.onRemove,
     required this.onAdd,
+    this.suggestions = const [],
+    this.onSuggestion,
   });
 
   final List<String> labels;
+
+  /// Usual labels that can be added with one tap.
+  final List<String> suggestions;
+  final ValueChanged<String>? onSuggestion;
   final ValueChanged<String> onRemove;
   final VoidCallback onAdd;
 
@@ -503,6 +509,16 @@ class TransactionLabelsField extends StatelessWidget {
         children: [
           for (final label in labels)
             RecordLabelChip(label, onDeleted: () => onRemove(label)),
+          if (onSuggestion case final add?)
+            for (final label in suggestions)
+              ActionChip(
+                label: Text(label, overflow: TextOverflow.ellipsis),
+                tooltip: 'Add label $label',
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  add(label);
+                },
+              ),
           OutlinedButton.icon(
             onPressed: onAdd,
             style: OutlinedButton.styleFrom(
@@ -1015,7 +1031,7 @@ class _AddLabelDialogState extends State<_AddLabelDialog> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final s in available.take(10))
+                for (final s in available.take(20))
                   ActionChip(label: Text(s), onPressed: () => _done(s)),
               ],
             ),

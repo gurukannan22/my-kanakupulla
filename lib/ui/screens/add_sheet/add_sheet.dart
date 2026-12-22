@@ -2,17 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../application/app_controller.dart';
 import '../../../domain/planner.dart';
+import '../../../domain/quick_fill.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
 import '../../common/glass_press.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
+import '../../common/ledger_icons.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart';
 import '../add_account/add_account_screen.dart';
 import '../add_goal/add_goal_screen.dart';
 import '../entry_form/entry_form_screen.dart';
+import '../entry_form/transaction_template_picker.dart';
 import '../planner/planner_screen.dart';
 
 /// "Make a little update": choose what to record, then fill in a short form.
@@ -45,21 +49,14 @@ class _AddSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    final template = app.items
-        .where((item) => item.type == PlanType.template && item.amount > 0)
-        .firstOrNull;
+    final again = _addAgain(app);
     final tiles = [
       (EntryKind.expense, Icons.north_east_rounded, 'Expense', K.peach),
       (EntryKind.income, Icons.south_west_rounded, 'Income', K.sage),
       if (!app.together)
         (EntryKind.transfer, Icons.swap_horiz_rounded, 'Transfer', K.blue),
       if (!app.together)
-        (
-          EntryKind.repayment,
-          Icons.call_received_rounded,
-          'Repayment',
-          K.sage,
-        ),
+        (EntryKind.repayment, Icons.call_received_rounded, 'Repayment', K.sage),
       if (app.linked)
         (EntryKind.shared, Icons.handshake_outlined, 'Shared expense', K.lilac),
     ];
@@ -110,20 +107,34 @@ class _AddSheet extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            if (again.isNotEmpty) ...[
+              const SizedBox(height: K.s5),
+              Text('Add again', style: K.title),
+              const SizedBox(height: K.s1),
+              Wrap(
+                spacing: K.s2,
+                children: [
+                  for (final item in again)
+                    ActionChip(
+                      avatar: Icon(categoryIcon(item.note), size: 18),
+                      label: Text(
+                        '${item.title} ${money(item.amount)}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      tooltip: 'Add ${item.title} again',
+                      onPressed: () => _then(
+                        context,
+                        (context) =>
+                            openTransactionComposer(context, template: item),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: K.s3),
             Wrap(
               spacing: 8,
               children: [
-                if (template != null)
-                  TextButton.icon(
-                    icon: const Icon(Icons.bookmark_outline),
-                    label: Text('Template: ${template.title}'),
-                    onPressed: () => _then(
-                      context,
-                      (context) =>
-                          openTransactionComposer(context, template: template),
-                    ),
-                  ),
                 TextButton.icon(
                   icon: const Icon(Icons.copy_outlined, size: 18),
                   label: const Text('Templates'),
@@ -151,5 +162,29 @@ class _AddSheet extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Saved templates first, then expenses the owner keeps adding.
+  static List<PlannerItem> _addAgain(AppController app) {
+    final saved = expenseTemplates(app).take(4).toList();
+    return [
+      ...saved,
+      for (final usual in usualExpenses(
+        app.transactions,
+        now: DateTime.now(),
+        accounts: {for (final a in app.activeAccounts) a.id},
+        skipTitles: {for (final item in app.items) item.title},
+        limit: 4 - saved.length,
+      ))
+        PlannerItem(
+          id: 'usual-${usual.title}',
+          workspace: app.workspace,
+          type: PlanType.template,
+          title: usual.title,
+          amount: usual.amountPaise,
+          note: usual.category,
+          account: usual.accountId,
+        ),
+    ];
   }
 }

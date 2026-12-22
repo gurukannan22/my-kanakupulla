@@ -11,6 +11,7 @@ import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
+import '../../../domain/quick_fill.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/app_services.dart';
@@ -449,11 +450,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   });
 
   Future<void> _addLabel(AppController app) async {
-    final suggestions = <String>{
-      for (final r in app.transactions)
-        for (final l in r.labels)
-          if (l.trim().isNotEmpty) l.trim(),
-    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final suggestions = labelSuggestions(app.transactions, category: _category);
     final label = await showAddLabelDialog(
       context,
       existing: _labels,
@@ -1544,6 +1541,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                     ],
                   ),
                   onAdd: () => _addLabel(app),
+                  suggestions: labelSuggestions(
+                    app.transactions,
+                    category: _category,
+                    chosen: _labels,
+                    limit: 3,
+                  ),
+                  onSuggestion: (label) =>
+                      setState(() => _labels = [..._labels, label]),
                 ),
                 const SizedBox(height: 14),
                 TransactionStatusField(

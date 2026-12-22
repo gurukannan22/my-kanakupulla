@@ -186,8 +186,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('USD 3.00'), findsWidgets);
 
-      // Add suggested label from existing records.
-      await _tap(tester, find.text('Add label'));
+      // A label used before is offered as a one-tap chip.
       await _tap(tester, find.widgetWithText(ActionChip, 'Travel'));
       expect(find.widgetWithText(RecordLabelChip, 'Travel'), findsOneWidget);
 

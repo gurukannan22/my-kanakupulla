@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
 import '../../../domain/ledger.dart';
+import '../../../domain/planner.dart';
+import '../../../domain/quick_fill.dart';
 import '../../../domain/money.dart' show ForeignAmount, parseRupees;
 import '../../common/category_picker.dart';
 import '../../common/account_tile_color.dart';
@@ -22,6 +24,26 @@ import '../../common/amount_field.dart';
 import '../../common/control_animation.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
+
+/// A plain expense that can be added again from a template.
+bool canSaveAsTemplate(LedgerTransaction record, AppController app) {
+  if (record.kind != TransactionKind.expense ||
+      record.workspaceId != app.workspace ||
+      record.refundOf != null ||
+      record.split != null ||
+      record.foreignAmount != null ||
+      record.title.trim().isEmpty) {
+    return false;
+  }
+  final paid = record.postings.where((p) => p.amountPaise < 0).toList();
+  return paid.length == 1 &&
+      app.activeAccounts.any((a) => a.id == paid.single.accountId) &&
+      !app.items.any(
+        (i) =>
+            i.type == PlanType.template &&
+            i.title.trim().toLowerCase() == record.title.trim().toLowerCase(),
+      );
+}
 
 bool canCloneRecord(LedgerTransaction record, AppController app) {
   if (record.workspaceId != 'me' ||
@@ -246,12 +268,29 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     Navigator.pop(context);
   }
 
+  void _saveTemplate(AppController app) {
+    final paid = t.postings.firstWhere((p) => p.amountPaise < 0);
+    try {
+      app.saveItem(
+        PlannerItem(
+          id: 'template-${DateTime.now().microsecondsSinceEpoch}',
+          workspace: app.workspace,
+          type: PlanType.template,
+          title: t.title,
+          amount: -paid.amountPaise,
+          note: t.category,
+          account: paid.accountId,
+        ),
+      );
+    } on StateError catch (e) {
+      _snack(e.message);
+      return;
+    }
+    _snack('Template saved. Tap + to use it.');
+  }
+
   Future<void> _addLabel(AppController app) async {
-    final suggestions = <String>{
-      for (final r in app.transactions)
-        for (final l in r.labels)
-          if (l.trim().isNotEmpty) l.trim(),
-    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final suggestions = labelSuggestions(app.transactions, category: category.text);
     final label = await showAddLabelDialog(
       context,
       existing: labels,
@@ -443,6 +482,13 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
               Navigator.pop(context);
             }
           },
+        ),
+      if (canSaveAsTemplate(t, app))
+        (
+          'Save as template',
+          Icons.bookmark_add_outlined,
+          K.sand,
+          () => _saveTemplate(app),
         ),
       if (canCloneRecord(t, app))
         (
@@ -805,6 +851,14 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                         ],
                       ),
                       onAdd: () => _addLabel(app),
+                      suggestions: labelSuggestions(
+                        app.transactions,
+                        category: category.text,
+                        chosen: labels,
+                        limit: 3,
+                      ),
+                      onSuggestion: (label) =>
+                          setState(() => labels = [...labels, label]),
                     ),
                     const SizedBox(height: 14),
                     TransactionStatusField(

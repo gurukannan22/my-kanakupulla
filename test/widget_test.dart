@@ -139,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
-    await _tapText(tester, 'Template: Template test expense');
+    await _tapText(tester, 'Template test expense ₹43');
     expect(find.bySemanticsLabel(RegExp(r'^−₹43(?:\.00)?$')), findsOneWidget);
     expect(app.transactions.length, before);
     await tester.tap(find.byTooltip('Save transaction'));

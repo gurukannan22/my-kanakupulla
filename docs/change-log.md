@@ -2,6 +2,7 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-23: KANA-37: `repay_debt_dialog.dart` leaves a gap between the amount in words and the payment date. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-40: `add_goal_screen.dart` retains both rupee and gram drafts and shows the gold icon in weight mode. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-39: `planned_transfer_dialog.dart` shows each matching record’s debit or credit account even when amounts are hidden. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-38: `form_page.dart`, `add_account_screen.dart`, `edit_account_screen.dart` and `add_goal_screen.dart` confirm discarding edited forms on Android Back and Close. Checked on a physical Android phone. No deployment required.
