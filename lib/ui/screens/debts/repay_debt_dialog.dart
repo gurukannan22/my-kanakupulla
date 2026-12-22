@@ -7,6 +7,7 @@ import '../../../domain/debt.dart';
 import '../../../domain/money.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
+import '../../common/calendar_date_field.dart';
 import '../../common/sheet_select_field.dart';
 
 /// Repayment dialog shared by the debts list and Debt Records.
@@ -18,6 +19,7 @@ Future<void> repayDebtDialog(
   var amountInput =
       '${debt.remainingPaise ~/ 100}.${(debt.remainingPaise % 100).toString().padLeft(2, '0')}';
   final accounts = app.repaymentAccounts(debt);
+  var paidOn = DateUtils.dateOnly(DateTime.now());
   String? accountId = accounts
       .where((account) => account.id == debt.accountId)
       .firstOrNull
@@ -55,6 +57,12 @@ Future<void> repayDebtDialog(
                   }
                   return null;
                 },
+              ),
+              CalendarDateField(
+                label: 'Payment date',
+                value: paidOn,
+                lastDate: DateTime.now(),
+                onSelected: (date) => setState(() => paidOn = date),
               ),
               if (accounts.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -112,6 +120,7 @@ Future<void> repayDebtDialog(
       debt,
       amount,
       accountId: updateAccount ? accountId : null,
+      paidOn: paidOn,
     );
     if (!saved) {
       ScaffoldMessenger.of(context).showSnackBar(

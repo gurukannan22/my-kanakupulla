@@ -15,7 +15,7 @@ Future<void> tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  test('repayments accept only eligible accounts', () {
+  test('repayment eligibility and backdated full settlement', () {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
     for (final icon in ['fd', 'rd', 'invest', 'card', 'loan']) {
@@ -31,13 +31,15 @@ void main() {
         ),
       );
     }
+    final now = DateTime.now();
+    final paidOn = DateTime(now.year, now.month, now.day - 2);
     for (final kind in DebtKind.values) {
       final debt = Debt(
         id: kind.name,
         workspaceId: 'me',
         kind: kind,
         person: 'Sample',
-        date: DateTime(2026, 12, 1),
+        date: paidOn,
         amountPaise: 100,
       );
       app.addDebt(debt);
@@ -46,7 +48,50 @@ void main() {
         unorderedEquals(['cash', if (kind == DebtKind.borrowed) 'card']),
       );
       expect(app.repayDebt(debt, 100, accountId: 'fd'), isFalse);
-      expect(app.repayDebt(debt, 100, accountId: 'cash'), isTrue);
+      expect(
+        app.repayDebt(debt, 100, paidOn: now.add(const Duration(days: 2))),
+        isFalse,
+      );
+      expect(
+        app.repayDebt(debt, 100, accountId: 'cash', paidOn: paidOn),
+        isTrue,
+      );
+      expect(app.debts.firstWhere((d) => d.id == debt.id).closedDate, paidOn);
+      expect(app.transactions.every((t) => t.date == paidOn), isTrue);
+    }
+  });
+
+  test('moving the closing repayment moves the debt closing date', () {
+    final today = DateUtils.dateOnly(DateTime.now());
+    DateTime ago(int days) =>
+        DateTime(today.year, today.month, today.day - days);
+    for (final kind in DebtKind.values) {
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+      app.addDebt(
+        Debt(
+          id: 'debt',
+          workspaceId: 'me',
+          kind: kind,
+          person: 'Sample',
+          date: ago(9),
+          amountPaise: 300,
+        ),
+      );
+      Debt debt() => app.debts.single;
+      LedgerTransaction paid(int amount) =>
+          app.transactions.singleWhere((t) => t.amountPaise == amount);
+      app.repayDebt(debt(), 100, accountId: 'cash', paidOn: ago(5));
+      app.repayDebt(debt(), 200, accountId: 'cash', paidOn: ago(2));
+
+      app.revise(paid(200), paid(200).revised(date: ago(3)));
+      expect(debt().closedDate, ago(3));
+      app.revise(paid(100), paid(100).revised(date: ago(6)));
+      expect(debt().closedDate, ago(3));
+      app.revise(paid(200), paid(200).revised(date: ago(8)));
+      expect(debt().closedDate, ago(6));
+      expect(debt().repaidPaise, 300);
+      expect(debt().status, DebtStatus.repaid);
     }
   });
 

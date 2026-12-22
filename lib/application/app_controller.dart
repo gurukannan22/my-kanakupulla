@@ -456,10 +456,32 @@ abstract class _BookState {
         repaidPaise: newRepaid,
         status: status,
         closedDate: status == DebtStatus.repaid
-            ? debt.closedDate ?? DateTime.now()
+            ? debt.closedDate ?? replacement!.date
             : null,
         clearClosedDate: status == DebtStatus.active,
       );
+    }
+    if (debtIndex >= 0 && replacement != null) {
+      final debt = revisedDebt ?? _debts[debtIndex];
+      final closed = debt.closedDate;
+      // The record that closed the debt moved, so the latest repayment left
+      // now closes it.
+      if (debt.status == DebtStatus.repaid &&
+          closed != null &&
+          savingsDay(closed) == savingsDay(old.date) &&
+          savingsDay(old.date) != savingsDay(replacement.date)) {
+        var latest = replacement.date;
+        for (final record in _repo.transactionsFor(old.workspaceId)) {
+          if (record.id != old.id &&
+              _repaymentDebtId(record) == debt.id &&
+              record.date.isAfter(latest)) {
+            latest = record.date;
+          }
+        }
+        revisedDebt = debt.copyWith(
+          closedDate: DateTime(latest.year, latest.month, latest.day),
+        );
+      }
     }
     audit(
       old.workspaceId,

@@ -73,7 +73,16 @@ mixin _DebtWorkflow on _BookState {
                 account.kind == AccountKind.liability,
       );
 
-  bool repayDebt(Debt debt, int amountPaise, {String? accountId}) {
+  bool repayDebt(
+    Debt debt,
+    int amountPaise, {
+    String? accountId,
+    DateTime? paidOn,
+  }) {
+    final now = DateTime.now();
+    final selected = paidOn ?? now;
+    final day = DateTime(selected.year, selected.month, selected.day);
+    if (day.isAfter(now)) return false;
     if (amountPaise <= 0) return false;
     final idx = _debts.indexWhere(
       (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
@@ -90,7 +99,7 @@ mixin _DebtWorkflow on _BookState {
     _debts[idx] = debt.copyWith(
       repaidPaise: nextRepaid,
       status: done ? DebtStatus.repaid : DebtStatus.active,
-      closedDate: done ? DateTime.now() : null,
+      closedDate: done ? day : null,
     );
     if (acct != null) {
       final isLent = debt.kind == DebtKind.lent;
@@ -101,7 +110,7 @@ mixin _DebtWorkflow on _BookState {
           title: isLent
               ? 'Repaid by ${debt.person}'
               : 'Repaid to ${debt.person}',
-          date: DateTime.now(),
+          date: day,
           kind: TransactionKind.transfer,
           category: 'Debt repayment',
           accountLabel: acct.name,
