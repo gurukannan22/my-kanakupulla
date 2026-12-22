@@ -348,8 +348,25 @@ void main() {
       '$name report expansion keeps long money and category readable',
       (tester) async {
         await _mount(tester, const ReportsScreen(), size, scale);
-        await _tapVisible(tester, find.text(monthYear(_record.date)));
-        await _tapVisible(tester, find.text(_record.category));
+        // The month table sits below the charts, a long way down at 200%.
+        final month = find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text(monthYear(_record.date)),
+        );
+        await tester.scrollUntilVisible(
+          month,
+          300,
+          scrollable: _vertical.first,
+        );
+        await tester.pumpAndSettle();
+        await _tapVisible(tester, month);
+        await _tapVisible(
+          tester,
+          find.descendant(
+            of: find.byType(ExpansionTile),
+            matching: find.text(_record.category),
+          ),
+        );
         expect(
           find.text(money(_record.amountPaise, showPaise: true)),
           findsWidgets,

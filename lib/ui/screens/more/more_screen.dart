@@ -143,8 +143,8 @@ class MoreScreen extends ConsumerWidget {
             MenuRow(
               icon: Icons.bar_chart,
               color: const Color(0xff4a7fd4),
-              title: 'Reports',
-              subtitle: 'Monthly cash flow and categories',
+              title: 'Statistics',
+              subtitle: 'Spending, assets and what you owe',
               onTap: () => pushPage(context, const ReportsScreen()),
             ),
           ],

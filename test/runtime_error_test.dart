@@ -136,10 +136,7 @@ void main() {
     await _page(tester, app, PlanEditor(PlanType.bill, existing: item));
     final interval = find.byKey(const ValueKey('bill-interval'));
     await tester.scrollUntilVisible(interval, 140, scrollable: _vertical.last);
-    expect(
-      tester.widget<SheetSelectField<int>>(interval).initialValue,
-      6,
-    );
+    expect(tester.widget<SheetSelectField<int>>(interval).initialValue, 6);
     expect(tester.takeException(), isNull);
   });
 
@@ -236,7 +233,7 @@ void main() {
       ('Planned payments', 'Planned payments'),
       ('SMS review', 'Review bank messages'),
       ('Import bank statement', 'Review a statement'),
-      ('Reports', 'Monthly cash flow'),
+      ('Statistics', 'Statistics'),
       ('Lists', 'Lists'),
       for (final e in planLabels.entries.where(
         (e) => e.key != PlanType.bill && e.key != PlanType.shopping,

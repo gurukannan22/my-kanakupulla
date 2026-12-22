@@ -2,6 +2,7 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-23: KANA-21: `app_controller.dart` adds `paymentAccountsFor`, and `lists_workflow.dart`, `split_list_screen.dart` and `shopping_list_screen.dart` use it so list payments accept only cash, bank accounts and, when paying, credit cards. The three Lists SQL files moved to `supabase/patches/`. Checked on a physical Android phone. Hosted Lists SQL pending.
 - 2026-12-23: KANA-37: `repay_debt_dialog.dart` leaves a gap between the amount in words and the payment date. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-40: `add_goal_screen.dart` retains both rupee and gram drafts and shows the gold icon in weight mode. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-39: `planned_transfer_dialog.dart` shows each matching record’s debit or credit account even when amounts are hidden. Checked on a physical Android phone. No deployment required.

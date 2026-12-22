@@ -53,8 +53,8 @@ Other loans are liability accounts with icon `loan`. Their type (`lib/domain/loa
 
 ## Recent changes
 
+- 2026-12-23: KANA-45: `statistics.dart` and `lib/ui/screens/reports/` turn Reports into Statistics, with month charts, categories compared with last month, net worth over time, and assets and debts. Phone check pending. No SQL required.
 - 2026-12-23: KANA-44: `quick_fill.dart` ranks usual expenses and labels; `add_sheet.dart` adds them again in one tap, `transaction_template_picker.dart` shows amount and category, and `record_editor.dart` saves a record as a template. Phone check pending. No SQL required.
 - 2026-12-23: KANA-48: `capture_inbox_screen.dart` and `capture_workflow.dart` save found payments in one tap, and `PaymentNotificationListener.kt` reads bank mail alerts. Check with real bank mail pending. No SQL required.
 - 2026-12-23: KANA-43: `categories.dart` and `category_picker.dart` add real-life categories, search and suggestions from the note to `entry_form_screen.dart`, `record_editor.dart`, lists, budgets and plans. Phone check pending. No SQL required.
 - 2026-12-23: KANA-41 and KANA-42: `lib/ui/screens/trackers/` tracks subscriptions, recharges, documents, medicines and supplies, with `tracked_plan.dart`, `supply_stock.dart`, `planning_workflow.dart` and `reminders.dart`. Phone check pending. No SQL required.
-- 2026-12-23: KANA-21: `app_controller.dart` adds `paymentAccountsFor`, and `lists_workflow.dart`, `split_list_screen.dart` and `shopping_list_screen.dart` use it so list payments accept only cash, bank accounts and, when paying, credit cards. The three Lists SQL files moved to `supabase/patches/`. Checked on a physical Android phone. Hosted Lists SQL pending.
