@@ -568,18 +568,23 @@ void main() {
   );
 
   testWidgets('PlanHub rows use distinct category icon colors', (tester) async {
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(Brightness.light),
-        home: const Scaffold(body: PlanHub()),
+      BookScope(
+        controller: app,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: const Scaffold(body: PlanHub()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
     final rows = tester.widgetList<MenuRow>(find.byType(MenuRow)).toList();
-    expect(rows, hasLength(9));
+    expect(rows, hasLength(10));
     final colors = rows.map((row) => row.color).toList();
     expect(colors.every((color) => color != null), isTrue);
-    expect(colors.toSet(), hasLength(9));
+    expect(colors.toSet(), hasLength(10));
   });
 }

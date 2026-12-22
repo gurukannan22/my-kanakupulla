@@ -82,6 +82,42 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     _notifyDurable();
   }
 
+  /// Records made for [item], newest first: the ones it posted, the ones it was
+  /// matched with, and others with the same name.
+  List<LedgerTransaction> paymentsForPlan(PlannerItem item) {
+    final key = titleKey(item.title);
+    return _repo.transactionsFor(item.workspace).where((record) {
+      if (record.id.startsWith('bill-${item.id}-')) return true;
+      final occurrence = _savings.paymentOccurrences[record.id];
+      if (occurrence != null) return occurrence.startsWith('${item.id}@');
+      return record.kind == TransactionKind.expense &&
+          record.refundOf == null &&
+          key.length > 2 &&
+          titleKey(record.title) == key;
+    }).toList()..sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  /// Stops or restarts a tracked plan. Its history stays.
+  void setPlanStopped(PlannerItem item, {required bool stopped}) {
+    if (!items.contains(item)) return;
+    _storeItem(PlannerItem.fromJson({...item.toJson(), 'done': stopped}));
+    _notifyDurable();
+  }
+
+  /// Moves a tracked plan forward without a ledger record, for a skipped
+  /// renewal, a free one, or one paid outside this book.
+  bool advancePlan(PlannerItem item, {DateTime? on}) {
+    if (item.type != PlanType.bill ||
+        item.done ||
+        item.date == null ||
+        !items.contains(item)) {
+      return false;
+    }
+    _storeItem(item.advance(paidOn: on));
+    _notifyDurable();
+    return true;
+  }
+
   bool applyValuation(PlannerItem item) {
     final account = activeAccounts
         .where((a) => a.id == item.account && a.isInvestmentAccount)
@@ -214,8 +250,13 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     if (changed) _notifyDurable();
   }
 
+  // A refill can fall due on a date it already had, after its count is
+  // corrected. Its number keeps the two payments apart.
+  static String _refillSuffix(PlannerItem item) =>
+      item.payment.stock == null ? '' : '-r${item.payment.stock!.refills}';
+
   static String _occurrenceId(PlannerItem item) =>
-      'bill-${item.id}-${item.date!.toIso8601String()}';
+      'bill-${item.id}-${item.date!.toIso8601String()}${_refillSuffix(item)}';
 
   bool needsPlanConfirmation(PlannerItem item) =>
       item.type == PlanType.bill &&
@@ -411,7 +452,9 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       return _PlanRecordResult.unchanged;
     }
     final confirmed = needsPlanConfirmation(item);
-    final occurrence = bill ? '${item.id}@${savingsDay(date)}' : '';
+    final occurrence = bill
+        ? '${item.id}@${savingsDay(date)}${_refillSuffix(item)}'
+        : '';
     final paymentEnd = item.payment.endDate;
     if ((confirmed &&
             paymentDay(actualDate).isAfter(paymentDay(DateTime.now()))) ||
@@ -438,13 +481,13 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     final id = bill
         ? _occurrenceId(item)
         : 'template-${DateTime.now().microsecondsSinceEpoch}';
-    void advance() {
+    void advance([DateTime? paid]) {
       var next =
           (destination?.termDepositType == TermDepositType.fixed ||
                       item.payment.preset == PaymentPreset.fd
                   ? item.once()
                   : item)
-              .advance();
+              .advance(paidOn: paid ?? actualDate);
       if (maturity != null &&
           savingsDay(next.date!).compareTo(savingsDay(maturity)) > 0) {
         next = PlannerItem.fromJson({
@@ -475,7 +518,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
             _isTransferBetween(recovered, account.id, destination!.id)) {
           _savings.fundingByTransfer.putIfAbsent(id, funding);
         }
-        advance();
+        advance(recovered.date);
         // A restored schedule can lag the ledger. Advance it without reposting
         // the existing payment, and let catch-up continue with later dates.
         return _PlanRecordResult.recovered;

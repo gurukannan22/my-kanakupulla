@@ -52,7 +52,7 @@ class PlannerItem {
   String? get linkedListId => payment.linkedListId;
   bool get repeats =>
       payment.preset != PaymentPreset.fd &&
-      (interval > 0 || payment.everyDays > 0);
+      (interval > 0 || payment.everyDays > 0 || payment.stock != null);
 
   PlannerItem once() {
     if (interval == 0 &&
@@ -71,16 +71,32 @@ class PlannerItem {
     });
   }
 
-  PlannerItem advance() {
+  /// Moves to the next date. [paidOn] matters for a refill, which is counted
+  /// from the day it was bought, and for a late recharge, whose validity starts
+  /// on the day it was paid.
+  PlannerItem advance({DateTime? paidOn}) {
     final d = date;
     final repeating = d != null && repeats;
-    final effectiveAnchor = anchorDay == 0 && d != null ? d.day : anchorDay;
-    final next = !repeating
+    final stock = payment.stock?.refilled(paidOn ?? d ?? DateTime.now());
+    final late =
+        d != null &&
+        paidOn != null &&
+        payment.preset.startsWhenPaid &&
+        paymentDay(paidOn).isAfter(paymentDay(d));
+    final from = late ? DateTime(paidOn.year, paidOn.month, paidOn.day) : d;
+    final effectiveAnchor = late
+        ? paidOn.day
+        : anchorDay == 0 && d != null
+        ? d.day
+        : anchorDay;
+    final next = !repeating || from == null
         ? d
+        : stock != null
+        ? stock.reorderOn
         : payment.everyDays > 0
-        ? DateTime(d.year, d.month, d.day + payment.everyDays)
-        : nextMonth(d, interval, effectiveAnchor);
-    final remaining = payment.afterPayment();
+        ? DateTime(from.year, from.month, from.day + payment.everyDays)
+        : nextMonth(from, interval, effectiveAnchor);
+    final remaining = payment.afterPayment().copyWith(stock: stock);
     final ends = remaining.endDate;
     final exhausted =
         remaining.paymentsLeft == 0 ||

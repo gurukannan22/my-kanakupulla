@@ -113,6 +113,17 @@ reference. These details can be edited after creating the account.
 
 ### Plan bills, purchases and savings
 
+### Subscriptions and refills
+
+Open **Plan → Subscriptions and refills** to track OTT and app subscriptions,
+memberships, mobile and DTH recharges, documents that expire, medicines and
+daily supplies. Choose a known service or type a name. If you do not know the
+renewal date, leave it empty; the app suggests one from your records when it
+finds the last payment, and lists the item under **Needs attention** until you
+add it. Medicines and supplies count down from what is left and the daily use,
+and remind you before they finish. **Mark as paid** records the expense and
+moves the date. Regular payments found in your records can be added in one tap.
+
 Open **Plan → Planned payments → Add payment** and choose a preset. The same
 list shows rent, subscriptions, purchases and savings transfers as they come due.
 From and To must be different accounts. Credit cards can fund eligible payments.

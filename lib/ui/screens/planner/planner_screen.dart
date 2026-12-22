@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/gold_loan.dart';
 import '../../../domain/ledger.dart';
-import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
+import '../../../domain/tracked_plan.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/amount_dialog.dart';
@@ -26,6 +26,7 @@ import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
 import '../add_account/add_account_screen.dart';
 import '../plan_editor/plan_editor.dart';
+import '../trackers/tracker_detail_screen.dart';
 import 'plan_presentation.dart';
 import 'payment_shortfall.dart';
 import '../gold_loans/gold_loans_screen.dart';
@@ -54,8 +55,12 @@ class PlannerScreen extends ConsumerWidget {
         : type == PlanType.loan
         ? 'Add loan'
         : 'Add entry';
-    void edit([PlannerItem? item]) =>
-        pushPage(context, PlanEditor(type, existing: item));
+    void edit([PlannerItem? item]) => pushPage(
+      context,
+      item != null && item.isTracked
+          ? TrackerDetailScreen(item.id)
+          : PlanEditor(type, existing: item),
+    );
     void addEntry() {
       if (type == PlanType.loan) {
         openAddAccount(context, initialType: 'loan');
@@ -152,10 +157,7 @@ class PlannerScreen extends ConsumerWidget {
         if (item.payment.preset != PaymentPreset.custom &&
             item.title != item.payment.preset.label)
           item.payment.preset.label,
-        if (item.payment.everyDays > 0)
-          'Every ${item.payment.everyDays} days'
-        else if (item.interval > 0 && item.payment.preset != PaymentPreset.fd)
-          item.interval == 1 ? 'Monthly' : 'Every ${item.interval} months',
+        ?cadenceLabel(item),
         if (!item.done)
           if (item.payment.paymentsLeft case final left?) '$left left',
         if (goalName != null) 'Goal · $goalName',
@@ -594,7 +596,9 @@ class PlannerScreen extends ConsumerWidget {
             icon: type == PlanType.loan
                 ? Icons.request_quote_outlined
                 : Icons.event_note_outlined,
-            actionLabel: type == PlanType.investment ? 'Add valuation' : addLabel,
+            actionLabel: type == PlanType.investment
+                ? 'Add valuation'
+                : addLabel,
             onAction: addEntry,
           ),
           if (type == PlanType.card) ...[

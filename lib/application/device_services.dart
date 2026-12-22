@@ -74,14 +74,14 @@ abstract interface class DeviceServices {
     required String fileName,
     required ListPdfReport report,
   });
-  Future<bool> shareText({
-    required String subject,
-    required String text,
-  });
+  Future<bool> shareText({required String subject, required String text});
   Future<ContactDirectory> readContacts();
   Future<ScannedReceipt?> scanReceipt();
   Future<bool> scheduleReminder(PlannerItem item);
   Future<void> cancelReminder(PlannerItem item);
+
+  /// Puts back the reminders of [items] without asking for permission.
+  Future<void> syncReminders(List<PlannerItem> items);
 
   /// Takes the payment messages that arrived while the app was closed.
   /// Returns an empty list when capture is unavailable.

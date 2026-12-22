@@ -6,12 +6,14 @@ import '../../common/control_animation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
+import '../../../domain/tracked_plan.dart';
 import '../../common/book_scope.dart';
 import '../../common/account_identity.dart';
 import '../../common/notice.dart';
 import '../../common/sub_page.dart';
 import '../entry_form/entry_form_screen.dart';
 import '../plan_editor/plan_editor.dart';
+import '../trackers/tracker_form.dart';
 import 'plan_presentation.dart';
 
 class PaymentShortfallCard extends ConsumerWidget {
@@ -38,7 +40,9 @@ class PaymentShortfallCard extends ConsumerWidget {
               onPressed: () => Navigator.push(
                 context,
                 SnappyPageRoute<void>(
-                  builder: (_) => PlanEditor(item.type, existing: item),
+                  builder: (_) => item.isTracked
+                      ? TrackerForm(existing: item)
+                      : PlanEditor(item.type, existing: item),
                 ),
               ),
               child: const Text('Review paying account'),

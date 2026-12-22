@@ -49,6 +49,7 @@ class _DeviceSessionState extends State<DeviceSession>
         unawaited(scanIfEnabled());
         unawaited(drainCaptures());
         book!.recordDueBills(DateTime.now());
+        syncReminders();
       }
     }
     setState(() {});
@@ -74,6 +75,7 @@ class _DeviceSessionState extends State<DeviceSession>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && !locked) {
       book?.recordDueBills(DateTime.now());
+      syncReminders();
       unawaited(scanIfEnabled());
       unawaited(drainCaptures());
     }
@@ -98,6 +100,7 @@ class _DeviceSessionState extends State<DeviceSession>
           lockError = null;
         });
         book?.recordDueBills(DateTime.now());
+        syncReminders();
         unawaited(scanIfEnabled());
         unawaited(drainCaptures());
       }
@@ -110,6 +113,12 @@ class _DeviceSessionState extends State<DeviceSession>
     } finally {
       authenticating = false;
     }
+  }
+
+  /// Reminders are a convenience, so a failure must not disturb opening.
+  void syncReminders() {
+    final items = book?.items.toList();
+    if (items != null) widget.services.syncReminders(items).ignore();
   }
 
   Future<void> scanIfEnabled() async {

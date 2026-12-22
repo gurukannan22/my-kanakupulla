@@ -236,4 +236,8 @@ class PlatformDeviceServices implements DeviceServices {
   @override
   Future<void> cancelReminder(PlannerItem item) =>
       reminders.cancelReminder(item);
+
+  @override
+  Future<void> syncReminders(List<PlannerItem> items) =>
+      reminders.syncReminders(items);
 }

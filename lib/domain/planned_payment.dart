@@ -1,3 +1,5 @@
+import 'supply_stock.dart';
+
 enum PaymentPreset {
   custom('Custom payment'),
   sip('SIP', monthly: true, transfer: true),
@@ -5,7 +7,7 @@ enum PaymentPreset {
   fd('Fixed deposit (FD)', transfer: true),
   digitalGold('Digital Gold', transfer: true),
   jewellery('Offline Gold Plan', monthly: true, transfer: true),
-  mobile('Mobile recharge', category: 'Utilities'),
+  mobile('Mobile recharge', category: 'Mobile & internet'),
   ott('OTT subscription', monthly: true, category: 'Subscriptions'),
   subscription('Other subscription', monthly: true, category: 'Subscriptions'),
   gym('Gym membership', monthly: true, category: 'Health'),
@@ -23,7 +25,14 @@ enum PaymentPreset {
   creditCardEmi('Credit card EMI', monthly: true, transfer: true),
   instalment('Instalment', monthly: true),
   goldEtf('Gold ETF', monthly: true, transfer: true),
-  investment('Investment contribution', transfer: true);
+  investment('Investment contribution', transfer: true),
+  app('App or AI subscription', monthly: true, category: 'Subscriptions'),
+  membership('Membership', category: 'Subscriptions'),
+  dth('DTH recharge', monthly: true, category: 'Mobile & internet'),
+  internet('Wi-Fi or broadband', monthly: true, category: 'Mobile & internet'),
+  document('Document or licence', category: 'Documents & fees'),
+  medicine('Medicine', category: 'Health'),
+  supply('Daily supply', category: 'Groceries');
 
   const PaymentPreset(
     this.label, {
@@ -36,6 +45,10 @@ enum PaymentPreset {
   final String label;
   final bool monthly, transfer, variable;
   final String? category;
+
+  /// Prepaid validity runs from the day of payment once the old one has ended.
+  bool get startsWhenPaid =>
+      this == PaymentPreset.mobile || this == PaymentPreset.dth;
 }
 
 class PlannedPayment {
@@ -46,6 +59,10 @@ class PlannedPayment {
     this.endDate,
     this.variableAmount = false,
     this.linkedListId,
+    this.autoPay = false,
+    this.remindDays,
+    this.dateUnknown = false,
+    this.stock,
   });
 
   final PaymentPreset preset;
@@ -54,6 +71,19 @@ class PlannedPayment {
   final DateTime? endDate;
   final bool variableAmount;
   final String? linkedListId;
+
+  /// The bank or card is charged without the owner doing anything.
+  final bool autoPay;
+
+  /// Days before the date to remind. Null leaves the reminder off.
+  final int? remindDays;
+
+  /// The renewal date is not known yet. The plan is kept closed until it is
+  /// set, so it stays out of forecasts and automatic recording.
+  final bool dateUnknown;
+
+  /// Quantity on hand for something that is used up, such as medicine.
+  final SupplyStock? stock;
 
   bool get hasPlanConfirmationTerms =>
       preset != PaymentPreset.custom ||
@@ -64,17 +94,33 @@ class PlannedPayment {
 
   bool get isDefault =>
       !hasPlanConfirmationTerms &&
+      !autoPay &&
+      remindDays == null &&
+      !dateUnknown &&
+      stock == null &&
       (linkedListId == null || linkedListId!.isEmpty);
 
-  PlannedPayment afterPayment() => PlannedPayment(
+  PlannedPayment copyWith({
+    int? paymentsLeft,
+    bool? dateUnknown,
+    SupplyStock? stock,
+  }) => PlannedPayment(
     preset: preset,
     everyDays: everyDays,
     endDate: endDate,
+    paymentsLeft: paymentsLeft ?? this.paymentsLeft,
+    variableAmount: variableAmount,
+    linkedListId: linkedListId,
+    autoPay: autoPay,
+    remindDays: remindDays,
+    dateUnknown: dateUnknown ?? this.dateUnknown,
+    stock: stock ?? this.stock,
+  );
+
+  PlannedPayment afterPayment() => copyWith(
     paymentsLeft: paymentsLeft == null
         ? null
         : (paymentsLeft! - 1).clamp(0, paymentsLeft!),
-    variableAmount: variableAmount,
-    linkedListId: linkedListId,
   );
 
   Map<String, Object> toJson() => {
@@ -85,12 +131,16 @@ class PlannedPayment {
     if (variableAmount) 'variable': true,
     if (linkedListId != null && linkedListId!.isNotEmpty)
       'linkedListId': linkedListId!,
+    if (autoPay) 'auto': true,
+    'remind': ?remindDays,
+    if (dateUnknown) 'noDate': true,
+    if (stock != null) 'stock': stock!.toJson(),
   };
 
   static PlannedPayment fromJson(Object? value) {
     if (value is! Map) return const PlannedPayment();
     final days = value['days'], left = value['left'], ends = value['ends'];
-    final listId = value['linkedListId'];
+    final listId = value['linkedListId'], remind = value['remind'];
     return PlannedPayment(
       preset:
           PaymentPreset.values
@@ -102,6 +152,10 @@ class PlannedPayment {
       endDate: ends is String ? DateTime.tryParse(ends) : null,
       variableAmount: value['variable'] == true,
       linkedListId: listId is String && listId.isNotEmpty ? listId : null,
+      autoPay: value['auto'] == true,
+      remindDays: remind is int && remind >= 0 && remind <= 90 ? remind : null,
+      dateUnknown: value['noDate'] == true,
+      stock: SupplyStock.fromJson(value['stock']),
     );
   }
 }

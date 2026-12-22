@@ -9,8 +9,8 @@ import '../../../domain/investment_funding.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart' show parseRupees;
 import '../../../domain/planner.dart';
+import '../../../domain/tracked_plan.dart';
 import '../../../domain/term_deposit.dart';
-import '../../../domain/planned_payment.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/calendar_date_field.dart';
@@ -291,7 +291,10 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                   searchHintText: 'Search presets',
                   options: [
                     for (final option in PaymentPreset.values)
-                      if (!app.together || !option.transfer)
+                      // Refills need a stock count, which their own form asks for.
+                      if (option == preset ||
+                          trackerKindOf(option) != TrackerKind.refill &&
+                              (!app.together || !option.transfer))
                         SheetSelectOption(value: option, label: option.label),
                   ],
                   onChanged: (value) =>
@@ -762,6 +765,9 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                                         : null,
                                     endDate: repeats ? ends : null,
                                     variableAmount: !once && variable,
+                                    autoPay: old?.payment.autoPay ?? false,
+                                    remindDays: old?.payment.remindDays,
+                                    stock: old?.payment.stock,
                                     linkedListId:
                                         !transfer &&
                                             selectedSplitListId.isNotEmpty

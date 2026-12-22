@@ -2,6 +2,7 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-23: KANA-38: `form_page.dart`, `add_account_screen.dart`, `edit_account_screen.dart` and `add_goal_screen.dart` confirm discarding edited forms on Android Back and Close. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-37: `repay_debt_dialog.dart`, `debt_workflow.dart`, `app_controller.dart` and `import_review.dart` use payment dates for repayments and settlement. Editing the date of the closing repayment also moves the debt's closing date. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-36: `debt_workflow.dart` and `repay_debt_dialog.dart` share repayment account eligibility. Cards can fund outgoing repayments. Investment accounts are excluded. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-21 usability follow-up in `transactions_screen.dart`, `import_review.dart` and `add_account_screen.dart`. Review flagged records clears filters that can hide flagged items. Statement Review puts account and file selection first, keeps format help expandable, and opens private account setup for an empty book. Updated `mobile_usability_test.dart`, `statement_preview_account_test.dart` and the usage guide. Flutter analysis and all 553 tests passed. Physical Android file-picker verification pending. No deployment required.

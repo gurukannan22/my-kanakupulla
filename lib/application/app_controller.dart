@@ -15,7 +15,7 @@ import '../domain/money_message.dart';
 import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
-import '../domain/planned_payment.dart';
+import '../domain/tracked_plan.dart';
 import '../domain/savings_planning.dart';
 import '../domain/shared_finances.dart';
 import '../domain/statement_line.dart';

@@ -81,13 +81,7 @@ class _UpcomingBillsCard extends ConsumerWidget {
                           ? sourceAccount.name
                           : null);
 
-                final cadence = b.payment.everyDays > 0
-                    ? 'Every ${b.payment.everyDays} days'
-                    : (b.interval > 0 && b.payment.preset != PaymentPreset.fd
-                          ? (b.interval == 1
-                                ? 'Monthly'
-                                : 'Every ${b.interval} months')
-                          : null);
+                final cadence = cadenceLabel(b);
 
                 final metaParts = [
                   ?accountLine,

@@ -11,8 +11,8 @@ import '../../../domain/debt.dart';
 import '../../../domain/gold_loan.dart';
 import '../../../domain/card_catalogue.dart';
 import '../../../domain/ledger.dart';
-import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
+import '../../../domain/tracked_plan.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/adaptive_pair.dart';
@@ -252,8 +252,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         title: debtNotice.needsReview == 1
                             ? '1 possible debt repayment needs review'
                             : '${debtNotice.needsReview} possible debt repayments need review',
-                        message:
-                            'Open Activity to mark them as repayments or keep as income.',
+                        message: 'Open Activity to mark them as repayments or keep as income.',
                         onTap: () {
                           app.dismissDebtMigrationNotice();
                           widget.onTab(1);
