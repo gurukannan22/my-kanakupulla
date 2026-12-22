@@ -1,0 +1,703 @@
+import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/application/local_pairing.dart';
+import 'package:finance_app/application/together_repository.dart';
+import 'package:finance_app/data/in_memory_ledger.dart';
+import 'package:finance_app/data/local_book.dart';
+import 'package:finance_app/data/platform_device_services.dart';
+import 'package:finance_app/data/supabase_db.dart';
+import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/list_pdf_model.dart';
+import 'package:finance_app/domain/list_split_engine.dart';
+import 'package:finance_app/domain/planned_payment.dart';
+import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/domain/shared_finances.dart';
+import 'package:finance_app/ui/common/amount_field.dart';
+import 'package:finance_app/ui/common/app_services.dart';
+import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/screens/lists/lists_screen.dart';
+import 'package:finance_app/ui/screens/lists/split_list_screen.dart';
+import 'package:finance_app/ui/screens/online_couple/online_couple_screen.dart';
+import 'package:finance_app/ui/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+AppController _book({bool linked = false}) {
+  final repo = InMemoryLedger()
+    ..addAccount(
+      const LedgerAccount(
+        id: 'bank',
+        name: 'HDFC Bank',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+        openingPaise: 1000000,
+      ),
+    )
+    ..addAccount(
+      const LedgerAccount(
+        id: 'expense',
+        name: 'Expense',
+        kind: AccountKind.expense,
+        ownerId: 'me',
+      ),
+    )
+    ..addAccount(
+      const LedgerAccount(
+        id: 'income',
+        name: 'Income',
+        kind: AccountKind.income,
+        ownerId: 'me',
+      ),
+    );
+  LocalPairingService? pairing;
+  if (linked) {
+    pairing = LocalPairingService()..generateCode();
+    pairing.simulatePartnerJoined('Asha');
+  }
+  return AppController(
+    repo: repo,
+    pairing: pairing,
+    profileName: 'Leo',
+    local: true,
+  );
+}
+
+Widget _wrapApp(
+  AppController app,
+  Widget child, {
+  TogetherRepository? together,
+}) => ProviderScope(
+  overrides: [
+    if (together != null)
+      togetherRepositoryProvider.overrideWithValue(together),
+  ],
+  child: BookScope(
+    controller: app,
+    child: MaterialApp(theme: buildTheme(), home: child),
+  ),
+);
+
+class _FakeTogetherListsRepo
+    implements TogetherRepository, TogetherListsGateway {
+  _FakeTogetherListsRepo(this._overview);
+
+  final TogetherOverview _overview;
+  TogetherListsSnapshot remoteLists = const TogetherListsSnapshot();
+  int pushCalls = 0;
+
+  @override
+  TogetherOverview? get cached => _overview;
+
+  @override
+  Future<TogetherOverview> refresh() async => _overview;
+
+  @override
+  Future<TogetherListsSnapshot> fetchTogetherLists(String workspaceId) async =>
+      remoteLists;
+
+  @override
+  Future<void> pushTogetherLists(
+    String workspaceId,
+    TogetherListsSnapshot snapshot,
+  ) async {
+    pushCalls++;
+    remoteLists = snapshot;
+  }
+
+  @override
+  Future<void> addBudget(
+    String workspaceId,
+    String title,
+    int limitPaise,
+  ) async {}
+
+  @override
+  Future<void> addGoal(
+    String workspaceId,
+    String title,
+    int targetPaise,
+  ) async {}
+
+  @override
+  Future<void> cancelInvite(String code) async {}
+
+  @override
+  Future<void> contribute(String goalId, int amountPaise) async {}
+
+  @override
+  Future<void> createInvite() async {}
+
+  @override
+  Future<bool> join(String code) async => true;
+
+  @override
+  Future<void> leave() async {}
+
+  @override
+  Future<void> publishTotals(
+    String workspaceId,
+    SharedMonthlyTotals totals, {
+    required bool replace,
+  }) async {}
+
+  @override
+  Future<void> recordExpense(
+    TogetherOverview overview, {
+    required String title,
+    required int amountPaise,
+    required bool paidByMe,
+    required int shareBps,
+  }) async {}
+
+  @override
+  Future<void> removeTotals(String workspaceId, String month) async {}
+
+  @override
+  Future<void> settle(int expectedPaise, int amountPaise) async {}
+}
+
+class _FakeShareDeviceServices extends PlatformDeviceServices {
+  String? sharedPdfName;
+  String? exportedPdfName;
+  String? sharedTextBody;
+
+  @override
+  Future<bool> shareSplitListPdf({
+    required String fileName,
+    required ListPdfReport report,
+  }) async {
+    sharedPdfName = fileName;
+    return true;
+  }
+
+  @override
+  Future<bool> exportSplitListPdf({
+    required String fileName,
+    required ListPdfReport report,
+  }) async {
+    exportedPdfName = fileName;
+    return true;
+  }
+
+  @override
+  Future<bool> shareText({
+    required String subject,
+    required String text,
+  }) async {
+    sharedTextBody = text;
+    return true;
+  }
+}
+
+void main() {
+  setUpAll(() => kUseGoogleFonts = false);
+  tearDownAll(() => kUseGoogleFonts = true);
+
+  group('Split UI, Pick from expenses & Lock guards', () {
+    testWidgets('missing payer notice opens the relevant entries', (
+      tester,
+    ) async {
+      final app = _book();
+      addTearDown(app.dispose);
+      final list = app.createSplitList(name: 'Weekend', myName: 'Leo');
+      final members = app.membersForList(list.id);
+      for (final (title, payer) in [
+        ('Taxi', null),
+        ('Hotel', members.single.id),
+      ]) {
+        final entry = app.addSplitEntry(
+          listId: list.id,
+          title: title,
+          date: DateTime(2026, 12, 16),
+          payerMemberId: payer,
+          originalMinor: 100000,
+          mode: SplitMode.equal,
+          participants: members,
+        );
+        expect(entry, isNotNull);
+      }
+      await tester.pumpWidget(_wrapApp(app, SplitListScreen(listId: list.id)));
+      await tester.pumpAndSettle();
+      final review = find.text('Review entries without a payer');
+      await tester.ensureVisible(review);
+      await tester.tap(review);
+      await tester.pumpAndSettle();
+      expect(find.text('Taxi'), findsOneWidget);
+      expect(find.text('Hotel'), findsNothing);
+      expect(find.text('All'), findsOneWidget);
+    });
+
+    testWidgets(
+      'ListsScreen creates a Split list, opens SplitListScreen, adds entry, and settles',
+      (tester) async {
+        final app = _book();
+        addTearDown(app.dispose);
+
+        await tester.pumpWidget(_wrapApp(app, const ListsScreen()));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('New list'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'List name'),
+          'Ooty Weekend',
+        );
+        await tester.tap(find.text('Split').last);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(
+            TextFormField,
+            'Friends (optional, comma-separated)',
+          ),
+          'Arun',
+        );
+        await tester.tap(find.text('Create list'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SplitListScreen), findsOneWidget);
+        expect(find.text('Ooty Weekend'), findsOneWidget);
+
+        // Add an equal ₹1,000 split entry paid by Leo.
+        await tester.tap(find.widgetWithText(FilledButton, 'Add entry'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Title'),
+          'Homestay',
+        );
+        await tester.enterText(
+          find.descendant(
+            of: find.widgetWithText(AmountField, 'Amount'),
+            matching: find.byType(TextFormField),
+          ),
+          '1000',
+        );
+        final submitEntry = find.widgetWithText(FilledButton, 'Add entry').last;
+        await tester.ensureVisible(submitEntry);
+        await tester.tap(submitEntry);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Homestay'), findsOneWidget);
+        expect(find.text('Owed ₹500'), findsOneWidget);
+
+        // Switch to Settle up and verify suggested transfer.
+        await tester.tap(find.text('Settle up'));
+        await tester.pumpAndSettle();
+        expect(find.text('Arun → Leo'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, 'Record'));
+        await tester.pumpAndSettle();
+        final savePay = find.widgetWithText(FilledButton, 'Save payment');
+        await tester.ensureVisible(savePay);
+        await tester.tap(savePay);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Everyone is settled up.'), findsOneWidget);
+
+        // Lock list and verify Add entry / Record payment are disabled.
+        await tester.tap(find.byTooltip('Lock list'));
+        await tester.pumpAndSettle();
+        expect(find.text('Locked'), findsOneWidget);
+        await tester.tap(find.textContaining('Entries'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('List is locked for final settlement'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Pick from expenses enforces 1-to-1 link and updates Leo share in summarize()',
+      (tester) async {
+        final app = _book();
+        addTearDown(app.dispose);
+        final day = DateTime(2026, 12, 14);
+
+        app.addTransaction(
+          LedgerTransaction(
+            id: 'tx-dinner',
+            workspaceId: 'me',
+            title: 'Saravana Bhavan',
+            date: day,
+            kind: TransactionKind.expense,
+            category: 'Dining out',
+            accountLabel: 'HDFC Bank',
+            status: RecordStatus.verified,
+            postings: const [
+              Posting('bank', -90000),
+              Posting('expense', 90000),
+            ],
+          ),
+        );
+
+        final list = app.createSplitList(
+          name: 'Team Lunch',
+          myName: 'Leo',
+          initialMembers: const [
+            (name: 'Arun', upiId: null),
+            (name: 'Divya', upiId: null),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _wrapApp(app, SplitListScreen(listId: list.id)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(FilledButton, 'Add entry'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Pick from expenses'));
+        await tester.pumpAndSettle();
+        expect(find.text('Saravana Bhavan'), findsOneWidget);
+        await tester.tap(find.text('Saravana Bhavan'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('Linked to personal expense'),
+          findsOneWidget,
+        );
+        final addBtn = find.widgetWithText(FilledButton, 'Add entry').last;
+        await tester.ensureVisible(addBtn);
+        await tester.tap(addBtn);
+        await tester.pumpAndSettle();
+
+        // Personal transaction now counts only Leo's ₹300 share instead of ₹900!
+        expect(summarize(app.transactions, day).expensePaise, 30000);
+        expect(app.linkedPersonalTransactionIds, contains('tx-dinner'));
+
+        // Reopening Pick from expenses shows Saravana Bhavan as Already linked.
+        await tester.tap(find.widgetWithText(FilledButton, 'Add entry'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Pick from expenses'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Already linked'), findsOneWidget);
+
+        // Deleting the personal transaction clears the Split entry's link cleanly.
+        final linkedTx = app.transactions.firstWhere(
+          (t) => t.id == 'tx-dinner',
+        );
+        app.revise(linkedTx, null);
+        expect(app.entriesForList(list.id).single.linkedTransactionId, isNull);
+      },
+    );
+
+    testWidgets(
+      'Share sheet shares/downloads Kanakupulla PDF and Kitty pool UI tracks contributions',
+      (tester) async {
+        final app = _book();
+        addTearDown(app.dispose);
+        final services = _FakeShareDeviceServices();
+        final list = app.createSplitList(
+          name: 'Coorg Trek',
+          myName: 'Leo',
+          initialMembers: const [(name: 'Arun', upiId: null)],
+        );
+
+        await tester.pumpWidget(
+          BookScope(
+            controller: app,
+            overrides: [deviceServicesProvider.overrideWithValue(services)],
+            child: MaterialApp(
+              theme: buildTheme(),
+              home: SplitListScreen(listId: list.id),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Share sheet exposes Share PDF, Download PDF, Share settle summary,
+        // and uses the kanakupulla-prefixed filename.
+        await tester.tap(find.byTooltip('Share or download'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('kanakupulla-coorg-trek-'), findsOneWidget);
+
+        await tester.tap(find.text('Share PDF'));
+        await tester.pumpAndSettle();
+        expect(services.sharedPdfName, startsWith('kanakupulla-coorg-trek-'));
+        expect(services.sharedPdfName, endsWith('.pdf'));
+
+        await tester.tap(find.byTooltip('Share or download'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Download PDF'));
+        await tester.pumpAndSettle();
+        expect(services.exportedPdfName, startsWith('kanakupulla-coorg-trek-'));
+
+        await tester.tap(find.byTooltip('Share or download'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Share settle summary'));
+        await tester.pumpAndSettle();
+        expect(services.sharedTextBody, contains('Coorg Trek'));
+
+        // Members tab -> Add kitty pool -> pre-populates Trip Kitty with Kitty switch on.
+        await tester.tap(find.textContaining('Members'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Add kitty pool'));
+        await tester.pumpAndSettle();
+        expect(find.text('Trip Kitty'), findsOneWidget);
+        final saveMember = find.widgetWithText(FilledButton, 'Add member').last;
+        await tester.ensureVisible(saveMember);
+        await tester.tap(saveMember);
+        await tester.pumpAndSettle();
+
+        expect(find.text('POOLED KITTY'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, 'Contribute'));
+        await tester.pumpAndSettle();
+        expect(find.text('Contribute to kitty'), findsOneWidget);
+        await tester.enterText(
+          find.descendant(
+            of: find.widgetWithText(AmountField, 'Amount'),
+            matching: find.byType(TextFormField),
+          ),
+          '500',
+        );
+        final saveContribution = find.widgetWithText(
+          FilledButton,
+          'Save payment',
+        );
+        await tester.ensureVisible(saveContribution);
+        await tester.tap(saveContribution);
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Contributions: Leo: ₹500'), findsOneWidget);
+      },
+    );
+  });
+
+  group('PlanType.bill -> Split list & Backup / Supabase round-trip', () {
+    test('linked PlanType.bill creates a single deterministic ListEntry across repeated executions', () {
+      final app = _book();
+      addTearDown(app.dispose);
+      final due = DateTime(2026, 12, 15);
+
+      final list = app.createSplitList(
+        name: 'Flatmates',
+        myName: 'Leo',
+        initialMembers: const [(name: 'Arun', upiId: null)],
+      );
+      final bill = PlannerItem(
+        id: 'bill-wifi',
+        workspace: 'me',
+        type: PlanType.bill,
+        title: 'ACT Fibernet',
+        amount: 120000,
+        date: due,
+        note: 'Utilities',
+        account: 'bank',
+        interval: 1,
+        anchorDay: 15,
+        autoPost: true,
+        payment: PlannedPayment(linkedListId: list.id),
+      );
+      app.saveItem(bill);
+
+      app.recordDueBills(DateTime(2026, 12, 16));
+      // Second call / stale-device recording of the same occurrence must NOT duplicate the entry.
+      app.recordDueBills(DateTime(2026, 12, 16));
+      app.recordPlan(bill);
+
+      final entries = app.entriesForList(list.id);
+      expect(entries, hasLength(1));
+      expect(entries.single.id, 'plan-bill-wifi-2026-12-15');
+      expect(entries.single.amountPaise, 120000);
+      expect(app.splitSummary(list.id)!.myNetPaise, 60000);
+
+      // Backup & Supabase payload round-trip preserves linkedListId & Split data.
+      final decoded = decodeBook(encodeBook(app), 'Leo');
+      addTearDown(decoded.dispose);
+      expect(decoded.items.single.linkedListId, list.id);
+      expect(decoded.entriesForList(list.id), hasLength(1));
+      expect(decoded.transactions.first.split?.mySharePaise, 60000);
+    });
+
+    test('SupabaseDbService buildPayload & restoreFromResponse round-trips Phase 2/3 split & repayment fields', () async {
+      final app = _book();
+      addTearDown(app.dispose);
+      final day = DateTime(2026, 12, 16);
+
+      final list = app.createSplitList(
+        name: 'Goa',
+        currency: 'THB',
+        myName: 'Leo',
+        initialMembers: const [(name: 'Arun', upiId: 'arun@oksbi')],
+      );
+      final members = app.membersForList(list.id);
+      final me = members.firstWhere((m) => m.isMe);
+      final arun = members.firstWhere((m) => !m.isMe);
+
+      app.addSplitEntry(
+        listId: list.id,
+        title: 'Boat',
+        date: day,
+        payerMemberId: me.id,
+        originalMinor: 100000,
+        currencyCode: 'THB',
+        rateToInrMicros: 2450000,
+        mode: SplitMode.equal,
+        participants: members,
+      );
+      app.recordSplitPayment(
+        listId: list.id,
+        fromMemberId: arun.id,
+        toMemberId: me.id,
+        amountPaise: 100000,
+        date: day,
+        accountId: 'bank',
+      );
+
+      final svc = SupabaseDbService('user-1', app);
+      final payload = await svc.buildPayload();
+      expect(payload['list_members'], hasLength(2));
+      expect(payload['list_entries'], hasLength(1));
+      expect(payload['list_entry_shares'], hasLength(2));
+      expect(payload['list_payments'], hasLength(1));
+
+      final repRow = (payload['transactions'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((t) => t['kind'] == 'repayment');
+      expect(repRow['settles_list_payment_id'], isNotNull);
+
+      final restoredApp = _book();
+      addTearDown(restoredApp.dispose);
+      SupabaseDbService('user-1', restoredApp).restoreFromResponse({
+        ...payload,
+        'meta': payload['meta'],
+        'accounts': payload['accounts'],
+        'transactions': payload['transactions'],
+        'postings': payload['postings'],
+        'goals': const [],
+        'budgets': const [],
+        'planner_items': const [],
+        'debts': const [],
+      });
+      expect(restoredApp.allListMembers, hasLength(2));
+      expect(restoredApp.allListEntries, hasLength(1));
+      expect(restoredApp.allListPayments, hasLength(1));
+      expect(
+        restoredApp.transactions.any(
+          (t) => t.kind == TransactionKind.repayment,
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('Together Migration 2 & balance parity gate', () {
+    test('migrateLegacyTogetherSplits enforces 0-paisa parity and rolls back on mismatch', () {
+      final app = _book(linked: true);
+      addTearDown(app.dispose);
+
+      final expenses = [
+        SharedExpense(
+          title: 'Nov Rent',
+          date: DateTime(2026, 11, 5),
+          amountPaise: 200000,
+          ownerId: 'u-me',
+          payerId: 'u-me',
+          ownerShareBps: 5000,
+        ),
+        SharedExpense(
+          title: 'Dec Groceries',
+          date: DateTime(2026, 12, 10),
+          amountPaise: 90001,
+          ownerId: 'u-partner',
+          payerId: 'u-partner',
+          ownerShareBps: 3333,
+        ),
+      ];
+      const repayments = [(payerId: 'u-partner', amountPaise: 25000)];
+      final expectedBalance =
+          expenses.fold<int>(0, (s, e) => s + e.balanceFor('u-me')) +
+          repayments.fold<int>(0, (s, r) => s - r.amountPaise);
+
+      // Mismatched legacy balance triggers rollback & error.
+      final bad = app.migrateLegacyTogetherSplits(
+        myUserId: 'u-me',
+        myName: 'Leo',
+        partnerUserId: 'u-partner',
+        partnerName: 'Asha',
+        expenses: expenses,
+        repayments: repayments,
+        expectedLegacyBalancePaise: expectedBalance + 1,
+      );
+      expect(bad.migrated, isFalse);
+      expect(bad.error, isNotNull);
+      expect(app.listsFor('together'), isEmpty);
+
+      // Exact balance succeeds and is idempotent.
+      final ok = app.migrateLegacyTogetherSplits(
+        myUserId: 'u-me',
+        myName: 'Leo',
+        partnerUserId: 'u-partner',
+        partnerName: 'Asha',
+        expenses: expenses,
+        repayments: repayments,
+        expectedLegacyBalancePaise: expectedBalance,
+      );
+      expect(ok.migrated, isTrue);
+      expect(ok.migratedBalancePaise, expectedBalance);
+      expect(ok.lists.map((l) => l.name), [
+        'Together · Nov 2026',
+        'Together · Dec 2026',
+      ]);
+      expect(app.togetherSplitNetPaise, expectedBalance);
+
+      final repeat = app.migrateLegacyTogetherSplits(
+        myUserId: 'u-me',
+        myName: 'Leo',
+        partnerUserId: 'u-partner',
+        partnerName: 'Asha',
+        expenses: expenses,
+        repayments: repayments,
+        expectedLegacyBalancePaise: expectedBalance,
+      );
+      expect(repeat.migrated, isTrue);
+      expect(app.listsFor('together'), hasLength(2));
+    });
+
+    testWidgets(
+      'OnlineCoupleScreen retires legacy split card and shows Shared split lists after parity check',
+      (tester) async {
+        final app = _book();
+        addTearDown(app.dispose);
+        final overview = TogetherOverview(
+          memberId: 'u-me',
+          workspaceId: 'ws-1',
+          partnerId: 'u-partner',
+          partnerName: 'Asha',
+          linkedAt: DateTime(2026, 12, 1),
+          expenses: [
+            SharedExpense(
+              title: 'Dinner',
+              date: DateTime(2026, 12, 10),
+              amountPaise: 100000,
+              ownerId: 'u-me',
+              payerId: 'u-me',
+              ownerShareBps: 5000,
+            ),
+          ],
+        );
+        final repo = _FakeTogetherListsRepo(overview);
+
+        await tester.pumpWidget(
+          _wrapApp(
+            app,
+            Scaffold(body: OnlineCoupleScreen(repository: repo)),
+            together: repo,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(repo.pushCalls, 1);
+        expect(find.text('Open Shared Split Lists'), findsOneWidget);
+        expect(find.text('Shared split lists'), findsWidgets);
+        expect(find.text('Asha owes you'), findsOneWidget);
+        expect(find.text('₹500.00'), findsOneWidget);
+        // Legacy add/settlement controls are retired once Migration 2 parity passes.
+        expect(find.text('Record settlement'), findsNothing);
+        expect(find.text('Add shared expense'), findsNothing);
+      },
+    );
+  });
+}

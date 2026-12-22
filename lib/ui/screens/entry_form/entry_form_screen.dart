@@ -6,25 +6,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
 import '../../../domain/amount_calculator.dart';
+import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
+import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
+import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
 import '../../common/eyebrow.dart';
 import '../../common/glass_press.dart';
 import '../../common/k_card.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/notice.dart';
+import '../../common/sheet_select_field.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
 import 'transaction_template_picker.dart';
 
 part 'category_dialog.dart';
 
-enum EntryKind { expense, income, transfer, shared }
+enum EntryKind { expense, income, transfer, repayment, shared }
 
 Future<void> openTransactionComposer(
   BuildContext context, {
@@ -89,9 +93,11 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   DateTime _date = DateTime.now();
   CaptureDraft? _capture;
   bool _always = false;
+  String? _repaymentTarget;
 
   bool _isShared(AppController app) =>
       _capture == null &&
+      _entry != EntryKind.repayment &&
       (_entry == EntryKind.shared ||
           (app.together && _entry != EntryKind.transfer));
 
@@ -122,6 +128,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _entry = switch (draft.kind) {
       TransactionKind.income => EntryKind.income,
       TransactionKind.transfer => EntryKind.transfer,
+      TransactionKind.repayment => EntryKind.repayment,
       TransactionKind.expense => EntryKind.expense,
     };
     _calculator.setAmount(draft.amountPaise);
@@ -131,6 +138,25 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _to = draft.toAccountId;
     _always = draft.always;
     _details = true;
+    if (draft.kind == TransactionKind.repayment) {
+      final app = ref.read(bookControllerProvider);
+      final debts = app.lentDebtCandidatesForInflow(
+        draft.amountPaise,
+        title: draft.payee,
+      );
+      if (debts.isNotEmpty) {
+        _repaymentTarget = 'debt:${debts.first.id}';
+      } else {
+        final splits = app.openSplitRepaymentCandidates(
+          draft.amountPaise,
+          title: draft.payee,
+        );
+        if (splits.isNotEmpty) {
+          _repaymentTarget =
+              'split:${splits.first.list.id}:${splits.first.fromMember.id}';
+        }
+      }
+    }
   }
 
   void _applyTemplate(PlannerItem template) {
@@ -156,12 +182,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   TransactionKind get _transactionKind => switch (_entry) {
     EntryKind.income => TransactionKind.income,
     EntryKind.transfer => TransactionKind.transfer,
+    EntryKind.repayment => TransactionKind.repayment,
     _ => TransactionKind.expense,
   };
 
   String get _heading => switch (_capture) {
     final c? when c.refundOf != null && _entry == EntryKind.expense =>
       'Refund from ${c.payee}',
+    final c? when _entry == EntryKind.repayment => 'Repayment from ${c.payee}',
     final c? when _entry == EntryKind.income => 'Money from ${c.payee}',
     final c? => 'Payment to ${c.payee}',
     null => _newHeading,
@@ -171,12 +199,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     EntryKind.expense => 'New expense',
     EntryKind.income => 'New income',
     EntryKind.transfer => 'New transfer',
+    EntryKind.repayment => 'New repayment',
     EntryKind.shared => 'New shared expense',
   };
 
   String get _defaultCategory => switch (_transactionKind) {
     TransactionKind.income => 'Income',
     TransactionKind.transfer => 'Transfer',
+    TransactionKind.repayment => 'Repayment',
     TransactionKind.expense => 'Other',
   };
 
@@ -191,12 +221,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       TransactionKind.income => EntryKind.income,
       TransactionKind.expense => EntryKind.expense,
       TransactionKind.transfer => EntryKind.transfer,
+      TransactionKind.repayment => EntryKind.repayment,
     };
     if (_entry == next) return;
     setState(() {
       _entry = next;
       _category = '';
       _foreignAmount = null;
+      if (kind != TransactionKind.repayment) _repaymentTarget = null;
     });
   }
 
@@ -245,10 +277,23 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     String name(String? id) => list.firstWhere((a) => a.id == id).name;
     final capture = _capture;
     final refundOf = kind == TransactionKind.expense ? capture?.refundOf : null;
+    final target = kind == TransactionKind.repayment && !shared
+        ? _repaymentTarget
+        : null;
+    final debtTargetId = target != null && target.startsWith('debt:')
+        ? target.substring(5)
+        : null;
+    final splitParts = target != null && target.startsWith('split:')
+        ? target.substring(6).split(':')
+        : null;
     final postings = switch (kind) {
       TransactionKind.income => [
         Posting(account, paise),
         Posting('income', -paise),
+      ],
+      TransactionKind.repayment => [
+        Posting(account, paise),
+        Posting('equity', -paise),
       ],
       TransactionKind.transfer => [
         Posting(account, -paise),
@@ -280,7 +325,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       foreignAmount: !shared && _entry != EntryKind.transfer
           ? _foreignAmount
           : null,
-      category: _effectiveCategory,
+      category: debtTargetId != null && _category.trim().isEmpty
+          ? 'Debt repayment'
+          : _effectiveCategory,
       accountLabel: switch (kind) {
         TransactionKind.transfer => '${name(account)} → ${name(to)}',
         _ => name(account),
@@ -290,6 +337,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       split: shared && kind == TransactionKind.expense
           ? Split(paidByMe: _paidByMe)
           : null,
+      settlesDebtId: debtTargetId,
       postings: postings,
     );
     if (capture == null) {
@@ -300,6 +348,27 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       );
       Navigator.pop(context);
       return;
+    }
+    if (debtTargetId != null) {
+      app.applyDebtRepaymentProgress(debtTargetId, paise, date: _date);
+    } else if (splitParts != null && splitParts.length == 2) {
+      final listId = splitParts[0];
+      final fromMemberId = splitParts[1];
+      final meMember = app
+          .membersForList(listId)
+          .where((m) => m.isMe)
+          .firstOrNull;
+      if (meMember != null) {
+        app.recordSplitPayment(
+          listId: listId,
+          fromMemberId: fromMemberId,
+          toMemberId: meMember.id,
+          amountPaise: paise,
+          date: _date,
+          note: record.title,
+          matchTransaction: record,
+        );
+      }
     }
     HapticFeedback.mediumImpact();
     FocusManager.instance.primaryFocus?.unfocus();
@@ -508,6 +577,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       EntryKind.expense: ('EXPENSE', Icons.north_east_rounded),
       if (!app.together)
         EntryKind.transfer: ('TRANSFER', Icons.swap_horiz_rounded),
+      if (!app.together || _entry == EntryKind.repayment)
+        EntryKind.repayment: ('REPAYMENT', Icons.call_received_rounded),
     };
     final raw = _calculator.input;
     final parts = raw.split('.');
@@ -519,7 +590,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         ? '−'
         : switch (_entry) {
             EntryKind.expense || EntryKind.shared => '−',
-            EntryKind.income => '+',
+            EntryKind.income || EntryKind.repayment => '+',
             EntryKind.transfer => '',
           };
     final list = _accounts(app, shared);
@@ -557,7 +628,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                   ),
                   child: LayoutBuilder(
                     builder: (context, stripBox) {
-                      final showIcons = stripBox.maxWidth >= 280;
+                      final showIcons =
+                          stripBox.maxWidth >= (options.length > 3 ? 330 : 280);
                       final reduced = MediaQuery.disableAnimationsOf(context);
                       return Row(
                         children: [
@@ -588,6 +660,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                                         _entry = o.key;
                                         _category = '';
                                         _foreignAmount = null;
+                                        if (o.key != EntryKind.repayment) {
+                                          _repaymentTarget = null;
+                                        }
                                       }),
                                       child: Container(
                                         constraints: const BoxConstraints(
@@ -1124,7 +1199,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final paise = _calculator.amountPaise;
     final signedPreview = switch (paise) {
       final value? => switch (kind) {
-        TransactionKind.income => money(value, signed: true),
+        TransactionKind.income ||
+        TransactionKind.repayment => money(value, signed: true),
         TransactionKind.expense => money(-value),
         TransactionKind.transfer => money(value),
       },
@@ -1144,6 +1220,40 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final time = MaterialLocalizations.of(context)
         .formatTimeOfDay(TimeOfDay.fromDateTime(_date));
 
+    final repaymentTargets = kind == TransactionKind.repayment && !shared
+        ? <SheetSelectOption<String>>[
+            const SheetSelectOption(value: '', label: 'None (standalone)'),
+            for (final d in app.debts.where(
+              (d) => d.kind == DebtKind.lent && !d.isClosed,
+            ))
+              SheetSelectOption(
+                value: 'debt:${d.id}',
+                label: 'Debt · ${d.person} (${money(d.remainingPaise)} left)',
+                category: 'Debts',
+              ),
+            for (final list in app.allLists.where(
+              (l) => l.isSplit && !l.isArchived && !l.isLocked,
+            ))
+              if (app.splitSummary(list.id) case final summary?)
+                if (app.membersForList(list.id).where((m) => m.isMe).firstOrNull
+                    case final me?)
+                  for (final tr in summary.suggestedTransfers.where(
+                    (tr) => tr.toMemberId == me.id,
+                  ))
+                    if (app
+                            .membersForList(list.id)
+                            .where((m) => m.id == tr.fromMemberId)
+                            .firstOrNull
+                        case final fromM?)
+                      SheetSelectOption(
+                        value: 'split:${list.id}:${fromM.id}',
+                        label:
+                            '${list.name} · ${fromM.name} (${money(tr.amountPaise)})',
+                        category: 'Split lists',
+                      ),
+          ]
+        : const <SheetSelectOption<String>>[];
+
     return ColoredBox(
       color: K.canvas,
       child: ListView(
@@ -1158,7 +1268,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
             route: route,
             amountText: signedPreview,
             amountColor: switch (kind) {
-              TransactionKind.income => K.positive,
+              TransactionKind.income || TransactionKind.repayment => K.positive,
               TransactionKind.expense => K.destructive,
               TransactionKind.transfer => K.transfer,
             },
@@ -1181,9 +1291,26 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                   TransactionKindStrip(
                     selected: kind,
                     allowTransfer: !app.together,
+                    allowRepayment: !app.together || kind == TransactionKind.repayment,
                     onChanged: _switchKind,
                   ),
                   const SizedBox(height: 14),
+                ],
+                if (kind == TransactionKind.repayment &&
+                    repaymentTargets.length > 1) ...[
+                  SheetSelectField<String>(
+                    value: repaymentTargets.any((o) => o.value == _repaymentTarget)
+                        ? _repaymentTarget
+                        : '',
+                    labelText: 'Link to debt or split (optional)',
+                    options: repaymentTargets,
+                    onChanged: (v) {
+                      setState(() {
+                        _repaymentTarget = v == null || v.isEmpty ? null : v;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
                 ],
                 if (!transfer) ...[
                   TransactionPickerRow(
@@ -1355,9 +1482,22 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                 TextField(
                   controller: _title,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Note',
                     hintText: 'Add a note (optional)',
+                    suffixIcon: transfer
+                        ? null
+                        : ContactPickerIconButton(
+                            onPressed: () async {
+                              final picked = await pickContactName(
+                                context,
+                                ref.read(deviceServicesProvider),
+                              );
+                              if (picked != null && mounted) {
+                                setState(() => _title.text = picked);
+                              }
+                            },
+                          ),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),

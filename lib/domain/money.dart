@@ -29,6 +29,18 @@ String groupIndianDigits(String digits) {
   return groups.isEmpty ? last : '${groups.join(',')},$last';
 }
 
+/// Formats signed paise in the Indian numbering system, e.g. ₹1,48,200.50.
+String money(int paise, {bool showPaise = false, bool signed = false}) {
+  final negative = paise < 0;
+  final digits = (paise.abs() ~/ 100).toString();
+  final fraction = paise.abs() % 100;
+  final sign = negative ? '−' : (signed && paise > 0 ? '+' : '');
+  final paiseText = showPaise || fraction != 0
+      ? '.${fraction.toString().padLeft(2, '0')}'
+      : '';
+  return '$sign₹${groupIndianDigits(digits)}$paiseText';
+}
+
 /// Spells out a nonnegative INR amount using crore and lakh.
 String rupeesInWords(int amountPaise) {
   final rupees = amountPaise ~/ 100;
@@ -116,11 +128,94 @@ enum ForeignCurrency {
   sgd('SGD'),
   aud('AUD'),
   cad('CAD'),
-  jpy('JPY', digits: 0);
+  thb('THB'),
+  myr('MYR'),
+  lkr('LKR'),
+  chf('CHF'),
+  jpy('JPY', digits: 0),
+  idr('IDR', digits: 0),
+  vnd('VND', digits: 0);
 
   const ForeignCurrency(this.code, {this.digits = 2});
   final String code;
   final int digits;
+}
+
+/// Supported ISO currency codes for Split lists (`INR` plus all foreign travel currencies).
+List<String> get supportedCurrencyCodes => [
+  'INR',
+  for (final c in ForeignCurrency.values) c.code,
+];
+
+int currencyMinorDigits(String code) {
+  final upper = code.toUpperCase();
+  if (upper == 'INR') return 2;
+  return ForeignCurrency.values
+          .where((c) => c.code == upper)
+          .firstOrNull
+          ?.digits ??
+      2;
+}
+
+/// Converts [originalMinor] in [currencyCode] to INR paise using integer
+/// [rateToInrMicros] (micro-rupees per 1 unit of [currencyCode], e.g. 2.45 -> 2,450,000).
+int convertToInrPaise({
+  required int originalMinor,
+  required String currencyCode,
+  required int rateToInrMicros,
+}) {
+  if (currencyCode.toUpperCase() == 'INR') return originalMinor;
+  if (rateToInrMicros <= 0) {
+    throw ArgumentError('Exchange rate must be positive.');
+  }
+  final digits = currencyMinorDigits(currencyCode);
+  final scale = BigInt.from(10).pow(digits) * BigInt.from(10000);
+  final scaled = BigInt.from(originalMinor) * BigInt.from(rateToInrMicros);
+  if (scaled >= BigInt.zero) {
+    return ((scaled + (scale ~/ BigInt.two)) ~/ scale).toInt();
+  }
+  return -(((-scaled) + (scale ~/ BigInt.two)) ~/ scale).toInt();
+}
+
+/// Parses a decimal exchange rate (e.g. `"2.45"` or `"84.125"`) into micros (`1e-6`).
+int? parseExchangeRateMicros(String input) {
+  final text = input.trim();
+  final match = RegExp(r'^(\d{1,6})(?:\.(\d{1,6}))?$').firstMatch(text);
+  if (match == null) return null;
+  final whole = int.parse(match.group(1)!);
+  final frac = int.parse((match.group(2) ?? '').padRight(6, '0'));
+  final micros = whole * 1000000 + frac;
+  return micros > 0 ? micros : null;
+}
+
+String formatExchangeRateMicros(int micros) {
+  final whole = micros ~/ 1000000;
+  final frac = micros % 1000000;
+  if (frac == 0) return '$whole';
+  final trimmed = frac.toString().padLeft(6, '0').replaceFirst(RegExp(r'0+$'), '');
+  return '$whole.$trimmed';
+}
+
+String formatCurrencyMinor(String code, int minorUnits) {
+  final upper = code.toUpperCase();
+  if (upper == 'INR') return money(minorUnits);
+  final digits = currencyMinorDigits(upper);
+  final neg = minorUnits < 0;
+  final abs = minorUnits.abs();
+  final prefix = neg ? '-$upper ' : '$upper ';
+  if (digits == 0) return '$prefix$abs';
+  final divisor = _pow10(digits);
+  final whole = abs ~/ divisor;
+  final frac = (abs % divisor).toString().padLeft(digits, '0');
+  return '$prefix$whole.$frac';
+}
+
+int _pow10(int exp) {
+  var result = 1;
+  for (var i = 0; i < exp; i++) {
+    result *= 10;
+  }
+  return result;
 }
 
 class ForeignAmount {

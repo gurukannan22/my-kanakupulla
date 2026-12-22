@@ -10,6 +10,8 @@ import '../domain/bank_details.dart';
 import '../domain/budget.dart';
 import '../domain/debt.dart';
 import '../domain/ledger.dart';
+import '../domain/list_split_engine.dart';
+import '../domain/lists.dart';
 import '../domain/money.dart';
 import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
@@ -41,7 +43,7 @@ class LocalDatabase {
     );
     final db = await openDatabase(
       dbPath,
-      version: 10,
+      version: 12,
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
@@ -89,6 +91,8 @@ class LocalDatabase {
           );
         }
         if (oldVersion < 10) await _createCaptureTables(db);
+        if (oldVersion < 11) await _createListTablesV11(db);
+        if (oldVersion < 12) await _upgradeToV12(db);
       },
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
@@ -108,7 +112,10 @@ class LocalDatabase {
           'id TEXT PRIMARY KEY, title TEXT NOT NULL, date TEXT NOT NULL, '
           'kind TEXT NOT NULL, refund_of TEXT, labels TEXT NOT NULL, '
           'category TEXT NOT NULL, account_label TEXT NOT NULL, status TEXT NOT NULL, '
-          'foreign_currency TEXT, foreign_minor INTEGER)',
+          'foreign_currency TEXT, foreign_minor INTEGER, '
+          'paid_by_me INTEGER, my_share_bps INTEGER, my_share_paise INTEGER, '
+          'settles_list_payment_id TEXT, settles_debt_id TEXT, '
+          'linked_list_id TEXT, linked_list_entry_id TEXT)',
         );
         await db.execute(
           'CREATE TABLE postings ('
@@ -160,6 +167,8 @@ class LocalDatabase {
           'id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL)',
         );
         await _createCaptureTables(db);
+        await _createListTablesV11(db);
+        await _createListTablesV12(db);
       },
     );
     return LocalDatabase._(db);
@@ -189,6 +198,13 @@ class LocalDatabase {
     late final List<Map<String, Object?>> auditRows;
     late final List<Map<String, Object?>> captureRows;
     late final List<Map<String, Object?>> ruleRows;
+    late final List<Map<String, Object?>> listRows;
+    late final List<Map<String, Object?>> listItemRows;
+    late final List<Map<String, Object?>> listMemberRows;
+    late final List<Map<String, Object?>> listEntryRows;
+    late final List<Map<String, Object?>> listEntryItemRows;
+    late final List<Map<String, Object?>> listEntryShareRows;
+    late final List<Map<String, Object?>> listPaymentRows;
 
     await _db.transaction((txn) async {
       metaRows = await txn.query('app_meta');
@@ -204,6 +220,13 @@ class LocalDatabase {
         auditRows = const [];
         captureRows = const [];
         ruleRows = const [];
+        listRows = const [];
+        listItemRows = const [];
+        listMemberRows = const [];
+        listEntryRows = const [];
+        listEntryItemRows = const [];
+        listEntryShareRows = const [];
+        listPaymentRows = const [];
         return;
       }
       postingRows = await txn.query('postings');
@@ -216,6 +239,13 @@ class LocalDatabase {
       auditRows = await txn.query('audit_history', orderBy: 'id ASC');
       captureRows = await txn.query('payment_captures');
       ruleRows = await txn.query('payee_rules');
+      listRows = await txn.query('lists');
+      listItemRows = await txn.query('list_items');
+      listMemberRows = await txn.query('list_members');
+      listEntryRows = await txn.query('list_entries');
+      listEntryItemRows = await txn.query('list_entry_items');
+      listEntryShareRows = await txn.query('list_entry_shares');
+      listPaymentRows = await txn.query('list_payments');
     });
 
     final repo = InMemoryLedger();
@@ -230,6 +260,7 @@ class LocalDatabase {
         ),
       );
       final app = AppController(repo: repo, profileName: name, local: true);
+      app.debtRepaymentsMigratedV1 = true;
       return (app: app, wasEmpty: true);
     }
 
@@ -288,6 +319,17 @@ class LocalDatabase {
       final id = t['id'] as String;
       final postings = postingsByTx[id];
       if (postings == null || postings.length < 2) continue;
+      final paidByMe = t['paid_by_me'] as int?;
+      final split = paidByMe == null
+          ? null
+          : Split(
+              paidByMe: paidByMe == 1,
+              myShareBps: ((t['my_share_bps'] as num?)?.toInt() ?? 5000).clamp(
+                0,
+                10000,
+              ),
+              mySharePaise: (t['my_share_paise'] as num?)?.toInt(),
+            );
       repo.addTransaction(
         LedgerTransaction(
           id: id,
@@ -296,6 +338,11 @@ class LocalDatabase {
           date: DateTime.parse(t['date'] as String),
           kind: TransactionKind.values.byName(t['kind'] as String),
           refundOf: t['refund_of'] as String?,
+          split: split,
+          settlesListPaymentId: t['settles_list_payment_id'] as String?,
+          settlesDebtId: t['settles_debt_id'] as String?,
+          linkedListId: t['linked_list_id'] as String?,
+          linkedListEntryId: t['linked_list_entry_id'] as String?,
           foreignAmount: ForeignAmount.restore(
             t['foreign_currency'],
             t['foreign_minor'],
@@ -338,6 +385,8 @@ class LocalDatabase {
       order: meta['home_order'] != null
           ? List<String>.from(jsonDecode(meta['home_order']!) as List)
           : const [],
+      debtMigratedV1: meta['debt_repayments_migrated_v1'] == 'true',
+      debtNotice: _decodeDebtNotice(meta['debt_migration_notice']),
       loadedBudgets: [
         for (final b in budgetRows)
           Budget(
@@ -401,6 +450,126 @@ class LocalDatabase {
         for (final h in auditRows)
           Map<String, dynamic>.from(jsonDecode(h['payload'] as String) as Map),
       ],
+      loadedLists: [
+        for (final l in listRows)
+          AppList(
+            id: l['id'] as String,
+            workspaceId: l['workspace'] as String,
+            name: l['name'] as String,
+            type: ListType.values.byName(l['type'] as String),
+            visibility: ListVisibility.values.byName(l['visibility'] as String),
+            currency: l['currency'] as String,
+            status: ListStatus.values.byName(l['status'] as String),
+            lockedAt: DateTime.tryParse((l['locked_at'] ?? '') as String),
+            billTotalPaise: (l['bill_total_paise'] as num?)?.toInt(),
+            linkedTransactionIds: List<String>.from(
+              jsonDecode(
+                    (l['linked_transaction_ids'] ?? '[]') as String,
+                  )
+                  as List,
+            ),
+            migratedFrom: l['migrated_from'] as String?,
+            createdAt: DateTime.parse(l['created_at'] as String),
+            updatedAt: DateTime.parse(l['updated_at'] as String),
+          ),
+      ],
+      loadedListItems: [
+        for (final li in listItemRows)
+          ListItem(
+            id: li['id'] as String,
+            listId: li['list_id'] as String,
+            name: li['name'] as String,
+            quantityMilli: (li['quantity_milli'] as num).toInt(),
+            unit: li['unit'] as String,
+            estimatedPaise: (li['estimated_paise'] as num).toInt(),
+            actualPaise: (li['actual_paise'] as num?)?.toInt(),
+            state: ShoppingItemState.values.byName(li['state'] as String),
+            carriedFromListId: li['carried_from_list_id'] as String?,
+            sortOrder: (li['sort_order'] as num).toInt(),
+            updatedAt: DateTime.parse(li['updated_at'] as String),
+          ),
+      ],
+      loadedListMembers: [
+        for (final lm in listMemberRows)
+          ListMember(
+            id: lm['id'] as String,
+            listId: lm['list_id'] as String,
+            name: lm['name'] as String,
+            upiId: lm['upi_id'] as String?,
+            userId: lm['user_id'] as String?,
+            isMe: lm['is_me'] == 1,
+            isKitty: lm['is_kitty'] == 1,
+            coupleUnitId: lm['couple_unit_id'] as String?,
+            joinedAt: DateTime.parse(lm['joined_at'] as String),
+            leftAt: DateTime.tryParse((lm['left_at'] ?? '') as String),
+            sortOrder: (lm['sort_order'] as num).toInt(),
+            archived: lm['archived'] == 1,
+          ),
+      ],
+      loadedListEntries: [
+        for (final le in listEntryRows)
+          ListEntry(
+            id: le['id'] as String,
+            listId: le['list_id'] as String,
+            title: le['title'] as String,
+            date: DateTime.parse(le['date'] as String),
+            category: le['category'] as String,
+            note: le['note'] as String,
+            kind: ListEntryKind.values.byName(le['kind'] as String),
+            refundOfEntryId: le['refund_of_entry_id'] as String?,
+            payerMemberId: le['payer_member_id'] as String?,
+            originalMinor: (le['original_minor'] as num).toInt(),
+            currencyCode: le['currency_code'] as String,
+            rateToInrMicros: (le['rate_to_inr_micros'] as num).toInt(),
+            amountPaise: (le['amount_paise'] as num).toInt(),
+            splitMode: SplitMode.values.byName(le['split_mode'] as String),
+            taxPaise: (le['tax_paise'] as num).toInt(),
+            tipPaise: (le['tip_paise'] as num).toInt(),
+            discountPaise: (le['discount_paise'] as num).toInt(),
+            linkedTransactionId: le['linked_transaction_id'] as String?,
+            linkedPlannerItemId: le['linked_planner_item_id'] as String?,
+            occurrenceKey: le['occurrence_key'] as String?,
+            updatedAt: DateTime.parse(le['updated_at'] as String),
+          ),
+      ],
+      loadedListEntryItems: [
+        for (final lei in listEntryItemRows)
+          ListEntryItem(
+            id: lei['id'] as String,
+            entryId: lei['entry_id'] as String,
+            name: lei['name'] as String,
+            amountPaise: (lei['amount_paise'] as num).toInt(),
+            participantMemberIds: List<String>.from(
+              jsonDecode((lei['participant_member_ids'] ?? '[]') as String)
+                  as List,
+            ),
+            sortOrder: (lei['sort_order'] as num).toInt(),
+          ),
+      ],
+      loadedListEntryShares: [
+        for (final les in listEntryShareRows)
+          ListEntryShare(
+            entryId: les['entry_id'] as String,
+            memberId: les['member_id'] as String,
+            sharePaise: (les['share_paise'] as num).toInt(),
+            inputValue: (les['input_value'] as num).toInt(),
+            included: les['included'] == 1,
+          ),
+      ],
+      loadedListPayments: [
+        for (final lp in listPaymentRows)
+          ListPayment(
+            id: lp['id'] as String,
+            listId: lp['list_id'] as String,
+            fromMemberId: lp['from_member_id'] as String,
+            toMemberId: lp['to_member_id'] as String,
+            amountPaise: (lp['amount_paise'] as num).toInt(),
+            date: DateTime.parse(lp['date'] as String),
+            note: lp['note'] as String,
+            linkedTransactionId: lp['linked_transaction_id'] as String?,
+            updatedAt: DateTime.parse(lp['updated_at'] as String),
+          ),
+      ],
     );
 
     app.loadCaptures(
@@ -418,6 +587,8 @@ class LocalDatabase {
     );
 
     _recordSnapshots(_buildSlices(app));
+    app.migrateLegacyShoppingPlans();
+    app.migrateLegacyDebtRepayments();
     return (app: app, wasEmpty: false);
   }
 
@@ -427,6 +598,7 @@ class LocalDatabase {
   Map<String, ({String digest, List<Map<String, Object?>> rows})> _buildSlices(
     AppController app,
   ) {
+    final notice = app.debtRepaymentMigrationNotice;
     final metaRows = <Map<String, Object?>>[
       {'key': 'visible', 'value': app.showBalance.toString()},
       {'key': 'theme', 'value': app.appearance},
@@ -444,6 +616,19 @@ class LocalDatabase {
         'key': 'capture_app_accounts',
         'value': jsonEncode(app.captureQueue.appLinkedAccounts),
       },
+      {
+        'key': 'debt_repayments_migrated_v1',
+        'value': app.debtRepaymentsMigratedV1.toString(),
+      },
+      if (notice != null)
+        {
+          'key': 'debt_migration_notice',
+          'value': jsonEncode({
+            'converted': notice.converted,
+            'needsReview': notice.needsReview,
+            'dismissed': notice.dismissed,
+          }),
+        },
     ];
 
     final accountRows = <Map<String, Object?>>[
@@ -476,6 +661,13 @@ class LocalDatabase {
         'refund_of': t.refundOf,
         'foreign_currency': t.foreignAmount?.currency.code,
         'foreign_minor': t.foreignAmount?.minorUnits,
+        'paid_by_me': t.split == null ? null : (t.split!.paidByMe ? 1 : 0),
+        'my_share_bps': t.split?.myShareBps,
+        'my_share_paise': t.split?.mySharePaise,
+        'settles_list_payment_id': t.settlesListPaymentId,
+        'settles_debt_id': t.settlesDebtId,
+        'linked_list_id': t.linkedListId,
+        'linked_list_entry_id': t.linkedListEntryId,
         'labels': jsonEncode(t.labels),
         'category': t.category,
         'account_label': t.accountLabel,
@@ -584,7 +776,135 @@ class LocalDatabase {
         {'payee_key': r.payeeKey, 'payload': jsonEncode(r.toJson())},
     ];
 
+    final listRows = <Map<String, Object?>>[
+      for (final l in app.allStoredLists)
+        {
+          'id': l.id,
+          'workspace': l.workspaceId,
+          'name': l.name,
+          'type': l.type.name,
+          'visibility': l.visibility.name,
+          'currency': l.currency,
+          'status': l.status.name,
+          'locked_at': l.lockedAt?.toIso8601String(),
+          'bill_total_paise': l.billTotalPaise,
+          'linked_transaction_ids': jsonEncode(l.linkedTransactionIds),
+          'migrated_from': l.migratedFrom,
+          'created_at': l.createdAt.toIso8601String(),
+          'updated_at': l.updatedAt.toIso8601String(),
+        },
+    ];
+
+    final listItemRows = <Map<String, Object?>>[
+      for (final li in app.allListItems)
+        {
+          'id': li.id,
+          'list_id': li.listId,
+          'name': li.name,
+          'quantity_milli': li.quantityMilli,
+          'unit': li.unit,
+          'estimated_paise': li.estimatedPaise,
+          'actual_paise': li.actualPaise,
+          'state': li.state.name,
+          'carried_from_list_id': li.carriedFromListId,
+          'sort_order': li.sortOrder,
+          'updated_at': li.updatedAt.toIso8601String(),
+        },
+    ];
+
+    final listMemberRows = <Map<String, Object?>>[
+      for (final lm in app.allListMembers)
+        {
+          'id': lm.id,
+          'list_id': lm.listId,
+          'name': lm.name,
+          'upi_id': lm.upiId,
+          'user_id': lm.userId,
+          'is_me': lm.isMe ? 1 : 0,
+          'is_kitty': lm.isKitty ? 1 : 0,
+          'couple_unit_id': lm.coupleUnitId,
+          'joined_at': lm.joinedAt.toIso8601String(),
+          'left_at': lm.leftAt?.toIso8601String(),
+          'sort_order': lm.sortOrder,
+          'archived': lm.archived ? 1 : 0,
+        },
+    ];
+
+    final listEntryRows = <Map<String, Object?>>[
+      for (final le in app.allListEntries)
+        {
+          'id': le.id,
+          'list_id': le.listId,
+          'title': le.title,
+          'date': le.date.toIso8601String(),
+          'category': le.category,
+          'note': le.note,
+          'kind': le.kind.name,
+          'refund_of_entry_id': le.refundOfEntryId,
+          'payer_member_id': le.payerMemberId,
+          'original_minor': le.originalMinor,
+          'currency_code': le.currencyCode,
+          'rate_to_inr_micros': le.rateToInrMicros,
+          'amount_paise': le.amountPaise,
+          'split_mode': le.splitMode.name,
+          'tax_paise': le.taxPaise,
+          'tip_paise': le.tipPaise,
+          'discount_paise': le.discountPaise,
+          'linked_transaction_id': le.linkedTransactionId,
+          'linked_planner_item_id': le.linkedPlannerItemId,
+          'occurrence_key': le.occurrenceKey,
+          'updated_at': le.updatedAt.toIso8601String(),
+        },
+    ];
+
+    final listEntryItemRows = <Map<String, Object?>>[
+      for (final lei in app.allListEntryItems)
+        {
+          'id': lei.id,
+          'entry_id': lei.entryId,
+          'name': lei.name,
+          'amount_paise': lei.amountPaise,
+          'participant_member_ids': jsonEncode(lei.participantMemberIds),
+          'sort_order': lei.sortOrder,
+        },
+    ];
+
+    final listEntryShareRows = <Map<String, Object?>>[
+      for (final les in app.allListEntryShares)
+        {
+          'entry_id': les.entryId,
+          'member_id': les.memberId,
+          'share_paise': les.sharePaise,
+          'input_value': les.inputValue,
+          'included': les.included ? 1 : 0,
+        },
+    ];
+
+    final listPaymentRows = <Map<String, Object?>>[
+      for (final lp in app.allListPayments)
+        {
+          'id': lp.id,
+          'list_id': lp.listId,
+          'from_member_id': lp.fromMemberId,
+          'to_member_id': lp.toMemberId,
+          'amount_paise': lp.amountPaise,
+          'date': lp.date.toIso8601String(),
+          'note': lp.note,
+          'linked_transaction_id': lp.linkedTransactionId,
+          'updated_at': lp.updatedAt.toIso8601String(),
+        },
+    ];
+
     final txCombinedDigest = jsonEncode([txRows, postingRows]);
+    final listsChildrenDigest = jsonEncode([
+      listRows,
+      listItemRows,
+      listMemberRows,
+      listEntryRows,
+      listEntryItemRows,
+      listEntryShareRows,
+      listPaymentRows,
+    ]);
     return {
       'app_meta': (digest: jsonEncode(metaRows), rows: metaRows),
       'accounts': (digest: jsonEncode(accountRows), rows: accountRows),
@@ -598,6 +918,19 @@ class LocalDatabase {
       'audit_history': (digest: jsonEncode(auditRows), rows: auditRows),
       'payment_captures': (digest: jsonEncode(captureRows), rows: captureRows),
       'payee_rules': (digest: jsonEncode(ruleRows), rows: ruleRows),
+      'lists': (digest: listsChildrenDigest, rows: listRows),
+      'list_items': (digest: listsChildrenDigest, rows: listItemRows),
+      'list_members': (digest: listsChildrenDigest, rows: listMemberRows),
+      'list_entries': (digest: listsChildrenDigest, rows: listEntryRows),
+      'list_entry_items': (
+        digest: listsChildrenDigest,
+        rows: listEntryItemRows,
+      ),
+      'list_entry_shares': (
+        digest: listsChildrenDigest,
+        rows: listEntryShareRows,
+      ),
+      'list_payments': (digest: listsChildrenDigest, rows: listPaymentRows),
     };
   }
 
@@ -614,8 +947,7 @@ class LocalDatabase {
   /// and tests).
   Future<List<String>> saveBook(AppController app) async {
     final slices = _buildSlices(app);
-    final dirtyTables = <String>[];
-    for (final table in const [
+    const parentFirstOrder = [
       'app_meta',
       'accounts',
       'transactions',
@@ -628,7 +960,16 @@ class LocalDatabase {
       'audit_history',
       'payment_captures',
       'payee_rules',
-    ]) {
+      'lists',
+      'list_items',
+      'list_members',
+      'list_entries',
+      'list_entry_items',
+      'list_entry_shares',
+      'list_payments',
+    ];
+    final dirtyTables = <String>[];
+    for (final table in parentFirstOrder) {
       if (_sliceSnapshots[table] != slices[table]!.digest) {
         dirtyTables.add(table);
       }
@@ -637,12 +978,11 @@ class LocalDatabase {
 
     await _db.transaction((txn) async {
       final batch = txn.batch();
-      // Delete children before parents if transactions & postings both update.
-      if (dirtyTables.contains('postings')) batch.delete('postings');
-      for (final table in dirtyTables) {
-        if (table == 'postings') continue;
-        batch.delete(table);
+      // Delete children before parents to satisfy ON DELETE foreign keys.
+      for (final table in parentFirstOrder.reversed) {
+        if (dirtyTables.contains(table)) batch.delete(table);
       }
+      // Insert parents before children.
       for (final table in dirtyTables) {
         for (final row in slices[table]!.rows) {
           batch.insert(table, row);
@@ -722,6 +1062,140 @@ Future<void> _createCaptureTables(DatabaseExecutor db) async {
     'CREATE INDEX IF NOT EXISTS capture_texts_received_idx '
     'ON capture_texts(received_at)',
   );
+}
+
+Future<void> _createListTablesV11(DatabaseExecutor db) async {
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS lists ('
+    'id TEXT PRIMARY KEY, workspace TEXT NOT NULL, name TEXT NOT NULL, '
+    'type TEXT NOT NULL, visibility TEXT NOT NULL, currency TEXT NOT NULL, '
+    'status TEXT NOT NULL, locked_at TEXT, bill_total_paise INTEGER, '
+    "linked_transaction_ids TEXT NOT NULL DEFAULT '[]', "
+    'migrated_from TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)',
+  );
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS list_items ('
+    'id TEXT PRIMARY KEY, '
+    'list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE, '
+    'name TEXT NOT NULL, quantity_milli INTEGER NOT NULL, unit TEXT NOT NULL, '
+    'estimated_paise INTEGER NOT NULL, actual_paise INTEGER, '
+    'state TEXT NOT NULL, carried_from_list_id TEXT, '
+    'sort_order INTEGER NOT NULL, updated_at TEXT NOT NULL)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS list_items_list_idx ON list_items(list_id)',
+  );
+}
+
+Future<void> _upgradeToV12(DatabaseExecutor db) async {
+  await db.execute('ALTER TABLE transactions ADD COLUMN paid_by_me INTEGER');
+  await db.execute('ALTER TABLE transactions ADD COLUMN my_share_bps INTEGER');
+  await db.execute(
+    'ALTER TABLE transactions ADD COLUMN my_share_paise INTEGER',
+  );
+  await db.execute(
+    'ALTER TABLE transactions ADD COLUMN settles_list_payment_id TEXT',
+  );
+  await db.execute(
+    'ALTER TABLE transactions ADD COLUMN settles_debt_id TEXT',
+  );
+  await db.execute(
+    'ALTER TABLE transactions ADD COLUMN linked_list_id TEXT',
+  );
+  await db.execute(
+    'ALTER TABLE transactions ADD COLUMN linked_list_entry_id TEXT',
+  );
+  await _createListTablesV12(db);
+}
+
+Future<void> _createListTablesV12(DatabaseExecutor db) async {
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS list_members ('
+    'id TEXT PRIMARY KEY, '
+    'list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE, '
+    'name TEXT NOT NULL, upi_id TEXT, user_id TEXT, '
+    'is_me INTEGER NOT NULL DEFAULT 0, is_kitty INTEGER NOT NULL DEFAULT 0, '
+    'couple_unit_id TEXT, joined_at TEXT NOT NULL, left_at TEXT, '
+    'sort_order INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS list_members_list_idx ON list_members(list_id)',
+  );
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS list_entries ('
+    'id TEXT PRIMARY KEY, '
+    'list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE, '
+    'title TEXT NOT NULL, date TEXT NOT NULL, category TEXT NOT NULL, '
+    'note TEXT NOT NULL, kind TEXT NOT NULL, refund_of_entry_id TEXT, '
+    'payer_member_id TEXT, original_minor INTEGER NOT NULL, '
+    'currency_code TEXT NOT NULL, rate_to_inr_micros INTEGER NOT NULL, '
+    'amount_paise INTEGER NOT NULL, split_mode TEXT NOT NULL, '
+    'tax_paise INTEGER NOT NULL DEFAULT 0, tip_paise INTEGER NOT NULL DEFAULT 0, '
+    'discount_paise INTEGER NOT NULL DEFAULT 0, '
+    'linked_transaction_id TEXT, linked_planner_item_id TEXT, '
+    'occurrence_key TEXT, updated_at TEXT NOT NULL)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS list_entries_list_idx ON list_entries(list_id)',
+  );
+  await db.execute(
+    'CREATE UNIQUE INDEX IF NOT EXISTS list_entries_linked_tx_uidx '
+    'ON list_entries(linked_transaction_id) '
+    'WHERE linked_transaction_id IS NOT NULL',
+  );
+  await db.execute(
+    'CREATE UNIQUE INDEX IF NOT EXISTS list_entries_plan_occ_uidx '
+    'ON list_entries(list_id, linked_planner_item_id, occurrence_key) '
+    'WHERE linked_planner_item_id IS NOT NULL AND occurrence_key IS NOT NULL',
+  );
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS list_entry_items ('
+    'id TEXT PRIMARY KEY, '
+    'entry_id TEXT NOT NULL REFERENCES list_entries(id) ON DELETE CASCADE, '
+    'name TEXT NOT NULL, amount_paise INTEGER NOT NULL, '
+    "participant_member_ids TEXT NOT NULL DEFAULT '[]', "
+    'sort_order INTEGER NOT NULL)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS list_entry_items_entry_idx '
+    'ON list_entry_items(entry_id)',
+  );
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS list_entry_shares ('
+    'entry_id TEXT NOT NULL REFERENCES list_entries(id) ON DELETE CASCADE, '
+    'member_id TEXT NOT NULL, share_paise INTEGER NOT NULL, '
+    'input_value INTEGER NOT NULL DEFAULT 0, '
+    'included INTEGER NOT NULL DEFAULT 1, '
+    'PRIMARY KEY (entry_id, member_id))',
+  );
+  await db.execute(
+    'CREATE TABLE IF NOT EXISTS list_payments ('
+    'id TEXT PRIMARY KEY, '
+    'list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE, '
+    'from_member_id TEXT NOT NULL, to_member_id TEXT NOT NULL, '
+    'amount_paise INTEGER NOT NULL, date TEXT NOT NULL, note TEXT NOT NULL, '
+    'linked_transaction_id TEXT, updated_at TEXT NOT NULL)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS list_payments_list_idx ON list_payments(list_id)',
+  );
+  await db.execute(
+    'CREATE UNIQUE INDEX IF NOT EXISTS list_payments_linked_tx_uidx '
+    'ON list_payments(linked_transaction_id) '
+    'WHERE linked_transaction_id IS NOT NULL',
+  );
+}
+
+({int converted, int needsReview, bool dismissed})? _decodeDebtNotice(
+  String? raw,
+) {
+  final decoded = _decodeSavingsPlanning(raw);
+  if (decoded is! Map) return null;
+  final converted = (decoded['converted'] as num?)?.toInt() ?? 0;
+  final needsReview = (decoded['needsReview'] as num?)?.toInt() ?? 0;
+  final dismissed = decoded['dismissed'] == true;
+  if (converted == 0 && needsReview == 0) return null;
+  return (converted: converted, needsReview: needsReview, dismissed: dismissed);
 }
 
 Map<String, String> _decodeStringMap(String? raw) {

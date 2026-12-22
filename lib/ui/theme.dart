@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/cupertino.dart' show CupertinoThemeData;
 import 'package:google_fonts/google_fonts.dart';
 
-import '../domain/money.dart';
+export '../domain/money.dart' show money;
 import 'common/control_animation.dart';
 import 'common/screenshot_gesture_guard.dart';
 
@@ -386,18 +386,6 @@ class FinanceScrollBehavior extends MaterialScrollBehavior {
     Widget child,
     ScrollableDetails details,
   ) => child;
-}
-
-/// Formats signed paise in the Indian numbering system, e.g. ₹1,48,200.50.
-String money(int paise, {bool showPaise = false, bool signed = false}) {
-  final negative = paise < 0;
-  final digits = (paise.abs() ~/ 100).toString();
-  final fraction = paise.abs() % 100;
-  final sign = negative ? '−' : (signed && paise > 0 ? '+' : '');
-  final paiseText = showPaise || fraction != 0
-      ? '.${fraction.toString().padLeft(2, '0')}'
-      : '';
-  return '$sign₹${groupIndianDigits(digits)}$paiseText';
 }
 
 const _months = [

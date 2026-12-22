@@ -9,6 +9,7 @@ import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
 import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/screens/import_review/import_review.dart';
+import 'package:finance_app/ui/screens/transactions/transactions_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -100,6 +101,52 @@ Future<void> _tap(WidgetTester t, Finder f, {bool scrollBack = false}) async {
 }
 
 void main() {
+  testWidgets('reviewing flagged records clears filters that hide them', (
+    tester,
+  ) async {
+    final app = _fixture();
+    app.addTransaction(
+      LedgerTransaction(
+        id: 'flagged',
+        workspaceId: 'me',
+        title: 'Repayment to check',
+        date: DateTime(2026, 12, 16),
+        kind: TransactionKind.income,
+        status: RecordStatus.needsReview,
+        postings: const [Posting('sample', 10000), Posting('income', -10000)],
+      ),
+    );
+    app.debtRepaymentMigrationNotice = (
+      converted: 0,
+      needsReview: 1,
+      dismissed: false,
+    );
+    await _screen(
+      tester,
+      BookScope(
+        controller: app,
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const Scaffold(body: TransactionsScreen()),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'Unrelated search');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Repayment to check'), findsNothing);
+    final review = find.text('Review flagged records');
+    await _reveal(tester, review);
+    await _tap(tester, review);
+    final flagged = find.textContaining('Repayment to check');
+    await _reveal(tester, flagged);
+    expect(flagged, findsOneWidget);
+    await _reveal(tester, find.byType(TextField), scrollBack: true);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+  });
+
   testWidgets(
     'More appearance selection works at compact width and 200% text',
     (tester) async {

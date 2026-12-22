@@ -198,6 +198,14 @@ and rollovers need manual reconciliation.
   Saved progress and investment links stay on the goal. A reached goal reopens
   if you raise its target above its saved progress.
 
+### Use lists
+
+Open **Lists** from Home or Plan. **New list** starts with the active type and
+visibility filters. In Shopping, use the circle to mark an item picked and
+**Item options** to edit, mark it as not found, or remove it. In a Split list,
+**Review entries without a payer** filters to entries that need attention
+before settlement.
+
 ### View accounts
 
 Accounts lists financial accounts such as Cash, bank accounts, and credit cards.
@@ -251,6 +259,10 @@ but no longer appear for new entries. A statement can still be matched to an
 archived account by deliberately selecting it during review.
 
 ### Supported statement files
+
+In **Review a statement**, select the destination account and choose a file.
+Use **Add an account** if the book has no eligible accounts. Expand
+**Supported file formats** for the file requirements.
 
 CSV and the first sheet of XLSX use the columns `Date`, `Description` and
 `Amount`. An optional `Transaction ID` column helps match repeat imports

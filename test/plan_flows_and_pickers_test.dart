@@ -24,6 +24,35 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('a deposit plan with no eligible bank offers account setup', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    const deposit = LedgerAccount(
+      id: 'fd',
+      name: 'Fixed deposit',
+      kind: AccountKind.asset,
+      ownerId: 'me',
+      icon: 'fd',
+      bankDetails: BankDetails(bankName: 'HDFC Bank'),
+    );
+    app.addAccount(deposit);
+    await tester.pumpWidget(
+      BookScope(
+        controller: app,
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const PlanEditor(PlanType.bill, fundingAccount: deposit),
+        ),
+      ),
+    );
+    expect(find.text('No eligible accounts'), findsOneWidget);
+    await _tap(tester, find.text('Add an account at HDFC Bank'));
+    expect(find.byType(AddAccountScreen), findsOneWidget);
+  });
+
   testWidgets(
     'Plan -> Loans lists loan accounts and opens the same Add loan screen',
     (tester) async {
@@ -169,55 +198,54 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Plan -> Card statements lets you pick or add a credit card',
-    (tester) async {
-      kUseGoogleFonts = false;
-      final app = decodeBook(null, 'Fixture');
-      addTearDown(app.dispose);
-      app.addAccount(
-        const LedgerAccount(
-          id: 'card-1',
-          name: 'Amazon Pay ICICI',
-          kind: AccountKind.liability,
-          ownerId: 'me',
-          icon: 'card',
+  testWidgets('Plan -> Card statements lets you pick or add a credit card', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    app.addAccount(
+      const LedgerAccount(
+        id: 'card-1',
+        name: 'Amazon Pay ICICI',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'card',
+      ),
+    );
+
+    await tester.pumpWidget(
+      BookScope(
+        controller: app,
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const PlannerScreen(PlanType.card),
         ),
-      );
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        BookScope(
-          controller: app,
-          child: MaterialApp(
-            theme: buildTheme(),
-            home: const PlannerScreen(PlanType.card),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+    expect(find.text('Add credit card'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilledButton, 'Add entry'));
+    await _tap(
+      tester,
+      find.widgetWithText(SheetSelectField<String>, 'Credit card'),
+    );
+    await _tap(tester, find.text('Amazon Pay ICICI').last);
 
-      expect(find.text('Add credit card'), findsOneWidget);
-      await _tap(tester, find.widgetWithText(FilledButton, 'Add entry'));
-      await _tap(
-        tester,
-        find.widgetWithText(SheetSelectField<String>, 'Credit card'),
-      );
-      await _tap(tester, find.text('Amazon Pay ICICI').last);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Name'),
+      'Amazon Pay statement',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Statement balance'),
+      '8200',
+    );
+    await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
 
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Name'),
-        'Amazon Pay statement',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Statement balance'),
-        '8200',
-      );
-      await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
-
-      expect(app.items.single.destinationAccount, 'card-1');
-      expect(app.items.single.amount, 820000);
-    },
-  );
+    expect(app.items.single.destinationAccount, 'card-1');
+    expect(app.items.single.amount, 820000);
+  });
 
   testWidgets(
     'investments accept existing balance on create and allow editing it in Edit account',
@@ -272,7 +300,10 @@ void main() {
 
       await _tap(tester, find.byTooltip('Edit account'));
       expect(find.byType(EditAccountScreen), findsOneWidget);
-      expect(find.text('Existing / opening balance (optional)'), findsOneWidget);
+      expect(
+        find.text('Existing / opening balance (optional)'),
+        findsOneWidget,
+      );
 
       await tester.enterText(
         find.byKey(const ValueKey('edit-opening-balance')),

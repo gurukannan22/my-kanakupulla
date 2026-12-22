@@ -44,12 +44,14 @@ Color kindAccentColor(TransactionKind kind) => switch (kind) {
   TransactionKind.income => K.income,
   TransactionKind.expense => K.expense,
   TransactionKind.transfer => K.transfer,
+  TransactionKind.repayment => K.positive,
 };
 
 IconData kindDirectionIcon(TransactionKind kind) => switch (kind) {
   TransactionKind.income => Icons.south_west_rounded,
   TransactionKind.expense => Icons.north_east_rounded,
   TransactionKind.transfer => Icons.swap_horiz_rounded,
+  TransactionKind.repayment => Icons.call_received_rounded,
 };
 
 class TransactionHeroCard extends StatelessWidget {
@@ -226,20 +228,31 @@ class TransactionKindStrip extends StatelessWidget {
     super.key,
     required this.selected,
     this.allowTransfer = true,
+    this.allowRepayment = false,
+    this.onlyIncomeAndRepayment = false,
     this.onChanged,
   });
 
   final TransactionKind selected;
   final bool allowTransfer;
+  final bool allowRepayment;
+  final bool onlyIncomeAndRepayment;
   final ValueChanged<TransactionKind>? onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final kinds = [
-      (TransactionKind.income, 'Income'),
-      (TransactionKind.expense, 'Expense'),
-      if (allowTransfer) (TransactionKind.transfer, 'Transfer'),
-    ];
+    final kinds = onlyIncomeAndRepayment
+        ? const [
+            (TransactionKind.income, 'Income'),
+            (TransactionKind.repayment, 'Repayment'),
+          ]
+        : [
+            (TransactionKind.income, 'Income'),
+            (TransactionKind.expense, 'Expense'),
+            if (allowTransfer) (TransactionKind.transfer, 'Transfer'),
+            if (allowRepayment || selected == TransactionKind.repayment)
+              (TransactionKind.repayment, 'Repayment'),
+          ];
     final interactive = onChanged != null;
     final reduced = MediaQuery.disableAnimationsOf(context);
     return Semantics(

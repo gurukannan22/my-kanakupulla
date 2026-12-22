@@ -1,3 +1,5 @@
+import '../domain/list_split_engine.dart';
+import '../domain/lists.dart';
 import '../domain/shared_finances.dart';
 
 class TogetherFailure implements Exception {
@@ -86,4 +88,32 @@ abstract interface class TogetherRepository {
   Future<void> addBudget(String workspaceId, String title, int limitPaise);
   Future<void> addGoal(String workspaceId, String title, int targetPaise);
   Future<void> contribute(String goalId, int amountPaise);
+}
+
+class TogetherListsSnapshot {
+  const TogetherListsSnapshot({
+    this.lists = const [],
+    this.items = const [],
+    this.members = const [],
+    this.entries = const [],
+    this.entryItems = const [],
+    this.entryShares = const [],
+    this.payments = const [],
+  });
+
+  final List<AppList> lists;
+  final List<ListItem> items;
+  final List<ListMember> members;
+  final List<ListEntry> entries;
+  final List<ListEntryItem> entryItems;
+  final List<ListEntryShare> entryShares;
+  final List<ListPayment> payments;
+}
+
+abstract interface class TogetherListsGateway {
+  Future<TogetherListsSnapshot> fetchTogetherLists(String workspaceId);
+  Future<void> pushTogetherLists(
+    String workspaceId,
+    TogetherListsSnapshot snapshot,
+  );
 }

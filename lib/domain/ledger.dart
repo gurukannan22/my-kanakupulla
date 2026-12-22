@@ -11,7 +11,7 @@ enum AccountKind { asset, liability, income, expense, equity }
 
 enum Visibility { private, shared, summaryOnly }
 
-enum TransactionKind { expense, income, transfer }
+enum TransactionKind { expense, income, transfer, repayment }
 
 enum BalanceAdjustmentMode { record, opening }
 
@@ -73,14 +73,21 @@ class Posting {
   final int amountPaise;
 }
 
-/// How a shared expense is divided between the two linked people.
+/// How a shared or split expense divides the viewer's share.
 class Split {
-  const Split({required this.paidByMe, this.myShareBps = 5000})
-    : assert(myShareBps >= 0 && myShareBps <= 10000);
+  const Split({
+    required this.paidByMe,
+    this.myShareBps = 5000,
+    this.mySharePaise,
+  }) : assert(myShareBps >= 0 && myShareBps <= 10000),
+       assert(mySharePaise == null || mySharePaise >= 0);
   final bool paidByMe;
 
   /// My share in basis points (5000 = 50%).
   final int myShareBps;
+
+  /// Optional exact-paisa share override for Split list entries or unequal splits.
+  final int? mySharePaise;
 }
 
 class LedgerTransaction {
@@ -98,8 +105,17 @@ class LedgerTransaction {
     this.split,
     this.refundOf,
     this.foreignAmount,
+    this.settlesListPaymentId,
+    this.settlesDebtId,
+    this.linkedListId,
+    this.linkedListEntryId,
     List<String> labels = const [],
-  }) : postings = List.unmodifiable(postings),
+  }) : assert(settlesListPaymentId == null || settlesDebtId == null),
+       assert(
+         (settlesListPaymentId == null && settlesDebtId == null) ||
+             kind == TransactionKind.repayment,
+       ),
+       postings = List.unmodifiable(postings),
        labels = List.unmodifiable(labels) {
     if (postings.length < 2 ||
         postings.any((p) => p.amountPaise == 0) ||
@@ -119,6 +135,10 @@ class LedgerTransaction {
   final Split? split;
   final String? refundOf;
   final ForeignAmount? foreignAmount;
+  final String? settlesListPaymentId;
+  final String? settlesDebtId;
+  final String? linkedListId;
+  final String? linkedListEntryId;
   final List<String> labels;
 
   /// The signed change to the actual account, not its balancing equity leg.
@@ -137,33 +157,54 @@ class LedgerTransaction {
     String? category,
     String? accountLabel,
     DateTime? date,
+    TransactionKind? kind,
     RecordStatus? status,
     int? amount,
     List<String>? labels,
     List<Posting>? postings,
     Split? split,
+    bool clearSplit = false,
     ForeignAmount? foreignAmount,
     bool clearForeignAmount = false,
+    String? settlesListPaymentId,
+    String? settlesDebtId,
+    bool clearRepaymentLinks = false,
+    String? linkedListId,
+    String? linkedListEntryId,
+    bool clearListLinks = false,
   }) {
+    final nextKind = kind ?? this.kind;
     final nextPostings = postings ?? this.postings;
     if (amount != null && (amount <= 0 || nextPostings.length != 2)) {
       throw ArgumentError('Invalid replacement amount');
     }
+    final keepRepaymentLinks =
+        !clearRepaymentLinks && nextKind == TransactionKind.repayment;
     return LedgerTransaction(
       id: id,
       workspaceId: workspaceId,
       title: title ?? this.title,
       date: date ?? this.date,
-      kind: kind,
+      kind: nextKind,
       category: category ?? this.category,
       accountLabel: accountLabel ?? this.accountLabel,
       status: status ?? this.status,
       visibility: visibility,
-      split: split ?? this.split,
+      split: clearSplit ? null : (split ?? this.split),
       refundOf: refundOf,
       foreignAmount: clearForeignAmount
           ? null
           : (foreignAmount ?? this.foreignAmount),
+      settlesListPaymentId: keepRepaymentLinks
+          ? (settlesListPaymentId ?? this.settlesListPaymentId)
+          : null,
+      settlesDebtId: keepRepaymentLinks
+          ? (settlesDebtId ?? this.settlesDebtId)
+          : null,
+      linkedListId: clearListLinks ? null : (linkedListId ?? this.linkedListId),
+      linkedListEntryId: clearListLinks
+          ? null
+          : (linkedListEntryId ?? this.linkedListEntryId),
       labels: labels ?? this.labels,
       postings: amount == null
           ? nextPostings
@@ -185,10 +226,11 @@ class LedgerTransaction {
             .fold<int>(0, (sum, p) => sum + p.amountPaise)
       : 0;
 
-  /// My portion of a shared expense, rounded to the paisa.
+  /// My portion of a shared or split expense, rounded to the paisa.
   int get mySharePaise => split == null
       ? amountPaise
-      : (amountPaise * split!.myShareBps + 5000) ~/ 10000;
+      : split!.mySharePaise ??
+            (amountPaise * split!.myShareBps + 5000) ~/ 10000;
 }
 
 /// Categories for spending summaries. A refund offsets its purchase's current
@@ -233,8 +275,26 @@ Map<LedgerTransaction, int> expenseShares(
         final byDate = a.date.compareTo(b.date);
         return byDate == 0 ? a.id.compareTo(b.id) : byDate;
       });
+    final original = originals[entry.key];
+    final exactShare = original?.split?.mySharePaise;
+    final originalTotal = original?.amountPaise;
+    if (exactShare != null && originalTotal != null && originalTotal > 0) {
+      var total = 0;
+      var allocated = 0;
+      for (final refund in items) {
+        total += refund.amountPaise;
+        final next =
+            ((BigInt.from(total) * BigInt.from(exactShare) +
+                        BigInt.from(originalTotal ~/ 2)) ~/
+                    BigInt.from(originalTotal))
+                .toInt();
+        result[refund] = allocated - next;
+        allocated = next;
+      }
+      continue;
+    }
     final bps =
-        originals[entry.key]?.split?.myShareBps ??
+        original?.split?.myShareBps ??
         items.first.split?.myShareBps ??
         10000;
     var total = 0;

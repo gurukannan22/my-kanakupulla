@@ -13,6 +13,7 @@ import '../../common/section_title.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
+import '../add_account/add_account_screen.dart';
 
 class ImportReview extends ConsumerStatefulWidget {
   const ImportReview({super.key, this.sms = false, this.loadStatement});
@@ -46,8 +47,13 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
   AppController? _statementAccountApp;
   _StatementPreview? preview;
   bool busy = false;
+  List<LedgerAccount> _statementAccounts(AppController app) => app.ledger
+      .accountsFor('me')
+      .where((account) => account.isFinancialAccount)
+      .toList();
+
   LedgerAccount? _selectedAccount(AppController app) {
-    final accounts = app.ledger.accountsFor('me');
+    final accounts = _statementAccounts(app);
     if (identical(_statementAccountApp, app) && account != null) {
       return accounts.where((a) => a.id == account).firstOrNull;
     }
@@ -223,7 +229,7 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     final app = ref.watch(bookStateProvider).controller;
     final accounts = widget.sms
         ? app.activeAccountsFor('me')
-        : app.ledger.accountsFor('me');
+        : _statementAccounts(app);
     final selectedAccount = widget.sms
         ? accounts.where((a) => a.id == account).firstOrNull
         : _selectedAccount(app);
@@ -241,18 +247,21 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     return SubPage(
       title: widget.sms ? 'Review bank messages' : 'Review a statement',
       children: [
-        Text(
-          widget.sms
-              ? 'Scan up to 250 alerts from the last 30 days. For recognized HDFC alerts, choose the matching bank account once per masked number during review. Match existing transfers or refunds instead of adding them as income or expenses.'
-              : 'CSV and first-sheet XLSX files need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per line. For a refund or transfer, match the corresponding record instead of adding it as income or spending.',
-        ),
-        const SizedBox(height: 14),
+        if (widget.sms) ...[
+          const Text(
+            'Scan up to 250 bank alerts from the last 30 days. Match each HDFC alert to its bank account during review.',
+          ),
+          const SizedBox(height: K.s3),
+        ],
         SheetSelectField<String>(
           key: ValueKey(selectedAccount?.id),
           value: selectedAccount?.id,
           labelText: widget.sms
               ? 'Account for other alerts'
               : 'Post to account',
+          hintText: accounts.isEmpty
+              ? 'No accounts available'
+              : 'Choose an account',
           options: [
             for (final a in accounts)
               SheetSelectOption(
@@ -279,11 +288,15 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                 }),
         ),
         const SizedBox(height: 8),
-        if (!widget.sms && selectedAccount == null)
-          Notice(
-            accounts.isEmpty
-                ? 'Add an account before reviewing a statement.'
-                : 'Choose an account before selecting a statement.',
+        if (!widget.sms && accounts.isEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () =>
+                  openAddAccount(context, initiallyTogether: false),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add an account'),
+            ),
           ),
         FilledButton(
           onPressed: busy || (!widget.sms && selectedAccount == null)
@@ -297,6 +310,19 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                 : 'Choose statement',
           ),
         ),
+        if (!widget.sms)
+          const ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text('Supported file formats'),
+            children: [
+              Padding(
+                padding: EdgeInsets.only(bottom: K.s3),
+                child: Text(
+                  'CSV and first-sheet XLSX need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per row. Match refunds and transfers to existing records during review.',
+                ),
+              ),
+            ],
+          ),
         if (widget.sms)
           SwitchListTile(
             title: const Text('Check for new alerts when I open the app'),
@@ -403,6 +429,26 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                     !widget.sms &&
                     !exact &&
                     app.hasStatementOverlap(line, selected);
+                final debtCandidates =
+                    !widget.sms &&
+                        !exact &&
+                        !referenceConflict &&
+                        line.signed > 0
+                    ? app.lentDebtCandidatesForInflow(
+                        line.signed,
+                        title: line.description,
+                      )
+                    : const [];
+                final splitCandidates =
+                    !widget.sms &&
+                        !exact &&
+                        !referenceConflict &&
+                        line.signed > 0
+                    ? app.openSplitRepaymentCandidates(
+                        line.signed,
+                        title: line.description,
+                      )
+                    : const [];
                 return Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -517,6 +563,55 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                                             ),
                                       child: const Text(
                                         'Correct existing expense',
+                                      ),
+                                    ),
+                                  if (debtCandidates.isNotEmpty)
+                                    TextButton(
+                                      onPressed: busy
+                                          ? null
+                                          : () {
+                                              if (!_canUsePreview(
+                                                app,
+                                                selected.id,
+                                                current,
+                                              )) {
+                                                return;
+                                              }
+                                              app.addStatementLineAsDebtRepayment(
+                                                line,
+                                                selected,
+                                                source,
+                                                debtCandidates.first,
+                                              );
+                                            },
+                                      child: Text(
+                                        'Repayment from ${debtCandidates.first.person}?',
+                                      ),
+                                    ),
+                                  if (splitCandidates.isNotEmpty)
+                                    TextButton(
+                                      onPressed: busy
+                                          ? null
+                                          : () {
+                                              if (!_canUsePreview(
+                                                app,
+                                                selected.id,
+                                                current,
+                                              )) {
+                                                return;
+                                              }
+                                              final c = splitCandidates.first;
+                                              app.addStatementLineAsSplitRepayment(
+                                                line,
+                                                selected,
+                                                source,
+                                                list: c.list,
+                                                fromMember: c.fromMember,
+                                                toMe: c.toMe,
+                                              );
+                                            },
+                                      child: Text(
+                                        'Repayment from ${splitCandidates.first.fromMember.name} (${splitCandidates.first.list.name})?',
                                       ),
                                     ),
                                   TextButton(

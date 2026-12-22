@@ -28,12 +28,14 @@ Future<void> openAddAccount(
   BuildContext context, {
   String initialType = 'bank',
   bool fromPlannedPayment = false,
+  bool? initiallyTogether,
 }) => Navigator.of(context).push(
   SnappyPageRoute(
     fullscreenDialog: true,
     builder: (_) => AddAccountScreen(
       initialType: initialType,
       fromPlannedPayment: fromPlannedPayment,
+      initiallyTogether: initiallyTogether,
     ),
   ),
 );
@@ -43,9 +45,11 @@ class AddAccountScreen extends ConsumerStatefulWidget {
     super.key,
     this.initialType = 'bank',
     this.fromPlannedPayment = false,
+    this.initiallyTogether,
   });
   final String initialType;
   final bool fromPlannedPayment;
+  final bool? initiallyTogether;
   @override
   ConsumerState<AddAccountScreen> createState() => _AddAccountScreenState();
 }
@@ -111,7 +115,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   OfflineGoldPlanDetails _goldDetails = const OfflineGoldPlanDetails();
   TermDepositType? get _depositType => TermDepositType.fromIcon(_type);
   late bool? _together = _depositType == null && !_fromOfflinePlan
-      ? null
+      ? widget.initiallyTogether
       : false;
   DateTime? _maturity;
   String _annualRate = '';

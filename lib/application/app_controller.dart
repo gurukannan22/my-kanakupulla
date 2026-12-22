@@ -7,24 +7,31 @@ import '../domain/gold_investment.dart';
 import '../domain/gold_loan.dart';
 import '../domain/investment_funding.dart';
 import '../domain/ledger.dart';
+import '../domain/list_pdf_model.dart';
+import '../domain/list_split_engine.dart';
+import '../domain/lists.dart';
+import '../domain/money.dart';
 import '../domain/money_message.dart';
 import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/planned_payment.dart';
 import '../domain/savings_planning.dart';
+import '../domain/shared_finances.dart';
 import '../domain/statement_line.dart';
 import '../domain/term_deposit.dart';
 import 'capture_queue.dart';
 import 'device_services.dart';
 import 'local_pairing.dart';
 import 'statement_identity.dart';
+import 'together_repository.dart';
 
 part 'import_review.dart';
 part 'debt_workflow.dart';
 part 'planning_workflow.dart';
 part 'savings_workflow.dart';
 part 'gold_loan_workflow.dart';
+part 'lists_workflow.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 
@@ -55,7 +62,8 @@ class AppController extends _BookState
         _DebtWorkflow,
         _SavingsWorkflow,
         _PlanningWorkflow,
-        _GoldLoanWorkflow {
+        _GoldLoanWorkflow,
+        _ListsWorkflow {
   AppController({
     required super.repo,
     super.pairing,
@@ -277,6 +285,15 @@ abstract class _BookState {
     required Iterable<Debt> loadedDebts,
     required Map<String, String> loadedMatched,
     required Iterable<Map<String, dynamic>> loadedHistory,
+    Iterable<AppList> loadedLists = const [],
+    Iterable<ListItem> loadedListItems = const [],
+    Iterable<ListMember> loadedListMembers = const [],
+    Iterable<ListEntry> loadedListEntries = const [],
+    Iterable<ListEntryItem> loadedListEntryItems = const [],
+    Iterable<ListEntryShare> loadedListEntryShares = const [],
+    Iterable<ListPayment> loadedListPayments = const [],
+    bool debtMigratedV1 = false,
+    ({int converted, int needsReview, bool dismissed})? debtNotice,
     String? theme,
     Object? savingsPlanning,
     Object? goldLoanData,
@@ -289,6 +306,8 @@ abstract class _BookState {
     loadGoldLoans(goldLoanData);
     hiddenSections = {...hidden};
     homeOrder = List.unmodifiable(order);
+    debtRepaymentsMigratedV1 = debtMigratedV1;
+    debtRepaymentMigrationNotice = debtNotice;
     _budgets
       ..clear()
       ..addAll(loadedBudgets);
@@ -298,6 +317,27 @@ abstract class _BookState {
     _debts
       ..clear()
       ..addAll(loadedDebts);
+    _lists
+      ..clear()
+      ..addAll(loadedLists);
+    _listItems
+      ..clear()
+      ..addAll(loadedListItems);
+    _listMembers
+      ..clear()
+      ..addAll(loadedListMembers);
+    _listEntries
+      ..clear()
+      ..addAll(loadedListEntries);
+    _listEntryItems
+      ..clear()
+      ..addAll(loadedListEntryItems);
+    _listEntryShares
+      ..clear()
+      ..addAll(loadedListEntryShares);
+    _listPayments
+      ..clear()
+      ..addAll(loadedListPayments);
     matchedImports
       ..clear()
       ..addAll(loadedMatched);
@@ -330,6 +370,58 @@ abstract class _BookState {
     _debts
       ..removeWhere((d) => d.workspaceId == 'me')
       ..addAll(restored._debts.where((d) => d.workspaceId == 'me'));
+    final restoredMeListIds = {
+      for (final l in restored._lists)
+        if (l.workspaceId == 'me') l.id,
+    };
+    _lists
+      ..removeWhere((l) => l.workspaceId == 'me')
+      ..addAll(restored._lists.where((l) => l.workspaceId == 'me'));
+    _listItems
+      ..removeWhere((i) => !_lists.any((l) => l.id == i.listId))
+      ..addAll(
+        restored._listItems.where((i) => restoredMeListIds.contains(i.listId)),
+      );
+    _listMembers
+      ..removeWhere((m) => !_lists.any((l) => l.id == m.listId))
+      ..addAll(
+        restored._listMembers.where(
+          (m) => restoredMeListIds.contains(m.listId),
+        ),
+      );
+    _listEntries
+      ..removeWhere((e) => !_lists.any((l) => l.id == e.listId))
+      ..addAll(
+        restored._listEntries.where(
+          (e) => restoredMeListIds.contains(e.listId),
+        ),
+      );
+    final meEntryIds = {for (final e in _listEntries) e.id};
+    _listEntryItems
+      ..removeWhere((ei) => !meEntryIds.contains(ei.entryId))
+      ..addAll(
+        restored._listEntryItems.where(
+          (ei) => restored._listEntries.any(
+            (e) => e.id == ei.entryId && restoredMeListIds.contains(e.listId),
+          ),
+        ),
+      );
+    _listEntryShares
+      ..removeWhere((es) => !meEntryIds.contains(es.entryId))
+      ..addAll(
+        restored._listEntryShares.where(
+          (es) => restored._listEntries.any(
+            (e) => e.id == es.entryId && restoredMeListIds.contains(e.listId),
+          ),
+        ),
+      );
+    _listPayments
+      ..removeWhere((p) => !_lists.any((l) => l.id == p.listId))
+      ..addAll(
+        restored._listPayments.where(
+          (p) => restoredMeListIds.contains(p.listId),
+        ),
+      );
     history
       ..clear()
       ..addAll(restored.history);
@@ -338,6 +430,10 @@ abstract class _BookState {
     autoSms = restored.autoSms;
     hiddenSections = {...restored.hiddenSections};
     homeOrder = restored.homeOrder;
+    debtRepaymentsMigratedV1 = restored.debtRepaymentsMigratedV1;
+    debtRepaymentMigrationNotice = restored.debtRepaymentMigrationNotice;
+    (this as AppController).migrateLegacyShoppingPlans();
+    (this as AppController).migrateLegacyDebtRepayments();
     _notifyDurable();
   }
 
@@ -387,6 +483,17 @@ abstract class _BookState {
       List.unmodifiable(_debts.where((d) => d.workspaceId == space));
   List<Debt> get debts => debtsFor(workspace);
 
+  final List<AppList> _lists = [];
+  final List<ListItem> _listItems = [];
+  final List<ListMember> _listMembers = [];
+  final List<ListEntry> _listEntries = [];
+  final List<ListEntryItem> _listEntryItems = [];
+  final List<ListEntryShare> _listEntryShares = [];
+  final List<ListPayment> _listPayments = [];
+  bool debtRepaymentsMigratedV1 = false;
+  ({int converted, int needsReview, bool dismissed})?
+  debtRepaymentMigrationNotice;
+
   bool _isPledgeRecord(LedgerTransaction t) =>
       t.workspaceId == 'me' &&
       _goldLoans.values.any(
@@ -428,7 +535,7 @@ abstract class _BookState {
         replacement.amountPaise != old.amountPaise) {
       throw StateError('Delete and re-enter this refund to change its amount.');
     }
-    final debtId = _repaymentDebtId(old);
+    final debtId = old.settlesDebtId ?? _repaymentDebtId(old);
     final debtIndex = debtId == null
         ? -1
         : _debts.indexWhere(
@@ -473,7 +580,7 @@ abstract class _BookState {
         var latest = replacement.date;
         for (final record in _repo.transactionsFor(old.workspaceId)) {
           if (record.id != old.id &&
-              _repaymentDebtId(record) == debt.id &&
+              (record.settlesDebtId ?? _repaymentDebtId(record)) == debt.id &&
               record.date.isAfter(latest)) {
             latest = record.date;
           }
@@ -490,12 +597,16 @@ abstract class _BookState {
     );
     if (replacement == null) {
       matchedImports.removeWhere((k, id) => id == old.id);
+      (this as AppController)._unlinkDeletedTransactionFromLists(old.id);
       if (old.workspaceId == 'me') {
         captureQueue.onTransactionDeleted(old.id);
         _savings.fundingByTransfer.remove(old.id);
         _savings.goalByPurchase.remove(old.id);
         _savings.paymentOccurrences.remove(old.id);
       }
+    } else if (old.settlesListPaymentId != null &&
+        replacement.kind != TransactionKind.repayment) {
+      (this as AppController)._unlinkDeletedTransactionFromLists(old.id);
     }
     _repo.removeTransaction(old.workspaceId, old.id);
     if (replacement != null) _repo.addTransaction(replacement);
@@ -841,7 +952,17 @@ abstract class _BookState {
   }
 
   CoupleLink get link => pairing.link;
-  bool get linked => link.isLinked;
+  bool _onlineTogetherLinked = false;
+  Future<void> Function(TogetherListsSnapshot snapshot)? onSyncTogetherLists;
+
+  void setOnlineTogetherLinked({required bool linked}) {
+    if (_onlineTogetherLinked == linked) return;
+    _onlineTogetherLinked = linked;
+    if (!linked && _workspace == 'together') _workspace = 'me';
+    _notifyListeners();
+  }
+
+  bool get linked => pairing.link.isLinked || _onlineTogetherLinked;
   String get workspace => linked ? _workspace : 'me';
   bool get together => workspace == 'together';
 
@@ -903,7 +1024,9 @@ abstract class _BookState {
               t.title.toLowerCase().contains(i.title.trim().toLowerCase()),
         )
         .firstOrNull;
-    if (rule != null && t.kind != TransactionKind.transfer) {
+    if (rule != null &&
+        t.kind != TransactionKind.transfer &&
+        t.kind != TransactionKind.repayment) {
       t = t.revised(category: rule.note);
     }
     audit(t.workspaceId, 'Added', t);
@@ -937,14 +1060,26 @@ abstract class _BookState {
         : history
               .where((t) => t.id == refundTarget && refundable(t) >= amount)
               .firstOrNull;
+    final self = this as AppController;
+    final hasRepaymentMatch =
+        capture.direction.isInflow &&
+        original == null &&
+        (self
+                .lentDebtCandidatesForInflow(amount, title: capture.payeeName)
+                .isNotEmpty ||
+            self
+                .openSplitRepaymentCandidates(amount, title: capture.payeeName)
+                .isNotEmpty);
     final kind = switch (capture.direction) {
       _ when original != null => TransactionKind.expense,
+      _ when hasRepaymentMatch => TransactionKind.repayment,
       final d when d.isInflow => TransactionKind.income,
       _ when match.transferToAccountId != null => TransactionKind.transfer,
       _ => TransactionKind.expense,
     };
     final category = switch (kind) {
       TransactionKind.transfer => '',
+      TransactionKind.repayment => 'Repayment',
       _ when original != null => original.category,
       TransactionKind.income => '',
       TransactionKind.expense => suggestion.category ?? '',
@@ -980,7 +1115,12 @@ abstract class _BookState {
       return false;
     }
     final accountId = t.postings
-        .where((p) => p.accountId != 'expense' && p.accountId != 'income')
+        .where(
+          (p) =>
+              p.accountId != 'expense' &&
+              p.accountId != 'income' &&
+              p.accountId != 'equity',
+        )
         .firstOrNull
         ?.accountId;
     matchedImports['capture:$id'] = t.id;
@@ -989,6 +1129,7 @@ abstract class _BookState {
     }
     captureQueue.record(id, t.id, accountId: accountId);
     if (t.kind != TransactionKind.transfer &&
+        t.kind != TransactionKind.repayment &&
         t.refundOf == null &&
         t.category.trim().isNotEmpty) {
       final key =

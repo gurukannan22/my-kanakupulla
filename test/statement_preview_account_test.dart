@@ -4,9 +4,11 @@ import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/data/local_book.dart';
+import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
 import 'package:finance_app/ui/screens/import_review/import_review.dart';
+import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,6 +41,36 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('statement review offers account setup when no accounts exist', (
+    tester,
+  ) async {
+    final app = AppController(repo: InMemoryLedger(), local: true);
+    addTearDown(app.dispose);
+    await tester.pumpWidget(
+      BookScope(
+        controller: app,
+        child: MaterialApp(
+          home: ImportReview(loadStatement: () async => _statement('History')),
+        ),
+      ),
+    );
+    await _tap(tester, find.text('Add an account'));
+    expect(
+      tester
+          .widget<AddAccountScreen>(find.byType(AddAccountScreen))
+          .initiallyTogether,
+      isFalse,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Account name'),
+      'Statement bank',
+    );
+    await _tap(tester, find.widgetWithText(FilledButton, 'Add account'));
+    expect(find.text('Statement bank'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilledButton, 'Choose statement'));
+    expect(find.text('History'), findsOneWidget);
+  });
+
   testWidgets(
     'select a destination before opening a file in a multi-account book',
     (tester) async {
@@ -65,7 +97,10 @@ void main() {
       final scroll = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(choose, 140, scrollable: scroll);
       expect(tester.widget<FilledButton>(choose).onPressed, isNull);
-      await _tap(tester, choose);
+      expect(find.textContaining('CSV and first-sheet'), findsNothing);
+      await _tap(tester, find.text('Supported file formats'));
+      expect(find.textContaining('CSV and first-sheet'), findsOneWidget);
+      await _tap(tester, find.text('Supported file formats'));
       expect(loads, 0);
       expect(find.text('Statement preview'), findsNothing);
 

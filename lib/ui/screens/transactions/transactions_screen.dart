@@ -211,7 +211,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         onChanged: (v) => setSheet(() => review = v),
                         title: Text('Needs review only', style: K.title),
                         subtitle: Text(
-                          'Records detected automatically and not yet confirmed',
+                          'Records that need you to check their details',
                           style: K.small,
                         ),
                       ),
@@ -248,11 +248,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           .toList()
         ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
-  void _clearAll() => setState(() {
+  void _resetFilters({bool reviewOnly = false}) => setState(() {
     _search.clear();
     _query = '';
     _kind = 'All';
-    _reviewOnly = false;
+    _reviewOnly = reviewOnly;
+    selected.clear();
+    selecting = false;
     account = null;
     range = null;
     _label = null;
@@ -469,11 +471,73 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   'Expense',
                   'Income',
                   'Transfer',
+                  'Repayment',
                   'Adjustment',
                 ],
                 selected: _kind,
                 onSelected: (v) => setState(() => _kind = v),
               ),
+              if (app.debtRepaymentMigrationNotice case final notice?
+                  when !notice.dismissed &&
+                      (notice.converted > 0 || notice.needsReview > 0)) ...[
+                const SizedBox(height: 8),
+                KCard(
+                  color: K.notice.bg,
+                  borderColor: K.notice.fg.withValues(alpha: .2),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.call_received_rounded,
+                            size: 18,
+                            color: K.notice.fg,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              notice.needsReview > 0
+                                  ? '${notice.needsReview} record${notice.needsReview == 1 ? '' : 's'} may be debt repayments'
+                                  : '${notice.converted} debt repayment${notice.converted == 1 ? '' : 's'} updated',
+                              style: K.title,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Dismiss notice',
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: app.dismissDebtMigrationNotice,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        notice.needsReview > 0
+                            ? 'Open each flagged record to mark it as a repayment or keep it as income.'
+                            : 'Repayments you received are now separated from income.',
+                        style: K.small.copyWith(color: K.muted),
+                      ),
+                      if (notice.needsReview > 0 &&
+                          (!_reviewOnly ||
+                              q.isNotEmpty ||
+                              _kind != 'All' ||
+                              filteredAccount != null ||
+                              range != null ||
+                              activeLabel != null)) ...[
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () => _resetFilters(reviewOnly: true),
+                            child: const Text('Review flagged records'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               SnappySize(
                 child: hasFilterChips
                     ? Padding(
@@ -549,7 +613,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     message: 'Try a different search or clear your filters.',
                     icon: Icons.search_off_rounded,
                     actionLabel: 'Clear search and filters',
-                    onAction: _clearAll,
+                    onAction: _resetFilters,
                   ),
               ],
             ],

@@ -14,7 +14,8 @@ String signedAmount(LedgerTransaction t) {
   }
   if (t.refundOf != null) return money(t.amountPaise, signed: true);
   return switch (t.kind) {
-    TransactionKind.income => money(t.amountPaise, signed: true),
+    TransactionKind.income ||
+    TransactionKind.repayment => money(t.amountPaise, signed: true),
     TransactionKind.expense => money(t.postings.isEmpty ? 0 : -t.amountPaise),
     TransactionKind.transfer => money(t.amountPaise),
   };
@@ -26,7 +27,7 @@ int recordSignedPaise(LedgerTransaction t) {
   if (adjustment != null) return adjustment;
   if (t.refundOf != null) return t.amountPaise;
   return switch (t.kind) {
-    TransactionKind.income => t.amountPaise,
+    TransactionKind.income || TransactionKind.repayment => t.amountPaise,
     TransactionKind.expense => t.postings.isEmpty ? 0 : -t.amountPaise,
     TransactionKind.transfer => 0,
   };

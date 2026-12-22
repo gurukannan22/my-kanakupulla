@@ -357,15 +357,6 @@ class PlannerScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            if (type == PlanType.shopping) ...[
-              const Divider(height: 1),
-              CheckboxListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                title: const Text('Purchased'),
-                value: item.done,
-                onChanged: (_) => app.saveItem(item.advance()),
-              ),
-            ],
             if (hasButtons) ...[
               const Divider(height: 1),
               Padding(

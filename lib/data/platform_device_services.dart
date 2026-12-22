@@ -10,7 +10,9 @@ import 'package:local_auth/local_auth.dart';
 
 import '../application/device_services.dart';
 import '../domain/ledger.dart';
+import '../domain/list_pdf_model.dart';
 import '../domain/planner.dart';
+import 'list_pdf.dart';
 import 'payment_capture_channel.dart' as capture;
 import 'reminders.dart' as reminders;
 import 'sms_review.dart';
@@ -109,21 +111,99 @@ class PlatformDeviceServices implements DeviceServices {
   }
 
   @override
-  Future<PickedContact> pickContact() async {
+  Future<bool> exportSplitListPdf({
+    required String fileName,
+    required ListPdfReport report,
+  }) async {
+    final bytes = await buildSplitListPdfBytes(report);
+    final uri = await FilePicker.saveFile(
+      fileName: fileName,
+      mimeType: 'application/pdf',
+      bytes: bytes,
+    );
+    return uri != null;
+  }
+
+  @override
+  Future<bool> shareSplitListPdf({
+    required String fileName,
+    required ListPdfReport report,
+  }) async {
+    final bytes = await buildSplitListPdfBytes(report);
+    const channel = MethodChannel('kanakupulla/share');
+    try {
+      final shared = await channel.invokeMethod<bool>('sharePdf', {
+        'fileName': fileName,
+        'bytes': bytes,
+        'subject': report.title,
+      });
+      return shared == true;
+    } on MissingPluginException {
+      final uri = await FilePicker.saveFile(
+        fileName: fileName,
+        mimeType: 'application/pdf',
+        bytes: bytes,
+      );
+      return uri != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> shareText({
+    required String subject,
+    required String text,
+  }) async {
+    const channel = MethodChannel('kanakupulla/share');
+    try {
+      final shared = await channel.invokeMethod<bool>('shareText', {
+        'subject': subject,
+        'text': text,
+      });
+      return shared == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<ContactDirectory> readContacts() async {
     try {
       final status = await FlutterContacts.permissions.request(
         PermissionType.read,
       );
       if (status != PermissionStatus.granted &&
           status != PermissionStatus.limited) {
-        return (name: null, denied: true);
+        return (contacts: const <DeviceContact>[], denied: true);
       }
-      final contact = await FlutterContacts.native.showPicker();
-      final name = contact?.displayName?.trim();
-      return (name: name == null || name.isEmpty ? null : name, denied: false);
+      final raw = await FlutterContacts.getAll(
+        properties: {ContactProperty.phone},
+      );
+      final seen = <String>{};
+      final contacts = <DeviceContact>[];
+      for (final contact in raw) {
+        final name = contact.displayName?.trim() ?? '';
+        if (name.isEmpty) continue;
+        final orderedPhones = [
+          ...contact.phones.where((p) => p.isPrimary == true),
+          ...contact.phones.where((p) => p.isPrimary != true),
+        ];
+        final phone = orderedPhones
+            .map((p) => p.number.trim())
+            .firstWhere((number) => number.isNotEmpty, orElse: () => '');
+        final normalizedPhone = phone.isEmpty ? null : phone;
+        final key = '${name.toLowerCase()}|${normalizedPhone ?? ''}';
+        if (!seen.add(key)) continue;
+        contacts.add((name: name, phone: normalizedPhone));
+      }
+      contacts.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+      return (contacts: contacts, denied: false);
     } catch (_) {
       // No contacts support on this platform: fall back to typing the name.
-      return (name: null, denied: false);
+      return (contacts: const <DeviceContact>[], denied: false);
     }
   }
 

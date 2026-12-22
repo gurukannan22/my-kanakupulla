@@ -96,6 +96,7 @@ IconData categoryIcon(String category) => switch (category) {
   'Home' => Icons.cleaning_services_outlined,
   'Debt' => Icons.handshake_outlined,
   'Debt repayment' => Icons.payments_outlined,
+  'Repayment' => Icons.call_received_rounded,
   _ => Icons.receipt_long_outlined,
 };
 
@@ -109,6 +110,7 @@ Tone categoryTone(String category) => switch (category) {
   'Home' => K.lilac,
   'Debt' => K.peach,
   'Debt repayment' => K.sage,
+  'Repayment' => K.sage,
   _ => K.sage,
 };
 
@@ -116,4 +118,5 @@ String kindLabel(TransactionKind kind) => switch (kind) {
   TransactionKind.income => 'Income',
   TransactionKind.expense => 'Expense',
   TransactionKind.transfer => 'Transfer',
+  TransactionKind.repayment => 'Repayment',
 };

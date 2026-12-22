@@ -433,7 +433,7 @@ void main() {
       expect(find.text('Records'), findsOneWidget);
       expect(find.text('Debts'), findsOneWidget);
       expect(find.text('Spending'), findsOneWidget);
-      expect(find.text('Shopping lists'), findsOneWidget);
+      expect(find.text('Lists'), findsOneWidget);
 
       await tester.tap(find.text('Records'));
       await tester.pumpAndSettle();

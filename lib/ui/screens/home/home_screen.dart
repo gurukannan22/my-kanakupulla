@@ -45,6 +45,7 @@ import '../budget_editor/budget_editor.dart';
 import '../budgets/budgets_screen.dart';
 import '../debts/debts_screen.dart';
 import '../import_review/import_review.dart';
+import '../lists/lists_screen.dart';
 import '../planner/plan_hub.dart';
 import '../planner/plan_presentation.dart';
 import '../planner/planner_screen.dart';
@@ -241,6 +242,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         message: 'Detected from SMS. Nothing counts until you confirm.',
                         onTap: () => _push(const ImportReview(sms: true)),
                       ),
+                    if (app.debtRepaymentMigrationNotice case final debtNotice?
+                        when !app.together &&
+                            !debtNotice.dismissed &&
+                            debtNotice.needsReview > 0)
+                      _ActionNotice(
+                        icon: Icons.call_received_rounded,
+                        tone: K.notice,
+                        title: debtNotice.needsReview == 1
+                            ? '1 possible debt repayment needs review'
+                            : '${debtNotice.needsReview} possible debt repayments need review',
+                        message:
+                            'Open Activity to mark them as repayments or keep as income.',
+                        onTap: () {
+                          app.dismissDebtMigrationNotice();
+                          widget.onTab(1);
+                        },
+                      ),
                     if (app.goldLoans.any((l) {
                       final balance = l.balance(DateTime.now());
                       return balance.principal + balance.interest > 0 &&
@@ -385,10 +403,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ),
               ),
               (
-                'Shopping lists',
-                Icons.shopping_cart_outlined,
+                'Lists',
+                Icons.checklist_rounded,
                 K.sage,
-                () => _push(const PlannerScreen(PlanType.shopping)),
+                () => _push(const ListsScreen()),
               ),
             ]),
           ],

@@ -33,6 +33,7 @@ class MainActivity : FlutterFragmentActivity() {
         smsChannel.register(messenger)
         StatementPdfChannel.register(this, messenger)
         CaptureChannel.register(this, messenger)
+        ShareChannel.register(this, messenger)
         MethodChannel(messenger, "kanakupulla/app").setMethodCallHandler { call, result ->
             if (call.method == "version") {
                 val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
