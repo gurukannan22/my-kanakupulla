@@ -46,6 +46,7 @@ class RecordPlannedPaymentButton extends ConsumerWidget {
           final choice = await showDialog<PlannedTransferChoice>(
             context: context,
             builder: (_) => PlannedTransferDialog(
+              accounts: app.ledger.accountsFor(item.workspace),
               matches: app.plannedTransferMatches(item, paidAmount: paidAmount),
               showAmounts: app.showBalance,
               transfer: transfer,
@@ -75,6 +76,7 @@ class RecordPlannedPaymentButton extends ConsumerWidget {
               final other = await showDialog<PlannedTransferChoice>(
                 context: context,
                 builder: (_) => PlannedTransferDialog(
+                  accounts: app.ledger.accountsFor(item.workspace),
                   matches: options,
                   showAmounts: app.showBalance,
                   otherSide: true,

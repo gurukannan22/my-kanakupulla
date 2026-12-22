@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/ledger.dart';
 import 'plan_presentation.dart';
+import '../../common/account_identity.dart';
 
 typedef PlannedTransferChoice = ({LedgerTransaction? match});
 
@@ -9,12 +10,14 @@ class PlannedTransferDialog extends StatelessWidget {
   const PlannedTransferDialog({
     super.key,
     required this.matches,
+    required this.accounts,
     required this.showAmounts,
     this.otherSide = false,
     this.transfer = true,
   });
 
   final List<LedgerTransaction> matches;
+  final List<LedgerAccount> accounts;
   final bool showAmounts;
   final bool otherSide, transfer;
 
@@ -38,17 +41,37 @@ class PlannedTransferDialog extends StatelessWidget {
               : matches.isEmpty
               ? 'Record this payment once it has happened.'
               : transfer
-              ? 'Select the matching Activity record to avoid a duplicate. An imported debit or credit will be recorded as a transfer.'
-              : 'Select an existing Activity entry if you already recorded this payment.',
+              ? 'Choose the matching entry from Records to avoid a duplicate. An imported debit or credit will be recorded as a transfer.'
+              : 'Choose an entry from Records if you already recorded this payment.',
         ),
         for (final record in matches)
           ListTile(
             title: Text(record.title),
-            subtitle: Text(
-              [
-                calendarDate(record.date),
-                if (showAmounts) planAmount(record.amountPaise),
-              ].join(' · '),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final posting in record.postings)
+                  if (accounts
+                          .where(
+                            (a) =>
+                                a.isFinancialAccount &&
+                                a.id == posting.accountId,
+                          )
+                          .firstOrNull
+                      case final account?)
+                    AccountLabel(
+                      account,
+                      maxLines: 2,
+                      label:
+                          "${posting.amountPaise < 0 ? 'Debit' : 'Credit'} · ${account.name}",
+                    ),
+                Text(
+                  [
+                    calendarDate(record.date),
+                    if (showAmounts) planAmount(record.amountPaise),
+                  ].join(' · '),
+                ),
+              ],
             ),
             onTap: () =>
                 Navigator.pop<PlannedTransferChoice>(context, (match: record)),

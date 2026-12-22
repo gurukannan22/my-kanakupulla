@@ -63,6 +63,7 @@ class JewelleryAdvanceCard extends ConsumerWidget {
                     final choice = await showDialog<PlannedTransferChoice>(
                       context: context,
                       builder: (_) => PlannedTransferDialog(
+                        accounts: sources,
                         matches: matches,
                         showAmounts: app.showBalance,
                         transfer: false,
