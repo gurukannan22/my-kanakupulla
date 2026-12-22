@@ -109,7 +109,7 @@ All monetary values are **signed or non-negative integer paise**. Computed membe
   - **v12 (Phase 2/3)**: Add `list_members`, `list_entries`, `list_entry_items`, `list_entry_shares`, `list_payments` tables; add `transactions` columns (`my_share_paise`, `settles_list_payment_id`, `settles_debt_id`, `linked_list_id`, `linked_list_entry_id`) with unique partial indexes on `linked_transaction_id` / `settles_*` to prevent double links at the DB layer.
 - **Encrypted Backup & Personal Sync (`lib/data/local_book.dart`, `backup.dart`, `personal_sync.dart`)**:
   - Include `'lists'` (private lists + all child items/members/entries/shares/payments) inside `encodeBook` / `decodeBook` so zero-knowledge encrypted `personal_sync` and file backups preserve private lists automatically.
-- **Supabase (`supabase/migrations/20261217...`)**:
+- **Supabase (`supabase/patches/20261217...`, moved to `supabase/migrations/` when approved)**:
   - `alter type public.transaction_kind add value if not exists 'repayment';`
   - Add columns to `public.transactions`: `owner_share_paise bigint`, `settles_list_payment_id uuid`, `settles_debt_id uuid`, `linked_list_entry_id uuid`, plus check `num_nonnulls(settles_list_payment_id, settles_debt_id) <= 1`.
   - Add `public.lists`, `public.list_items`, `public.list_members`, `public.list_entries`, `public.list_entry_items`, `public.list_entry_shares`, `public.list_payments` tables with `workspace_id`, `owner_id`, `updated_at` triggers, and strict RLS policies:
