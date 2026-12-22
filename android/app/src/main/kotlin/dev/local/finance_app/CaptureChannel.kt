@@ -48,6 +48,7 @@ internal object CaptureChannel {
                 "status" -> result.success(
                     mapOf(
                         "enabled" to PendingCaptureStore.isEnabled(activity),
+                        "mail" to PendingCaptureStore.isMailEnabled(activity),
                         "sms" to (activity.checkSelfPermission(Manifest.permission.RECEIVE_SMS) ==
                             PackageManager.PERMISSION_GRANTED),
                         "notifications" to listenerEnabled(activity),
@@ -74,6 +75,10 @@ internal object CaptureChannel {
                 )
                 "setEnabled" -> {
                     PendingCaptureStore.setEnabled(activity, call.arguments == true)
+                    result.success(null)
+                }
+                "setMailEnabled" -> {
+                    PendingCaptureStore.setMailEnabled(activity, call.arguments == true)
                     result.success(null)
                 }
                 "takeOpened" -> {

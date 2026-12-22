@@ -1,7 +1,13 @@
 import 'money.dart';
 
 /// Where a payment message came from.
-enum CaptureSource { sms, notification }
+enum CaptureSource {
+  sms,
+  notification,
+
+  /// A bank's payment mail, read from the mail app's notification.
+  mail,
+}
 
 /// What a money message says happened.
 enum CaptureDirection {
@@ -128,9 +134,55 @@ const paymentAppPackages = <String, String?>{
   'com.indusind.mobile': 'INDUSIND',
 };
 
+/// Mail apps whose notifications may be checked for a bank's payment mail.
+const mailAppPackages = <String>{
+  'com.google.android.gm', // Gmail
+  'com.microsoft.office.outlook',
+  'com.yahoo.mobile.client.android.mail',
+  'com.samsung.android.email.provider',
+  'com.zoho.mail',
+  'ch.protonmail.android',
+};
+
+/// Bank names as they start a mail's sender name, to bank codes. A mail from
+/// any other sender is dropped. Longer names come first.
+const mailBankSenders = <String, String>{
+  'hdfc bank': 'HDFC',
+  'icici bank': 'ICICI',
+  'state bank of india': 'SBI',
+  'sbi': 'SBI',
+  'axis bank': 'AXIS',
+  'kotak mahindra bank': 'KOTAK',
+  'kotak': 'KOTAK',
+  'indusind bank': 'INDUSIND',
+  'yes bank': 'YES',
+  'idfc first bank': 'IDFC',
+  'punjab national bank': 'PNB',
+  'pnb': 'PNB',
+  'bank of india': 'BOI',
+  'canara bank': 'CANARA',
+  'union bank of india': 'UNION',
+  'federal bank': 'FEDERAL',
+  'au small finance bank': 'AU',
+  'indian overseas bank': 'IOB',
+  'indian bank': 'INDIAN',
+  'tamil nadu grama bank': 'TNGB',
+};
+
+/// The bank a mail notification's title names, or null. The title must start
+/// with the bank name, so "Offers from HDFC Bank" does not match.
+String? mailBank(String title) {
+  final name = title.trim().toLowerCase();
+  for (final MapEntry(key: bank, value: code) in mailBankSenders.entries) {
+    if (name == bank || name.startsWith('$bank ')) return code;
+  }
+  return null;
+}
+
 /// Display name for an app package, for the source chip.
 String sourceLabel(CaptureSource source, String sender) {
   if (source == CaptureSource.sms) return 'SMS';
+  if (source == CaptureSource.mail) return 'Bank mail';
   return switch (sender) {
     'com.google.android.apps.nbu.paisa.user' => 'GPay',
     'com.phonepe.app' => 'PhonePe',
@@ -155,6 +207,10 @@ String? allowedSender(CaptureSource source, String sender) {
   if (source == CaptureSource.notification) {
     final package = sender.trim();
     return paymentAppPackages.containsKey(package) ? package : null;
+  }
+  if (source == CaptureSource.mail) {
+    final package = sender.trim();
+    return mailAppPackages.contains(package) ? package : null;
   }
   final id = normaliseSmsSender(sender);
   return bankSmsSenders.containsKey(id) ? id : null;
@@ -215,6 +271,18 @@ final _suffix = _re(
   r'(?:a/c|acct|account|card)\s+ending(?:\s*with)?\s*(\d{4})(?!\d)|'
   r'[•*]{2,}\s*(\d{4})(?!\d)|'
   r'\bcard\s+(\d{4})(?!\d)',
+);
+
+/// Mail wording that describes a payment that has not happened.
+final _notYet = _re(
+  r'\b(?:will be|scheduled|upcoming|statement|minimum due|total due|due (?:date|on|by)|payment due)\b',
+);
+// Mail: "from account ending 1234" and "from account 1234"
+final _mailSuffix = _re(r'\b(?:account|a/c|card)\s+(?:no\.?\s*)?(\d{4})(?!\d)');
+// Mail: "to VPA shop@bank SARAVANA STORES on" and "towards shop@bank (NAME)"
+final _vpaName = _re(
+  r'#vpa#\s*[(:-]?\s*(?!(?:on|via|from|ref|upi|using|is|for|has|to|and|your|with)\b)'
+  r'([a-z][^.;()\n]*?)(?=\s+(?:on|upi|ref|your|is|has)\b|[.;)]|$)',
 );
 final _cardWord = _re(r'\b(?:credit card|debit card|card)\b');
 final _ref = _re(
@@ -319,7 +387,16 @@ ParsedMoneyMessage? parseMoneyMessage({
 }) {
   final id = allowedSender(source, sender);
   if (id == null) return null;
-  final message = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final fromMail = source == CaptureSource.mail;
+  // A mail notification is the sender's name, then the subject and preview.
+  final titleEnd = fromMail ? text.indexOf('\n') : -1;
+  final mailedBy = titleEnd < 0 ? null : mailBank(text.substring(0, titleEnd));
+  if (fromMail && mailedBy == null) return null;
+  final message = text
+      .substring(titleEnd + 1)
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (fromMail && _notYet.hasMatch(message)) return null;
   if (message.isEmpty || _otp.hasMatch(message)) return null;
   if (_collect.hasMatch(message) && !_debitVerb.hasMatch(message)) return null;
   if (_mandateSetup.hasMatch(message) &&
@@ -340,7 +417,9 @@ ParsedMoneyMessage? parseMoneyMessage({
   }
   if (!hasMoneyWord && debit == null && credit == null) return null;
 
-  final suffix = _firstGroup(_suffix.firstMatch(message));
+  final suffix =
+      _firstGroup(_suffix.firstMatch(message)) ??
+      (fromMail ? _firstGroup(_mailSuffix.firstMatch(message)) : null);
   final ref =
       _ref.firstMatch(message)?.group(1) ??
       _re(r'\b(?:upi|imps)/(?:[a-z0-9]+/)?(\d{12})(?!\d)')
@@ -350,6 +429,13 @@ ParsedMoneyMessage? parseMoneyMessage({
 
   final direction = _direction(message, debit, credit, lite);
   final (amount, balance) = _amounts(message);
+  // Mail is noisier than SMS: it must name the amount and the account,
+  // payee or reference.
+  if (fromMail &&
+      (amount == null ||
+          (suffix == null && ref == null && !_vpa.hasMatch(message)))) {
+    return null;
+  }
   final cardSpend = _cardWord.hasMatch(message) && suffix != null;
   final payeeSide = direction.isInflow
       ? _payerPatterns
@@ -358,10 +444,16 @@ ParsedMoneyMessage? parseMoneyMessage({
       : _payeePatterns;
   final vpa = _vpa.firstMatch(message)?.group(1)?.toLowerCase();
   // Hide VPAs so a dot inside one does not cut a name short.
-  final name = _payee(message.replaceAll(_vpa, _vpaMark), payeeSide);
-  final bank = source == CaptureSource.sms
-      ? bankSmsSenders[id]
-      : paymentAppPackages[id] ?? _bankInText(message);
+  final name = _payee(message.replaceAll(_vpa, _vpaMark), [
+    if (fromMail) _vpaName,
+    ...payeeSide,
+  ]);
+  final bank = switch (source) {
+    CaptureSource.sms => bankSmsSenders[id],
+    CaptureSource.mail => mailedBy,
+    CaptureSource.notification =>
+      paymentAppPackages[id] ?? _bankInText(message),
+  };
 
   return ParsedMoneyMessage(
     source: source,

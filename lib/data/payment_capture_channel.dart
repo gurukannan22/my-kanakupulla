@@ -16,6 +16,7 @@ CapturedMessage? _decode(Map<Object?, Object?> row) {
   final source = switch (row['source']) {
     'sms' => CaptureSource.sms,
     'notification' => CaptureSource.notification,
+    'mail' => CaptureSource.mail,
     _ => null,
   };
   final sender = row['sender'], text = row['text'], millis = row['receivedAt'];
@@ -64,6 +65,7 @@ Future<CaptureAccess> captureAccess() async {
     final map = await _channel.invokeMapMethod<String, Object?>('status');
     return (
       enabled: map?['enabled'] == true,
+      mail: map?['mail'] == true,
       sms: map?['sms'] == true,
       notifications: map?['notifications'] == true,
       prompts: map?['prompts'] == true,
@@ -79,6 +81,14 @@ Future<CaptureAccess> captureAccess() async {
     return noCaptureAccess;
   } on PlatformException {
     return noCaptureAccess;
+  }
+}
+
+Future<void> setMailCaptureEnabled(bool enabled) async {
+  try {
+    await _channel.invokeMethod<void>('setMailEnabled', enabled);
+  } on MissingPluginException {
+    // Capture needs Android.
   }
 }
 

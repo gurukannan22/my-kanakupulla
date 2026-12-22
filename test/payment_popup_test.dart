@@ -14,6 +14,7 @@ const _channel = MethodChannel('kanakupulla/capture');
 
 /// A phone whose permissions start off, as on a fresh install.
 class _Phone {
+  bool mail = false;
   bool enabled = false, sms = false, alerts = false, prompts = false;
   bool battery = false, grantSms = true;
 
@@ -32,9 +33,13 @@ class _Phone {
           'prompts': prompts,
           'battery': battery,
           'autostart': ?autostart,
+          'mail': mail,
         };
       case 'setEnabled':
         enabled = call.arguments == true;
+        return null;
+      case 'setMailEnabled':
+        mail = call.arguments == true;
         return null;
       case 'requestSms':
         return sms = grantSms;
@@ -117,10 +122,33 @@ void main() {
         ..prompts = true,
     );
     expect(find.text('Ready. A prompt appears after each payment.'), findsOne);
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
     expect(phone.enabled, isFalse);
     expect(find.text('Log payments as they happen'), findsNothing);
+  });
+
+  testWidgets('bank mail and automatic saving explain themselves first', (
+    tester,
+  ) async {
+    final phone = await _open(
+      tester,
+      _Phone()
+        ..enabled = true
+        ..sms = true
+        ..prompts = true,
+    );
+    await tester.tap(find.text('Bank mail alerts'));
+    await tester.pumpAndSettle();
+    expect(phone.mail, isFalse);
+    await tester.tap(find.text('Turn on').last);
+    await tester.pumpAndSettle();
+    expect(phone.mail, isTrue);
+    await tester.tap(find.text('Save small payments for me'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Turn on').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Up to ₹500'), findsOne);
   });
 
   testWidgets('says what is missing and asks before each permission', (

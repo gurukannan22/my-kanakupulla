@@ -49,6 +49,10 @@ class PlatformDeviceServices implements DeviceServices {
       capture.setCaptureEnabled(enabled);
 
   @override
+  Future<void> setMailCaptureEnabled(bool enabled) =>
+      capture.setMailCaptureEnabled(enabled);
+
+  @override
   Future<bool> openNotificationAccess() => capture.openNotificationAccess();
 
   @override

@@ -24,6 +24,7 @@ internal object PaymentPrompt {
     private const val SUMMARY_ID = 0x4b31
     private const val PREFS = "kanakupulla.capture.prompt"
     private const val SAME_PAYMENT_MS = 5 * 60 * 1000L
+    private const val SAME_MAIL_MS = 30 * 60 * 1000L
 
     /** Shows a prompt when [text] reads as a payment. Never throws. */
     fun show(context: Context, key: String, source: String, text: String, receivedAt: Long) {
@@ -32,7 +33,7 @@ internal object PaymentPrompt {
             val manager = NotificationManagerCompat.from(context)
             if (!manager.areNotificationsEnabled()) return
             ensureChannel(context)
-            val id = notificationId(context, key, paise, receivedAt)
+            val id = notificationId(context, key, paise, receivedAt, source)
             val title = "${PaymentPromptText.rupees(paise)} paid"
             val body = if (source == "sms") "Add a category and note." else "Add a category, note and account."
             val hidden = NotificationCompat.Builder(context, CHANNEL)
@@ -82,14 +83,16 @@ internal object PaymentPrompt {
 
     /**
      * The bank SMS and the app notification for one payment share a prompt:
-     * the same amount within five minutes replaces the earlier one.
+     * the same amount within five minutes replaces the earlier one. Bank mail
+     * arrives later, so it gets thirty.
      */
-    private fun notificationId(context: Context, key: String, paise: Long, at: Long): Int {
+    private fun notificationId(context: Context, key: String, paise: Long, at: Long, source: String): Int {
+        val window = if (source == "mail") SAME_MAIL_MS else SAME_PAYMENT_MS
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val lastPaise = prefs.getLong("paise", -1)
         val lastAt = prefs.getLong("at", 0)
         val lastId = prefs.getInt("id", 0)
-        val id = if (lastPaise == paise && kotlin.math.abs(at - lastAt) <= SAME_PAYMENT_MS && lastId != 0) {
+        val id = if (lastPaise == paise && kotlin.math.abs(at - lastAt) <= window && lastId != 0) {
             lastId
         } else {
             (key.hashCode() and 0x7fffffff).let { if (it == SUMMARY_ID || it == 0) it + 1 else it }

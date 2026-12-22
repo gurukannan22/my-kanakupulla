@@ -16,6 +16,7 @@ import '../../common/menu_row.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart';
 import '../accounts/accounts_screen.dart';
+import '../capture_inbox/capture_inbox_screen.dart';
 import '../data_controls/data_controls.dart';
 import '../debts/debts_screen.dart';
 import '../import_review/import_review.dart';
@@ -105,6 +106,18 @@ class MoreScreen extends ConsumerWidget {
               subtitle: 'Review transactions before adding them',
               onTap: () => pushPage(context, const ImportReview()),
             ),
+            if (ref.watch(deviceServicesProvider) != null ||
+                app.capturesToReview.isNotEmpty)
+              MenuRow(
+                icon: Icons.bolt_rounded,
+                tone: K.sage,
+                color: const Color(0xff3fa66a),
+                title: 'Payments to save',
+                subtitle: app.capturesToReview.isEmpty
+                    ? 'All caught up'
+                    : '${app.capturesToReview.length} waiting for you',
+                onTap: () => pushPage(context, const CaptureInboxScreen()),
+              ),
             if (ref.watch(deviceServicesProvider) != null)
               MenuRow(
                 icon: Icons.notifications_active_outlined,

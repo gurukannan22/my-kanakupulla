@@ -144,6 +144,15 @@ class CaptureQueue {
     }
   }
 
+  /// Notes that [id] was saved without asking. The mark stays if the record is
+  /// deleted, so the same payment is never saved by itself twice.
+  void markAutoSaved(String id) =>
+      _update(id, (c) => c.copyWith(autoSaved: true));
+
+  /// The owner confirmed that [id] is a separate payment.
+  void keepBoth(String id) =>
+      _update(id, (c) => c.copyWith(clearDuplicate: true));
+
   /// A recorded transaction was deleted: its capture returns to the inbox.
   void onTransactionDeleted(String transactionId) {
     for (final c in _captures.values.toList()) {

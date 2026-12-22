@@ -148,6 +148,7 @@ class _DeviceSessionState extends State<DeviceSession>
       if (!identical(book, current)) return;
       if (messages.isNotEmpty) current.ingestCapturedMessages(messages);
       if (opened != null) current.requestCaptureFromPrompt(opened);
+      current.autoSaveCaptures();
     } catch (_) {
       /* The prompt is a convenience; manual entry remains available. */
     } finally {

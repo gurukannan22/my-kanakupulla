@@ -381,6 +381,7 @@ class LocalDatabase {
       theme: meta['theme'],
       lock: meta['lock'] == 'true',
       smsEnabled: meta['autoSms'] == 'true',
+      captureAutoSave: int.tryParse(meta['capture_auto_save'] ?? ''),
       hidden: hidden,
       order: meta['home_order'] != null
           ? List<String>.from(jsonDecode(meta['home_order']!) as List)
@@ -463,9 +464,7 @@ class LocalDatabase {
             lockedAt: DateTime.tryParse((l['locked_at'] ?? '') as String),
             billTotalPaise: (l['bill_total_paise'] as num?)?.toInt(),
             linkedTransactionIds: List<String>.from(
-              jsonDecode(
-                    (l['linked_transaction_ids'] ?? '[]') as String,
-                  )
+              jsonDecode((l['linked_transaction_ids'] ?? '[]') as String)
                   as List,
             ),
             migratedFrom: l['migrated_from'] as String?,
@@ -604,6 +603,10 @@ class LocalDatabase {
       {'key': 'theme', 'value': app.appearance},
       {'key': 'lock', 'value': app.lockEnabled.toString()},
       {'key': 'autoSms', 'value': app.autoSms.toString()},
+      {
+        'key': 'capture_auto_save',
+        'value': (app.captureAutoSaveLimit ?? '').toString(),
+      },
       {'key': 'profile_name', 'value': app.profileName},
       {'key': 'gold_loans', 'value': jsonEncode(app.personalGoldLoanData)},
       {'key': 'savings_planning', 'value': jsonEncode(app.savingsPlanning)},
@@ -1096,12 +1099,8 @@ Future<void> _upgradeToV12(DatabaseExecutor db) async {
   await db.execute(
     'ALTER TABLE transactions ADD COLUMN settles_list_payment_id TEXT',
   );
-  await db.execute(
-    'ALTER TABLE transactions ADD COLUMN settles_debt_id TEXT',
-  );
-  await db.execute(
-    'ALTER TABLE transactions ADD COLUMN linked_list_id TEXT',
-  );
+  await db.execute('ALTER TABLE transactions ADD COLUMN settles_debt_id TEXT');
+  await db.execute('ALTER TABLE transactions ADD COLUMN linked_list_id TEXT');
   await db.execute(
     'ALTER TABLE transactions ADD COLUMN linked_list_entry_id TEXT',
   );

@@ -33,6 +33,7 @@ class PaymentCapture {
     this.remindedCount = 0,
     this.linkedCaptureId,
     this.possibleDuplicateOf,
+    this.autoSaved = false,
   });
 
   factory PaymentCapture.fromMessage(String id, ParsedMoneyMessage message) =>
@@ -83,6 +84,9 @@ class PaymentCapture {
   /// Set when two captures may be one payment but cannot be merged safely.
   final String? possibleDuplicateOf;
 
+  /// Recorded without asking, because the payee is known and the amount small.
+  final bool autoSaved;
+
   /// Dedup key: the UPI reference, else none (time-window matching applies).
   String? get dedupKey => upiRef == null ? null : 'upi:$upiRef';
 
@@ -114,6 +118,8 @@ class PaymentCapture {
     int? remindedCount,
     String? linkedCaptureId,
     String? possibleDuplicateOf,
+    bool clearDuplicate = false,
+    bool? autoSaved,
   }) => PaymentCapture(
     id: id,
     createdAt: createdAt,
@@ -138,7 +144,10 @@ class PaymentCapture {
     promptedAt: promptedAt ?? this.promptedAt,
     remindedCount: remindedCount ?? this.remindedCount,
     linkedCaptureId: linkedCaptureId ?? this.linkedCaptureId,
-    possibleDuplicateOf: possibleDuplicateOf ?? this.possibleDuplicateOf,
+    possibleDuplicateOf: clearDuplicate
+        ? null
+        : (possibleDuplicateOf ?? this.possibleDuplicateOf),
+    autoSaved: autoSaved ?? this.autoSaved,
   );
 
   /// Synced fields only: no raw text, sender text or balance.
@@ -165,6 +174,7 @@ class PaymentCapture {
     if (remindedCount > 0) 'reminded': remindedCount,
     if (linkedCaptureId != null) 'linked': linkedCaptureId,
     if (possibleDuplicateOf != null) 'maybeDuplicate': possibleDuplicateOf,
+    if (autoSaved) 'autoSaved': true,
   };
 
   static PaymentCapture? fromJson(Object? json) {
@@ -220,6 +230,7 @@ class PaymentCapture {
       remindedCount: pick<int>('reminded') ?? 0,
       linkedCaptureId: pick<String>('linked'),
       possibleDuplicateOf: pick<String>('maybeDuplicate'),
+      autoSaved: pick<bool>('autoSaved') ?? false,
     );
   }
 }
@@ -227,6 +238,9 @@ class PaymentCapture {
 /// Messages about one payment arrive within this window when no UPI
 /// reference ties them together.
 const dedupWindow = Duration(minutes: 5);
+
+/// Bank mail often arrives later than the SMS or app alert.
+const mailDedupWindow = Duration(minutes: 30);
 
 /// Refunds and reversals link to a payment from up to this long before.
 const refundLinkWindow = Duration(days: 7);
@@ -280,7 +294,12 @@ CaptureRelation relationTo(PaymentCapture capture, ParsedMoneyMessage message) {
     return CaptureRelation.none;
   }
   final gap = capture.txnTime.difference(message.receivedAt).abs();
-  if (gap > dedupWindow) return CaptureRelation.none;
+  final viaMail =
+      message.source == CaptureSource.mail ||
+      capture.mergedFrom.contains(CaptureSource.mail.name);
+  if (gap > (viaMail ? mailDedupWindow : dedupWindow)) {
+    return CaptureRelation.none;
+  }
   if (!_suffixCompatible(capture.accountSuffix, message.accountSuffix) ||
       !_compatible(capture.bankCode, message.bankCode)) {
     return CaptureRelation.none;
@@ -290,9 +309,7 @@ CaptureRelation relationTo(PaymentCapture capture, ParsedMoneyMessage message) {
       capture.payeeVpa != message.payeeVpa) {
     return CaptureRelation.none;
   }
-  final sameSource =
-      capture.mergedFrom.contains(message.source.name) &&
-      capture.mergedFrom.length == 1;
+  final sameSource = capture.mergedFrom.contains(message.source.name);
   return sameSource ? CaptureRelation.ambiguous : CaptureRelation.same;
 }
 

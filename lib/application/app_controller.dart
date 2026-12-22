@@ -32,6 +32,7 @@ part 'planning_workflow.dart';
 part 'savings_workflow.dart';
 part 'gold_loan_workflow.dart';
 part 'lists_workflow.dart';
+part 'capture_workflow.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 
@@ -63,7 +64,8 @@ class AppController extends _BookState
         _SavingsWorkflow,
         _PlanningWorkflow,
         _GoldLoanWorkflow,
-        _ListsWorkflow {
+        _ListsWorkflow,
+        _CaptureWorkflow {
   AppController({
     required super.repo,
     super.pairing,
@@ -247,6 +249,7 @@ abstract class _BookState {
   }
 
   bool autoSms = false;
+  int? _captureAutoSaveLimit;
   List<StatementLine> smsCandidates = [];
   bool lockEnabled = false;
   Set<String> hiddenSections = {};
@@ -278,6 +281,7 @@ abstract class _BookState {
     required bool visible,
     required bool lock,
     required bool smsEnabled,
+    int? captureAutoSave,
     required Set<String> hidden,
     List<String> order = const [],
     required Iterable<Budget> loadedBudgets,
@@ -302,6 +306,7 @@ abstract class _BookState {
     if (theme != null) appearance = AppController.normalizeAppearance(theme);
     lockEnabled = lock;
     autoSms = smsEnabled;
+    _captureAutoSaveLimit = captureAutoSave;
     loadSavingsPlanning(savingsPlanning);
     loadGoldLoans(goldLoanData);
     hiddenSections = {...hidden};
@@ -428,6 +433,7 @@ abstract class _BookState {
     showBalance = restored.showBalance;
     appearance = restored.appearance;
     autoSms = restored.autoSms;
+    _captureAutoSaveLimit = restored._captureAutoSaveLimit;
     hiddenSections = {...restored.hiddenSections};
     homeOrder = restored.homeOrder;
     debtRepaymentsMigratedV1 = restored.debtRepaymentsMigratedV1;

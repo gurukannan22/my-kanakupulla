@@ -111,7 +111,9 @@ savings schemes. The product determines which optional fields appear, such as
 scheme and folio, company and trading symbol, or post office and certificate
 reference. These details can be edited after creating the account.
 
-### Plan bills, purchases and savings
+### Payments your bank does not text about
+
+Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app shows a payment mail from a listed bank, the payment appears in **More > Payments to save** and on Home. Pick a category and tap **Save**, or save all ready ones together. **Save small payments for me** saves familiar payees up to your limit and lists each one with Undo. Your mail app's notifications must be on and show the message preview.
 
 ### Subscriptions and refills
 
@@ -123,6 +125,8 @@ finds the last payment, and lists the item under **Needs attention** until you
 add it. Medicines and supplies count down from what is left and the daily use,
 and remind you before they finish. **Mark as paid** records the expense and
 moves the date. Regular payments found in your records can be added in one tap.
+
+### Plan bills, purchases and savings
 
 Open **Plan → Planned payments → Add payment** and choose a preset. The same
 list shows rent, subscriptions, purchases and savings transfers as they come due.

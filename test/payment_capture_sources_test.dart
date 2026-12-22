@@ -44,6 +44,11 @@ void main() {
       expect(_kotlinSet('paymentAppPackages'), paymentAppPackages.keys.toSet());
     });
 
+    test('Kotlin mail apps and bank names match the Dart lists', () {
+      expect(_kotlinSet('mailAppPackages'), mailAppPackages);
+      expect(_kotlinSet('mailBankSenders'), mailBankSenders.keys.toSet());
+    });
+
     test('the manifest declares both capture sources', () {
       final manifest = File('android/app/src/main/AndroidManifest.xml')
           .readAsStringSync();

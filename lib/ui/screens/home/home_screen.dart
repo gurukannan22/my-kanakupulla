@@ -43,6 +43,7 @@ import '../add_account/add_account_screen.dart';
 import '../add_goal/add_goal_screen.dart';
 import '../budget_editor/budget_editor.dart';
 import '../budgets/budgets_screen.dart';
+import '../capture_inbox/capture_inbox_screen.dart';
 import '../debts/debts_screen.dart';
 import '../import_review/import_review.dart';
 import '../lists/lists_screen.dart';
@@ -232,6 +233,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             ),
                     ),
                   ] else ...[
+                    if (!app.together && app.capturesToReview.isNotEmpty)
+                      _ActionNotice(
+                        icon: Icons.bolt_rounded,
+                        tone: K.notice,
+                        title: app.capturesToReview.length == 1
+                            ? '1 payment to save'
+                            : '${app.capturesToReview.length} payments to save',
+                        message: 'Check the category and save in one tap.',
+                        onTap: () => _push(const CaptureInboxScreen()),
+                      ),
                     if (review > 0)
                       _ActionNotice(
                         icon: Icons.mark_email_unread_outlined,

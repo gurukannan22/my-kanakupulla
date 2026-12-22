@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/device_services.dart';
 import '../../common/app_services.dart';
+import '../../common/book_scope.dart';
 import '../../common/eyebrow.dart';
 import '../../common/k_card.dart';
 import '../../common/notice.dart';
@@ -81,6 +82,42 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
     if (!access.prompts) await device.requestPromptPermission();
     await device.setCaptureEnabled(true);
   });
+
+  Future<void> _setMail(bool on) => _run((device) async {
+    if (on) {
+      final agreed = await _disclose(
+        title: 'Read bank mail alerts',
+        points: const [
+          'Catches small UPI payments when your bank sends mail but no SMS.',
+          'Reads only the notification your mail app shows, and only when a listed bank sent it. Your mailbox is never opened.',
+          'Keep notifications on in your mail app, with the message preview showing.',
+          'It needs payment-app alerts, which you can allow on this page.',
+        ],
+        action: 'Turn on',
+      );
+      if (!agreed) return;
+    }
+    await device.setMailCaptureEnabled(on);
+  });
+
+  Future<void> _setAutoSave(bool on) async {
+    final app = ref.read(bookControllerProvider);
+    if (on) {
+      final agreed = await _disclose(
+        title: 'Save small payments for you',
+        points: const [
+          'Saves payments up to the limit when you have saved that payee the same way 3 times, or chose Always.',
+          'Refunds, transfers, new payees and possible duplicates still wait for you.',
+          'Every one is listed in Payments to save, with Undo.',
+        ],
+        action: 'Turn on',
+      );
+      if (!agreed) return;
+    }
+    app.setCaptureAutoSaveLimit(on ? _limits.first : null);
+  }
+
+  static const _limits = [50000, 100000, 200000];
 
   Future<void> _allowSms() => _run((device) async {
     final agreed = await _disclose(
@@ -202,6 +239,7 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
   @override
   Widget build(BuildContext context) {
     final access = _access;
+    final limit = ref.watch(bookStateProvider).controller.captureAutoSaveLimit;
     final device = ref.watch(deviceServicesProvider);
     return SubPage(
       eyebrow: 'Settings',
@@ -224,6 +262,50 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
           ),
           const SizedBox(height: 14),
           _Summary(access),
+          if (access.enabled) ...[
+            const SizedBox(height: 14),
+            KCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    title: const Text('Bank mail alerts'),
+                    subtitle: Text(
+                      access.mail && !access.notifications
+                          ? 'Allow payment-app alerts below to use this'
+                          : 'For small payments that send no SMS',
+                    ),
+                    value: access.mail,
+                    onChanged: _busy ? null : _setMail,
+                  ),
+                  const Divider(height: 1, indent: 16),
+                  SwitchListTile(
+                    title: const Text('Save small payments for me'),
+                    subtitle: const Text('Only payees you use often'),
+                    value: limit != null,
+                    onChanged: _busy ? null : _setAutoSave,
+                  ),
+                  if (limit != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Wrap(
+                        spacing: K.s2,
+                        children: [
+                          for (final value in _limits)
+                            ChoiceChip(
+                              label: Text('Up to ${money(value)}'),
+                              selected: value == limit,
+                              onSelected: (_) => ref
+                                  .read(bookControllerProvider)
+                                  .setCaptureAutoSaveLimit(value),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 22),
           const Padding(
             padding: EdgeInsets.only(left: 4, bottom: 9),
