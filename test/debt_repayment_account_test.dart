@@ -15,6 +15,41 @@ Future<void> tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  test('repayments accept only eligible accounts', () {
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    for (final icon in ['fd', 'rd', 'invest', 'card', 'loan']) {
+      app.addAccount(
+        LedgerAccount(
+          id: icon,
+          name: icon,
+          ownerId: 'me',
+          kind: ['card', 'loan'].contains(icon)
+              ? AccountKind.liability
+              : AccountKind.asset,
+          icon: icon,
+        ),
+      );
+    }
+    for (final kind in DebtKind.values) {
+      final debt = Debt(
+        id: kind.name,
+        workspaceId: 'me',
+        kind: kind,
+        person: 'Sample',
+        date: DateTime(2026, 12, 1),
+        amountPaise: 100,
+      );
+      app.addDebt(debt);
+      expect(
+        app.repaymentAccounts(debt).map((a) => a.id),
+        unorderedEquals(['cash', if (kind == DebtKind.borrowed) 'card']),
+      );
+      expect(app.repayDebt(debt, 100, accountId: 'fd'), isFalse);
+      expect(app.repayDebt(debt, 100, accountId: 'cash'), isTrue);
+    }
+  });
+
   for (final bound in [false, true]) {
     testWidgets(
       bound

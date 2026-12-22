@@ -64,6 +64,15 @@ mixin _DebtWorkflow on _BookState {
     _notifyDurable();
   }
 
+  Iterable<LedgerAccount> repaymentAccounts(Debt debt) =>
+      activeAccountsFor(debt.workspaceId).where(
+        (account) =>
+            account.kind == AccountKind.asset && !account.isInvestmentAccount ||
+            debt.kind == DebtKind.borrowed &&
+                account.icon == 'card' &&
+                account.kind == AccountKind.liability,
+      );
+
   bool repayDebt(Debt debt, int amountPaise, {String? accountId}) {
     if (amountPaise <= 0) return false;
     final idx = _debts.indexWhere(
@@ -73,9 +82,7 @@ mixin _DebtWorkflow on _BookState {
     if (amountPaise > debt.remainingPaise) return false;
     final acct = accountId == null
         ? null
-        : activeAccountsFor(debt.workspaceId)
-              .where((a) => a.id == accountId)
-              .firstOrNull;
+        : repaymentAccounts(debt).where((a) => a.id == accountId).firstOrNull;
     if (accountId != null && acct == null) return false;
     final applied = amountPaise;
     final nextRepaid = debt.repaidPaise + applied;

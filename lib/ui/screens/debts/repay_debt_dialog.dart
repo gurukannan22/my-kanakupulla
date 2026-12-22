@@ -17,7 +17,7 @@ Future<void> repayDebtDialog(
 ) async {
   var amountInput =
       '${debt.remainingPaise ~/ 100}.${(debt.remainingPaise % 100).toString().padLeft(2, '0')}';
-  final accounts = app.activeAccountsFor(debt.workspaceId);
+  final accounts = app.repaymentAccounts(debt);
   String? accountId = accounts
       .where((account) => account.id == debt.accountId)
       .firstOrNull
@@ -67,7 +67,9 @@ Future<void> repayDebtDialog(
                 if (updateAccount)
                   SheetSelectField<String>(
                     value: accountId,
-                    labelText: 'Account',
+                    labelText: debt.kind == DebtKind.lent
+                        ? 'Received in'
+                        : 'Paid from',
                     options: [
                       for (final a in accounts)
                         SheetSelectOption(
@@ -81,9 +83,7 @@ Future<void> repayDebtDialog(
                     onChanged: (v) => setState(() => accountId = v),
                     validator: (v) =>
                         updateAccount &&
-                            !app
-                                .activeAccountsFor(debt.workspaceId)
-                                .any((a) => a.id == v)
+                            !app.repaymentAccounts(debt).any((a) => a.id == v)
                         ? 'Choose an active account'
                         : null,
                   ),
