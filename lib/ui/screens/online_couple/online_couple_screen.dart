@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../application/together_repository.dart';
 import '../../../domain/couple_link.dart';
 import '../../../domain/ledger.dart' show summarize;
+import '../../../domain/list_split_engine.dart' show ListMember;
 import '../../../domain/lists.dart';
 import '../../../domain/shared_finances.dart';
 import '../../common/adaptive_pair.dart';
@@ -75,7 +76,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     if (next!.expenses.isNotEmpty || next.repayments.isNotEmpty) {
       final result = app.migrateLegacyTogetherSplits(
         myUserId: next.memberId,
-        myName: app.profileName,
+        myName: app.ownName ?? ListMember.unnamedMe,
         partnerUserId: next.partnerId ?? 'partner',
         partnerName: next.partnerName ?? 'Partner',
         expenses: next.expenses,
@@ -516,8 +517,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   Widget _buildLinked(TogetherOverview current, String space) {
     final app = ref.watch(bookStateProvider).controller;
     final togetherLists = app.listsFor('together');
-    final togetherSplitLists =
-        togetherLists.where((l) => l.isSplit && !l.isArchived).toList();
+    final togetherSplitLists = togetherLists
+        .where((l) => l.isSplit && !l.isArchived)
+        .toList();
     final net = _togetherListsReady
         ? app.togetherSplitNetPaise
         : current.balancePaise;
@@ -632,7 +634,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                 FilledButton.icon(
                   onPressed: () => pushPage(
                     context,
-                    const ListsScreen(initialVisibility: ListVisibility.together),
+                    const ListsScreen(
+                      initialVisibility: ListVisibility.together,
+                    ),
                   ),
                   icon: const Icon(Icons.checklist_rounded, size: 18),
                   label: const Text('Open Shared Split Lists'),
@@ -957,7 +961,10 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                       ),
                       child: Row(
                         children: [
-                          IconSquare(Icons.receipt_long_outlined, tone: K.peach),
+                          IconSquare(
+                            Icons.receipt_long_outlined,
+                            tone: K.peach,
+                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: AdaptivePair(

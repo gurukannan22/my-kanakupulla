@@ -397,6 +397,7 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
               meMemberId: meMember?.id,
               fmt: fmt,
               onAddEntry: () => _openEntrySheet(app, list),
+              onAddMember: () => _openMemberSheet(app, list),
               onEditEntry: (entry) =>
                   _openEntrySheet(app, list, existing: entry),
               onDeleteEntry: (entry) async {
@@ -478,6 +479,7 @@ class _EntriesTab extends StatefulWidget {
     required this.meMemberId,
     required this.fmt,
     required this.onAddEntry,
+    required this.onAddMember,
     required this.onEditEntry,
     required this.onDeleteEntry,
   });
@@ -489,7 +491,7 @@ class _EntriesTab extends StatefulWidget {
   final Map<String, ListMember> memberMap;
   final String? meMemberId;
   final String Function(int paise, {bool signed}) fmt;
-  final VoidCallback onAddEntry;
+  final VoidCallback onAddEntry, onAddMember;
   final ValueChanged<ListEntry> onEditEntry;
   final ValueChanged<ListEntry> onDeleteEntry;
 
@@ -509,6 +511,9 @@ class _EntriesTabState extends State<_EntriesTab> {
     final memberMap = widget.memberMap;
     final meMemberId = widget.meMemberId;
     final fmt = widget.fmt;
+    final alone =
+        entries.isEmpty &&
+        memberMap.values.where((m) => !m.archived).length < 2;
 
     final net = summary.myNetPaise;
     final netLabel = net > 0
@@ -592,11 +597,24 @@ class _EntriesTabState extends State<_EntriesTab> {
           ),
         ],
         const SizedBox(height: K.s3),
-        FilledButton.icon(
-          onPressed: list.isLocked ? null : widget.onAddEntry,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Add entry'),
-        ),
+        if (alone) ...[
+          FilledButton.icon(
+            onPressed: list.isLocked ? null : widget.onAddMember,
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+            label: const Text('Add people'),
+          ),
+          const SizedBox(height: K.s2),
+          OutlinedButton.icon(
+            onPressed: list.isLocked ? null : widget.onAddEntry,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add entry'),
+          ),
+        ] else
+          FilledButton.icon(
+            onPressed: list.isLocked ? null : widget.onAddEntry,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add entry'),
+          ),
         if (filterOptions.length > 1 &&
             (entries.length >= 2 || activeFilter != 'All')) ...[
           const SizedBox(height: K.s2),
@@ -608,9 +626,11 @@ class _EntriesTabState extends State<_EntriesTab> {
         ],
         const SizedBox(height: K.s3),
         if (entries.isEmpty)
-          const EmptyState(
-            title: 'No split entries yet',
-            message: 'Add shared expenses or refunds with friends.',
+          EmptyState(
+            title: alone ? 'Only you so far' : 'No split entries yet',
+            message: alone
+                ? 'Add the people you are splitting with, then the expenses.'
+                : 'Add shared expenses or refunds with friends.',
           )
         else if (visibleEntries.isEmpty)
           const EmptyState(
@@ -710,7 +730,12 @@ class _SplitEntryCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(K.rMd),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(K.s4, K.s3, K.s2, K.s3),
+          padding: EdgeInsets.fromLTRB(
+            K.s4,
+            K.s3,
+            locked || onDelete == null ? K.s4 : K.s2,
+            K.s3,
+          ),
           child: Row(
             children: [
               Expanded(
@@ -968,7 +993,12 @@ class _SettleUpTab extends StatelessWidget {
           for (final p in payments) ...[
             KCard(
               borderColor: K.border,
-              padding: const EdgeInsets.fromLTRB(K.s4, K.s3, K.s2, K.s3),
+              padding: EdgeInsets.fromLTRB(
+                K.s4,
+                K.s3,
+                list.isLocked ? K.s4 : K.s2,
+                K.s3,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -1102,7 +1132,7 @@ class _MembersTab extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(m.name, style: K.bodyStrong),
-                          if (m.isMe) KBadge('You', tone: K.blue),
+                          if (m.label != m.name) KBadge('You', tone: K.blue),
                           if (m.isKitty) KBadge('Kitty', tone: K.lilac),
                           if ((m.coupleUnitId ?? '').trim().isNotEmpty)
                             KBadge(
@@ -1675,11 +1705,7 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
                     for (final m in payerMembers)
                       SheetSelectOption(
                         value: m.id,
-                        label: m.isMe
-                            ? '${m.name} (You)'
-                            : m.isKitty
-                            ? '${m.name} (Kitty)'
-                            : m.name,
+                        label: m.isKitty ? '${m.name} (Kitty)' : m.label,
                       ),
                   ],
                   onChanged: (v) {
@@ -1871,10 +1897,7 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
                               contentPadding: EdgeInsets.zero,
                               controlAffinity: ListTileControlAffinity.leading,
                               value: _selectedIds.contains(m.id),
-                              title: Text(
-                                m.isMe ? '${m.name} (You)' : m.name,
-                                style: K.body,
-                              ),
+                              title: Text(m.label, style: K.body),
                               onChanged: (checked) => setState(() {
                                 if (checked == true) {
                                   _selectedIds.add(m.id);
@@ -2230,9 +2253,8 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
   }
 
   String _memberOptionLabel(ListMember m) {
-    if (m.isMe) return '${m.name} (You)';
     if (m.isKitty) return '${m.name} (Kitty pool)';
-    return m.name;
+    return m.label;
   }
 
   @override
@@ -2322,7 +2344,7 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
                     options: [
                       const SheetSelectOption(
                         value: '',
-                        label: 'Split list only (no ledger entry)',
+                        label: 'Only in this list',
                       ),
                       for (final a in accounts)
                         SheetSelectOption(

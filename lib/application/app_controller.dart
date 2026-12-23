@@ -354,7 +354,13 @@ abstract class _BookState {
       ..addAll(loadedListItems);
     _listMembers
       ..clear()
-      ..addAll(loadedListMembers);
+      ..addAll([
+        // Lists made before a name was known saved the 'there' placeholder.
+        for (final member in loadedListMembers)
+          member.isMe && member.name == 'there'
+              ? member.copyWith(name: ListMember.unnamedMe)
+              : member,
+      ]);
     _listEntries
       ..clear()
       ..addAll(loadedListEntries);
@@ -502,6 +508,14 @@ abstract class _BookState {
 
   /// Illustrative profile name for the demo.
   final String profileName;
+
+  /// The owner's name, or null when nobody has given one. An offline book is
+  /// opened with the placeholder 'there'.
+  String? get ownName {
+    final name = profileName.trim();
+    return name.isEmpty || name == 'there' ? null : name;
+  }
+
   final bool local;
   final List<PlannerItem> _items = [];
   List<PlannerItem> itemsFor(String space) =>

@@ -639,7 +639,7 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                         name: _nameController.text,
                         visibility: _selectedVisibility,
                         currency: _currency,
-                        myName: widget.app.profileName,
+                        myName: widget.app.ownName ?? ListMember.unnamedMe,
                         initialMembers: friends,
                       );
                     } else {

@@ -50,9 +50,7 @@ class MoreScreen extends ConsumerWidget {
                       radius: 22,
                       backgroundColor: K.sage.bg,
                       child: Text(
-                        app.profileName.trim().isNotEmpty
-                            ? app.profileName.trim()[0].toUpperCase()
-                            : '?',
+                        (app.ownName ?? 'You')[0].toUpperCase(),
                         style: TextStyle(
                           color: K.sage.fg,
                           fontWeight: FontWeight.w700,
@@ -64,7 +62,7 @@ class MoreScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(app.profileName, style: K.h3),
+                          Text(app.ownName ?? 'You', style: K.h3),
                           Text(
                             auth?.signedIn == true
                                 ? (auth!.email ?? 'Google account')

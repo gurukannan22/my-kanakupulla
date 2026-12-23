@@ -908,22 +908,21 @@ class _SaveExpenseSheetState extends State<_SaveExpenseSheet> {
               children: [
                 Text('Save as expense', style: K.h2),
                 const SizedBox(height: K.s3),
-                PillChoices(
-                  options: [
-                    'One expense',
-                    if (canSplitMethods) 'Split payment',
-                  ],
-                  selected: _splitMode ? 'Split payment' : 'One expense',
-                  onSelected: (choice) => setState(() {
-                    _splitMode = choice == 'Split payment';
-                    if (_splitMode && _firstAccountId == _secondAccountId) {
-                      _secondAccountId = accounts
-                          .firstWhere((a) => a.id != _firstAccountId)
-                          .id;
-                    }
-                  }),
-                ),
-                const SizedBox(height: K.s4),
+                if (canSplitMethods) ...[
+                  PillChoices(
+                    options: const ['One expense', 'Split payment'],
+                    selected: _splitMode ? 'Split payment' : 'One expense',
+                    onSelected: (choice) => setState(() {
+                      _splitMode = choice == 'Split payment';
+                      if (_splitMode && _firstAccountId == _secondAccountId) {
+                        _secondAccountId = accounts
+                            .firstWhere((a) => a.id != _firstAccountId)
+                            .id;
+                      }
+                    }),
+                  ),
+                  const SizedBox(height: K.s4),
+                ],
                 AmountField(
                   controller: _totalController,
                   labelText: 'Total bill',

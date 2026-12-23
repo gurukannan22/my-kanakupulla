@@ -20,6 +20,9 @@ class ListMember {
     this.archived = false,
   });
 
+  /// The name for the owner of the book when no real name is known.
+  static const unnamedMe = 'Me';
+
   final String id;
   final String listId;
   final String name;
@@ -32,6 +35,9 @@ class ListMember {
   final DateTime? leftAt;
   final int sortOrder;
   final bool archived;
+
+  /// The name with a mark for the owner of the book, for pickers.
+  String get label => isMe && name != unnamedMe ? '$name (You)' : name;
 
   bool isActiveOn(DateTime date) {
     final day = DateTime(date.year, date.month, date.day);
@@ -327,17 +333,14 @@ class ListEntryShare {
   final int inputValue;
   final bool included;
 
-  ListEntryShare copyWith({
-    int? sharePaise,
-    int? inputValue,
-    bool? included,
-  }) => ListEntryShare(
-    entryId: entryId,
-    memberId: memberId,
-    sharePaise: sharePaise ?? this.sharePaise,
-    inputValue: inputValue ?? this.inputValue,
-    included: included ?? this.included,
-  );
+  ListEntryShare copyWith({int? sharePaise, int? inputValue, bool? included}) =>
+      ListEntryShare(
+        entryId: entryId,
+        memberId: memberId,
+        sharePaise: sharePaise ?? this.sharePaise,
+        inputValue: inputValue ?? this.inputValue,
+        included: included ?? this.included,
+      );
 
   Map<String, dynamic> toJson() => {
     'entryId': entryId,
@@ -519,18 +522,19 @@ List<ListMember> eligibleMembersForDate(
   DateTime entryDate, {
   bool includeKitty = false,
 }) {
-  final result = members
-      .where(
-        (m) =>
-            !m.archived &&
-            (includeKitty || !m.isKitty) &&
-            m.isActiveOn(entryDate),
-      )
-      .toList()
-    ..sort((a, b) {
-      final byOrder = a.sortOrder.compareTo(b.sortOrder);
-      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
-    });
+  final result =
+      members
+          .where(
+            (m) =>
+                !m.archived &&
+                (includeKitty || !m.isKitty) &&
+                m.isActiveOn(entryDate),
+          )
+          .toList()
+        ..sort((a, b) {
+          final byOrder = a.sortOrder.compareTo(b.sortOrder);
+          return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+        });
   return result;
 }
 
@@ -871,16 +875,15 @@ SplitListSummary summarizeSplitList({
         !memberById.containsKey(p.toMemberId)) {
       continue;
     }
-    settledNet[p.fromMemberId] = (settledNet[p.fromMemberId] ?? 0) + p.amountPaise;
+    settledNet[p.fromMemberId] =
+        (settledNet[p.fromMemberId] ?? 0) + p.amountPaise;
     settledNet[p.toMemberId] = (settledNet[p.toMemberId] ?? 0) - p.amountPaise;
   }
 
   final rawNet = <String, int>{
     for (final m in sortedMembers)
       m.id:
-          (paid[m.id] ?? 0) -
-          (shareTotal[m.id] ?? 0) +
-          (settledNet[m.id] ?? 0),
+          (paid[m.id] ?? 0) - (shareTotal[m.id] ?? 0) + (settledNet[m.id] ?? 0),
   };
 
   // Fold kitty surplus/deficit into non-kitty members so kitty nets to 0.
@@ -912,8 +915,8 @@ SplitListSummary summarizeSplitList({
       weights: weights,
     );
     for (final e in parts.entries) {
-      effectiveNet[e.key] = (effectiveNet[e.key] ?? 0) +
-          (kittyBal > 0 ? e.value : -e.value);
+      effectiveNet[e.key] =
+          (effectiveNet[e.key] ?? 0) + (kittyBal > 0 ? e.value : -e.value);
     }
     effectiveNet[kitty.id] = 0;
   }
@@ -965,12 +968,16 @@ List<SuggestedTransfer> _greedySettleUp(
     final label = group.length == 1
         ? rep.name
         : group.map((m) => m.name).join(' & ');
-    final withUpi = group.where((m) => (m.upiId ?? '').trim().isNotEmpty).firstOrNull;
+    final withUpi = group
+        .where((m) => (m.upiId ?? '').trim().isNotEmpty)
+        .firstOrNull;
     units.add(
       _SettleUnit(
         representative: rep,
         label: label,
-        upiId: (withUpi?.upiId ?? '').trim().isEmpty ? null : withUpi!.upiId!.trim(),
+        upiId: (withUpi?.upiId ?? '').trim().isEmpty
+            ? null
+            : withUpi!.upiId!.trim(),
         balance: net,
       ),
     );

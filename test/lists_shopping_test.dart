@@ -19,7 +19,7 @@ import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-AppController _book({bool linked = false}) {
+AppController _book({bool linked = false, bool wallet = true}) {
   final repo = InMemoryLedger()
     ..addAccount(
       const LedgerAccount(
@@ -32,21 +32,23 @@ AppController _book({bool linked = false}) {
     )
     ..addAccount(
       const LedgerAccount(
-        id: 'wallet',
-        name: 'Sodexo Wallet',
-        kind: AccountKind.asset,
-        ownerId: 'me',
-        openingPaise: 150000,
-      ),
-    )
-    ..addAccount(
-      const LedgerAccount(
         id: 'expense',
         name: 'Expense',
         kind: AccountKind.expense,
         ownerId: 'me',
       ),
     );
+  if (wallet) {
+    repo.addAccount(
+      const LedgerAccount(
+        id: 'wallet',
+        name: 'Sodexo Wallet',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+        openingPaise: 150000,
+      ),
+    );
+  }
   LocalPairingService? pairing;
   if (linked) {
     pairing = LocalPairingService()..generateCode();
@@ -604,6 +606,36 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    for (final wallet in [false, true]) {
+      testWidgets(
+        'a payment can be split only with two accounts (second: $wallet)',
+        (tester) async {
+          final app = _book(wallet: wallet);
+          addTearDown(app.dispose);
+          final list = app.createShoppingList(name: 'Groceries');
+          final milk = app.addShoppingItem(
+            listId: list.id,
+            name: 'Milk',
+            estimatedPaise: 3500,
+          )!;
+          app.setShoppingItemState(list.id, milk.id, ShoppingItemState.picked);
+          await tester.pumpWidget(
+            _wrapApp(app, ShoppingListScreen(listId: list.id)),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.widgetWithText(FilledButton, 'Save as expense'),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Save expense'), findsOneWidget);
+          expect(
+            find.text('Split payment'),
+            wallet ? findsOneWidget : findsNothing,
+          );
+        },
+      );
+    }
 
     testWidgets('Home opens the unified Lists screen', (tester) async {
       final app = _book();

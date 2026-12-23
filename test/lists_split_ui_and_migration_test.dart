@@ -194,6 +194,69 @@ void main() {
   tearDownAll(() => kUseGoogleFonts = true);
 
   group('Split UI, Pick from expenses & Lock guards', () {
+    testWidgets('a new split list starts with adding people', (tester) async {
+      final app = _book();
+      addTearDown(app.dispose);
+      final list = app.createSplitList(
+        name: 'Ooty trip',
+        myName: ListMember.unnamedMe,
+      );
+      await tester.pumpWidget(_wrapApp(app, SplitListScreen(listId: list.id)));
+      await tester.pumpAndSettle();
+      expect(find.text('Only you so far'), findsOneWidget);
+      await tester.tap(find.text('Add people'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Name'),
+        'Arun',
+      );
+      final add = find.widgetWithText(FilledButton, 'Add member');
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(find.text('Add people'), findsNothing);
+      await tester.tap(find.text('Add entry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Me'), findsWidgets);
+      expect(find.textContaining('(You)'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('the placeholder name never becomes a member name', () {
+      final app = AppController(
+        repo: InMemoryLedger(),
+        profileName: 'there',
+        local: true,
+      );
+      addTearDown(app.dispose);
+      expect(app.ownName, isNull);
+      expect(
+        ListMember(
+          id: 'm',
+          listId: 'l',
+          name: 'Leo',
+          isMe: true,
+          joinedAt: DateTime(2026, 12, 1),
+        ).label,
+        'Leo (You)',
+      );
+      final list = app.createSplitList(name: 'Trip', myName: 'there');
+      app.hydrateFromDb(
+        visible: true,
+        lock: false,
+        smsEnabled: false,
+        hidden: const {},
+        loadedBudgets: const [],
+        loadedItems: const [],
+        loadedDebts: const [],
+        loadedMatched: const {},
+        loadedHistory: const [],
+        loadedLists: [list],
+        loadedListMembers: app.membersForList(list.id),
+      );
+      expect(app.membersForList(list.id).single.name, 'Me');
+    });
+
     testWidgets('missing payer notice opens the relevant entries', (
       tester,
     ) async {
