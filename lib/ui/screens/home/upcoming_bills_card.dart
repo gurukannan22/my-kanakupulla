@@ -137,7 +137,7 @@ class _UpcomingBillsCard extends ConsumerWidget {
                 );
 
                 return RepaintBoundary(
-                  child: InkWell(
+                  child: PressInk(
                     onTap: open,
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 68),

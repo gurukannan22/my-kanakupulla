@@ -29,6 +29,7 @@ import '../planner/plan_presentation.dart';
 import '../trackers/trackers_screen.dart';
 import 'category_records_screen.dart';
 import 'stat_charts.dart';
+import '../../common/press_scale.dart';
 
 part 'assets_tab.dart';
 part 'balance_tab.dart';

@@ -84,7 +84,7 @@ Future<void> linkInvestmentGoal(
     final amount = app.showBalance
         ? ' of ${money(principal, showPaise: true)}'
         : '';
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSnappyDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('Link funded fixed deposit?'),
@@ -164,7 +164,7 @@ Future<T?> _pick<T>(
   String title,
   Iterable<T> choices,
   Widget Function(T) label,
-) => showDialog<T>(
+) => showSnappyDialog<T>(
   context: context,
   builder: (dialog) => SimpleDialog(
     title: Text(title),

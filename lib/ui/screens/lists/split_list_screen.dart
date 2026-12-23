@@ -28,6 +28,7 @@ import '../../common/pill_choices.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
 import '../../common/full_date.dart';
+import '../../common/press_scale.dart';
 
 class SplitListScreen extends ConsumerStatefulWidget {
   const SplitListScreen({super.key, required this.listId});
@@ -136,7 +137,7 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
   }
 
   Future<void> _editList(AppController app, AppList list) async {
-    final updated = await showDialog<({String name, String currency})>(
+    final updated = await showSnappyDialog<({String name, String currency})>(
       context: context,
       builder: (_) => _EditSplitListDialog(list: list),
     );
@@ -736,7 +737,7 @@ class _SplitEntryCard extends StatelessWidget {
       borderColor: entry.needsPayer
           ? K.badgeAmber.fg.withValues(alpha: 0.45)
           : K.border,
-      child: InkWell(
+      child: PressInk(
         onTap: onTap,
         borderRadius: BorderRadius.circular(K.rMd),
         child: Padding(
@@ -950,7 +951,7 @@ class _SettleUpTab extends StatelessWidget {
                         ),
                         if (t.toUpiId != null) ...[
                           const SizedBox(height: 2),
-                          InkWell(
+                          PressInk(
                             borderRadius: BorderRadius.circular(K.rXs),
                             onTap: () async {
                               await Clipboard.setData(

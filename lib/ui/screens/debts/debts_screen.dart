@@ -19,6 +19,7 @@ import '../lists/lists_screen.dart';
 import 'debt_actions.dart';
 import 'repay_debt_dialog.dart';
 import '../gold_loans/gold_loans_screen.dart';
+import '../../common/press_scale.dart';
 
 part 'debt_list.dart';
 part 'dial_pill.dart';
@@ -135,7 +136,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                    child: InkWell(
+                    child: PressInk(
                       borderRadius: BorderRadius.circular(K.rMd),
                       onTap: () => pushPage(
                         context,

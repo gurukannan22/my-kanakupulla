@@ -60,7 +60,7 @@ class _ReportTab extends StatelessWidget {
     return _StatCard(title, '$question ${s.periodLabel}.', [
       _Rows([
         for (final g in groups)
-          InkWell(
+          PressInk(
             onTap: () => pushPage(
               context,
               CategoryRecordsScreen(

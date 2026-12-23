@@ -16,6 +16,7 @@ import 'picker_bottom_bar.dart';
 import 'record_label_chip.dart';
 import 'segmented.dart';
 import 'sheet_select_field.dart';
+import 'press_scale.dart';
 
 String recordDateLabel(DateTime d) =>
     '${d.day} ${monthShort(d.month)} ${d.year}';
@@ -145,7 +146,7 @@ class TransactionHeroCard extends StatelessWidget {
 
     final interactiveAmount = onAmountTap == null
         ? amountBlock
-        : InkWell(
+        : PressInk(
             onTap: onAmountTap,
             borderRadius: BorderRadius.circular(K.rSm),
             child: Padding(
@@ -280,7 +281,7 @@ class TransactionKindStrip extends StatelessWidget {
                           type: MaterialType.transparency,
                           borderRadius: BorderRadius.circular(K.rSm),
                           clipBehavior: Clip.antiAlias,
-                          child: InkWell(
+                          child: PressInk(
                             onTap: onChanged == null || kind == selected
                                 ? null
                                 : () {
@@ -383,7 +384,7 @@ class TransactionPickerRow extends StatelessWidget {
 
     return Material(
       color: Colors.transparent,
-      child: InkWell(
+      child: PressInk(
         onTap: onTap,
         borderRadius: BorderRadius.circular(K.rSm),
         child: InputDecorator(
@@ -884,7 +885,7 @@ Future<({ForeignAmount? amount})?> showCurrencyPickerDialog(
   var code = initial?.currency.code ?? 'INR';
   var amount = initial?.display.split(' ').last ?? '';
   final form = GlobalKey<FormState>();
-  return showDialog<({ForeignAmount? amount})>(
+  return showSnappyDialog<({ForeignAmount? amount})>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setDialogState) {
@@ -968,7 +969,7 @@ Future<String?> showAddLabelDialog(
   BuildContext context, {
   List<String> existing = const [],
   List<String> suggestions = const [],
-}) => showDialog<String>(
+}) => showSnappyDialog<String>(
   context: context,
   builder: (_) => _AddLabelDialog(existing: existing, suggestions: suggestions),
 );

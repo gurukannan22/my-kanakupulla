@@ -17,6 +17,7 @@ import '../planner/plan_presentation.dart';
 import 'tracker_detail_screen.dart';
 import 'tracker_form.dart';
 import 'tracker_presentation.dart';
+import '../../common/press_scale.dart';
 
 /// Everything that runs out, renews or charges by itself.
 class TrackersScreen extends ConsumerWidget {
@@ -176,7 +177,7 @@ class _TrackerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = item.trackerStatus(today);
-    return InkWell(
+    return PressInk(
       onTap: () => pushPage(context, TrackerDetailScreen(item.id)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: K.s4, vertical: K.s3),

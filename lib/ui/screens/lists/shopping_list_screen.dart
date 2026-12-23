@@ -20,6 +20,8 @@ import '../../common/pill_choices.dart';
 import '../../common/push_page.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
+import '../../common/press_scale.dart';
+import '../../common/tick_mark.dart';
 
 class ShoppingListScreen extends ConsumerStatefulWidget {
   const ShoppingListScreen({super.key, required this.listId});
@@ -101,7 +103,7 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
   }
 
   Future<void> _renameList(AppController app, AppList list) async {
-    final updated = await showDialog<String>(
+    final updated = await showSnappyDialog<String>(
       context: context,
       builder: (_) => _RenameListDialog(initialName: list.name),
     );
@@ -392,15 +394,10 @@ class _ShoppingItemTile extends StatelessWidget {
           IconButton(
             tooltip: item.isPicked ? 'Mark pending' : 'Mark picked',
             onPressed: onTogglePicked,
-            icon: Icon(
-              item.isPicked
-                  ? Icons.check_circle_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              color: item.isPicked ? K.positive : K.muted,
-            ),
+            icon: TickMark(ticked: item.isPicked),
           ),
           Expanded(
-            child: InkWell(
+            child: PressInk(
               onTap: onEdit,
               borderRadius: BorderRadius.circular(K.rSm),
               child: Padding(
@@ -408,16 +405,18 @@ class _ShoppingItemTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.name,
+                    AnimatedDefaultTextStyle(
+                      duration: kSnapDuration,
+                      curve: kEnterCurve,
                       style: K.bodyStrong.copyWith(
                         decoration: item.isPicked
                             ? TextDecoration.lineThrough
-                            : null,
+                            : TextDecoration.none,
                         color: item.isPicked || item.isNotFound
                             ? K.muted
                             : K.text,
                       ),
+                      child: Text(item.name),
                     ),
                     if (item.isNotFound) ...[
                       const SizedBox(height: K.s1),

@@ -135,11 +135,7 @@ class _PickerSearchFieldState extends State<PickerSearchField> {
 
 /// Bottom thumb-zone dock holding category chips above the search bar.
 class PickerBottomDock extends StatelessWidget {
-  const PickerBottomDock({
-    super.key,
-    this.chips,
-    this.searchField,
-  });
+  const PickerBottomDock({super.key, this.chips, this.searchField});
 
   final Widget? chips;
   final Widget? searchField;
@@ -220,7 +216,8 @@ class PickerSheetScaffold extends StatelessWidget {
             children: [
               ?title,
               if (expand) Expanded(child: body) else Flexible(child: body),
-              bottomDock ?? const SafeArea(top: false, child: SizedBox.shrink()),
+              bottomDock ??
+                  const SafeArea(top: false, child: SizedBox.shrink()),
             ],
           );
           return expand

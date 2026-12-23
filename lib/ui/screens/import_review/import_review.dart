@@ -14,6 +14,7 @@ import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../add_account/add_account_screen.dart';
+import '../../common/control_animation.dart';
 
 class ImportReview extends ConsumerStatefulWidget {
   const ImportReview({super.key, this.sms = false, this.loadStatement});
@@ -150,7 +151,7 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     _StatementPreview previewToken,
   ) async {
     if (!_canUsePreview(app, account.id, previewToken)) return;
-    final record = await showDialog<LedgerTransaction>(
+    final record = await showSnappyDialog<LedgerTransaction>(
       context: context,
       builder: (context) => SimpleDialog(
         title: const Text('Correct existing expense'),
@@ -178,7 +179,7 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
         !_canUsePreview(app, account.id, previewToken)) {
       return;
     }
-    final approved = await showDialog<bool>(
+    final approved = await showSnappyDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
@@ -490,7 +491,9 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                                                 return;
                                               }
                                               final chosen =
-                                                  await showDialog<String>(
+                                                  await showSnappyDialog<
+                                                    String
+                                                  >(
                                                     context: context,
                                                     builder: (c) => SimpleDialog(
                                                       title: const Text(
@@ -628,7 +631,7 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                                             }
                                             if (overlap) {
                                               final confirmed =
-                                                  await showDialog<bool>(
+                                                  await showSnappyDialog<bool>(
                                                     context: context,
                                                     builder: (dialog) =>
                                                         AlertDialog(

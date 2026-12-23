@@ -28,6 +28,7 @@ import '../../common/sheet_select_field.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
 import 'transaction_template_picker.dart';
+import '../../common/press_scale.dart';
 
 enum EntryKind { expense, income, transfer, repayment, shared }
 
@@ -675,7 +676,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                                     type: MaterialType.transparency,
                                     borderRadius: BorderRadius.circular(K.rSm),
                                     clipBehavior: Clip.antiAlias,
-                                    child: InkWell(
+                                    child: PressInk(
                                       onTap: () => setState(() {
                                         if (_entry == o.key) return;
                                         HapticFeedback.selectionClick();
@@ -802,7 +803,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                                     color: Colors.white.withValues(alpha: .16),
                                     borderRadius: BorderRadius.circular(K.rLg),
                                     clipBehavior: Clip.antiAlias,
-                                    child: InkWell(
+                                    child: PressInk(
                                       onTap: _editCurrency,
                                       child: Container(
                                         constraints: const BoxConstraints(
@@ -984,7 +985,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                           borderRadius: const BorderRadius.horizontal(
                             left: Radius.circular(K.rLg),
                           ),
-                          child: InkWell(
+                          child: PressInk(
                             borderRadius: const BorderRadius.horizontal(
                               left: Radius.circular(K.rLg),
                             ),
@@ -1017,7 +1018,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                       children: [
                         if (!transfer) ...[
                           Expanded(
-                            child: InkWell(
+                            child: PressInk(
                               onTap: _pickTemplate,
                               child: Center(
                                 child: Row(
@@ -1056,7 +1057,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                           ),
                         ],
                         Expanded(
-                          child: InkWell(
+                          child: PressInk(
                             onTap: () => _toggleDetails(true),
                             child: Center(
                               child: Row(

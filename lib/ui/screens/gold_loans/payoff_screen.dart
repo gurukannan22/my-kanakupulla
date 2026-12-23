@@ -45,7 +45,7 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
     );
     if (day == null || !mounted) return;
     var input = '';
-    final value = await showDialog<int>(
+    final value = await showSnappyDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Payment on ${fullDate(day)}'),

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'control_animation.dart';
+
 Future<bool> confirmRemoval(
   BuildContext context, {
   String title = 'Delete this entry?',
   String? message,
   String action = 'Delete',
 }) async =>
-    await showDialog<bool>(
+    await showSnappyDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),

@@ -28,8 +28,7 @@ class _BoxIconButton extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: K.surface,
-              border: Border.all(color: K.border),
+              color: K.soft,
               borderRadius: BorderRadius.circular(K.rSm),
             ),
             child: Icon(icon, size: 19, color: K.text),

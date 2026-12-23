@@ -27,6 +27,7 @@ import '../../common/form_page.dart';
 import '../../common/gold_investment_fields.dart';
 import '../../common/paid_instalments_field.dart';
 import 'investment_payments_card.dart';
+import '../../common/control_animation.dart';
 
 String _formatOpeningRupees(int paise) {
   if (paise == 0) return '';
@@ -256,7 +257,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
       final count =>
         '\n\nThis also removes its $count unrecorded funding plans.',
     };
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSnappyDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('Delete account?'),

@@ -142,8 +142,8 @@ class StatChart extends StatelessWidget {
                   child: RepaintBoundary(
                     child: TweenAnimationBuilder<double>(
                       tween: Tween(begin: reduced ? 1 : 0, end: 1),
-                      duration: const Duration(milliseconds: 360),
-                      curve: kSnapCurve,
+                      duration: const Duration(milliseconds: 280),
+                      curve: kEnterCurve,
                       builder: (_, progress, _) => CustomPaint(
                         size: Size.infinite,
                         painter: _ChartPainter(

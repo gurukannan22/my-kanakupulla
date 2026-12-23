@@ -39,6 +39,8 @@ import 'rd_progress_card.dart';
 import 'investment_payments_card.dart';
 import '../../common/amount_field.dart';
 import '../../common/full_date.dart';
+import '../../common/press_scale.dart';
+import '../../common/animated_money.dart';
 
 part 'adjust_option.dart';
 part 'balance_history.dart';
@@ -83,7 +85,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     LedgerAccount account,
     int currentPaise,
   ) async {
-    final mode = await showDialog<BalanceAdjustmentMode>(
+    final mode = await showSnappyDialog<BalanceAdjustmentMode>(
       context: context,
       builder: (c) => AlertDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
@@ -119,7 +121,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     var negative = currentPaise < 0;
     String? conflict;
     final formKey = GlobalKey<FormState>();
-    final applied = await showDialog<bool>(
+    final applied = await showSnappyDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setState) {
@@ -424,10 +426,14 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  hidden(money(mainPaise, showPaise: true)),
-                  style: K.h1.copyWith(fontFeatures: figures),
-                ),
+                child: app.showBalance
+                    ? AnimatedMoney(
+                        mainPaise,
+                        format: (p) => money(p, showPaise: true),
+                        style: K.h1.copyWith(fontFeatures: figures),
+                        fit: false,
+                      )
+                    : Text(K.masked, style: K.h1),
               ),
             ),
             if (!investment)

@@ -31,6 +31,8 @@ import '../../theme.dart' show K;
 import '../planner/payment_shortfall.dart';
 import '../planner/plan_presentation.dart';
 import '../../common/full_date.dart';
+import '../../common/press_scale.dart';
+import '../../common/control_animation.dart';
 
 part 'pledge_form.dart';
 part 'pledge_payment_form.dart';
@@ -54,7 +56,7 @@ Widget _dateField(
   DateTime? first,
   DateTime? last,
 }) {
-  return InkWell(
+  return PressInk(
     borderRadius: BorderRadius.circular(K.rSm),
     onTap: () async {
       final min = first ?? DateTime(1900), max = last ?? DateTime(2200);
@@ -261,7 +263,7 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            InkWell(
+            PressInk(
               onTap: () => _open(context, GoldPledgeScreen(loan.id)),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),

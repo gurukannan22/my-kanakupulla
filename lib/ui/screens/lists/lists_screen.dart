@@ -23,6 +23,7 @@ import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
 import 'shopping_list_screen.dart';
 import 'split_list_screen.dart';
+import '../../common/reveal.dart';
 
 class ListsScreen extends ConsumerStatefulWidget {
   const ListsScreen({super.key, this.initialType, this.initialVisibility});
@@ -126,100 +127,106 @@ class _ListsScreenState extends ConsumerState<ListsScreen> {
         icon: const Icon(Icons.add_rounded),
         label: const Text('New list'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(K.s4, K.s3, K.s4, 96),
-        children: [
-          PillChoices(
-            options: const ['All', 'Shopping', 'Split'],
-            selected: _typeFilter,
-            onSelected: (v) => setState(() => _typeFilter = v),
-          ),
-          if (app.linked) ...[
-            const SizedBox(height: K.s1),
+      body: RevealGroup(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(K.s4, K.s3, K.s4, 96),
+          children: revealAll([
             PillChoices(
-              options: const ['All', 'Private', 'Together'],
-              selected: _scopeFilter,
-              onSelected: (v) => setState(() => _scopeFilter = v),
+              options: const ['All', 'Shopping', 'Split'],
+              selected: _typeFilter,
+              onSelected: (v) => setState(() => _typeFilter = v),
             ),
-          ],
-          const SizedBox(height: K.s3),
-          if (lists.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: K.s4),
-              child: switch (_typeFilter) {
-                'Split' => const EmptyState(
-                  title: 'No split lists here',
-                  message:
-                      'Create a list to split expenses for a trip or group.',
-                ),
-                'Shopping' => const EmptyState(
-                  title: 'No shopping lists here',
-                  message:
-                      'Create a list to track what to buy and what you picked.',
-                ),
-                _ => const EmptyState(
-                  title: 'No lists here',
-                  message:
-                      'Create a shopping list or split expenses with a group.',
-                ),
-              },
-            )
-          else ...[
-            if (active.isNotEmpty) ...[
-              _ListsOverviewCard(lists: active, app: app),
-              const SizedBox(height: K.s3),
-              const Eyebrow('ACTIVE'),
-              const SizedBox(height: K.s2),
-              for (final list in active) ...[
-                _ListCard(
-                  list: list,
-                  items: app.itemsForList(list.id),
-                  splitSummary: list.isSplit ? app.splitSummary(list.id) : null,
-                  splitEntryCount: list.isSplit
-                      ? app.entriesForList(list.id).length
-                      : 0,
-                  splitMemberCount: list.isSplit
-                      ? app
-                            .membersForList(list.id)
-                            .where((m) => !m.archived)
-                            .length
-                      : 0,
-                  showBalance: app.showBalance,
-                  onTap: () => _openList(list),
-                  onArchive: () => app.archiveAppList(list.id, archived: true),
-                  onDelete: () => _deleteList(app, list),
-                ),
+            if (app.linked) ...[
+              const SizedBox(height: K.s1),
+              PillChoices(
+                options: const ['All', 'Private', 'Together'],
+                selected: _scopeFilter,
+                onSelected: (v) => setState(() => _scopeFilter = v),
+              ),
+            ],
+            const SizedBox(height: K.s3),
+            if (lists.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: K.s4),
+                child: switch (_typeFilter) {
+                  'Split' => const EmptyState(
+                    title: 'No split lists here',
+                    message:
+                        'Create a list to split expenses for a trip or group.',
+                  ),
+                  'Shopping' => const EmptyState(
+                    title: 'No shopping lists here',
+                    message: 'Create a list to track what to buy and what you picked.',
+                  ),
+                  _ => const EmptyState(
+                    title: 'No lists here',
+                    message: 'Create a shopping list or split expenses with a group.',
+                  ),
+                },
+              )
+            else ...[
+              if (active.isNotEmpty) ...[
+                _ListsOverviewCard(lists: active, app: app),
+                const SizedBox(height: K.s3),
+                const Eyebrow('ACTIVE'),
                 const SizedBox(height: K.s2),
+                for (final list in active) ...[
+                  _ListCard(
+                    list: list,
+                    items: app.itemsForList(list.id),
+                    splitSummary: list.isSplit
+                        ? app.splitSummary(list.id)
+                        : null,
+                    splitEntryCount: list.isSplit
+                        ? app.entriesForList(list.id).length
+                        : 0,
+                    splitMemberCount: list.isSplit
+                        ? app
+                              .membersForList(list.id)
+                              .where((m) => !m.archived)
+                              .length
+                        : 0,
+                    showBalance: app.showBalance,
+                    onTap: () => _openList(list),
+                    onArchive: () =>
+                        app.archiveAppList(list.id, archived: true),
+                    onDelete: () => _deleteList(app, list),
+                  ),
+                  const SizedBox(height: K.s2),
+                ],
+              ],
+              if (archived.isNotEmpty) ...[
+                const SizedBox(height: K.s3),
+                const Eyebrow('ARCHIVED'),
+                const SizedBox(height: K.s2),
+                for (final list in archived) ...[
+                  _ListCard(
+                    list: list,
+                    items: app.itemsForList(list.id),
+                    splitSummary: list.isSplit
+                        ? app.splitSummary(list.id)
+                        : null,
+                    splitEntryCount: list.isSplit
+                        ? app.entriesForList(list.id).length
+                        : 0,
+                    splitMemberCount: list.isSplit
+                        ? app
+                              .membersForList(list.id)
+                              .where((m) => !m.archived)
+                              .length
+                        : 0,
+                    showBalance: app.showBalance,
+                    onTap: () => _openList(list),
+                    onArchive: () =>
+                        app.archiveAppList(list.id, archived: false),
+                    onDelete: () => _deleteList(app, list),
+                  ),
+                  const SizedBox(height: K.s2),
+                ],
               ],
             ],
-            if (archived.isNotEmpty) ...[
-              const SizedBox(height: K.s3),
-              const Eyebrow('ARCHIVED'),
-              const SizedBox(height: K.s2),
-              for (final list in archived) ...[
-                _ListCard(
-                  list: list,
-                  items: app.itemsForList(list.id),
-                  splitSummary: list.isSplit ? app.splitSummary(list.id) : null,
-                  splitEntryCount: list.isSplit
-                      ? app.entriesForList(list.id).length
-                      : 0,
-                  splitMemberCount: list.isSplit
-                      ? app
-                            .membersForList(list.id)
-                            .where((m) => !m.archived)
-                            .length
-                      : 0,
-                  showBalance: app.showBalance,
-                  onTap: () => _openList(list),
-                  onArchive: () => app.archiveAppList(list.id, archived: false),
-                  onDelete: () => _deleteList(app, list),
-                ),
-                const SizedBox(height: K.s2),
-              ],
-            ],
-          ],
-        ],
+          ]),
+        ),
       ),
     );
   }

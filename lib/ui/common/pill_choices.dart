@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import 'control_animation.dart';
+import 'press_scale.dart';
 
 /// One row of 32px pill choices inside 44px touch targets; scrolls sideways.
 class PillChoices extends StatelessWidget {
@@ -27,7 +28,7 @@ class PillChoices extends StatelessWidget {
             Semantics(
               button: true,
               selected: o == selected,
-              child: InkWell(
+              child: PressInk(
                 borderRadius: BorderRadius.circular(K.rPill),
                 onTap: () {
                   if (o == selected) return;
@@ -46,22 +47,22 @@ class PillChoices extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 13),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: o == selected
-                              ? K.pick(const Color(0xff27344d), K.navy)
-                              : K.surface,
+                          color: o == selected ? K.navy : K.surface,
                           borderRadius: BorderRadius.circular(K.rPill),
                           border: Border.all(
                             color: o == selected ? K.button : K.border,
                           ),
                         ),
-                        child: Text(
-                          o,
+                        child: AnimatedDefaultTextStyle(
+                          duration: kSnapDuration,
+                          curve: Curves.ease,
                           style: K.small.copyWith(
                             fontWeight: o == selected
                                 ? FontWeight.w600
                                 : FontWeight.w500,
                             color: o == selected ? K.text : K.muted,
                           ),
+                          child: Text(o),
                         ),
                       ),
                     ),

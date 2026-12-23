@@ -21,6 +21,7 @@ import '../../common/workspace_switch.dart';
 import '../../theme.dart';
 import '../add_sheet/add_sheet.dart';
 import '../../common/full_date.dart';
+import '../../common/reveal.dart';
 
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key, this.onAdd});
@@ -428,480 +429,501 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         activeLabel != null ||
         _oldestFirst;
 
-    return CustomScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          sliver: SliverList.list(
-            children: [
-              const WorkspaceSwitch(),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth < 300 ||
-                      MediaQuery.textScalerOf(context).scale(14) > 19) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        search,
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Flexible(child: filters),
-                            const Spacer(),
-                            select,
-                          ],
-                        ),
-                      ],
-                    );
-                  }
-                  return Row(
-                    children: [
-                      Expanded(child: search),
-                      const SizedBox(width: 8),
-                      filters,
-                      const SizedBox(width: 6),
-                      select,
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 6),
-              PillChoices(
-                options: const [
-                  'All',
-                  'Expense',
-                  'Income',
-                  'Transfer',
-                  'Repayment',
-                  'Adjustment',
-                ],
-                selected: _kind,
-                onSelected: (v) => setState(() => _kind = v),
-              ),
-              if (app.debtRepaymentMigrationNotice case final notice?
-                  when !notice.dismissed &&
-                      (notice.converted > 0 || notice.needsReview > 0)) ...[
-                const SizedBox(height: 8),
-                KCard(
-                  color: K.notice.bg,
-                  borderColor: K.notice.fg.withValues(alpha: .2),
-                  padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.call_received_rounded,
-                            size: 18,
-                            color: K.notice.fg,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              notice.needsReview > 0
-                                  ? '${notice.needsReview} record${notice.needsReview == 1 ? '' : 's'} may be debt repayments'
-                                  : '${notice.converted} debt repayment${notice.converted == 1 ? '' : 's'} updated',
-                              style: K.title,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Dismiss notice',
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                            onPressed: app.dismissDebtMigrationNotice,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        notice.needsReview > 0
-                            ? 'Open each flagged record to mark it as a repayment or keep it as income.'
-                            : 'Repayments you received are now separated from income.',
-                        style: K.small.copyWith(color: K.muted),
-                      ),
-                      if (notice.needsReview > 0 &&
-                          (!_reviewOnly ||
-                              q.isNotEmpty ||
-                              _kind != 'All' ||
-                              filteredAccount != null ||
-                              range != null ||
-                              activeLabel != null)) ...[
-                        const SizedBox(height: 6),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            onPressed: () => _resetFilters(reviewOnly: true),
-                            child: const Text('Review flagged records'),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-              SnappySize(
-                child: hasFilterChips
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            if (filteredAccount != null)
-                              InputChip(
-                                avatar: AccountBadge(filteredAccount),
-                                label: Text(
-                                  filteredAccount.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                deleteButtonTooltipMessage:
-                                    'Remove account filter',
-                                onDeleted: () => setState(() => account = null),
-                              ),
-                            if (range != null)
-                              InputChip(
-                                label: Text(periodTitle),
-                                deleteButtonTooltipMessage:
-                                    'Remove date filter',
-                                onDeleted: () => setState(() => range = null),
-                              ),
-                            if (activeLabel != null)
-                              InputChip(
-                                label: Text(
-                                  activeLabel,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                deleteButtonTooltipMessage:
-                                    'Remove label filter',
-                                onDeleted: () => setState(() => _label = null),
-                              ),
-                            if (_oldestFirst)
-                              InputChip(
-                                label: const Text('Oldest first'),
-                                deleteButtonTooltipMessage:
-                                    'Restore newest first',
-                                onDeleted: () =>
-                                    setState(() => _oldestFirst = false),
-                              ),
-                            if (_reviewOnly)
-                              InputChip(
-                                label: const Text('Needs review'),
-                                deleteButtonTooltipMessage:
-                                    'Remove needs review filter',
-                                onDeleted: () =>
-                                    setState(() => _reviewOnly = false),
-                              ),
-                          ],
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              const SizedBox(height: 10),
-              if (list.isEmpty) ...[
-                if (app.transactions.isEmpty)
-                  EmptyState(
-                    title: 'No records yet',
-                    message:
-                        'Add an expense, income or transfer to get started.',
-                    icon: Icons.receipt_long_outlined,
-                    actionLabel: 'Add a record',
-                    onAction: widget.onAdd ?? () => showAddSheet(context),
-                  )
-                else
-                  EmptyState(
-                    title: 'No matching records',
-                    message: 'Try a different search or clear your filters.',
-                    icon: Icons.search_off_rounded,
-                    actionLabel: 'Clear search and filters',
-                    onAction: _resetFilters,
-                  ),
-              ],
-            ],
-          ),
-        ),
-        if (list.isNotEmpty) ...[
+    return RevealGroup(
+      child: CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            sliver: SliverToBoxAdapter(
-              child: SnappySwitcher(
-                child: KCard(
-                  key: ValueKey(selecting),
-                  padding: selecting
-                      ? const EdgeInsets.fromLTRB(12, 8, 8, 8)
-                      : const EdgeInsets.fromLTRB(6, 6, 14, 6),
-                  borderColor: selecting ? K.button : K.border,
-                  color: selecting
-                      ? K.pick(const Color(0xff1e2738), K.navy)
-                      : K.surface,
-                  child: selecting
-                      ? Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 4,
-                          runSpacing: 2,
-                          children: [
-                            Text(
-                              '${picked.length} of ${list.length} selected',
-                              style: K.bodyStrong,
-                            ),
-                            TextButton(
-                              onPressed: () => setState(() {
-                                if (allPicked) {
-                                  selected.clear();
-                                } else {
-                                  selected.addAll(list.map((t) => t.id));
-                                }
-                              }),
-                              child: Text(allPicked ? 'Clear' : 'Select all'),
-                            ),
-                            TextButton(
-                              onPressed: picked.isEmpty
-                                  ? null
-                                  : () => _categorize(picked),
-                              child: Text('Categorize (${picked.length})'),
-                            ),
-                            IconButton(
-                              tooltip: 'Exit selection',
-                              onPressed: () => setState(() {
-                                selecting = false;
-                                selected.clear();
-                              }),
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 20,
-                                color: K.muted,
-                              ),
-                            ),
-                          ],
-                        )
-                      : LayoutBuilder(
-                          builder: (context, constraints) => Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 4,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            sliver: SliverList.list(
+              children: [
+                const WorkspaceSwitch(),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth < 300 ||
+                        MediaQuery.textScalerOf(context).scale(14) > 19) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          search,
+                          const SizedBox(height: 8),
+                          Row(
                             children: [
-                              ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: constraints.maxWidth,
-                                ),
-                                child: Wrap(
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: 2,
-                                  runSpacing: 2,
-                                  children: [
-                                    PopupMenuButton<AccountRecordRange?>(
-                                      tooltip: 'Change period',
-                                      onSelected: (p) => _pickPeriod(p, today),
-                                      itemBuilder: (context) => [
-                                        for (final p
-                                            in AccountRecordRange.values)
-                                          CheckedPopupMenuItem(
-                                            value: p,
-                                            checked: p == period,
-                                            child: Text(_periodName(p)),
-                                          ),
-                                        const PopupMenuDivider(),
-                                        const PopupMenuItem(
-                                          value: null,
-                                          child: Text('Custom range…'),
-                                        ),
-                                      ],
-                                      child: ConstrainedBox(
-                                        constraints: BoxConstraints(
-                                          minHeight: 40,
-                                          maxWidth: constraints.maxWidth,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Flexible(
-                                                child: Text(
-                                                  periodTitle,
-                                                  style: K.bodyStrong,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 2),
-                                              Icon(
-                                                Icons.expand_more_rounded,
-                                                size: 18,
-                                                color: K.muted,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      '· ${list.length} record${list.length == 1 ? '' : 's'}',
-                                      style: K.small.copyWith(color: K.muted),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.only(left: 8),
-                                child: Semantics(
-                                  label: app.showBalance
-                                      ? 'Net for $periodTitle: ${money(total, signed: total != 0)}'
-                                      : 'Net hidden',
-                                  child: MoneyLabel(
-                                    app.showBalance
-                                        ? money(total, signed: total != 0)
-                                        : K.masked,
-                                    style: K.bodyStrong.copyWith(
-                                      fontSize: 16,
-                                      color: !app.showBalance
-                                          ? K.muted
-                                          : total > 0
-                                          ? K.positive
-                                          : total < 0
-                                          ? K.destructive
-                                          : K.text,
-                                      fontFeatures: figures,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                              Flexible(child: filters),
+                              const Spacer(),
+                              select,
                             ],
                           ),
-                        ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: search),
+                        const SizedBox(width: 8),
+                        filters,
+                        const SizedBox(width: 6),
+                        select,
+                      ],
+                    );
+                  },
                 ),
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverList.builder(
-              itemCount: groups.length,
-              itemBuilder: (context, i) {
-                final group = groups[i];
-                final day = group.key;
-                final dayItems = group.value;
-                return RepaintBoundary(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      bottom: i < groups.length - 1 ? 16 : 0,
-                    ),
+                const SizedBox(height: 6),
+                PillChoices(
+                  options: const [
+                    'All',
+                    'Expense',
+                    'Income',
+                    'Transfer',
+                    'Repayment',
+                    'Adjustment',
+                  ],
+                  selected: _kind,
+                  onSelected: (v) => setState(() => _kind = v),
+                ),
+                if (app.debtRepaymentMigrationNotice case final notice?
+                    when !notice.dismissed &&
+                        (notice.converted > 0 || notice.needsReview > 0)) ...[
+                  const SizedBox(height: 8),
+                  KCard(
+                    color: K.notice.bg,
+                    borderColor: K.notice.fg.withValues(alpha: .2),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                          child: Row(
-                            children: [
-                              Expanded(child: Eyebrow(_dayHeader(day, today))),
-                              if (dayItems.length > 1)
-                                Text(
-                                  '${dayItems.length} records',
-                                  style: K.small,
-                                ),
-                            ],
-                          ),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.call_received_rounded,
+                              size: 18,
+                              color: K.notice.fg,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                notice.needsReview > 0
+                                    ? '${notice.needsReview} record${notice.needsReview == 1 ? '' : 's'} may be debt repayments'
+                                    : '${notice.converted} debt repayment${notice.converted == 1 ? '' : 's'} updated',
+                                style: K.title,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Dismiss notice',
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: app.dismissDebtMigrationNotice,
+                            ),
+                          ],
                         ),
-                        KCard(
-                          padding: EdgeInsets.zero,
-                          borderColor: K.border,
-                          child: Column(
-                            children: [
-                              for (var j = 0; j < dayItems.length; j++)
-                                selecting
-                                    ? Column(
-                                        children: [
-                                          if (j > 0)
-                                            const Divider(
-                                              height: 1,
-                                              indent: 56,
-                                            ),
-                                          CheckboxListTile(
-                                            title: Text(
-                                              recordHeading(dayItems[j]),
-                                              style: K.title,
-                                            ),
-                                            subtitle: Text(
-                                              [
-                                                    recordRoute(
-                                                      dayItems[j],
-                                                      accountNames,
-                                                    ),
-                                                    if (dayItems[j].title
-                                                        .trim()
-                                                        .isNotEmpty)
-                                                      '"${dayItems[j].title.trim()}"',
-                                                  ]
-                                                  .where((s) => s.isNotEmpty)
-                                                  .join(' · '),
-                                              style: K.small.copyWith(
-                                                color: K.muted,
-                                              ),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            secondary: Text(
-                                              app.showBalance
-                                                  ? signedAmount(dayItems[j])
-                                                  : K.masked,
-                                              style: K.bodyStrong.copyWith(
-                                                color: app.showBalance
-                                                    ? recordAmountColor(
-                                                        dayItems[j],
-                                                      )
-                                                    : K.muted,
-                                                fontFeatures: figures,
-                                              ),
-                                            ),
-                                            controlAffinity:
-                                                ListTileControlAffinity.leading,
-                                            value: selected.contains(
-                                              dayItems[j].id,
-                                            ),
-                                            onChanged: (checked) => setState(
-                                              () {
-                                                if (checked == true) {
-                                                  selected.add(dayItems[j].id);
-                                                } else {
-                                                  selected.remove(
-                                                    dayItems[j].id,
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                          ),
-                                        ],
-                                      )
-                                    : TxRow(
-                                        dayItems[j],
-                                        showDivider: j < dayItems.length - 1,
-                                        balanceAfter: balances[dayItems[j].id],
-                                        balanceLabel: balanceLabel,
-                                        showDate: false,
-                                      ),
-                            ],
-                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          notice.needsReview > 0
+                              ? 'Open each flagged record to mark it as a repayment or keep it as income.'
+                              : 'Repayments you received are now separated from income.',
+                          style: K.small.copyWith(color: K.muted),
                         ),
+                        if (notice.needsReview > 0 &&
+                            (!_reviewOnly ||
+                                q.isNotEmpty ||
+                                _kind != 'All' ||
+                                filteredAccount != null ||
+                                range != null ||
+                                activeLabel != null)) ...[
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: () => _resetFilters(reviewOnly: true),
+                              child: const Text('Review flagged records'),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                );
-              },
+                ],
+                SnappySize(
+                  child: hasFilterChips
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              if (filteredAccount != null)
+                                InputChip(
+                                  avatar: AccountBadge(filteredAccount),
+                                  label: Text(
+                                    filteredAccount.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  deleteButtonTooltipMessage:
+                                      'Remove account filter',
+                                  onDeleted: () =>
+                                      setState(() => account = null),
+                                ),
+                              if (range != null)
+                                InputChip(
+                                  label: Text(periodTitle),
+                                  deleteButtonTooltipMessage:
+                                      'Remove date filter',
+                                  onDeleted: () => setState(() => range = null),
+                                ),
+                              if (activeLabel != null)
+                                InputChip(
+                                  label: Text(
+                                    activeLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  deleteButtonTooltipMessage:
+                                      'Remove label filter',
+                                  onDeleted: () =>
+                                      setState(() => _label = null),
+                                ),
+                              if (_oldestFirst)
+                                InputChip(
+                                  label: const Text('Oldest first'),
+                                  deleteButtonTooltipMessage:
+                                      'Restore newest first',
+                                  onDeleted: () =>
+                                      setState(() => _oldestFirst = false),
+                                ),
+                              if (_reviewOnly)
+                                InputChip(
+                                  label: const Text('Needs review'),
+                                  deleteButtonTooltipMessage:
+                                      'Remove needs review filter',
+                                  onDeleted: () =>
+                                      setState(() => _reviewOnly = false),
+                                ),
+                            ],
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                const SizedBox(height: 10),
+                if (list.isEmpty) ...[
+                  if (app.transactions.isEmpty)
+                    EmptyState(
+                      title: 'No records yet',
+                      message:
+                          'Add an expense, income or transfer to get started.',
+                      icon: Icons.receipt_long_outlined,
+                      actionLabel: 'Add a record',
+                      onAction: widget.onAdd ?? () => showAddSheet(context),
+                    )
+                  else
+                    EmptyState(
+                      title: 'No matching records',
+                      message: 'Try a different search or clear your filters.',
+                      icon: Icons.search_off_rounded,
+                      actionLabel: 'Clear search and filters',
+                      onAction: _resetFilters,
+                    ),
+                ],
+              ],
+            ),
+          ),
+          if (list.isNotEmpty) ...[
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              sliver: SliverToBoxAdapter(
+                child: SnappySwitcher(
+                  child: KCard(
+                    key: ValueKey(selecting),
+                    padding: selecting
+                        ? const EdgeInsets.fromLTRB(12, 8, 8, 8)
+                        : const EdgeInsets.fromLTRB(6, 6, 14, 6),
+                    borderColor: selecting ? K.button : K.border,
+                    color: selecting
+                        ? K.pick(const Color(0xff1e2738), K.navy)
+                        : K.surface,
+                    child: selecting
+                        ? Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 4,
+                            runSpacing: 2,
+                            children: [
+                              Text(
+                                '${picked.length} of ${list.length} selected',
+                                style: K.bodyStrong,
+                              ),
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  if (allPicked) {
+                                    selected.clear();
+                                  } else {
+                                    selected.addAll(list.map((t) => t.id));
+                                  }
+                                }),
+                                child: Text(allPicked ? 'Clear' : 'Select all'),
+                              ),
+                              TextButton(
+                                onPressed: picked.isEmpty
+                                    ? null
+                                    : () => _categorize(picked),
+                                child: Text('Categorize (${picked.length})'),
+                              ),
+                              IconButton(
+                                tooltip: 'Exit selection',
+                                onPressed: () => setState(() {
+                                  selecting = false;
+                                  selected.clear();
+                                }),
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  size: 20,
+                                  color: K.muted,
+                                ),
+                              ),
+                            ],
+                          )
+                        : LayoutBuilder(
+                            builder: (context, constraints) => Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth,
+                                  ),
+                                  child: Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 2,
+                                    runSpacing: 2,
+                                    children: [
+                                      PopupMenuButton<AccountRecordRange?>(
+                                        tooltip: 'Change period',
+                                        onSelected: (p) =>
+                                            _pickPeriod(p, today),
+                                        itemBuilder: (context) => [
+                                          for (final p
+                                              in AccountRecordRange.values)
+                                            CheckedPopupMenuItem(
+                                              value: p,
+                                              checked: p == period,
+                                              child: Text(_periodName(p)),
+                                            ),
+                                          const PopupMenuDivider(),
+                                          const PopupMenuItem(
+                                            value: null,
+                                            child: Text('Custom range…'),
+                                          ),
+                                        ],
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            minHeight: 40,
+                                            maxWidth: constraints.maxWidth,
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    periodTitle,
+                                                    style: K.bodyStrong,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 2),
+                                                Icon(
+                                                  Icons.expand_more_rounded,
+                                                  size: 18,
+                                                  color: K.muted,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        '· ${list.length} record${list.length == 1 ? '' : 's'}',
+                                        style: K.small.copyWith(color: K.muted),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 8),
+                                  child: Semantics(
+                                    label: app.showBalance
+                                        ? 'Net for $periodTitle: ${money(total, signed: total != 0)}'
+                                        : 'Net hidden',
+                                    child: MoneyLabel(
+                                      app.showBalance
+                                          ? money(total, signed: total != 0)
+                                          : K.masked,
+                                      style: K.bodyStrong.copyWith(
+                                        fontSize: 16,
+                                        color: !app.showBalance
+                                            ? K.muted
+                                            : total > 0
+                                            ? K.positive
+                                            : total < 0
+                                            ? K.destructive
+                                            : K.text,
+                                        fontFeatures: figures,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList.builder(
+                itemCount: groups.length,
+                itemBuilder: (context, i) {
+                  final group = groups[i];
+                  final day = group.key;
+                  final dayItems = group.value;
+                  // Only the days on screen at first rise; scrolling stays plain.
+                  return Reveal(
+                    index: i,
+                    child: RepaintBoundary(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          bottom: i < groups.length - 1 ? 16 : 0,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Eyebrow(_dayHeader(day, today)),
+                                  ),
+                                  if (dayItems.length > 1)
+                                    Text(
+                                      '${dayItems.length} records',
+                                      style: K.small,
+                                    ),
+                                ],
+                              ),
+                            ),
+                            KCard(
+                              padding: EdgeInsets.zero,
+                              borderColor: K.border,
+                              child: Column(
+                                children: [
+                                  for (var j = 0; j < dayItems.length; j++)
+                                    selecting
+                                        ? Column(
+                                            children: [
+                                              if (j > 0)
+                                                const Divider(
+                                                  height: 1,
+                                                  indent: 56,
+                                                ),
+                                              CheckboxListTile(
+                                                title: Text(
+                                                  recordHeading(dayItems[j]),
+                                                  style: K.title,
+                                                ),
+                                                subtitle: Text(
+                                                  [
+                                                        recordRoute(
+                                                          dayItems[j],
+                                                          accountNames,
+                                                        ),
+                                                        if (dayItems[j].title
+                                                            .trim()
+                                                            .isNotEmpty)
+                                                          '"${dayItems[j].title.trim()}"',
+                                                      ]
+                                                      .where(
+                                                        (s) => s.isNotEmpty,
+                                                      )
+                                                      .join(' · '),
+                                                  style: K.small.copyWith(
+                                                    color: K.muted,
+                                                  ),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                                secondary: Text(
+                                                  app.showBalance
+                                                      ? signedAmount(
+                                                          dayItems[j],
+                                                        )
+                                                      : K.masked,
+                                                  style: K.bodyStrong.copyWith(
+                                                    color: app.showBalance
+                                                        ? recordAmountColor(
+                                                            dayItems[j],
+                                                          )
+                                                        : K.muted,
+                                                    fontFeatures: figures,
+                                                  ),
+                                                ),
+                                                controlAffinity:
+                                                    ListTileControlAffinity
+                                                        .leading,
+                                                value: selected.contains(
+                                                  dayItems[j].id,
+                                                ),
+                                                onChanged: (checked) =>
+                                                    setState(() {
+                                                      if (checked == true) {
+                                                        selected.add(
+                                                          dayItems[j].id,
+                                                        );
+                                                      } else {
+                                                        selected.remove(
+                                                          dayItems[j].id,
+                                                        );
+                                                      }
+                                                    }),
+                                              ),
+                                            ],
+                                          )
+                                        : TxRow(
+                                            dayItems[j],
+                                            showDivider:
+                                                j < dayItems.length - 1,
+                                            balanceAfter:
+                                                balances[dayItems[j].id],
+                                            balanceLabel: balanceLabel,
+                                            showDate: false,
+                                          ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, 24, 20, 96),
+              child: Align(alignment: Alignment.topLeft, child: DemoFooter()),
             ),
           ),
         ],
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20, 24, 20, 96),
-            child: Align(alignment: Alignment.topLeft, child: DemoFooter()),
-          ),
-        ),
-      ],
+      ),
     );
   }
 

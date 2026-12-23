@@ -48,9 +48,10 @@ String? bankNameForAccount(LedgerAccount account) {
       return _catalogBankName(name) ?? name.trim();
     }
   }
-  if (account.investmentProduct case InvestmentProduct.ppf ||
-      InvestmentProduct.sukanya ||
-      InvestmentProduct.scss) {
+  if (account.investmentProduct
+      case InvestmentProduct.ppf ||
+          InvestmentProduct.sukanya ||
+          InvestmentProduct.scss) {
     final description = account.bankDetails?.investmentDescription?.trim();
     if (description != null && description.isNotEmpty) {
       final bank = _catalogBankName(description);

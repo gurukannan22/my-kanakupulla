@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../domain/money.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
+import '../../common/control_animation.dart';
 
 typedef SharedAmount = ({String name, int paise, bool paidByMe, int shareBps});
 
@@ -48,7 +49,7 @@ Future<SharedAmount?> showSharedAmountForm(
   var name = edit?.name ?? '';
   var amount = edit == null ? '' : editableRupees(edit.paise);
   var paidByMe = true, share = 50;
-  return showDialog<SharedAmount>(
+  return showSnappyDialog<SharedAmount>(
     context: context,
     builder: (dialog) => StatefulBuilder(
       builder: (context, set) {

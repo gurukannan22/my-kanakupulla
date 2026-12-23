@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../theme.dart';
 import 'control_animation.dart';
 import 'picker_bottom_bar.dart';
+import 'press_scale.dart';
 
 /// An option shown inside [SheetSelectField] and its bottom sheet.
 class SheetSelectOption<T> {
@@ -134,9 +135,8 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
     final selected = _selectedOption;
     if (!_interactive && selected == null && _widget.disabledHint != null) {
       return DefaultTextStyle.merge(
-        style: Theme.of(
-          context,
-        ).textTheme.bodyLarge?.copyWith(color: Theme.of(context).disabledColor),
+        style: Theme.of(context).textTheme.bodyLarge
+            ?.copyWith(color: Theme.of(context).disabledColor),
         child: _widget.disabledHint!,
       );
     }
@@ -179,9 +179,8 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
       style: _widget.plain
           ? (_widget.plainHintStyle ??
                 K.body.copyWith(fontSize: 17, color: K.faint))
-          : Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(color: Theme.of(context).hintColor),
+          : Theme.of(context).textTheme.bodyLarge
+                ?.copyWith(color: Theme.of(context).hintColor),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
@@ -201,7 +200,7 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
         value: semanticValue,
         onTap: _interactive ? _openSheet : null,
         child: ExcludeSemantics(
-          child: InkWell(
+          child: PressInk(
             borderRadius: BorderRadius.circular(K.rSm),
             onFocusChange: (focused) {
               if (mounted) setState(() => _focused = focused);
@@ -232,7 +231,7 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
       value: semanticValue,
       onTap: _interactive ? _openSheet : null,
       child: ExcludeSemantics(
-        child: InkWell(
+        child: PressInk(
           borderRadius: BorderRadius.circular(K.rSm),
           onFocusChange: (focused) {
             if (mounted) setState(() => _focused = focused);
@@ -300,7 +299,9 @@ class _SelectOptionsSheetState<T> extends State<_SelectOptionsSheet<T>> {
     final hasChips = categories.length > 2;
     final chosen = categories.contains(_category) ? _category : _allCategories;
     final filtered = widget.options.where((o) {
-      if (hasChips && chosen != _allCategories && o.category?.trim() != chosen) {
+      if (hasChips &&
+          chosen != _allCategories &&
+          o.category?.trim() != chosen) {
         return false;
       }
       return _query.trim().isEmpty || o.matches(_query);
@@ -338,7 +339,7 @@ class _SelectOptionsSheetState<T> extends State<_SelectOptionsSheet<T>> {
                     ? K.button.withValues(alpha: .10)
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(K.rMd),
-                child: InkWell(
+                child: PressInk(
                   borderRadius: BorderRadius.circular(K.rMd),
                   onTap: () => Navigator.pop(context, option),
                   child: ConstrainedBox(

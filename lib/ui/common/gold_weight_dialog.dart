@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/gold_weight.dart';
+import 'control_animation.dart';
 
 Future<int?> goldWeightDialog(
   BuildContext context, {
@@ -8,7 +9,7 @@ Future<int?> goldWeightDialog(
 }) async {
   final form = GlobalKey<FormState>();
   var weight = '';
-  return showDialog<int>(
+  return showSnappyDialog<int>(
     context: context,
     builder: (dialog) => AlertDialog(
       scrollable: true,

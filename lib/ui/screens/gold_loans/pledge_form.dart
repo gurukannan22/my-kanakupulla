@@ -271,7 +271,7 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
       setState(() => error = reason);
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSnappyDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete this pledge?'),
@@ -337,7 +337,7 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _field('Borrower', (s) => borrower = s, initial: borrower),
-                InkWell(
+                PressInk(
                   borderRadius: BorderRadius.circular(K.rSm),
                   onTap: () async {
                     final result = await showBankPicker(

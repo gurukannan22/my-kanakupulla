@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'picker_field.dart';
+import 'control_animation.dart';
 
 /// A recurring statement day is not a one-off date; every month can use 1–31.
 class BillingDayField extends StatelessWidget {
@@ -20,7 +21,7 @@ class BillingDayField extends StatelessWidget {
     helperText: 'The day your statement is issued.',
     onClear: value == null ? null : () => onSelected(null),
     onOpen: () async {
-      final day = await showDialog<int>(
+      final day = await showSnappyDialog<int>(
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,

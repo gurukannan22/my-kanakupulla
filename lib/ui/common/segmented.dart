@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import 'control_animation.dart';
+import 'press_scale.dart';
 
 /// One sliding selection surface and accessible 48-point segments.
 class Segmented<T> extends StatefulWidget {
@@ -92,7 +93,7 @@ class _SegmentedState<T> extends State<Segmented<T>>
                 animation: _position,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: K.surface,
+                    color: K.pick(const Color(0xff3a404d), K.surface),
                     borderRadius: BorderRadius.all(Radius.circular(K.rSm)),
                     boxShadow: [
                       BoxShadow(
@@ -123,7 +124,7 @@ class _SegmentedState<T> extends State<Segmented<T>>
                     selected: entry.key == widget.value,
                     child: Material(
                       type: MaterialType.transparency,
-                      child: InkWell(
+                      child: PressInk(
                         borderRadius: BorderRadius.circular(K.rSm),
                         onTap: () {
                           if (entry.key == widget.value) return;
@@ -137,14 +138,16 @@ class _SegmentedState<T> extends State<Segmented<T>>
                             horizontal: 6,
                           ),
                           alignment: Alignment.center,
-                          child: Text(
-                            entry.value,
+                          child: AnimatedDefaultTextStyle(
+                            duration: kSnapDuration,
+                            curve: Curves.ease,
                             textAlign: TextAlign.center,
                             style: K.title.copyWith(
                               color: entry.key == widget.value
                                   ? K.text
                                   : K.muted,
                             ),
+                            child: Text(entry.value),
                           ),
                         ),
                       ),

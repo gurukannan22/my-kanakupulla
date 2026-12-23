@@ -27,7 +27,7 @@ class _FieldRow extends StatelessWidget {
         else
           Semantics(
             button: true,
-            child: InkWell(onTap: onTap, child: content),
+            child: PressInk(onTap: onTap, child: content),
           ),
         Divider(height: 1, color: K.divider),
       ],

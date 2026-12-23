@@ -19,7 +19,8 @@ class KProgress extends StatelessWidget {
         value: target,
         builder: (context, v, _) => LinearProgressIndicator(
           value: v.clamp(0.0, 1.0),
-          minHeight: 5,
+          minHeight: 6,
+          borderRadius: BorderRadius.circular(K.rBar),
           backgroundColor: track ?? K.track,
           valueColor: AlwaysStoppedAnimation(fill ?? K.positive),
           semanticsValue: '${(target * 100).round()}%',

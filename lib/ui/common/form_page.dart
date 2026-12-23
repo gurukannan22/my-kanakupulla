@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'page_heading.dart';
+import 'control_animation.dart';
 
 bool validateVisibleFields(GlobalKey<FormState> key) {
   final invalid = key.currentState!.validateGranularly();
@@ -17,7 +18,7 @@ bool validateVisibleFields(GlobalKey<FormState> key) {
 
 /// Asks before typed text is lost. True when the person chose to leave.
 Future<bool> confirmDiscard(BuildContext context) async =>
-    await showDialog<bool>(
+    await showSnappyDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('Discard changes?'),

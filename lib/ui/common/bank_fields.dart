@@ -12,6 +12,7 @@ import 'bank_logo.dart' show bankSlug;
 import 'account_identity.dart';
 import 'picker_bottom_bar.dart';
 import 'sheet_select_field.dart';
+import 'press_scale.dart';
 
 part 'bank_picker.dart';
 
@@ -177,7 +178,7 @@ class _BankFieldsState extends State<BankFields> {
                   ? 'Lender'
                   : 'Bank'}, $bankLabel',
           excludeSemantics: true,
-          child: InkWell(
+          child: PressInk(
             key: const ValueKey('bank-picker'),
             onTap: _pickBank,
             borderRadius: BorderRadius.circular(K.rMd),

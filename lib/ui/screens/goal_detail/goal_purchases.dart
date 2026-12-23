@@ -7,6 +7,7 @@ import '../../common/detail_row.dart';
 import '../../theme.dart';
 import '../record_editor/transaction_details.dart';
 import '../../common/full_date.dart';
+import '../../common/control_animation.dart';
 
 class GoalPurchases extends ConsumerWidget {
   const GoalPurchases({super.key, required this.goal});
@@ -49,7 +50,7 @@ class GoalPurchases extends ConsumerWidget {
         if (available.isNotEmpty)
           OutlinedButton(
             onPressed: () async {
-              final purchase = await showDialog<LedgerTransaction>(
+              final purchase = await showSnappyDialog<LedgerTransaction>(
                 context: context,
                 builder: (dialog) => SimpleDialog(
                   title: const Text('Link a purchase from Activity'),

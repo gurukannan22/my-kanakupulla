@@ -36,6 +36,7 @@ import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
 import '../../common/money_label.dart';
 import '../../common/push_page.dart';
+import '../../common/reveal.dart';
 import '../../common/sub_page.dart';
 import '../../common/tx_row.dart';
 import '../../common/workspace_switch.dart';
@@ -58,6 +59,7 @@ import 'home_layout.dart';
 import 'month_card.dart';
 import 'net_worth_card.dart';
 import 'spending_card.dart';
+import '../../common/press_scale.dart';
 
 part 'account_tile.dart';
 part 'box_icon_button.dart';
@@ -150,189 +152,197 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               }
               await app.cloudBackup?.sync();
             },
-            child: SnappySwitcher(
-              slideOffset: Offset(_planning ? .035 : -.035, 0),
-              child: ListView(
-                key: ValueKey(_planning),
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(K.pad, 14, K.pad, 96),
-                children: [
-                  const WorkspaceSwitch(),
-                  if (_planning) ...[
-                    _DashCard(
-                      title: 'Budgets',
-                      onMore: () => _push(const BudgetsScreen()),
-                      child: app.budgets.isEmpty
-                          ? Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Row(
-                                children: [
-                                  IconSquare(
-                                    Icons.pie_chart_outline_rounded,
-                                    tone: K.blue,
-                                    size: 36,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      'Set a limit for a category or your overall spending.',
-                                      style: K.body,
+            // Outside the switcher, so the cards rise once and not on every tab.
+            child: RevealGroup(
+              child: SnappySwitcher(
+                slideOffset: Offset(_planning ? .035 : -.035, 0),
+                child: ListView(
+                  key: ValueKey(_planning),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(K.pad, 14, K.pad, 96),
+                  children: revealAll([
+                    const WorkspaceSwitch(),
+                    if (_planning) ...[
+                      _DashCard(
+                        title: 'Budgets',
+                        onMore: () => _push(const BudgetsScreen()),
+                        child: app.budgets.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                ),
+                                child: Row(
+                                  children: [
+                                    IconSquare(
+                                      Icons.pie_chart_outline_rounded,
+                                      tone: K.blue,
+                                      size: 36,
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  TextButton(
-                                    onPressed: () =>
-                                        _push(const BudgetEditor()),
-                                    child: const Text('Add budget'),
-                                  ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        'Set a limit for a category or your overall spending.',
+                                        style: K.body,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    TextButton(
+                                      onPressed: () =>
+                                          _push(const BudgetEditor()),
+                                      child: const Text('Add budget'),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Column(
+                                children: [
+                                  for (final budget in app.budgets.take(3))
+                                    _BudgetLine(
+                                      title: budget.title,
+                                      spent: budgetSpent(budget, tx, app.month),
+                                      limit: budget.limitPaise,
+                                      hidden: !app.showBalance,
+                                    ),
                                 ],
                               ),
-                            )
-                          : Column(
-                              children: [
-                                for (final budget in app.budgets.take(3))
-                                  _BudgetLine(
-                                    title: budget.title,
-                                    spent: budgetSpent(budget, tx, app.month),
-                                    limit: budget.limitPaise,
-                                    hidden: !app.showBalance,
-                                  ),
-                              ],
-                            ),
-                    ),
-                    _DashCard(
-                      title: 'Goals',
-                      onMore: () => openGoals(context),
-                      child: goals.isEmpty
-                          ? Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Row(
-                                children: [
-                                  IconSquare(
-                                    Icons.flag_outlined,
-                                    tone: K.sage,
-                                    size: 36,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      'Set a target and track your progress.',
-                                      style: K.body,
+                      ),
+                      _DashCard(
+                        title: 'Goals',
+                        onMore: () => openGoals(context),
+                        child: goals.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                ),
+                                child: Row(
+                                  children: [
+                                    IconSquare(
+                                      Icons.flag_outlined,
+                                      tone: K.sage,
+                                      size: 36,
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  TextButton(
-                                    onPressed: () => openAddGoal(context),
-                                    child: const Text('Create goal'),
-                                  ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        'Set a target and track your progress.',
+                                        style: K.body,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    TextButton(
+                                      onPressed: () => openAddGoal(context),
+                                      child: const Text('Create goal'),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Column(
+                                children: [
+                                  for (final (i, goal) in goals.indexed) ...[
+                                    if (i > 0) const SizedBox(height: 10),
+                                    GoalCard(goal, toneIndex: i),
+                                  ],
                                 ],
                               ),
-                            )
-                          : Column(
-                              children: [
-                                for (final (i, goal) in goals.indexed) ...[
-                                  if (i > 0) const SizedBox(height: 10),
-                                  GoalCard(goal, toneIndex: i),
-                                ],
-                              ],
-                            ),
-                    ),
-                  ] else ...[
-                    if (!app.together &&
-                        backup?.status == BackupStatus.outdated)
-                      _ActionNotice(
-                        icon: Icons.system_update_outlined,
-                        tone: K.noticeWarn,
-                        title: 'Update the app',
-                        message: 'Another phone uses a newer version, so changes can\'t be shared yet.',
-                        onTap: () => unawaited(backup!.backup.sync()),
                       ),
-                    if (!app.together && app.capturesToReview.isNotEmpty)
-                      _ActionNotice(
-                        icon: Icons.bolt_rounded,
-                        tone: K.notice,
-                        title: app.capturesToReview.length == 1
-                            ? '1 payment to save'
-                            : '${app.capturesToReview.length} payments to save',
-                        message: 'Check the category and save in one tap.',
-                        onTap: () => _push(const CaptureInboxScreen()),
-                      ),
-                    if (review > 0)
-                      _ActionNotice(
-                        icon: Icons.mark_email_unread_outlined,
-                        tone: K.notice,
-                        title: review == 1
-                            ? '1 record needs a look'
-                            : '$review records need a look',
-                        message: 'Detected from SMS. Nothing counts until you confirm.',
-                        onTap: () => _push(const ImportReview(sms: true)),
-                      ),
-                    if (app.debtRepaymentMigrationNotice case final debtNotice?
-                        when !app.together &&
-                            !debtNotice.dismissed &&
-                            debtNotice.needsReview > 0)
-                      _ActionNotice(
-                        icon: Icons.call_received_rounded,
-                        tone: K.notice,
-                        title: debtNotice.needsReview == 1
-                            ? '1 possible debt repayment needs review'
-                            : '${debtNotice.needsReview} possible debt repayments need review',
-                        message: 'Open Activity to mark them as repayments or keep as income.',
-                        onTap: () {
-                          app.dismissDebtMigrationNotice();
-                          widget.onTab(1);
-                        },
-                      ),
-                    if (app.goldLoans.any((l) {
-                      final balance = l.balance(DateTime.now());
-                      return balance.principal + balance.interest > 0 &&
-                          !l.terms.last.renewal.isAfter(
-                            DateTime.now().add(const Duration(days: 30)),
-                          );
-                    }))
-                      _ActionNotice(
-                        leading: ProductBadge.forType('gold', size: 40),
-                        tone: K.noticeWarn,
-                        title: 'Gold pledge renewal due',
-                        message: 'Review your renewal dates and interest.',
-                        onTap: () => _push(const GoldLoansScreen()),
-                      ),
-                    for (final key in orderedHomeSections(app.homeOrder))
-                      if (shown(key))
-                        ?_section(
-                          key,
-                          app: app,
-                          tx: tx,
-                          everydayCount: everydayAccounts.length,
-                          everydayBalance: everydayBalance,
-                          creditCardCount: creditCards.length,
-                          cardsOwed: cardsOwed,
-                          hide: hide(key),
+                    ] else ...[
+                      if (!app.together &&
+                          backup?.status == BackupStatus.outdated)
+                        _ActionNotice(
+                          icon: Icons.system_update_outlined,
+                          tone: K.noticeWarn,
+                          title: 'Update the app',
+                          message: 'Another phone uses a newer version, so changes can\'t be shared yet.',
+                          onTap: () => unawaited(backup!.backup.sync()),
                         ),
-                    if (shown('Warranty promo'))
-                      _PromoCard(
-                        onAdd: () =>
-                            _push(const PlannerScreen(PlanType.warranty)),
-                        onClose: hide('Warranty promo'),
-                      ),
-                    const SizedBox(height: 4),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        backgroundColor: K.surface,
-                        side: BorderSide(color: K.border),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(K.rMd),
+                      if (!app.together && app.capturesToReview.isNotEmpty)
+                        _ActionNotice(
+                          icon: Icons.bolt_rounded,
+                          tone: K.notice,
+                          title: app.capturesToReview.length == 1
+                              ? '1 payment to save'
+                              : '${app.capturesToReview.length} payments to save',
+                          message: 'Check the category and save in one tap.',
+                          onTap: () => _push(const CaptureInboxScreen()),
                         ),
+                      if (review > 0)
+                        _ActionNotice(
+                          icon: Icons.mark_email_unread_outlined,
+                          tone: K.notice,
+                          title: review == 1
+                              ? '1 record needs a look'
+                              : '$review records need a look',
+                          message: 'Detected from SMS. Nothing counts until you confirm.',
+                          onTap: () => _push(const ImportReview(sms: true)),
+                        ),
+                      if (app.debtRepaymentMigrationNotice
+                          case final debtNotice?
+                          when !app.together &&
+                              !debtNotice.dismissed &&
+                              debtNotice.needsReview > 0)
+                        _ActionNotice(
+                          icon: Icons.call_received_rounded,
+                          tone: K.notice,
+                          title: debtNotice.needsReview == 1
+                              ? '1 possible debt repayment needs review'
+                              : '${debtNotice.needsReview} possible debt repayments need review',
+                          message: 'Open Activity to mark them as repayments or keep as income.',
+                          onTap: () {
+                            app.dismissDebtMigrationNotice();
+                            widget.onTab(1);
+                          },
+                        ),
+                      if (app.goldLoans.any((l) {
+                        final balance = l.balance(DateTime.now());
+                        return balance.principal + balance.interest > 0 &&
+                            !l.terms.last.renewal.isAfter(
+                              DateTime.now().add(const Duration(days: 30)),
+                            );
+                      }))
+                        _ActionNotice(
+                          leading: ProductBadge.forType('gold', size: 40),
+                          tone: K.noticeWarn,
+                          title: 'Gold pledge renewal due',
+                          message: 'Review your renewal dates and interest.',
+                          onTap: () => _push(const GoldLoansScreen()),
+                        ),
+                      for (final key in orderedHomeSections(app.homeOrder))
+                        if (shown(key))
+                          ?_section(
+                            key,
+                            app: app,
+                            tx: tx,
+                            everydayCount: everydayAccounts.length,
+                            everydayBalance: everydayBalance,
+                            creditCardCount: creditCards.length,
+                            cardsOwed: cardsOwed,
+                            hide: hide(key),
+                          ),
+                      if (shown('Warranty promo'))
+                        _PromoCard(
+                          onAdd: () =>
+                              _push(const PlannerScreen(PlanType.warranty)),
+                          onClose: hide('Warranty promo'),
+                        ),
+                      const SizedBox(height: 4),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          backgroundColor: K.surface,
+                          side: BorderSide(color: K.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(K.rMd),
+                          ),
+                        ),
+                        onPressed: () => _manageCards(context),
+                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        label: const Text('Customise Home'),
                       ),
-                      onPressed: () => _manageCards(context),
-                      icon: const Icon(Icons.tune_rounded, size: 18),
-                      label: const Text('Customise Home'),
-                    ),
-                  ],
-                  const SizedBox(height: 28),
-                  const DemoFooter(),
-                ],
+                    ],
+                    const SizedBox(height: 28),
+                    const DemoFooter(),
+                  ]),
+                ),
               ),
             ),
           ),

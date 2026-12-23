@@ -123,9 +123,14 @@ class _AccountTileGrid extends ConsumerWidget {
                 ),
               ),
             if (showAddAccount)
+              // Fills the gap beside an odd tile, or takes a slim row of its own.
               _AccountTile(
-                width: tileWidth,
-                height: tileHeight,
+                width: accounts.length % columns == 0
+                    ? constraints.maxWidth
+                    : tileWidth,
+                height: accounts.length % columns == 0
+                    ? 52 * scale.clamp(1.0, 1.6)
+                    : tileHeight,
                 label: 'Add account',
                 position: accounts.length,
                 onTap: () => openAddAccount(context),

@@ -17,7 +17,7 @@ class _DialPill extends StatelessWidget {
       elevation: 6,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: PressInk(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),

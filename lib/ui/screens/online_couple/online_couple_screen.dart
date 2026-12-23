@@ -30,6 +30,7 @@ import '../../common/section_title.dart';
 import '../../theme.dart';
 import '../lists/lists_screen.dart';
 import 'shared_amount_form.dart';
+import '../../common/animated_money.dart';
 
 class OnlineCoupleScreen extends ConsumerStatefulWidget {
   const OnlineCoupleScreen({super.key, required this.repository});
@@ -124,7 +125,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   Future<String?> _askPartnerCode() async {
     var input = '';
     var validation = '';
-    return showDialog<String>(
+    return showSnappyDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
@@ -241,7 +242,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     final replacing = current.summaries.any(
       (total) => total.ownerId == current.memberId && total.month == month,
     );
-    final ok = await showDialog<bool>(
+    final ok = await showSnappyDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
@@ -358,7 +359,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   }
 
   Future<void> _leaveSpace(String partnerLabel) async {
-    final ok = await showDialog<bool>(
+    final ok = await showSnappyDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
@@ -672,8 +673,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                 ),
               ),
               const SizedBox(height: 4),
-              MoneyLabel(
-                money(net.abs(), showPaise: true),
+              AnimatedMoney(
+                net.abs(),
+                format: (p) => money(p, showPaise: true),
                 style: K.h1.copyWith(
                   color: net == 0
                       ? K.text

@@ -7,6 +7,7 @@ import '../../common/book_scope.dart';
 import '../../common/full_date.dart';
 import '../../common/money_label.dart';
 import '../../theme.dart';
+import '../../common/press_scale.dart';
 
 /// Lists every record so one can be chosen to prefill a debt.
 class DebtRecordPicker extends ConsumerStatefulWidget {
@@ -109,7 +110,7 @@ class _DebtRecordPickerState extends ConsumerState<DebtRecordPicker> {
                           K.positive,
                         ),
                       };
-                      return InkWell(
+                      return PressInk(
                         onTap: linked
                             ? null
                             : () => Navigator.of(context).pop(t),

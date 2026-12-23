@@ -12,6 +12,7 @@ import '../../common/full_date.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
 import 'amount_calculator_dialog.dart';
+import '../../common/press_scale.dart';
 
 part 'field_row.dart';
 

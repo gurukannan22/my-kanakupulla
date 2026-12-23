@@ -18,6 +18,7 @@ import 'calendar_date_field.dart';
 import 'card_brand.dart';
 import 'picker_bottom_bar.dart';
 import 'sheet_select_field.dart';
+import 'press_scale.dart';
 
 /// An unsaved form draft; caller commits it only after successful validation.
 class CardDetailsDraft {
@@ -161,7 +162,7 @@ class CardFields extends StatelessWidget {
     children: [
       Text('Credit card details', style: K.h3),
       const SizedBox(height: 8),
-      InkWell(
+      PressInk(
         key: const ValueKey('provider-bank-picker'),
         borderRadius: BorderRadius.circular(K.rMd),
         onTap: () => _pickProvider(context),
@@ -211,7 +212,7 @@ class CardFields extends StatelessWidget {
         ),
       ],
       const SizedBox(height: 12),
-      InkWell(
+      PressInk(
         key: const ValueKey('card-cobrand-picker'),
         borderRadius: BorderRadius.circular(K.rMd),
         onTap: () => _pickCoBrand(context),
@@ -337,7 +338,7 @@ class CardFields extends StatelessWidget {
               label: '$label card colour',
               selected: draft.colorValue == swatch.toARGB32(),
               button: true,
-              child: InkWell(
+              child: PressInk(
                 key: ValueKey('card-color-${swatch.toARGB32()}'),
                 borderRadius: BorderRadius.circular(K.rLg),
                 onTap: () {

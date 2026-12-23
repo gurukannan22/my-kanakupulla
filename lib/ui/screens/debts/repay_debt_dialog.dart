@@ -9,6 +9,7 @@ import '../../common/amount_field.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
+import '../../common/control_animation.dart';
 
 /// Repayment dialog shared by the debts list and Debt Records.
 Future<void> repayDebtDialog(
@@ -29,7 +30,7 @@ Future<void> repayDebtDialog(
   var updateAccount = accountId != null;
   final key = GlobalKey<FormState>();
 
-  final save = await showDialog<bool>(
+  final save = await showSnappyDialog<bool>(
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setState) => AlertDialog(

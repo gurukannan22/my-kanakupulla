@@ -34,7 +34,17 @@ class KCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Padding(padding: padding, child: child),
     );
-    if (onTap == null) return card;
-    return GlassPress(onTap: onTap, haptic: haptic, child: card);
+    // Tinted cards sit flat; only plain surfaces lift off the page.
+    final lifted = color == null && K.cardShadow.isNotEmpty
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: K.cardShadow,
+            ),
+            child: card,
+          )
+        : card;
+    if (onTap == null) return lifted;
+    return GlassPress(onTap: onTap, haptic: haptic, child: lifted);
   }
 }

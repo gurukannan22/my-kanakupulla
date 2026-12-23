@@ -9,6 +9,7 @@ import '../../theme.dart';
 import '../planner/planned_transfer_dialog.dart';
 import 'jewellery_redemption_dialog.dart';
 import '../../common/full_date.dart';
+import '../../common/control_animation.dart';
 
 class JewelleryAdvanceCard extends ConsumerWidget {
   const JewelleryAdvanceCard({super.key, required this.account});
@@ -43,7 +44,7 @@ class JewelleryAdvanceCard extends ConsumerWidget {
           if (balance > 0 && !account.archived)
             OutlinedButton(
               onPressed: () async {
-                final entry = await showDialog<JewelleryRedemption>(
+                final entry = await showSnappyDialog<JewelleryRedemption>(
                   context: context,
                   builder: (_) => JewelleryRedemptionDialog(
                     balance: balance,
@@ -61,15 +62,16 @@ class JewelleryAdvanceCard extends ConsumerWidget {
                     entry.topUp,
                   );
                   if (matches.isNotEmpty) {
-                    final choice = await showDialog<PlannedTransferChoice>(
-                      context: context,
-                      builder: (_) => PlannedTransferDialog(
-                        accounts: sources,
-                        matches: matches,
-                        showAmounts: app.showBalance,
-                        transfer: false,
-                      ),
-                    );
+                    final choice =
+                        await showSnappyDialog<PlannedTransferChoice>(
+                          context: context,
+                          builder: (_) => PlannedTransferDialog(
+                            accounts: sources,
+                            matches: matches,
+                            showAmounts: app.showBalance,
+                            transfer: false,
+                          ),
+                        );
                     if (choice == null || !context.mounted) return;
                     match = choice.match;
                     separately = match == null;

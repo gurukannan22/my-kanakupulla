@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'press_scale.dart';
 
 /// Horizontal Liquid Glass capsule filter chips.
 class ChipRow extends StatelessWidget {
@@ -26,7 +27,7 @@ class ChipRow extends StatelessWidget {
             child: Semantics(
               button: true,
               selected: o == selected,
-              child: InkWell(
+              child: PressInk(
                 borderRadius: BorderRadius.circular(K.rPill),
                 onTap: () {
                   if (o != selected) HapticFeedback.selectionClick();

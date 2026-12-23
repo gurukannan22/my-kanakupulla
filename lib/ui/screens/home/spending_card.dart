@@ -160,8 +160,8 @@ class SpendingCard extends ConsumerWidget {
                 )
               : TweenAnimationBuilder<double>(
                   tween: Tween<double>(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 340),
-                  curve: kSnapCurve,
+                  duration: const Duration(milliseconds: 280),
+                  curve: kEnterCurve,
                   builder: (_, progress, _) => CustomPaint(
                     painter: _DonutPainter(fractions, colors, progress),
                     child: const SizedBox.expand(),

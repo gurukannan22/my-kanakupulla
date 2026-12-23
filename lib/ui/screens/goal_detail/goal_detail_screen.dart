@@ -102,8 +102,8 @@ class GoalDetailScreen extends ConsumerWidget {
                         tween: Tween(begin: 0, end: goal.progress),
                         duration: MediaQuery.disableAnimationsOf(context)
                             ? Duration.zero
-                            : const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
+                            : const Duration(milliseconds: 280),
+                        curve: kEnterCurve,
                         builder: (context, value, _) =>
                             CircularProgressIndicator(
                               value: value,
@@ -230,7 +230,7 @@ class GoalDetailScreen extends ConsumerWidget {
           ),
           TextButton.icon(
             onPressed: () async {
-              final accepted = await showDialog<bool>(
+              final accepted = await showSnappyDialog<bool>(
                 context: context,
                 builder: (dialogContext) => AlertDialog(
                   title: const Text('Mark goal as reached?'),

@@ -31,6 +31,8 @@ import 'plan_presentation.dart';
 import 'payment_shortfall.dart';
 import '../gold_loans/gold_loans_screen.dart';
 import 'record_planned_payment_button.dart';
+import '../../common/control_animation.dart';
+import '../../common/press_scale.dart';
 
 class PlannerScreen extends ConsumerWidget {
   const PlannerScreen(this.type, {super.key});
@@ -237,7 +239,7 @@ class PlannerScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            InkWell(
+            PressInk(
               onTap: () => edit(item),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
@@ -754,7 +756,7 @@ class PlannerScreen extends ConsumerWidget {
     // Legacy statements remain unbound until the first confirmed repayment.
     // Never guess from list order.
     String? to = card ? boundCard?.id : liabilities.first.id;
-    final ok = await showDialog<bool>(
+    final ok = await showSnappyDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (_, update) => AlertDialog(

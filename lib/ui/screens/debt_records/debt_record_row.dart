@@ -26,7 +26,7 @@ class _DebtRecordRow extends ConsumerWidget {
       ),
     );
     final date = Text(dayMonth(record.date), style: K.small);
-    return InkWell(
+    return PressInk(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: K.pad, vertical: 12),

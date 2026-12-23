@@ -322,7 +322,8 @@ class _TileSheen extends StatelessWidget {
   );
 }
 
-/// Fades and lifts a tile in on first show, a beat after the one before it.
+/// Settles a tile into place on first show, a beat after the one before it.
+/// It only scales: the card around it already fades in.
 class _TileEntrance extends StatelessWidget {
   const _TileEntrance({required this.position, required this.child});
   final int position;
@@ -331,20 +332,15 @@ class _TileEntrance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
-    final delay = 40.0 * position.clamp(0, 6);
-    final total = 280 + delay;
+    final delay = 24.0 * position.clamp(0, 5);
+    final total = 180 + delay;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: Duration(milliseconds: total.round()),
-      curve: Interval(delay / total, 1, curve: kSnapCurve),
+      curve: Interval(delay / total, 1, curve: kEnterCurve),
       child: child,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, 8 * (1 - t)),
-          child: child,
-        ),
-      ),
+      builder: (context, t, child) =>
+          Transform.scale(scale: .94 + .06 * t, child: child),
     );
   }
 }

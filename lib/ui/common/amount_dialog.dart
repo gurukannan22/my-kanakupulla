@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../domain/money.dart' show parseRupees;
 import '../theme.dart';
 import 'amount_field.dart';
+import 'control_animation.dart';
 
 Future<int?> amountDialog(
   BuildContext context,
@@ -19,7 +20,7 @@ Future<int?> amountDialog(
       ? ''
       : '${initial ~/ 100}.${(initial % 100).toString().padLeft(2, '0')}';
   String error = '';
-  return showDialog<int>(
+  return showSnappyDialog<int>(
     context: context,
     builder: (dialog) => StatefulBuilder(
       builder: (ctx, set) {

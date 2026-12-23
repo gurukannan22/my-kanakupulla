@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 export '../domain/money.dart' show money;
 import 'common/control_animation.dart';
+import 'common/press_scale.dart';
 import 'common/screenshot_gesture_guard.dart';
 
 /// Use platform fonts by default, avoiding a first-launch font download.
@@ -22,47 +23,47 @@ abstract final class K {
   static bool light = false;
 
   static Color get canvas =>
-      light ? const Color(0xfff4f5f7) : const Color(0xff121212);
+      light ? const Color(0xfff4f6fa) : const Color(0xff0e1014);
   static Color get surface =>
-      light ? const Color(0xffffffff) : const Color(0xff1e1e1e);
+      light ? const Color(0xffffffff) : const Color(0xff191c22);
   static Color get appBar =>
-      light ? const Color(0xffffffff) : const Color(0xff2a2a2a);
+      light ? const Color(0xfff4f6fa) : const Color(0xff0e1014);
   static Color get text =>
-      light ? const Color(0xff1b1d21) : const Color(0xfff2f2f2);
+      light ? const Color(0xff14171f) : const Color(0xfff1f3f7);
   static Color get muted =>
-      light ? const Color(0xff5f6368) : const Color(0xffa0a0a0);
+      light ? const Color(0xff5a6070) : const Color(0xffa3a9b6);
   static Color get faint =>
-      light ? const Color(0xff74787e) : const Color(0xff8a8a8a);
+      light ? const Color(0xff6f7584) : const Color(0xff8b92a0);
   static Color get green =>
-      light ? const Color(0xff2f6bd0) : const Color(0xff7aa7f0);
+      light ? const Color(0xff2a62d8) : const Color(0xff85aef6);
   static Color get button =>
-      light ? const Color(0xff3a72d6) : const Color(0xff6b9be8);
+      light ? const Color(0xff2f68e0) : const Color(0xff4a7cec);
   static Color get navy =>
-      light ? const Color(0xffe4ecfa) : const Color(0xff1f2a44);
+      light ? const Color(0xffe3ebfd) : const Color(0xff1d2a49);
   static Color get positive =>
       light ? const Color(0xff1e8a47) : const Color(0xff4cc26f);
   static Color get border =>
-      light ? const Color(0xffdadce0) : const Color(0xff333333);
+      light ? const Color(0xffe6e9f0) : const Color(0xff282c35);
   static Color get divider =>
-      light ? const Color(0xffe6e8eb) : const Color(0xff2c2c2c);
+      light ? const Color(0xffedeff4) : const Color(0xff23272f);
   static Color get sageBg =>
       light ? const Color(0xffe6f4ea) : const Color(0xff1f2a22);
   static Color get soft =>
-      light ? const Color(0xfff0f2f5) : const Color(0xff242424);
+      light ? const Color(0xfff1f3f8) : const Color(0xff22262e);
   static Color get hover =>
-      light ? const Color(0xffe9ecef) : const Color(0xff2c2c2c);
+      light ? const Color(0xffe8ebf2) : const Color(0xff2a2f39);
   static Color get eyebrowColor =>
-      light ? const Color(0xff6b6f76) : const Color(0xff9a9a9a);
+      light ? const Color(0xff656b7a) : const Color(0xff9aa0ae);
   static Color get accentDot =>
-      light ? const Color(0xff3a72d6) : const Color(0xff6b9be8);
+      light ? const Color(0xff2f68e0) : const Color(0xff6f9df5);
   static Color get destructive =>
       light ? const Color(0xffd32f2f) : const Color(0xffef5b5b);
   static Color get netWorth =>
-      light ? const Color(0xffe4ecfa) : const Color(0xff1f2a44);
+      light ? const Color(0xffe3ebfd) : const Color(0xff1d2a49);
   static Color get navActive =>
-      light ? const Color(0xff3a72d6) : const Color(0xff6b9be8);
+      light ? const Color(0xff2f68e0) : const Color(0xff7ea8f8);
   static Color get navInactive =>
-      light ? const Color(0xff6b6f76) : const Color(0xff9a9a9a);
+      light ? const Color(0xff666c7b) : const Color(0xff959cab);
   static Color get expense =>
       light ? const Color(0xffd36a1c) : const Color(0xffe8833a);
   static Color get income =>
@@ -72,17 +73,37 @@ abstract final class K {
 
   /// Outline for chips, outlined buttons and inputs.
   static Color get outline =>
-      light ? const Color(0xffc4c7cc) : const Color(0xff555555);
+      light ? const Color(0xffcfd4df) : const Color(0xff434956);
 
   /// Empty part of progress bars and meters.
   static Color get track =>
-      light ? const Color(0xffe3e5e8) : const Color(0xff3a3a3a);
+      light ? const Color(0xffe4e8f0) : const Color(0xff2e333d);
+
+  /// Navigation bar, menus and anything that floats over the page.
+  static Color get raised =>
+      light ? const Color(0xffffffff) : const Color(0xff20242c);
+
+  /// Soft depth under cards. Dark surfaces separate by tone instead.
+  static List<BoxShadow> get cardShadow => light
+      ? const [
+          BoxShadow(
+            color: Color(0x0a1b2a4e),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Color(0x081b2a4e),
+            blurRadius: 2,
+            offset: Offset(0, 1),
+          ),
+        ]
+      : const [];
 
   /// Picks [dark] or [lightValue] for one-off colours outside the palette.
   static Color pick(Color dark, Color lightValue) => light ? lightValue : dark;
 
   static Color get keypad =>
-      light ? const Color(0xffe6e8eb) : const Color(0xff2b2b2b);
+      light ? const Color(0xffe8ebf2) : const Color(0xff22262e);
 
   static Tone get sage => light
       ? const Tone(Color(0xffe3f4e8), Color(0xff1e7a43))
@@ -123,9 +144,9 @@ abstract final class K {
   /// a one-off value so surfaces read as one family.
   static const rBar = 3.0;
   static const rXs = 6.0;
-  static const rSm = 10.0;
-  static const rMd = 14.0;
-  static const rLg = 20.0;
+  static const rSm = 12.0;
+  static const rMd = 18.0;
+  static const rLg = 22.0;
   static const rXl = 28.0;
   static const rPill = 999.0;
   static const radius = rMd;
@@ -231,10 +252,11 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
           : SystemUiOverlayStyle.dark,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleTextStyle: K.h2.copyWith(fontWeight: FontWeight.w500),
+      titleTextStyle: K.h2.copyWith(fontWeight: FontWeight.w600),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: K.appBar,
+      height: 68,
+      backgroundColor: K.light ? K.surface : const Color(0xff14171c),
       surfaceTintColor: Colors.transparent,
       indicatorColor: K.navy,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -246,11 +268,11 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => TextStyle(
-          fontSize: 12,
+          fontSize: 11.5,
           fontWeight: s.contains(WidgetState.selected)
               ? FontWeight.w600
               : FontWeight.w500,
-          color: s.contains(WidgetState.selected) ? K.text : K.navInactive,
+          color: s.contains(WidgetState.selected) ? K.navActive : K.navInactive,
         ),
       ),
     ),
@@ -261,6 +283,7 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
         minimumSize: const Size(0, 48),
         textStyle: buttonText,
         shape: buttonShape,
+        foregroundBuilder: pressLabelBuilder,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -268,11 +291,10 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
         foregroundColor: K.text,
         backgroundColor: Colors.transparent,
         minimumSize: const Size(0, 48),
-        side: BorderSide(
-          color: dark ? const Color(0xff555555) : const Color(0xffc4c7cc),
-        ),
+        side: BorderSide(color: K.outline),
         textStyle: buttonText,
         shape: buttonShape,
+        foregroundBuilder: pressLabelBuilder,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -280,7 +302,11 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
         foregroundColor: K.green,
         textStyle: buttonText,
         shape: buttonShape,
+        foregroundBuilder: pressLabelBuilder,
       ),
+    ),
+    iconButtonTheme: const IconButtonThemeData(
+      style: ButtonStyle(foregroundBuilder: pressIconBuilder),
     ),
     inputDecorationTheme: InputDecorationTheme(
       errorMaxLines: 3,
@@ -290,9 +316,7 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       labelStyle: K.label,
       hintStyle: K.label,
       border: field(K.border),
-      enabledBorder: field(
-        dark ? const Color(0xff444444) : const Color(0xffcfd2d6),
-      ),
+      enabledBorder: field(K.outline),
       focusedBorder: field(K.green, 1.5),
       errorBorder: field(K.destructive),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -317,7 +341,13 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       labelColor: K.text,
       unselectedLabelColor: K.muted,
       indicatorColor: K.button,
-      indicatorSize: TabBarIndicatorSize.tab,
+      indicatorSize: TabBarIndicatorSize.label,
+      indicatorAnimation: TabIndicatorAnimation.elastic,
+      indicator: UnderlineTabIndicator(
+        borderSide: BorderSide(color: K.button, width: 3),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(K.rBar)),
+      ),
+      splashBorderRadius: BorderRadius.circular(K.rSm),
       dividerColor: Colors.transparent,
       labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       unselectedLabelStyle: const TextStyle(
@@ -328,18 +358,22 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: K.button,
       foregroundColor: Colors.white,
-      elevation: 4,
+      elevation: 3,
+      highlightElevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rLg)),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: dark ? const Color(0xff2a2a2a) : Colors.white,
+      color: K.raised,
       surfaceTintColor: Colors.transparent,
+      elevation: 6,
+      shadowColor: const Color(0x401b2a4e),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rMd)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      dragHandleColor: dark ? const Color(0xff555555) : const Color(0xffc4c7cc),
+      dragHandleColor: K.outline,
       dragHandleSize: const Size(38, 4.5),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(K.rXl)),
@@ -352,7 +386,7 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: dark ? const Color(0xff333333) : const Color(0xff2b2e33),
+      backgroundColor: dark ? const Color(0xff2b303a) : const Color(0xff1f2430),
       contentTextStyle: const TextStyle(color: Color(0xfff2f2f2)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rSm)),
     ),

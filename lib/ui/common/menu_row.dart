@@ -4,6 +4,17 @@ import '../theme.dart';
 import 'adaptive_pair.dart';
 import 'glass_press.dart';
 
+/// Deepens [fill] until a white icon on it has at least 3:1 contrast. Dark
+/// mode's tones are pale, so they cannot carry a white icon as they are.
+Color menuTileFill(Color fill) {
+  final hsl = HSLColor.fromColor(fill);
+  for (var light = hsl.lightness; light > 0; light -= .02) {
+    final shade = hsl.withLightness(light).toColor();
+    if (1.05 / (shade.computeLuminance() + .05) >= 3) return shade;
+  }
+  return Colors.black;
+}
+
 /// One row in a grouped menu card.
 class MenuRow extends StatelessWidget {
   const MenuRow({
@@ -54,7 +65,9 @@ class MenuRow extends StatelessWidget {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: color ?? Color.lerp(_tone.fg, Colors.black, 0.28),
+                  color: menuTileFill(
+                    color ?? Color.lerp(_tone.fg, Colors.black, 0.28)!,
+                  ),
                   borderRadius: BorderRadius.circular(K.rSm),
                 ),
                 child: Icon(icon, size: 19, color: Colors.white),

@@ -12,6 +12,7 @@ import '../../theme.dart';
 import '../../common/amount_field.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/full_date.dart';
+import '../../common/press_scale.dart';
 
 class BudgetEditor extends ConsumerStatefulWidget {
   const BudgetEditor({super.key, this.existing, this.initialPeriod = 1});
@@ -77,7 +78,7 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
   }
 
   Widget _dateField(String label, DateTime value, VoidCallback onTap) =>
-      InkWell(
+      PressInk(
         onTap: onTap,
         borderRadius: BorderRadius.circular(K.rXs),
         child: InputDecorator(

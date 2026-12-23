@@ -10,6 +10,7 @@ import '../../common/demo_footer.dart';
 import '../../theme.dart';
 import '../budget_editor/budget_editor.dart';
 import '../../common/full_date.dart';
+import '../../common/press_scale.dart';
 
 class BudgetsScreen extends ConsumerStatefulWidget {
   const BudgetsScreen({super.key});
@@ -417,7 +418,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         child: Semantics(
           button: true,
           selected: selected,
-          child: InkWell(
+          child: PressInk(
             onTap: () => setState(() => _remaining = remaining),
             child: Container(
               alignment: Alignment.center,
@@ -466,7 +467,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final caption = _remaining
         ? (left < 0 ? '−${_plain(-left)}' : _plain(left))
         : '${(used * 100).round()}% of ${_plain(limit)}';
-    return InkWell(
+    return PressInk(
       onTap: () => _edit(context, budget),
       child: Padding(
         padding: const EdgeInsets.only(top: 12, bottom: 4),

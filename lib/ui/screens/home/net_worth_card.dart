@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
+import '../../common/animated_money.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
 import '../../theme.dart';
@@ -53,6 +54,10 @@ class NetWorthCard extends ConsumerWidget {
     final trend = trendHeights(balances);
     final hidden = !app.showBalance;
     final pct = before == 0 ? null : (change * 100 / before.abs()).round();
+    final figureStyle = K.h1.copyWith(
+      fontSize: 28,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -65,11 +70,18 @@ class NetWorthCard extends ConsumerWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               child: SnappySwitcher(
-                child: Text(
-                  hidden ? '₹ ••••••' : money(now),
-                  key: ValueKey((hidden, now)),
-                  style: K.h1.copyWith(fontSize: 24),
-                ),
+                child: hidden
+                    ? Text(
+                        '₹ ••••••',
+                        key: const ValueKey(true),
+                        style: figureStyle,
+                      )
+                    : AnimatedMoney(
+                        now,
+                        key: const ValueKey(false),
+                        style: figureStyle,
+                        fit: false,
+                      ),
               ),
             ),
             if (!hidden && pct != null) ...[
@@ -111,8 +123,8 @@ class NetWorthCard extends ConsumerWidget {
                     ? CustomPaint(painter: _SparklinePainter(trend, 1))
                     : TweenAnimationBuilder<double>(
                         tween: Tween<double>(begin: 0, end: 1),
-                        duration: const Duration(milliseconds: 360),
-                        curve: kSnapCurve,
+                        duration: const Duration(milliseconds: 280),
+                        curve: kEnterCurve,
                         builder: (_, progress, _) => CustomPaint(
                           painter: _SparklinePainter(trend, progress),
                         ),

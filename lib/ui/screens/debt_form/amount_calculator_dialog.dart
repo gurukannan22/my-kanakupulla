@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../../../domain/amount_calculator.dart';
 import '../../theme.dart';
+import '../../common/control_animation.dart';
+import '../../common/press_scale.dart';
 
 /// Calculator dialog for entering an amount. Returns paise, or null on cancel.
 Future<int?> showAmountCalculator(BuildContext context, int initialPaise) =>
-    showDialog<int>(
+    showSnappyDialog<int>(
       context: context,
       builder: (_) => _CalculatorDialog(initialPaise: initialPaise),
     );
@@ -77,7 +79,7 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
           child: Material(
             color: K.keypad,
             borderRadius: BorderRadius.circular(K.rXs),
-            child: InkWell(
+            child: PressInk(
               borderRadius: BorderRadius.circular(K.rXs),
               onTap: () => _press(key),
               child: SizedBox(

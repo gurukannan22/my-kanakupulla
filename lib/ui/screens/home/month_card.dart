@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
+import '../../common/animated_money.dart';
 import '../../common/book_scope.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
@@ -18,12 +19,21 @@ class MonthCard extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final s = summarize(app.transactions, app.month);
     final hidden = !app.showBalance;
-    String v(int p) => hidden ? K.masked : money(p);
+    final figureStyle = K.metric.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    Widget text(String value) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(value, style: figureStyle),
+    );
+    Widget v(int p) =>
+        hidden ? text(K.masked) : AnimatedMoney(p, style: figureStyle);
     Widget metric(
       IconData icon,
       Tone tone,
       String label,
-      String value,
+      Widget value,
       String caption,
     ) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
@@ -38,16 +48,7 @@ class MonthCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: K.metric.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
+          value,
           const SizedBox(height: 4),
           Text(caption, style: K.small),
         ],
@@ -135,9 +136,11 @@ class MonthCard extends ConsumerWidget {
                     Icons.eco_outlined,
                     K.lilac,
                     'Savings rate',
-                    s.incomePaise == 0
-                        ? '—'
-                        : '${(s.savingsRate * 100).round()}%',
+                    text(
+                      s.incomePaise == 0
+                          ? '—'
+                          : '${(s.savingsRate * 100).round()}%',
+                    ),
                     "Of this month's income",
                   ),
                 ),

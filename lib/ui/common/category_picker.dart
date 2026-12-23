@@ -5,6 +5,7 @@ import '../../domain/ledger.dart';
 import '../theme.dart';
 import 'control_animation.dart';
 import 'ledger_icons.dart';
+import 'press_scale.dart';
 
 /// Opens the category sheet. Returns the chosen or newly typed name, or null
 /// when it is closed.
@@ -223,7 +224,7 @@ class CategoryField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    child: InkWell(
+    child: PressInk(
       borderRadius: BorderRadius.circular(K.rMd),
       onTap: () async {
         FocusScope.of(context).unfocus();

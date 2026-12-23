@@ -11,6 +11,7 @@ import '../../common/k_card.dart';
 import '../../theme.dart';
 import 'deposit_payout_dialog.dart';
 import '../../common/full_date.dart';
+import '../../common/control_animation.dart';
 
 class DepositMaturityCard extends ConsumerWidget {
   const DepositMaturityCard({
@@ -100,7 +101,7 @@ class DepositMaturityCard extends ConsumerWidget {
                 destinations.isNotEmpty)
               OutlinedButton(
                 onPressed: () async {
-                  final details = await showDialog<DepositPayoutDetails>(
+                  final details = await showSnappyDialog<DepositPayoutDetails>(
                     context: context,
                     builder: (_) => DepositPayoutDialog(
                       accounts: destinations,
@@ -120,7 +121,7 @@ class DepositMaturityCard extends ConsumerWidget {
                   );
                   LedgerTransaction? match;
                   if (matches.isNotEmpty) {
-                    match = await showDialog<LedgerTransaction>(
+                    match = await showSnappyDialog<LedgerTransaction>(
                       context: context,
                       builder: (dialog) => SimpleDialog(
                         title: const Text('Match the payout in Activity'),

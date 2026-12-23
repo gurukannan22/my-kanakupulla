@@ -92,7 +92,7 @@ class _Row extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => PressInk(
     borderRadius: BorderRadius.circular(K.rSm),
     onTap: onTap,
     child: Padding(

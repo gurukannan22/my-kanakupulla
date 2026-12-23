@@ -13,6 +13,7 @@ import '../../common/money_label.dart';
 import '../../theme.dart';
 import '../debts/repay_debt_dialog.dart';
 import '../record_editor/transaction_details.dart';
+import '../../common/press_scale.dart';
 
 part 'debt_record_row.dart';
 

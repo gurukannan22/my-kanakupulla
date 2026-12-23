@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,6 +39,7 @@ class _ShellState extends ConsumerState<Shell>
     with SingleTickerProviderStateMixin {
   int _tab = 0;
   bool _reducedMotion = false;
+  bool _addShown = true;
   final _visited = <int>{0};
   late final _tabMotion = AnimationController(vsync: this, value: 1);
   Animation<Offset> _tabOffset = const AlwaysStoppedAnimation(Offset.zero);
@@ -58,6 +60,7 @@ class _ShellState extends ConsumerState<Shell>
     final isLtr = Directionality.of(context) == TextDirection.ltr;
     setState(() {
       _tab = i;
+      _addShown = true;
       _visited.add(i);
       if (_reducedMotion) {
         _tabOffset = const AlwaysStoppedAnimation(Offset.zero);
@@ -77,6 +80,20 @@ class _ShellState extends ConsumerState<Shell>
     } else {
       _tabMotion.animateWith(_newShellSpring());
     }
+  }
+
+  /// The add button steps aside while reading down a list, so it never covers
+  /// an amount, and is back on the first scroll up.
+  bool _onScroll(UserScrollNotification scroll) {
+    if (scroll.metrics.axis != Axis.vertical) return false;
+    final show = switch (scroll.direction) {
+      // Sent before the list moves, so look at what is left to scroll.
+      ScrollDirection.reverse => _addShown && scroll.metrics.extentAfter <= 0,
+      ScrollDirection.forward => true,
+      ScrollDirection.idle => _addShown || scroll.metrics.extentBefore <= 0,
+    };
+    if (show != _addShown) setState(() => _addShown = show);
+    return false;
   }
 
   Widget _bodyFor(int index) => switch (index) {
@@ -131,32 +148,35 @@ class _ShellState extends ConsumerState<Shell>
             const SizedBox(width: 4),
           ],
         ),
-        body: ClipRect(
-          child: SlideTransition(
-            key: const ValueKey('shell-tab-slide'),
-            position: _reducedMotion
-                ? const AlwaysStoppedAnimation(Offset.zero)
-                : _tabOffset,
-            child: FadeTransition(
-              opacity: _reducedMotion
-                  ? const AlwaysStoppedAnimation(1.0)
-                  : _tabFade,
-              child: IndexedStack(
-                index: _tab,
-                sizing: StackFit.expand,
-                children: [
-                  for (var i = 0; i < _shellTitles.length; i++)
-                    if (_visited.contains(i))
-                      TickerMode(
-                        enabled: _tab == i,
-                        child: ExcludeFocus(
-                          excluding: _tab != i,
-                          child: RepaintBoundary(child: _bodyFor(i)),
-                        ),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                ],
+        body: NotificationListener<UserScrollNotification>(
+          onNotification: _onScroll,
+          child: ClipRect(
+            child: SlideTransition(
+              key: const ValueKey('shell-tab-slide'),
+              position: _reducedMotion
+                  ? const AlwaysStoppedAnimation(Offset.zero)
+                  : _tabOffset,
+              child: FadeTransition(
+                opacity: _reducedMotion
+                    ? const AlwaysStoppedAnimation(1.0)
+                    : _tabFade,
+                child: IndexedStack(
+                  index: _tab,
+                  sizing: StackFit.expand,
+                  children: [
+                    for (var i = 0; i < _shellTitles.length; i++)
+                      if (_visited.contains(i))
+                        TickerMode(
+                          enabled: _tab == i,
+                          child: ExcludeFocus(
+                            excluding: _tab != i,
+                            child: RepaintBoundary(child: _bodyFor(i)),
+                          ),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                  ],
+                ),
               ),
             ),
           ),
@@ -164,9 +184,7 @@ class _ShellState extends ConsumerState<Shell>
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: _go,
-          animationDuration: _reducedMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 220),
+          animationDuration: _reducedMotion ? Duration.zero : kSnapDuration,
           destinations: [
             for (final (i, pair) in const [
               (Icons.home_outlined, Icons.home_rounded),
@@ -177,7 +195,10 @@ class _ShellState extends ConsumerState<Shell>
             ].indexed)
               NavigationDestination(
                 icon: Icon(pair.$1),
-                selectedIcon: Icon(pair.$2),
+                selectedIcon: _NavPop(
+                  animate: _visited.length > 1,
+                  child: Icon(pair.$2),
+                ),
                 label: _shellTitles[i],
               ),
           ],
@@ -186,14 +207,14 @@ class _ShellState extends ConsumerState<Shell>
           duration: _reducedMotion ? Duration.zero : kSnapDuration,
           reverseDuration: _reducedMotion ? Duration.zero : kFastDuration,
           switchInCurve: kSpringCurve,
-          switchOutCurve: Curves.easeIn,
+          switchOutCurve: kExitCurve,
           transitionBuilder: (child, animation) => _reducedMotion
               ? child
               : ScaleTransition(
-                  scale: animation,
+                  scale: animation.drive(Tween(begin: .86, end: 1)),
                   child: FadeTransition(opacity: animation, child: child),
                 ),
-          child: _tab > 1
+          child: _tab > 1 || !_addShown
               ? const SizedBox.shrink(key: ValueKey('shell-fab-hidden'))
               : FloatingActionButton(
                   key: const ValueKey('shell-fab-visible'),
@@ -209,4 +230,22 @@ class _ShellState extends ConsumerState<Shell>
     );
     return CaptureRequestOpener(child: shell);
   }
+}
+
+/// The chosen tab's filled icon springs up as it replaces the outline.
+class _NavPop extends StatelessWidget {
+  const _NavPop({required this.animate, required this.child});
+
+  /// Off on launch, when no tab has been chosen yet.
+  final bool animate;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SpringValue(
+    value: 1,
+    from: animate ? .8 : 1,
+    spring: releaseSpring,
+    builder: (context, v, child) => Transform.scale(scale: v, child: child),
+    child: child,
+  );
 }

@@ -10,6 +10,7 @@ import 'ledger_icons.dart';
 import 'money_label.dart';
 import 'record_label_chip.dart';
 import 'record_presentation.dart';
+import 'press_scale.dart';
 
 /// A record row: category circle, heading, account and date, note and
 /// labels on the left; the signed amount and the balance after it on the
@@ -94,7 +95,7 @@ class TxRow extends ConsumerWidget {
     );
 
     return RepaintBoundary(
-      child: InkWell(
+      child: PressInk(
         onTap: () => showTransactionDetails(context, t),
         child: Container(
           constraints: const BoxConstraints(minHeight: 72),
