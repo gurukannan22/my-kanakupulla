@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/bank_logo_cache.dart';
 import '../data/device_book_store.dart';
+import '../data/device_offline_choice.dart';
 import '../data/platform_device_services.dart';
 import '../data/supabase_auth.dart';
 import '../data/supabase_config.dart';
@@ -46,14 +49,19 @@ Future<Widget> openKanakupulla({
   final auth = SupabaseAuthService(client.auth);
   final store = DeviceBookStore(cloudClient: client);
   final providers = SupabaseProviderDirectory(client);
+  final offline = await DeviceOfflineChoice.load();
   String? previousUserId;
   SupabaseTogetherRepository? together;
   return ProviderScope(
-    overrides: [authServiceProvider.overrideWithValue(auth)],
+    overrides: [
+      authServiceProvider.overrideWithValue(auth),
+      offlineChoiceProvider.overrideWithValue(offline),
+    ],
     child: Consumer(
       builder: (context, ref, _) {
         ref.watch(authChangesProvider);
         final userId = auth.userId;
+        if (userId != null) unawaited(offline.forget());
         if (userId != previousUserId) {
           previousUserId = userId;
           together = userId == null

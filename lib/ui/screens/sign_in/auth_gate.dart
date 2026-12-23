@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +18,7 @@ class AuthGate extends ConsumerStatefulWidget {
 }
 
 class _AuthGateState extends ConsumerState<AuthGate> {
-  bool _offline = false;
+  late bool _offline = ref.read(offlineChoiceProvider)?.chosen ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +28,10 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         ? widget.child
         : SignInScreen(
             auth: auth,
-            onSkip: () => setState(() => _offline = true),
+            onSkip: () {
+              unawaited(ref.read(offlineChoiceProvider)?.remember());
+              setState(() => _offline = true);
+            },
           );
   }
 }
