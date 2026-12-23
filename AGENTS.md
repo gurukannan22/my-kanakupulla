@@ -53,8 +53,8 @@ Other loans are liability accounts with icon `loan`. Their type (`lib/domain/loa
 
 ## Recent changes
 
+- 2026-12-23: KANA-51: `tx_row.dart` shows the balance after a record without empty paise, like other amounts. Phone check pending. No SQL required.
 - 2026-12-23: KANA-56: `plan_presentation.dart` names each planner item (`planItemNames`) and its empty message (`planEmpty`), used by `planner_screen.dart` and `plan_editor.dart`. Phone check pending. No SQL required.
 - 2026-12-23: KANA-55: `AppController.ownName` and `ListMember.label` replace the "there" placeholder in Lists, More and Together, a new split list leads with Add people, and Split payment needs two accounts. Phone check pending. No SQL required.
 - 2026-12-23: KANA-54: `offline_choice.dart`, `device_offline_choice.dart`, `auth_gate.dart` and `bootstrap.dart` keep the choice to use the app without an account across restarts. Restart checked on an emulator. No SQL required.
 - 2026-12-23: KANA-53: `entry_form_screen.dart` fits four tab labels on a phone and shows ×, and screens say "record" (statement import keeps "transaction"). Checked on an emulator. No SQL required.
-- 2026-12-23: KANA-52: `README.md` covers Add again, templates, Undo, Statistics and backups, and its diagrams use the five tabs. Checks on the phone pending. No SQL required.

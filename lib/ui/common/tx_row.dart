@@ -86,7 +86,7 @@ class TxRow extends ConsumerWidget {
         if (after != null && app.showBalance) ...[
           const SizedBox(height: 2),
           Text(
-            '$balanceLabel ${money(after, showPaise: true)}',
+            '$balanceLabel ${money(after)}',
             style: secondary.copyWith(fontFeatures: _figures),
           ),
         ],
