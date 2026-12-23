@@ -213,26 +213,32 @@ BalanceSheet balanceSheet(
   return (toGet: toGet, toPay: toPay);
 }
 
-/// Cost of planned bills up to [until], overdue ones included. Follows each
-/// plan's own repeat rule, including repeats counted in days.
-int upcomingBills(Iterable<PlannerItem> items, DateTime until) {
-  var due = 0;
-  for (final bill in items) {
-    if (bill.type != PlanType.bill) continue;
-    var next = bill;
-    for (var step = 0; step < 400; step++) {
-      final date = next.date;
-      if (next.done || date == null) break;
-      if (paymentDay(date).isAfter(paymentDay(until))) break;
-      due += next.amount;
-      if (!next.repeats) break;
-      final following = next.advance();
-      if (following.date == null || !following.date!.isAfter(date)) break;
-      next = following;
-    }
+/// Each date up to [until] on which [bill] is still to be paid, overdue ones
+/// included. Follows the plan's own repeat rule, also when counted in days.
+List<({PlannerItem item, DateTime date, int amount})> occurrencesUntil(
+  PlannerItem bill,
+  DateTime until,
+) {
+  final due = <({PlannerItem item, DateTime date, int amount})>[];
+  var next = bill;
+  for (var step = 0; step < 400; step++) {
+    final date = next.date;
+    if (next.done || date == null) break;
+    if (paymentDay(date).isAfter(paymentDay(until))) break;
+    due.add((item: bill, date: date, amount: next.amount));
+    if (!next.repeats) break;
+    final following = next.advance();
+    if (following.date == null || !following.date!.isAfter(date)) break;
+    next = following;
   }
   return due;
 }
+
+/// Cost of planned bills up to [until], overdue ones included.
+int upcomingBills(Iterable<PlannerItem> items, DateTime until) => [
+  for (final bill in items)
+    if (bill.type == PlanType.bill) ...occurrencesUntil(bill, until),
+].fold(0, (sum, d) => sum + d.amount);
 
 /// Largest value rounded up to a step that reads well on an axis.
 int axisTop(int paise) {

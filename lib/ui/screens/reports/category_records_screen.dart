@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../domain/ledger.dart';
+import '../../../domain/insights.dart';
+import '../../../domain/statistics_period.dart';
 import '../../common/book_scope.dart';
 import '../../common/empty_state.dart';
 import '../../common/k_card.dart';
@@ -11,35 +12,50 @@ import '../../common/tx_row.dart';
 import '../../theme.dart';
 import '../planner/plan_presentation.dart';
 
-/// The records behind one category's total in a month.
+/// The records behind one category's or label's total.
 class CategoryRecordsScreen extends ConsumerWidget {
   const CategoryRecordsScreen({
     super.key,
     required this.category,
-    required this.month,
+    required this.span,
+    required this.when,
+    this.accounts,
+    this.income = false,
+    this.byLabel = false,
   });
+
+  /// A category, or a label when [byLabel]. Empty stands for none.
   final String category;
-  final DateTime month;
+  final StatSpan span;
+
+  /// [span] in words.
+  final String when;
+  final Set<String>? accounts;
+  final bool income, byLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    final records = app.transactions;
-    final names = expenseCategories(records);
-    final shares = expenseShares(records);
+    int value(CashEntry e) => income ? e.income : e.expense;
+    bool matches(CashEntry e) => !byLabel
+        ? e.category.trim() == category
+        : category.isEmpty
+        ? e.record.labels.isEmpty
+        : e.record.labels.contains(category);
     final found = [
-      for (final t in records)
-        if (names[t] == category &&
-            t.date.year == month.year &&
-            t.date.month == month.month)
-          t,
+      for (final e in cashEntries(app.transactions, accounts: accounts))
+        if (value(e) != 0 && span.contains(e.date) && matches(e)) e,
     ]..sort((a, b) => b.date.compareTo(a.date));
-    final total = found.fold<int>(0, (sum, t) => sum + (shares[t] ?? 0));
+    final total = found.fold<int>(0, (sum, e) => sum + value(e));
     return SubPage(
-      title: category.isEmpty ? 'Other' : category,
+      title: category.isNotEmpty
+          ? category
+          : byLabel
+          ? 'No label'
+          : 'Other',
       children: [
         Text(
-          '${monthYear(month)}, ${found.length} '
+          '$when, ${found.length} '
           '${found.length == 1 ? 'record' : 'records'}',
           style: K.body,
         ),
@@ -56,8 +72,8 @@ class CategoryRecordsScreen extends ConsumerWidget {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                for (final (i, t) in found.indexed)
-                  TxRow(t, showDivider: i < found.length - 1),
+                for (final (i, e) in found.indexed)
+                  TxRow(e.record, showDivider: i < found.length - 1),
               ],
             ),
           ),

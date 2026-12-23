@@ -50,11 +50,7 @@ class NetWorthCard extends ConsumerWidget {
           ),
         ),
     ];
-    final low = balances.reduce(math.min), high = balances.reduce(math.max);
-    final trend = [
-      for (final v in balances)
-        high == low ? 0.5 : 0.15 + 0.7 * (v - low) / (high - low),
-    ];
+    final trend = trendHeights(balances);
     final hidden = !app.showBalance;
     final pct = before == 0 ? null : (change * 100 / before.abs()).round();
     return Column(
@@ -79,7 +75,7 @@ class NetWorthCard extends ConsumerWidget {
             if (!hidden && pct != null) ...[
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: pct >= 0 ? K.badgeGreen.bg : K.badgeRed.bg,
+                  color: change >= 0 ? K.badgeGreen.bg : K.badgeRed.bg,
                   borderRadius: BorderRadius.circular(K.rSm),
                 ),
                 child: Padding(
@@ -88,10 +84,15 @@ class NetWorthCard extends ConsumerWidget {
                     vertical: 4,
                   ),
                   child: Text(
-                    '${pct >= 0 ? '+' : '−'}${pct.abs()}% this month',
+                    switch ((change, pct)) {
+                      (0, _) => 'No change this month',
+                      (_, 0) =>
+                        '${change > 0 ? 'Up' : 'Down'} under 1% this month',
+                      _ => '${pct > 0 ? '+' : '−'}${pct.abs()}% this month',
+                    },
                     style: K.small.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: pct >= 0 ? K.badgeGreen.fg : K.badgeRed.fg,
+                      color: change >= 0 ? K.badgeGreen.fg : K.badgeRed.fg,
                     ),
                   ),
                 ),
@@ -154,6 +155,17 @@ class NetWorthCard extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Where each balance sits in the chart, from 0 (bottom) to 1 (top). The chart
+/// spans at least a tenth of the largest balance, so a small change stays a
+/// gentle slope instead of filling the whole height.
+List<double> trendHeights(List<int> balances) {
+  final low = balances.reduce(math.min), high = balances.reduce(math.max);
+  final span = math.max(high - low, math.max(high.abs(), low.abs()) / 10);
+  if (span == 0) return [for (final _ in balances) 0.5];
+  final middle = (high + low) / 2;
+  return [for (final v in balances) 0.5 + 0.7 * (v - middle) / span];
 }
 
 class _SparklinePainter extends CustomPainter {
