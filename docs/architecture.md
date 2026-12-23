@@ -68,8 +68,17 @@ Postings are signed integer paise. Account balances include opening amounts and 
 
 Supabase Auth establishes identity for online features. An authenticated
 session can load its normalized personal book when the corresponding local book
-is empty and push book changes after local saves. The separate encrypted
-backup sync adapter is dormant in the normal startup flow. Activity CSV export
+is empty and push book changes after local saves. An upload replaces the whole
+cloud copy, so `CloudBackup` holds every upload while a restore is unfinished.
+If the cloud cannot be read on a new phone, the book opens, Home says so, and
+the check is repeated on opening, resuming, pulling to refresh or tapping the
+notice. An untouched phone book then takes the cloud copy. If both hold
+records, the owner picks one. A restore counts as finished only after the phone
+has saved it. A failed upload is remembered across restarts and tried again.
+Payments found on the phone are kept through a restore. With two phones signed
+in to one account, the last one to save replaces the cloud copy; the books are
+not merged. The separate encrypted backup sync adapter is dormant in the normal
+startup flow. Activity CSV export
 creates a readable file for the chosen workspace.
 
 Together uses normalized database rows scoped to the active couple workspace. A person explicitly adds a shared expense or publishes a monthly summary. The summary table stores only period totals. It has no merchant, account or receipt details. Authenticated users can manage their own published summaries. The backend enforces workspace membership through row-level policies. The invitation entry point limits attempts per user. Shared goal increments run atomically. The settlement function serializes concurrent repayments and rechecks the expected net balance.

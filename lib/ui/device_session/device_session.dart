@@ -79,6 +79,7 @@ class _DeviceSessionState extends State<DeviceSession>
       syncReminders();
       unawaited(scanIfEnabled());
       unawaited(drainCaptures());
+      unawaited(book?.cloudBackup?.resume());
     }
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.inactive ||

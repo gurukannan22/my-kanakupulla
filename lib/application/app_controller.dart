@@ -21,6 +21,7 @@ import '../domain/shared_finances.dart';
 import '../domain/statement_line.dart';
 import '../domain/term_deposit.dart';
 import 'capture_queue.dart';
+import 'cloud_backup.dart';
 import 'device_services.dart';
 import 'local_pairing.dart';
 import 'statement_identity.dart';
@@ -133,6 +134,29 @@ abstract class _BookState {
   }
 
   final Map<String, String> matchedImports = {};
+
+  /// Keeps the signed-in owner's cloud copy. Null when there is no cloud.
+  CloudBackup? cloudBackup;
+
+  /// Whether the private book is still the blank one a new phone starts with:
+  /// one empty Cash account and nothing else.
+  bool get personalBookUntouched {
+    final accounts = [
+      for (final a in _repo.accountsFor('me'))
+        if (a.isFinancialAccount) a,
+    ];
+    return accounts.length == 1 &&
+        accounts.single.id == 'cash' &&
+        accounts.single.openingPaise == 0 &&
+        !accounts.single.archived &&
+        _repo.transactionsFor('me').isEmpty &&
+        _repo.goalsFor('me').isEmpty &&
+        !_budgets.any((b) => b.workspaceId == 'me') &&
+        !_items.any((i) => i.workspace == 'me') &&
+        !_debts.any((d) => d.workspaceId == 'me') &&
+        !_lists.any((l) => l.workspaceId == 'me') &&
+        _goldLoans.isEmpty;
+  }
 
   /// Payments seen on this device (KANA-19). Parsed fields only: raw message
   /// text stays in the device database and never enters the book.

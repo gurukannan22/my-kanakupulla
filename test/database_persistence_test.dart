@@ -1,4 +1,5 @@
 import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/application/cloud_backup.dart';
 import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:finance_app/data/device_book_store.dart';
 import 'package:finance_app/data/platform_device_services.dart';
@@ -6,6 +7,7 @@ import 'package:finance_app/ui/device_session/device_session.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/local_db.dart';
 import 'package:finance_app/data/statements.dart';
+import 'package:finance_app/data/supabase_db.dart';
 import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
@@ -102,6 +104,44 @@ class _InMemoryExecutor implements DatabaseExecutor {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A cloud copy that is out of reach at first.
+class _FlakyCloud implements CloudCopy {
+  late AppController book;
+  bool offline = true, restored = false;
+  int uploadsBeforeRestore = 0;
+
+  @override
+  Future<Object?> fetch() async =>
+      offline ? throw StateError('offline') : 'Savings';
+
+  @override
+  Future<bool> push() async {
+    if (!restored) uploadsBeforeRestore++;
+    return true;
+  }
+
+  @override
+  Future<void> restore(Object copy) async {
+    final repo = InMemoryLedger()
+      ..addAccount(
+        LedgerAccount(
+          id: 'bank',
+          name: '$copy',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+        ),
+      );
+    final cloudBook = AppController(
+      repo: repo,
+      profileName: 'Owner',
+      local: true,
+    );
+    restored = true;
+    book.restorePersonal(cloudBook);
+    cloudBook.dispose();
+  }
 }
 
 class _InMemoryDatabase implements Database {
@@ -254,7 +294,14 @@ void main() {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
     final due = DateTime(2025, 3, 1);
-    app.addAccount(const LedgerAccount(id: 'bank', name: 'Bank', kind: AccountKind.asset, ownerId: 'me'));
+    app.addAccount(
+      const LedgerAccount(
+        id: 'bank',
+        name: 'Bank',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+      ),
+    );
     app.addAccount(
       const LedgerAccount(
         id: 'rd',
@@ -527,6 +574,50 @@ void main() {
     },
   );
 
+  test('a failed restore survives a restart without an upload', () async {
+    final memDb = _InMemoryDatabase();
+    FlutterSecureStorage.setMockInitialValues({});
+    final cloud = _FlakyCloud();
+    final store = DeviceBookStore(
+      openDb: (_) async => LocalDatabase.withDatabase(memDb),
+      cloudCopy: (book) => cloud..book = book,
+    );
+
+    final first = await store.open(owner: 'signed-in', name: 'Owner');
+    addTearDown(first.controller.dispose);
+    expect(first.controller.cloudBackup!.status, BackupStatus.restoreFailed);
+
+    cloud.offline = false;
+    final second = await store.open(owner: 'signed-in', name: 'Owner');
+    final app = second.controller;
+    addTearDown(app.dispose);
+    expect(app.cloudBackup!.status, BackupStatus.idle);
+    var saved = app.durableRevision;
+    app.addListener(() {
+      if (app.durableRevision == saved) return;
+      saved = app.durableRevision;
+      second.save(app);
+    });
+    await app.cloudBackup!.resume();
+    await pumpEventQueue();
+    expect(
+      app.ledger.accountsFor('me').map((a) => a.name),
+      contains('Savings'),
+    );
+    expect(app.cloudBackup!.status, BackupStatus.saved);
+    expect(cloud.uploadsBeforeRestore, 0);
+    expect(
+      memDb.tables['accounts']!.map((a) => a['name']),
+      contains('Savings'),
+    );
+    expect(
+      await const FlutterSecureStorage().read(
+        key: 'kanakupulla.private.v1.signed-in.cloudTodo',
+      ),
+      'none',
+    );
+  });
+
   testWidgets(
     'DeviceSession migrates legacy secure storage into DB and clears secure storage',
     (tester) async {
@@ -789,122 +880,140 @@ void main() {
     },
   );
 
-  test(
-    'v11 lists and list_items round-trip cleanly and dirty-slice write only changed slices',
-    () async {
-      final memDb = _InMemoryDatabase();
-      final localDb = LocalDatabase.withDatabase(memDb);
-      final app = (await localDb.loadBookWithStatus('Balli')).app;
-      addTearDown(app.dispose);
+  test('restoring the cloud copy keeps payments found on this phone', () async {
+    final app = decodeBook(null, 'Owner');
+    addTearDown(app.dispose);
+    app.ingestCapturedMessages([
+      (
+        key: 'prompt-1',
+        source: CaptureSource.sms,
+        sender: 'VM-HDFCBK',
+        text:
+            'Sent Rs.250.00 From HDFC Bank A/C *1234 To SARAVANA BHAVAN '
+            'On 05/12/26 Ref 434512345678',
+        receivedAt: DateTime(2026, 12, 5, 10, 22),
+      ),
+    ]);
+    final found = app.captureQueue.captures.single.id;
+    await SupabaseDbService('owner', app).restore({
+      'meta': <String, dynamic>{},
+      'accounts': [
+        {'id': 'a', 'local_id': 'bank', 'name': 'Savings', 'kind': 'asset'},
+      ],
+    });
+    expect(
+      app.ledger.accountsFor('me').map((a) => a.name),
+      contains('Savings'),
+    );
+    expect(app.captureQueue.captures.single.id, found);
+  });
 
-      final created = app.createShoppingList(name: 'Weekly Market');
-      app.addShoppingItem(
-        listId: created.id,
-        name: 'Tomatoes',
-        quantityMilli: 1500,
-        unit: 'kg',
-        estimatedPaise: 9000,
-      );
-      final written = await localDb.saveBook(app);
-      expect(written, containsAll(['lists', 'list_items']));
+  test('v11 lists and list_items round-trip cleanly and dirty-slice write only changed slices', () async {
+    final memDb = _InMemoryDatabase();
+    final localDb = LocalDatabase.withDatabase(memDb);
+    final app = (await localDb.loadBookWithStatus('Balli')).app;
+    addTearDown(app.dispose);
 
-      app.saveAppList(created.copyWith(name: 'Weekly Market Updated'));
-      final listOnly = await localDb.saveBook(app);
-      expect(listOnly, contains('lists'));
-      expect(listOnly, isNot(contains('transactions')));
-      expect(listOnly, isNot(contains('accounts')));
+    final created = app.createShoppingList(name: 'Weekly Market');
+    app.addShoppingItem(
+      listId: created.id,
+      name: 'Tomatoes',
+      quantityMilli: 1500,
+      unit: 'kg',
+      estimatedPaise: 9000,
+    );
+    final written = await localDb.saveBook(app);
+    expect(written, containsAll(['lists', 'list_items']));
 
-      final item = app.itemsForList(created.id).single;
-      app.setShoppingItemState(
-        created.id,
-        item.id,
-        ShoppingItemState.picked,
-      );
-      final itemOnly = await localDb.saveBook(app);
-      expect(itemOnly, contains('list_items'));
-      expect(itemOnly, isNot(contains('budgets')));
+    app.saveAppList(created.copyWith(name: 'Weekly Market Updated'));
+    final listOnly = await localDb.saveBook(app);
+    expect(listOnly, contains('lists'));
+    expect(listOnly, isNot(contains('transactions')));
+    expect(listOnly, isNot(contains('accounts')));
 
-      final restored = (await LocalDatabase.withDatabase(
-        memDb,
-      ).loadBookWithStatus('Balli')).app;
-      addTearDown(restored.dispose);
-      final backList = restored.listById(created.id)!;
-      expect(backList.name, 'Weekly Market Updated');
-      final backItem = restored.itemsForList(created.id).single;
-      expect(backItem.name, 'Tomatoes');
-      expect(backItem.quantityMilli, 1500);
-      expect(backItem.unit, 'kg');
-      expect(backItem.estimatedPaise, 9000);
-      expect(backItem.state, ShoppingItemState.picked);
-    },
-  );
+    final item = app.itemsForList(created.id).single;
+    app.setShoppingItemState(created.id, item.id, ShoppingItemState.picked);
+    final itemOnly = await localDb.saveBook(app);
+    expect(itemOnly, contains('list_items'));
+    expect(itemOnly, isNot(contains('budgets')));
 
-  test(
-    'v12 split lists, items/shares, payments, repayment links, and linkedListId round-trip cleanly',
-    () async {
-      final memDb = _InMemoryDatabase();
-      final localDb = LocalDatabase.withDatabase(memDb);
-      final app = (await localDb.loadBookWithStatus('Leo')).app;
-      addTearDown(app.dispose);
+    final restored = (await LocalDatabase.withDatabase(
+      memDb,
+    ).loadBookWithStatus('Balli')).app;
+    addTearDown(restored.dispose);
+    final backList = restored.listById(created.id)!;
+    expect(backList.name, 'Weekly Market Updated');
+    final backItem = restored.itemsForList(created.id).single;
+    expect(backItem.name, 'Tomatoes');
+    expect(backItem.quantityMilli, 1500);
+    expect(backItem.unit, 'kg');
+    expect(backItem.estimatedPaise, 9000);
+    expect(backItem.state, ShoppingItemState.picked);
+  });
 
-      app.ledger.accountsFor('me');
-      final split = app.createSplitList(
-        name: 'Bangkok',
-        currency: 'THB',
-        myName: 'Leo',
-        initialMembers: const [(name: 'Arun', upiId: 'arun@okaxis')],
-      );
-      final members = app.membersForList(split.id);
-      final me = members.firstWhere((m) => m.isMe);
-      final arun = members.firstWhere((m) => !m.isMe);
+  test('v12 split lists, items/shares, payments, repayment links, and linkedListId round-trip cleanly', () async {
+    final memDb = _InMemoryDatabase();
+    final localDb = LocalDatabase.withDatabase(memDb);
+    final app = (await localDb.loadBookWithStatus('Leo')).app;
+    addTearDown(app.dispose);
 
-      app.addSplitEntry(
-        listId: split.id,
-        title: 'Pad Thai',
-        date: DateTime(2026, 12, 16),
-        payerMemberId: me.id,
-        originalMinor: 100000,
-        currencyCode: 'THB',
-        rateToInrMicros: 2450000,
-        mode: SplitMode.item,
-        participants: members,
-        items: [
-          (
-            name: 'Noodles',
-            amountPaise: 200000,
-            participantMemberIds: [me.id, arun.id],
-          ),
-        ],
-        taxPaise: 45000,
-      );
-      app.recordSplitPayment(
-        listId: split.id,
-        fromMemberId: arun.id,
-        toMemberId: me.id,
-        amountPaise: 122500,
-        date: DateTime(2026, 12, 16),
-        accountId: 'cash',
-      );
-      await localDb.saveBook(app);
+    app.ledger.accountsFor('me');
+    final split = app.createSplitList(
+      name: 'Bangkok',
+      currency: 'THB',
+      myName: 'Leo',
+      initialMembers: const [(name: 'Arun', upiId: 'arun@okaxis')],
+    );
+    final members = app.membersForList(split.id);
+    final me = members.firstWhere((m) => m.isMe);
+    final arun = members.firstWhere((m) => !m.isMe);
 
-      final restored = (await LocalDatabase.withDatabase(
-        memDb,
-      ).loadBookWithStatus('Leo')).app;
-      addTearDown(restored.dispose);
+    app.addSplitEntry(
+      listId: split.id,
+      title: 'Pad Thai',
+      date: DateTime(2026, 12, 16),
+      payerMemberId: me.id,
+      originalMinor: 100000,
+      currencyCode: 'THB',
+      rateToInrMicros: 2450000,
+      mode: SplitMode.item,
+      participants: members,
+      items: [
+        (
+          name: 'Noodles',
+          amountPaise: 200000,
+          participantMemberIds: [me.id, arun.id],
+        ),
+      ],
+      taxPaise: 45000,
+    );
+    app.recordSplitPayment(
+      listId: split.id,
+      fromMemberId: arun.id,
+      toMemberId: me.id,
+      amountPaise: 122500,
+      date: DateTime(2026, 12, 16),
+      accountId: 'cash',
+    );
+    await localDb.saveBook(app);
 
-      expect(restored.listById(split.id)?.currency, 'THB');
-      expect(restored.membersForList(split.id), hasLength(2));
-      expect(restored.entriesForList(split.id), hasLength(1));
-      expect(
-        restored.entryItemsForEntry(restored.entriesForList(split.id).single.id),
-        hasLength(1),
-      );
-      expect(restored.paymentsForList(split.id), hasLength(1));
-      expect(restored.splitSummary(split.id)!.isSettled, isTrue);
-      expect(
-        restored.transactions.any((t) => t.kind == TransactionKind.repayment),
-        isTrue,
-      );
-    },
-  );
+    final restored = (await LocalDatabase.withDatabase(
+      memDb,
+    ).loadBookWithStatus('Leo')).app;
+    addTearDown(restored.dispose);
+
+    expect(restored.listById(split.id)?.currency, 'THB');
+    expect(restored.membersForList(split.id), hasLength(2));
+    expect(restored.entriesForList(split.id), hasLength(1));
+    expect(
+      restored.entryItemsForEntry(restored.entriesForList(split.id).single.id),
+      hasLength(1),
+    );
+    expect(restored.paymentsForList(split.id), hasLength(1));
+    expect(restored.splitSummary(split.id)!.isSettled, isTrue);
+    expect(
+      restored.transactions.any((t) => t.kind == TransactionKind.repayment),
+      isTrue,
+    );
+  });
 }

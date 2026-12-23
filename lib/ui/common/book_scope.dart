@@ -36,6 +36,16 @@ final bookStateProvider = Provider.autoDispose(
   dependencies: [bookControllerProvider, _bookRevisionProvider],
 );
 
+/// The signed-in owner's cloud copy and how it is doing. Null without a cloud.
+final cloudBackupProvider = Provider.autoDispose((ref) {
+  final backup = ref.watch(bookControllerProvider).cloudBackup;
+  if (backup == null) return null;
+  void changed() => ref.invalidateSelf();
+  backup.addListener(changed);
+  ref.onDispose(() => backup.removeListener(changed));
+  return (backup: backup, status: backup.status, savedAt: backup.savedAt);
+}, dependencies: [bookControllerProvider]);
+
 final bookGoalsProvider = Provider.autoDispose<List<Goal>>(
   (ref) => List.unmodifiable(ref.watch(bookStateProvider).controller.allGoals),
   dependencies: [bookStateProvider],

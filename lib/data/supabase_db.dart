@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:supabase_flutter/supabase_flutter.dart' hide ListType;
 
 import '../application/app_controller.dart';
+import '../application/cloud_backup.dart';
 import '../domain/account_credit.dart';
 import '../domain/bank_details.dart';
 import '../domain/budget.dart';
@@ -13,6 +14,7 @@ import '../domain/ledger.dart';
 import '../domain/list_split_engine.dart';
 import '../domain/lists.dart';
 import '../domain/money.dart';
+import '../domain/payment_capture.dart';
 import '../domain/planner.dart';
 import '../domain/planned_payment.dart';
 import 'in_memory_ledger.dart';
@@ -24,7 +26,7 @@ import 'in_memory_ledger.dart';
 /// Uses atomic RPCs to sync and read the personal book
 /// and tracks an in-memory payload digest so unchanged books trigger zero
 /// Postgres reads or writes.
-class SupabaseDbService {
+class SupabaseDbService implements CloudCopy {
   SupabaseDbService(this.owner, this.book, {this.client});
 
   final String owner;
@@ -397,22 +399,73 @@ class SupabaseDbService {
     };
   }
 
-  /// Retrieves the user's personal book from Supabase Postgres in a single
-  /// round-trip RPC call and populates [book]. Returns true if cloud data
-  /// existed and was loaded into [book].
-  Future<bool> pullBook() async {
+  /// The signed-in owner's workspace. Throws when it cannot be reached, so a
+  /// lost session is never mistaken for an empty cloud.
+  Future<({SupabaseClient db, String space})> _connect() async {
     final db = client;
     final space = await _personalWorkspaceId();
-    if (db == null || space == null || !active) return false;
+    if (db == null || space == null || !active) {
+      throw StateError('Cloud copy is not available');
+    }
+    return (db: db, space: space);
+  }
 
+  @override
+  Future<Object?> fetch() async {
+    final (:db, :space) = await _connect();
     final raw = await db.rpc(
       'get_personal_book',
       params: {'p_workspace_id': space},
     );
-    if (!active || !restoreFromResponse(raw)) return false;
-    _lastSyncedDigest = jsonEncode(await buildPayload());
-    return true;
+    if (!active) throw StateError('Cloud copy is not available');
+    if (raw is! Map) throw const FormatException('Unexpected cloud copy');
+    return hasCloudBook(raw) ? raw : null;
   }
+
+  /// Applies [copy] before the first await, so no edit can slip in between.
+  @override
+  Future<void> restore(Object copy) async {
+    // Found payments and payee rules stay on the phone, never in the cloud.
+    final queue = book.captureQueue;
+    final rules = book.payeeRules.values.toList();
+    if (!restoreFromResponse(copy)) {
+      throw const FormatException('Unexpected cloud copy');
+    }
+    final accounts = {for (final a in book.ledger.accountsFor('me')) a.id};
+    book.loadCaptures(
+      captures: queue.captures.where((c) => c.status == CaptureStatus.pending),
+      appLinkedAccounts: {
+        for (final e in queue.appLinkedAccounts.entries)
+          if (accounts.contains(e.value)) e.key: e.value,
+      },
+      rules: rules.where(
+        (r) => r.accountId == null || accounts.contains(r.accountId),
+      ),
+    );
+    final revision = book.durableRevision;
+    final digest = jsonEncode(await buildPayload());
+    if (book.durableRevision == revision) _lastSyncedDigest = digest;
+  }
+
+  /// The server creates internal category accounts before the first sync, so
+  /// those alone do not count as a saved book.
+  static bool hasCloudBook(Map<dynamic, dynamic> data) =>
+      data['meta'] is Map ||
+      (data['accounts'] as List? ?? const []).any(
+        (a) => !const {
+          'income',
+          'expense',
+          'equity',
+        }.contains((a as Map)['kind']),
+      ) ||
+      [
+        'transactions',
+        'goals',
+        'budgets',
+        'planner_items',
+        'debts',
+        'lists',
+      ].any((key) => (data[key] as List? ?? const []).isNotEmpty);
 
   @visibleForTesting
   bool restoreFromResponse(Object? raw) {
@@ -436,18 +489,7 @@ class SupabaseDbService {
     final realAccounts = accountsJson
         .where((row) => !internalIds.containsKey(row['id']))
         .toList();
-    if (realAccounts.isEmpty &&
-        metaJson == null &&
-        ![
-          'transactions',
-          'goals',
-          'budgets',
-          'planner_items',
-          'debts',
-          'lists',
-        ].any((key) => (data[key] as List? ?? const []).isNotEmpty)) {
-      return false;
-    }
+    if (!hasCloudBook(data)) return false;
 
     final repo = InMemoryLedger();
     for (final a in realAccounts) {
@@ -780,10 +822,9 @@ class SupabaseDbService {
 
   /// Persists the personal book to Supabase Postgres in a single atomic RPC
   /// call. Skips Postgres completely when the payload digest is unchanged.
-  Future<bool> pushBook() async {
-    final db = client;
-    final space = await _personalWorkspaceId();
-    if (db == null || space == null || !active) return false;
+  @override
+  Future<bool> push() async {
+    final (:db, :space) = await _connect();
 
     final payload = await buildPayload();
     final digest = jsonEncode(payload);

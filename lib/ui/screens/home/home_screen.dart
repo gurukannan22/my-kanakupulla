@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../planner/payment_shortfall.dart';
 import '../gold_loans/gold_loans_screen.dart';
 import '../../../application/app_controller.dart';
+import '../../../application/cloud_backup.dart';
 import '../../../domain/account_credit.dart' show paymentNetworkKey;
 import '../../../domain/budget.dart';
 import '../../../domain/debt.dart';
@@ -19,6 +22,7 @@ import '../../common/adaptive_pair.dart';
 import '../../common/app_services.dart';
 import '../../common/bank_logo.dart';
 import '../../common/book_scope.dart';
+import '../../common/choose_backup.dart';
 import '../../common/card_brand.dart';
 import '../../common/card_catalogue_picker.dart';
 import '../../common/control_animation.dart';
@@ -98,6 +102,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
+    final backup = ref.watch(cloudBackupProvider);
     final tx = app.transactions;
     final goals = app.goals.where((g) => g.active).take(2).toList();
     final review = app.together ? 0 : app.pendingReviewCount;
@@ -144,6 +149,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               if (sync != null && sync.enabled && !sync.busy) {
                 await sync.sync();
               }
+              await app.cloudBackup?.resume();
             },
             child: SnappySwitcher(
               slideOffset: Offset(_planning ? .035 : -.035, 0),
@@ -233,6 +239,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             ),
                     ),
                   ] else ...[
+                    if (!app.together && backup != null)
+                      if (backup.status == BackupStatus.restoreFailed)
+                        _ActionNotice(
+                          icon: Icons.cloud_off_outlined,
+                          tone: K.noticeWarn,
+                          title: 'Couldn\'t check your backup',
+                          message: 'Older records may be missing here. Tap to try again.',
+                          onTap: () => unawaited(backup.backup.retry()),
+                        )
+                      else if (backup.status == BackupStatus.choose)
+                        _ActionNotice(
+                          icon: Icons.cloud_sync_outlined,
+                          tone: K.noticeWarn,
+                          title: 'Choose which records to keep',
+                          message:
+                              'Your backup and this phone both have records.',
+                          onTap: () => chooseBackup(context, backup.backup),
+                        ),
                     if (!app.together && app.capturesToReview.isNotEmpty)
                       _ActionNotice(
                         icon: Icons.bolt_rounded,

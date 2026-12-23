@@ -4,6 +4,7 @@ Future<bool> confirmRemoval(
   BuildContext context, {
   String title = 'Delete this entry?',
   String? message,
+  String action = 'Delete',
 }) async =>
     await showDialog<bool>(
       context: context,
@@ -17,7 +18,7 @@ Future<bool> confirmRemoval(
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(action),
           ),
         ],
       ),

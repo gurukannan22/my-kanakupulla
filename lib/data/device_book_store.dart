@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../application/app_controller.dart';
 import '../application/book_session.dart';
+import '../application/cloud_backup.dart';
 import 'local_book.dart';
 import 'local_db.dart';
 import 'supabase_db.dart';
@@ -15,11 +16,15 @@ class DeviceBookStore {
     this.openDb = LocalDatabase.open,
     this.storage = const FlutterSecureStorage(),
     this.cloudClient,
+    this.cloudCopy,
   });
 
   final Future<LocalDatabase> Function(String owner) openDb;
   final FlutterSecureStorage storage;
   final SupabaseClient? cloudClient;
+
+  /// Replaces the hosted copy in tests.
+  final CloudCopy Function(AppController book)? cloudCopy;
 
   Future<OpenBook> open({required String owner, required String name}) async {
     final key = 'kanakupulla.private.v1.$owner';
@@ -39,10 +44,21 @@ class DeviceBookStore {
       }
       var book = result.app;
 
-      SupabaseDbService? cloudFor(AppController app) =>
-          cloudClient != null && owner != 'offline'
-          ? SupabaseDbService(owner, app, client: cloudClient)
-          : null;
+      CloudBackup? backupFor(AppController app) {
+        if (owner == 'offline') return null;
+        final client = cloudClient;
+        final copy =
+            cloudCopy?.call(app) ??
+            (client == null
+                ? null
+                : SupabaseDbService(owner, app, client: client));
+        if (copy == null) return null;
+        return app.cloudBackup = CloudBackup(
+          copy: copy,
+          memory: _BackupNotes(storage, key),
+          book: app,
+        );
+      }
 
       if (result.wasEmpty) {
         final legacy = await storage.read(key: key);
@@ -54,19 +70,15 @@ class DeviceBookStore {
           await storage.delete(key: key);
           await storage.delete(key: '$key.autoSms');
         } else {
-          final cloud = cloudFor(book);
-          if (cloud != null && cloud.active) {
-            try {
-              await cloud.pullBook();
-            } catch (_) {
-              // A network failure leaves the initial local book available.
-            }
-          }
+          final backup = backupFor(book);
+          await backup?.restoreNewPhone();
           await db.saveBook(book);
-          return _openedDatabase(db, book, cloud);
+          return _openedDatabase(db, book, backup);
         }
       }
-      return _openedDatabase(db, book, cloudFor(book));
+      final backup = backupFor(book);
+      await backup?.load();
+      return _openedDatabase(db, book, backup);
     } catch (_) {
       try {
         await db.close();
@@ -80,17 +92,19 @@ class DeviceBookStore {
   OpenBook _openedDatabase(
     LocalDatabase db,
     AppController book,
-    SupabaseDbService? cloud,
+    CloudBackup? backup,
   ) => OpenBook(
     controller: book,
     save: (app) async {
+      final revision = app.durableRevision;
       await db.saveBook(app);
       await _saveCaptureTexts(db, app);
-      if (cloud != null && cloud.active) {
-        unawaited(cloud.pushBook().catchError((_) => false));
-      }
+      if (backup != null) unawaited(backup.bookSaved(revision));
     },
-    close: db.close,
+    close: () async {
+      backup?.dispose();
+      await db.close();
+    },
   );
 
   /// Keeps raw payment text on the device once its capture is saved. A text
@@ -136,4 +150,30 @@ class DeviceBookStore {
       close: () async {},
     );
   }
+}
+
+/// Backup state kept beside the book on this device.
+class _BackupNotes implements BackupMemory {
+  const _BackupNotes(this.storage, this.key);
+
+  final FlutterSecureStorage storage;
+  final String key;
+
+  @override
+  Future<BackupTodo> readTodo() async {
+    final name = await storage.read(key: '$key.cloudTodo');
+    return BackupTodo.values.asNameMap()[name] ?? BackupTodo.none;
+  }
+
+  @override
+  Future<void> writeTodo(BackupTodo todo) =>
+      storage.write(key: '$key.cloudTodo', value: todo.name);
+
+  @override
+  Future<DateTime?> readSavedAt() async =>
+      DateTime.tryParse(await storage.read(key: '$key.cloudSavedAt') ?? '');
+
+  @override
+  Future<void> writeSavedAt(DateTime at) =>
+      storage.write(key: '$key.cloudSavedAt', value: at.toIso8601String());
 }
