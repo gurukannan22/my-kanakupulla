@@ -247,6 +247,35 @@ int axisTop(int paise) {
   return step * 10;
 }
 
+/// Bottom and top of an axis for values that need not start at zero. The steps
+/// are at least a tenth of the largest value, so a small change looks small
+/// and the two ends never read the same.
+({int low, int high}) axisRange(List<int> values) {
+  var least = values.first, most = values.first;
+  for (final v in values) {
+    if (v < least) least = v;
+    if (v > most) most = v;
+  }
+  final largest = most.abs() > least.abs() ? most.abs() : least.abs();
+  final wanted = [
+    100,
+    (largest / 10).ceil(),
+    ((most - least) / 2).ceil(),
+  ].reduce((a, b) => a > b ? a : b);
+  var step = 100;
+  while (step < wanted) {
+    // 1, 2, 5, 10, 20, 50 …
+    step = '$step'.startsWith('2') ? step ~/ 2 * 5 : step * 2;
+  }
+  var low = (least / step).floor() * step;
+  var high = (most / step).ceil() * step;
+  if (low == high) {
+    high += step;
+    if (low > 0) low -= step;
+  }
+  return (low: low, high: high);
+}
+
 /// Short rupee text for chart axes: ₹900, ₹25K, ₹1.5L, ₹2Cr.
 String shortRupees(int paise) {
   final sign = paise < 0 ? '−' : '';

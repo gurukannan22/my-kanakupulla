@@ -229,25 +229,31 @@ class _CashStatisticsState extends ConsumerState<_CashStatistics> {
                 ifAbsent: () => shares[t] ?? 0,
               );
             }
-            return Card(
-              child: ExpansionTile(
-                title: Text(monthYear(month)),
-                subtitle: Align(
-                  alignment: Alignment.centerLeft,
-                  child: MoneyLabel(
-                    'Net ${amount(summary.savedPaise)}',
-                    style: K.label,
-                  ),
-                ),
-                children: [
-                  _ReportValue('Income', amount(summary.incomePaise)),
-                  _ReportValue('Expenses', amount(summary.expensePaise)),
-                  for (final e in categories.entries)
-                    _ReportValue(
-                      e.key.isEmpty ? 'Other' : e.key,
-                      amount(e.value),
+            return Padding(
+              padding: const EdgeInsets.only(bottom: K.s2),
+              child: KCard(
+                padding: EdgeInsets.zero,
+                child: ExpansionTile(
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  title: Text(monthYear(month)),
+                  subtitle: Align(
+                    alignment: Alignment.centerLeft,
+                    child: MoneyLabel(
+                      'Net ${amount(summary.savedPaise)}',
+                      style: K.label,
                     ),
-                ],
+                  ),
+                  children: [
+                    _ReportValue('Income', amount(summary.incomePaise)),
+                    _ReportValue('Expenses', amount(summary.expensePaise)),
+                    for (final e in categories.entries)
+                      _ReportValue(
+                        e.key.isEmpty ? 'Other' : e.key,
+                        amount(e.value),
+                      ),
+                  ],
+                ),
               ),
             );
           },

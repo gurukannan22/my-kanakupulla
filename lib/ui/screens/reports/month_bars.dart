@@ -53,18 +53,21 @@ class MonthBars extends StatelessWidget {
               Positioned.fill(
                 child: CustomPaint(painter: _Grid(K.divider, K.border)),
               ),
-              Row(
-                children: [
-                  for (final m in months)
-                    Expanded(
-                      child: _Month(
-                        stat: m,
-                        top: top,
-                        selected: m.month == selected,
-                        onTap: () => onSelected(m.month),
+              Positioned.fill(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final m in months)
+                      Expanded(
+                        child: _Month(
+                          stat: m,
+                          top: top,
+                          selected: m.month == selected,
+                          onTap: () => onSelected(m.month),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

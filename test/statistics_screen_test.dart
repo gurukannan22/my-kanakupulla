@@ -1,4 +1,5 @@
 import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/domain/statistics.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/screens/reports/category_records_screen.dart';
 import 'package:finance_app/ui/screens/reports/month_bars.dart';
@@ -46,6 +47,38 @@ void main() {
     expect(find.byType(CategoryRecordsScreen), findsOneWidget);
     expect(find.textContaining('Weekly shop'), findsOneWidget);
     expect(find.textContaining('Salary'), findsNothing);
+  });
+
+  testWidgets('bars stand on the baseline', (tester) async {
+    MonthStat month(int number, int paise) =>
+        (month: DateTime(2026, number), income: 0, expense: paise);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: MonthBars(
+            months: [month(10, 1000000), month(11, 3000000), month(12, 0)],
+            selected: DateTime(2026, 12),
+            onSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bars = find.byWidgetPredicate(
+      (w) =>
+          w is Container &&
+          w.decoration is BoxDecoration &&
+          (w.decoration! as BoxDecoration).color == ChartColors.moneyOut &&
+          (w.constraints?.maxHeight ?? 0) > 10,
+    );
+    expect(bars, findsNWidgets(2));
+    final base = tester.getBottomLeft(
+      find.byWidgetPredicate((w) => w is SizedBox && w.height == 148),
+    );
+    for (var i = 0; i < 2; i++) {
+      expect(tester.getBottomLeft(bars.at(i)).dy, closeTo(base.dy, .5));
+    }
   });
 
   testWidgets('assets and debts fit at large text', (tester) async {

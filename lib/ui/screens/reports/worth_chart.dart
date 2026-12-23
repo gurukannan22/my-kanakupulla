@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../../domain/statistics.dart';
@@ -21,7 +19,7 @@ class WorthChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final values = [for (final p in points) p.worth];
-    final low = values.reduce(math.min), high = values.reduce(math.max);
+    final (:low, :high) = axisRange(values);
     final reduced = MediaQuery.disableAnimationsOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -144,9 +142,7 @@ class _WorthPainter extends CustomPainter {
     }
     // Each month sits in the middle of its label.
     final slot = size.width / values.length;
-    double height(int v) => high == low
-        ? size.height / 2
-        : size.height * (1 - (v - low) / (high - low));
+    double height(int v) => size.height * (1 - (v - low) / (high - low));
     final points = [
       for (final (i, v) in values.indexed) Offset(slot * (i + .5), height(v)),
     ];

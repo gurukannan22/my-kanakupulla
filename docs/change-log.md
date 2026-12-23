@@ -2,6 +2,7 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-23: KANA-45: `statistics.dart` and `lib/ui/screens/reports/` turn Reports into Statistics, with month charts, categories compared with last month, net worth over time, and assets and debts. Phone check pending. No SQL required.
 - 2026-12-23: KANA-44: `quick_fill.dart` ranks usual expenses and labels; `add_sheet.dart` adds them again in one tap, `transaction_template_picker.dart` shows amount and category, and `record_editor.dart` saves a record as a template. Phone check pending. No SQL required.
 - 2026-12-23: KANA-48: `capture_inbox_screen.dart` and `capture_workflow.dart` save found payments in one tap, and `PaymentNotificationListener.kt` reads bank mail alerts. Check with real bank mail pending. No SQL required.
 - 2026-12-23: KANA-43: `categories.dart` and `category_picker.dart` add real-life categories, search and suggestions from the note to `entry_form_screen.dart`, `record_editor.dart`, lists, budgets and plans. Phone check pending. No SQL required.

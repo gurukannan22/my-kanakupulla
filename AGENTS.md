@@ -53,8 +53,8 @@ Other loans are liability accounts with icon `loan`. Their type (`lib/domain/loa
 
 ## Recent changes
 
+- 2026-12-23: KANA-50: `month_bars.dart` stands bars on the baseline and `worth_chart.dart` uses `axisRange` from `statistics.dart`, so small changes look small. Phone check pending. No SQL required.
 - 2026-12-23: KANA-52: `more_screen.dart`, `account_group.dart` and `backup_row.dart` show the account once with its backup state, and ask before signing out from the bottom of More. The capture inbox is titled Payments to save everywhere. Phone check pending. No SQL required.
 - 2026-12-23: KANA-49: `cloud_backup.dart`, `device_book_store.dart`, `supabase_db.dart`, `choose_backup.dart` and Home stop a failed restore from replacing the cloud copy, retry missed uploads and let the owner choose when both copies have records. Phone check with a signed-in account pending. No SQL required.
 - 2026-12-23: KANA-47: `plan_hub.dart` shows a short status on each Plan row, dates use `fullDate` everywhere, and `app_language.dart` sets the app to Indian English so calendars write the day first. Phone check pending. No SQL required.
 - 2026-12-23: KANA-46: `debt_actions.dart`, `undo_snack.dart`, `debt_form_page.dart`, `record_editor.dart` and `split_list_screen.dart` say what a delete leaves behind, undo it, show one account for lent money and make the due date optional. Phone check pending. No SQL required.
-- 2026-12-23: KANA-45: `statistics.dart` and `lib/ui/screens/reports/` turn Reports into Statistics, with month charts, categories compared with last month, net worth over time, and assets and debts. Phone check pending. No SQL required.

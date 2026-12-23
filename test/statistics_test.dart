@@ -154,4 +154,28 @@ void main() {
     expect(shortRupees(15000000), '₹1.5L');
     expect(shortRupees(-2000000000), '−₹2Cr');
   });
+
+  test('a small change in net worth looks small', () {
+    final near = axisRange([10000000, 10050000]);
+    expect(near.low, lessThanOrEqualTo(10000000));
+    expect(near.high, greaterThanOrEqualTo(10050000));
+    expect(near.high - near.low, greaterThanOrEqualTo(1000000));
+  });
+
+  test('the axis ends hold every value and never read the same', () {
+    for (final values in [
+      [0],
+      [0, 0],
+      [500000, 500000],
+      [-700000, -700000],
+      [-300000, 900000],
+      [12345678, 12399999],
+      [1, 98765432100],
+    ]) {
+      final (:low, :high) = axisRange(values);
+      expect(values.every((v) => v >= low && v <= high), isTrue);
+      expect(high, greaterThan(low), reason: '$values');
+      expect(shortRupees(low), isNot(shortRupees(high)), reason: '$values');
+    }
+  });
 }
