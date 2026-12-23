@@ -19,6 +19,7 @@ import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
 import '../../common/record_presentation.dart';
 import '../../common/transaction_form_parts.dart';
+import '../../common/undo_snack.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
 import '../../common/control_animation.dart';
@@ -271,8 +272,10 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
           : null,
     );
     if (!confirmed || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      app.revise(t, null);
+      final undo = app.deleteRecord(t);
+      if (undo != null) showUndo(messenger, 'Record deleted', undo);
     } on StateError catch (e) {
       _snack(e.message);
       return;

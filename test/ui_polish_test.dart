@@ -366,11 +366,9 @@ void main() {
         scrollable: _scrollable.first,
       );
       expect(find.textContaining('YESTERDAY ·'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Filters'),
-        -150,
-        scrollable: _scrollable.first,
-      );
+      await tester.fling(_scrollable.first, const Offset(0, 2000), 4000);
+      await tester.pumpAndSettle();
+      expect(find.text('Filters').hitTestable(), findsOneWidget);
 
       await _tap(tester, find.text('Filters'));
       await _tap(tester, find.text(AccountRecordRange.week.label));

@@ -150,14 +150,17 @@ IconData categoryIcon(String category) => switch (category) {
   'Debt' => Icons.handshake_outlined,
   'Debt repayment' => Icons.payments_outlined,
   'Repayment' => Icons.call_received_rounded,
-  _ => Icons.receipt_long_outlined,
+  _ => switch (categoryLike(category)?.name) {
+    final like? when like != category => categoryIcon(like),
+    _ => Icons.receipt_long_outlined,
+  },
 };
 
 Tone categoryTone(String category) => switch (category) {
   'Card repayment' => K.blue,
   'Debt' => K.peach,
   'Debt repayment' || 'Repayment' => K.sage,
-  _ => switch (categoryInfo(category)?.group) {
+  _ => switch (categoryLike(category)?.group) {
     CategoryGroup.food => K.peach,
     CategoryGroup.home => K.lilac,
     CategoryGroup.travel => K.blue,

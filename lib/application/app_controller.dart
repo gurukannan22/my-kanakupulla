@@ -644,6 +644,48 @@ abstract class _BookState {
     _notifyDurable();
   }
 
+  /// Deletes [record]. Returns a way to put it back, or null when deleting it
+  /// also changed a debt, list, goal, bill, refund or captured payment.
+  void Function()? deleteRecord(LedgerTransaction record) {
+    final id = record.id;
+    final alone =
+        record.refundOf == null &&
+        record.settlesDebtId == null &&
+        _repaymentDebtId(record) == null &&
+        record.settlesListPaymentId == null &&
+        record.linkedListId == null &&
+        !_lists.any((l) => l.linkedTransactionIds.contains(id)) &&
+        !_listEntries.any((e) => e.linkedTransactionId == id) &&
+        !_listPayments.any((p) => p.linkedTransactionId == id) &&
+        captureQueue.forTransaction(id) == null &&
+        !_savings.fundingByTransfer.containsKey(id) &&
+        !_savings.goalByPurchase.containsKey(id) &&
+        !_savings.paymentOccurrences.containsKey(id);
+    final imports = {
+      for (final e in matchedImports.entries)
+        if (e.value == id) e.key: id,
+    };
+    Set<String> held() => {
+      for (final a in _repo.accountsFor(record.workspaceId))
+        if (record.postings.any((p) => p.accountId == a.id)) a.id,
+    };
+    final before = held();
+    revise(record, null);
+    if (!alone) return null;
+    return () {
+      final space = record.workspaceId;
+      if (_repo.transactionsFor(space).any((t) => t.id == id) ||
+          imports.keys.any(matchedImports.containsKey) ||
+          !held().containsAll(before)) {
+        return;
+      }
+      _repo.addTransaction(record);
+      matchedImports.addAll(imports);
+      audit(space, 'Restored', record);
+      _notifyDurable();
+    };
+  }
+
   void editAccount(
     LedgerAccount a,
     String name,

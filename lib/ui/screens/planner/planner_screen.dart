@@ -215,6 +215,7 @@ class PlannerScreen extends ConsumerWidget {
       }
 
       final canRemind =
+          !(item.isTracked && item.payment.remindDays != null) &&
           !itemClosed &&
           due != null &&
           [

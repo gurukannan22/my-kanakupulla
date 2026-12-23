@@ -886,6 +886,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                         showDivider: j < dayItems.length - 1,
                                         balanceAfter: balances[dayItems[j].id],
                                         balanceLabel: balanceLabel,
+                                        showDate: false,
                                       ),
                             ],
                           ),

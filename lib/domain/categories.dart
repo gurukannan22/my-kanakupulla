@@ -281,6 +281,28 @@ final Map<String, CategoryInfo> _byName = {
 
 CategoryInfo? categoryInfo(String name) => _byName[name.trim().toLowerCase()];
 
+final _nearest = <String, CategoryInfo?>{};
+
+/// The ready-made category closest to an owner's own [name], for its icon and
+/// colour only: 'Petrol' looks like Fuel. The record keeps its own name.
+CategoryInfo? categoryLike(String name) {
+  final text = name.trim().toLowerCase();
+  if (text.isEmpty) return null;
+  final known = _byName[text];
+  if (known != null) return known;
+  if (_nearest.length > 500) _nearest.clear();
+  return _nearest.putIfAbsent(text, () {
+    if (text == 'food') return _byName['dining out'];
+    for (final c in categoryCatalogue) {
+      if (_hasWord(text, c.name.toLowerCase()) ||
+          c.keywords.any((w) => _hasWord(text, w))) {
+        return c;
+      }
+    }
+    return null;
+  });
+}
+
 /// Ready-made categories for [kind].
 List<CategoryInfo> categoriesFor(TransactionKind kind) => [
   for (final c in categoryCatalogue)

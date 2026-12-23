@@ -54,4 +54,12 @@ void main() {
     expect(used.first, 'Fuel');
     expect(used, contains('Rent'));
   });
+
+  test('an own category borrows the look of the closest one', () {
+    expect(categoryLike('Petrol')?.name, 'Fuel');
+    expect(categoryLike('Food')?.name, 'Dining out');
+    expect(categoryLike('fuel')?.name, 'Fuel');
+    expect(categoryLike('qwxyz'), isNull);
+    expect(categoryLike(' '), isNull);
+  });
 }

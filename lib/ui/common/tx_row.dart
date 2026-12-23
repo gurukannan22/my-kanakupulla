@@ -21,6 +21,7 @@ class TxRow extends ConsumerWidget {
     this.showDivider = true,
     this.balanceAfter,
     this.balanceLabel = 'Bal',
+    this.showDate = true,
   });
   final LedgerTransaction t;
   final bool showDivider;
@@ -31,6 +32,9 @@ class TxRow extends ConsumerWidget {
 
   /// Prefix for [balanceAfter], such as 'Bal' or 'Bank bal'.
   final String balanceLabel;
+
+  /// Off where the list already groups records under their date.
+  final bool showDate;
 
   static const _figures = [FontFeature.tabularFigures()];
 
@@ -47,7 +51,10 @@ class TxRow extends ConsumerWidget {
         if (a.isFinancialAccount) a.id: a,
     };
     final route = recordRoute(t, accounts.map((id, a) => MapEntry(id, a.name)));
-    final date = dayMonth(t.date.toLocal());
+    final caption = [
+      if (route.isNotEmpty) route,
+      if (showDate) dayMonth(t.date.toLocal()),
+    ].join(' · ');
     final note = t.title.trim();
     final repeats = {
       heading.trim().toLowerCase(),
@@ -148,16 +155,18 @@ class TxRow extends ConsumerWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 2),
-                    AccountCaption(
-                      accounts: accountsOnRecord(accounts.values, t),
-                      caption: Text(
-                        route.isEmpty ? date : '$route · $date',
-                        style: secondary,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                    if (caption.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      AccountCaption(
+                        accounts: accountsOnRecord(accounts.values, t),
+                        caption: Text(
+                          caption,
+                          style: secondary,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
+                    ],
                     if (showNote) ...[
                       const SizedBox(height: 2),
                       Text(

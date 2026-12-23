@@ -130,13 +130,13 @@ class GoalCard extends ConsumerWidget {
               AdaptivePair(
                 primary: Text(
                   showBalance
-                      ? 'Saved: ${goal.isGold ? goldWeight(goal.savedGoldMg) : money(goal.savedPaise, showPaise: true)}'
+                      ? 'Saved: ${goal.isGold ? goldWeight(goal.savedGoldMg) : money(goal.savedPaise, showPaise: goal.savedPaise % 100 != 0)}'
                       : 'Amounts hidden',
                   style: TextStyle(color: green, fontSize: 15),
                 ),
                 secondary: showBalance
                     ? Text(
-                        'Goal: ${goal.isGold ? goldWeight(goal.targetGoldMg!) : money(goal.targetPaise, showPaise: true)}',
+                        'Goal: ${goal.isGold ? goldWeight(goal.targetGoldMg!) : money(goal.targetPaise, showPaise: goal.targetPaise % 100 != 0)}',
                         style: TextStyle(color: K.muted, fontSize: 15),
                       )
                     : const SizedBox.shrink(),
