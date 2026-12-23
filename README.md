@@ -116,15 +116,19 @@ reference. These details can be edited after creating the account.
 
 ### Correct or delete a record
 
-Open a record from **Records** to edit it. After you delete a record that nothing else depends on, tap
+Open a record from **Records** to edit it, including its type. A record linked to
+a debt, list, refund or Together keeps its type. After you delete a record that nothing else depends on, tap
 **Undo** in the message to bring it back. Records linked to a debt, list, goal,
 bill, refund or captured payment have no Undo.
 
 ### See where your money goes
 
-Open **More → Statistics**. **Income and spending** compares months and lists
-spending by category; tap a category to see its records. **Assets and debts**
-shows what you own, what you owe and your net worth over time.
+Open **More → Statistics** and pick a tab. **Spending**, **Cash flow** and
+**Report** show where money went and what was left. **Balance** and **Assets**
+show what you have, what you owe and how that moved. **Outlook** estimates your
+bank and cash balance from planned payments and usual spending. **Credit** shows
+how much of your card limit and income goes to debt. Tap a category to see its
+records.
 
 ### Check your backup
 

@@ -2,6 +2,7 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-23: KANA-57: `cloud_backup.dart` marks each upload and asks before replacing a copy another device wrote; marks are kept by `device_book_store.dart`. Live prompt checked on the emulator; two devices on this version pending. No SQL required.
 - 2026-12-23: KANA-51: `tx_row.dart` shows the balance after a record without empty paise, like other amounts. Phone check pending. No SQL required.
 - 2026-12-23: KANA-56: `plan_presentation.dart` names each planner item (`planItemNames`) and its empty message (`planEmpty`), used by `planner_screen.dart` and `plan_editor.dart`. Phone check pending. No SQL required.
 - 2026-12-23: KANA-55: `AppController.ownName` and `ListMember.label` replace the "there" placeholder in Lists, More and Together, a new split list leads with Add people, and Split payment needs two accounts. Phone check pending. No SQL required.
