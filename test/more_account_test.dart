@@ -11,56 +11,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'auth_test.dart' show FakeAuth;
-
-class _Copy implements CloudCopy {
-  bool offline = false;
-  @override
-  Future<String> readMark() async => '';
-  @override
-  String markOf(Object copy) => '';
-  @override
-  bool onPhone(Object copy) => true;
-  @override
-  Future<Object?> fetch() async => null;
-  @override
-  Future<bool> push(String mark) async {
-    if (offline) throw StateError('offline');
-    return true;
-  }
-
-  @override
-  Future<void> restore(Object copy) async {}
-}
-
-class _Memory implements BackupMemory {
-  BackupTodo todo = BackupTodo.none;
-  DateTime? at;
-  @override
-  Future<BackupTodo> readTodo() async => todo;
-  @override
-  Future<void> writeTodo(BackupTodo value) async => todo = value;
-  @override
-  Future<DateTime?> readSavedAt() async => at;
-  @override
-  Future<void> writeSavedAt(DateTime value) async => at = value;
-  @override
-  Future<List<String>> readMarks() async => const [];
-  @override
-  Future<void> writeMarks(List<String> marks) async {}
-}
+import 'fake_cloud.dart';
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
   late AppController app;
   late FakeAuth auth;
-  late _Copy copy;
+  late FakeCloud cloud;
 
   setUp(() {
     app = decodeBook(null, 'Fixture');
     auth = FakeAuth();
-    copy = _Copy();
-    app.cloudBackup = CloudBackup(copy: copy, memory: _Memory(), book: app);
+    cloud = FakeCloud();
+    app.cloudBackup = CloudBackup(
+      copy: FakeCloudCopy(cloud, app),
+      memory: FakeBackupMemory(),
+      book: app,
+    );
   });
   tearDown(() => app.dispose());
 
@@ -112,13 +80,13 @@ void main() {
 
   testWidgets('a failed backup can be tried again', (tester) async {
     await auth.signInWithGoogle();
-    copy.offline = true;
+    cloud.offline = true;
     await show(tester);
     await app.cloudBackup!.bookSaved(app.durableRevision);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Couldn\'t back up'), findsOneWidget);
+    expect(find.textContaining('Not backed up yet'), findsOneWidget);
 
-    copy.offline = false;
+    cloud.offline = false;
     await tester.tap(find.text('Backup'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Last backed up'), findsOneWidget);
@@ -137,5 +105,35 @@ void main() {
     await tester.tap(find.text('Sign out').last);
     await tester.pumpAndSettle();
     expect(auth.signedIn, isFalse);
+  });
+
+  testWidgets('another device can be signed out from here', (tester) async {
+    await auth.signInWithGoogle();
+    await app.cloudBackup!.bookSaved(app.durableRevision);
+    cloud.state = CloudState(
+      mark: 'other:1',
+      seen: {...cloud.state.seen, 'other': 1},
+      devices: [
+        ...cloud.state.devices,
+        SignedInDevice(id: 'tablet', name: 'Tablet', seen: DateTime.now()),
+      ],
+    );
+    await app.cloudBackup!.sync();
+    await show(tester);
+    await tester.tap(find.text('Signed-in devices'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tablet'), findsOneWidget);
+    expect(find.textContaining('This phone'), findsOneWidget);
+
+    await tester.tap(find.text('Sign out').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out').last);
+    await tester.pumpAndSettle();
+    expect(
+      cloud.state.devices.firstWhere((d) => d.id == 'tablet').signOut,
+      isTrue,
+    );
+    expect(find.textContaining('when it next connects'), findsOneWidget);
+    expect(auth.signedIn, isTrue);
   });
 }

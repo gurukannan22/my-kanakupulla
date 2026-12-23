@@ -47,7 +47,11 @@ Future<Widget> openKanakupulla({
 
   final client = Supabase.instance.client;
   final auth = SupabaseAuthService(client.auth);
-  final store = DeviceBookStore(cloudClient: client);
+  final store = DeviceBookStore(
+    cloudClient: client,
+    deviceName: readDeviceName,
+    onSignedOut: auth.signOut,
+  );
   final providers = SupabaseProviderDirectory(client);
   final offline = await DeviceOfflineChoice.load();
   String? previousUserId;

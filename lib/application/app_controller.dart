@@ -22,6 +22,7 @@ import '../domain/statement_line.dart';
 import '../domain/term_deposit.dart';
 import 'capture_queue.dart';
 import 'cloud_backup.dart';
+import 'earlier_copies.dart';
 import 'device_services.dart';
 import 'local_pairing.dart';
 import 'statement_identity.dart';
@@ -137,6 +138,9 @@ abstract class _BookState {
 
   /// Keeps the signed-in owner's cloud copy. Null when there is no cloud.
   CloudBackup? cloudBackup;
+
+  /// Earlier copies of this book. Null when the phone cannot keep them.
+  EarlierCopies? earlierCopies;
 
   /// Whether the private book is still the blank one a new phone starts with:
   /// one empty Cash account and nothing else.

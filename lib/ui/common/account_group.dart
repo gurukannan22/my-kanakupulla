@@ -85,7 +85,17 @@ class SignOutGroup extends ConsumerWidget {
               action: 'Sign out',
             );
             if (!sure) return;
-            await auth!.signOut();
+            try {
+              // Sends the last changes and leaves the list of devices.
+              await backup?.backup.leave().timeout(const Duration(seconds: 8));
+            } catch (_) {
+              // Unsent changes stay on this phone and go up after sign-in.
+            }
+            try {
+              await auth!.signOut();
+            } catch (_) {
+              // This phone is signed out even when the server is not reached.
+            }
             if (nav.mounted) nav.popUntil((r) => r.isFirst);
           },
         ),

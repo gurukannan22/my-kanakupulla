@@ -6,45 +6,21 @@ import 'package:finance_app/application/cloud_backup.dart';
 import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fake_cloud.dart';
+
 AppController newBook() => AppController(repo: InMemoryLedger(), local: true);
-
-class _Uploads implements CloudCopy, BackupMemory {
-  int pushes = 0;
-  BackupTodo todo = BackupTodo.push;
-
-  @override
-  Future<bool> push(String mark) async => ++pushes > 0;
-  @override
-  Future<String> readMark() async => '';
-  @override
-  String markOf(Object copy) => '';
-  @override
-  bool onPhone(Object copy) => true;
-  @override
-  Future<List<String>> readMarks() async => const [];
-  @override
-  Future<void> writeMarks(List<String> marks) async {}
-  @override
-  Future<Object?> fetch() async => null;
-  @override
-  Future<void> restore(Object copy) async {}
-  @override
-  Future<BackupTodo> readTodo() async => todo;
-  @override
-  Future<void> writeTodo(BackupTodo value) async => todo = value;
-  @override
-  Future<DateTime?> readSavedAt() async => null;
-  @override
-  Future<void> writeSavedAt(DateTime at) async {}
-}
 
 void main() {
   test('opening a book sends the upload an earlier session missed', () async {
     final book = newBook();
-    final cloud = _Uploads();
+    final cloud = FakeCloud();
     final session = BookSession(
       open: () async {
-        final backup = CloudBackup(copy: cloud, memory: cloud, book: book);
+        final backup = CloudBackup(
+          copy: FakeCloudCopy(cloud, book),
+          memory: FakeBackupMemory(),
+          book: book,
+        );
         book.cloudBackup = backup;
         await backup.load();
         return OpenBook(
@@ -58,8 +34,8 @@ void main() {
     addTearDown(session.dispose);
     await session.load();
     await pumpEventQueue();
-    expect(cloud.pushes, 1);
-    expect(cloud.todo, BackupTodo.none);
+    expect(cloud.uploads, 1);
+    expect(book.cloudBackup!.status, BackupStatus.saved);
   });
 
   test('a reopened book waits for pending writes and the old close', () async {

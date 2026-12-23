@@ -37,6 +37,9 @@ class FakeAuth implements AuthService {
   }
 
   @override
+  Future<void> signOutOthers() async {}
+
+  @override
   Future<void> signOut() async {
     _in = false;
     _ctrl.add(null);

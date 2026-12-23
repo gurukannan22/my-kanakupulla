@@ -14,28 +14,33 @@ import '../domain/ledger.dart';
 import '../domain/list_split_engine.dart';
 import '../domain/lists.dart';
 import '../domain/money.dart';
-import '../domain/payment_capture.dart';
 import '../domain/planner.dart';
 import '../domain/planned_payment.dart';
 import 'cloud_wire.dart';
+import 'cloud_wire.dart' as wire show readState;
+import 'exact_book.dart';
 import 'in_memory_ledger.dart';
+import 'supabase_auth.dart' show sessionIdIn;
 
 /// Persists and retrieves the authenticated user's personal book in Supabase
 /// Postgres (`personal_book_meta`, `accounts`, `transactions`, `postings`,
 /// `goals`, `budgets`, `planner_items`, `debts`).
 ///
-/// Uses atomic RPCs to sync and read the personal book
-/// and tracks an in-memory payload digest so unchanged books trigger zero
-/// Postgres reads or writes.
+/// Uses atomic RPCs to sync and read the personal book.
 class SupabaseDbService implements CloudCopy {
-  SupabaseDbService(this.owner, this.book, {this.client});
+  SupabaseDbService(
+    this.owner,
+    this.book, {
+    this.client,
+    this.deviceName = 'Phone',
+  });
 
   final String owner;
   final AppController book;
   final SupabaseClient? client;
+  final String deviceName;
 
   String? _workspaceId;
-  String? _lastSyncedDigest;
 
   bool get active {
     final db = client;
@@ -422,8 +427,28 @@ class SupabaseDbService implements CloudCopy {
     return (db: db, space: space);
   }
 
+  /// The access token names the sign-in it belongs to. That ID stays the same
+  /// until this phone signs out.
   @override
-  Future<Object?> fetch() async {
+  ({String id, String name})? get thisDevice {
+    final id = active ? sessionIdIn(client!.auth.currentSession) : null;
+    return id == null ? null : (id: id, name: deviceName);
+  }
+
+  @override
+  Future<CloudState?> readState() async {
+    final (:db, :space) = await _connect();
+    final row = await db
+        .from('personal_book_meta')
+        .select(stateColumns)
+        .eq('workspace_id', space)
+        .maybeSingle();
+    if (!active) throw StateError('Cloud copy is not available');
+    return row == null ? null : wire.readState(row);
+  }
+
+  @override
+  Future<({CloudState state, Object copy})?> fetch() async {
     final (:db, :space) = await _connect();
     final raw = await db.rpc(
       'get_personal_book',
@@ -431,66 +456,49 @@ class SupabaseDbService implements CloudCopy {
     );
     if (!active) throw StateError('Cloud copy is not available');
     if (raw is! Map) throw const FormatException('Unexpected cloud copy');
-    return hasCloudBook(raw) ? raw : null;
+    return hasCloudBook(raw) ? (state: stateIn(raw), copy: raw) : null;
   }
 
   @override
-  Future<String> readMark() async {
-    final (:db, :space) = await _connect();
-    final row = await db
-        .from('personal_book_meta')
-        .select(markColumn)
-        .eq('workspace_id', space)
-        .maybeSingle();
-    if (!active) throw StateError('Cloud copy is not available');
-    return row?['mark'] as String? ?? '';
-  }
+  String phoneBook() => exactBook(book);
 
   @override
-  String markOf(Object copy) => markIn(copy);
+  bool same(String a, String b) => sameExactBook(a, b);
 
   @override
-  bool onPhone(Object copy) {
+  Future<CloudMerge> merge(Object copy, String? base) async {
     final cloud = _read(copy);
-    if (cloud == null) return true;
-    final phone = _recordIds(book);
-    final all = _recordIds(cloud).every(phone.contains);
+    if (cloud == null) throw const FormatException('Unexpected cloud copy');
+    var theirs = exactBook(cloud);
     cloud.dispose();
-    return all;
+    final mine = phoneBook();
+    if (!hasExactCopy(copy)) {
+      theirs = withPhoneIds(theirs, await buildPayload());
+    }
+    return mergeExactBooks(
+      mine: mine,
+      theirs: theirs,
+      base: base,
+      profileName: book.profileName,
+    );
   }
 
-  static Set<String> _recordIds(AppController book) => {
-    for (final a in book.ledger.accountsFor('me')) 'account ${a.id}',
-    for (final t in book.ledger.transactionsFor('me')) 'record ${t.id}',
-    for (final g in book.ledger.goalsFor('me')) 'goal ${g.id}',
-    for (final b in book.budgetsFor('me')) 'budget ${b.id}',
-    for (final i in book.itemsFor('me')) 'plan ${i.id}',
-    for (final d in book.debtsFor('me')) 'debt ${d.id}',
-  };
-
-  /// Applies [copy] before the first await, so no edit can slip in between.
   @override
-  Future<void> restore(Object copy) async {
-    // Found payments and payee rules stay on the phone, never in the cloud.
-    final queue = book.captureQueue;
-    final rules = book.payeeRules.values.toList();
+  void apply(String text) => showExactBook(book, text);
+
+  @override
+  void restore(Object copy) {
     if (!restoreFromResponse(copy)) {
       throw const FormatException('Unexpected cloud copy');
     }
-    final accounts = {for (final a in book.ledger.accountsFor('me')) a.id};
-    book.loadCaptures(
-      captures: queue.captures.where((c) => c.status == CaptureStatus.pending),
-      appLinkedAccounts: {
-        for (final e in queue.appLinkedAccounts.entries)
-          if (accounts.contains(e.value)) e.key: e.value,
-      },
-      rules: rules.where(
-        (r) => r.accountId == null || accounts.contains(r.accountId),
-      ),
-    );
-    final revision = book.durableRevision;
-    final digest = jsonEncode(await _snapshot());
-    if (book.durableRevision == revision) _lastSyncedDigest = digest;
+  }
+
+  @override
+  CloudUpload prepare() {
+    final text = phoneBook();
+    // Started now, so the rows and the exact copy describe the same book.
+    final snapshot = _snapshot(text)..ignore();
+    return CloudUpload(text, (state) async => _push(await snapshot, state));
   }
 
   /// The server creates internal category accounts before the first sync, so
@@ -514,8 +522,7 @@ class SupabaseDbService implements CloudCopy {
   bool restoreFromResponse(Object? raw) {
     final restored = _read(raw);
     if (restored == null) return false;
-    book.restorePersonal(restored);
-    restored.dispose();
+    showBook(book, restored);
     return true;
   }
 
@@ -880,11 +887,10 @@ class SupabaseDbService implements CloudCopy {
   }
 
   /// Everything an upload stores: the plain rows and the exact copy.
-  Future<Map<String, dynamic>> _snapshot() async {
-    // Taken before the first await, so both describe the same book.
+  Future<Map<String, dynamic>> _snapshot(String exact) async {
     final savings = withExactCopy({
       'savings_planning': book.savingsPlanning,
-    }, book)['savings_planning'];
+    }, exact)['savings_planning'];
     final payload = await buildPayload();
     return {
       ...payload,
@@ -895,21 +901,14 @@ class SupabaseDbService implements CloudCopy {
   /// The upload as the tables accept it, for servers with and without Lists.
   @visibleForTesting
   Future<Map<String, dynamic>> buildUpload({bool lists = true}) async {
-    final rows = acceptedRows(await _snapshot());
+    final rows = acceptedRows(await _snapshot(phoneBook()));
     return lists ? rows : rowsWithoutLists(rows);
   }
 
-  /// Persists the personal book to Supabase Postgres in a single atomic RPC
-  /// call. Skips Postgres completely when the payload digest is unchanged.
-  @override
-  Future<bool> push(String mark) async {
+  /// Writes the whole book in a single atomic RPC call.
+  Future<void> _push(Map<String, dynamic> snapshot, CloudState state) async {
     final (:db, :space) = await _connect();
-
-    final snapshot = await _snapshot();
-    final digest = jsonEncode(snapshot);
-    if (digest == _lastSyncedDigest) return false;
-
-    final rows = acceptedRows(withMark(snapshot, mark));
+    final rows = acceptedRows(withState(snapshot, state));
     final older = rowsWithoutLists(rows);
     // Newest first. Each one stores the exact copy, so a server that is
     // missing a newer function still keeps every record.
@@ -924,12 +923,10 @@ class SupabaseDbService implements CloudCopy {
           function,
           params: {'p_workspace_id': space, 'p_payload': payload},
         );
-        break;
+        return;
       } on PostgrestException catch (error) {
         if (error.code != 'PGRST202' || index == steps.length - 1) rethrow;
       }
     }
-    _lastSyncedDigest = digest;
-    return true;
   }
 }

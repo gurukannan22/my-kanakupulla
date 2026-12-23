@@ -8,6 +8,9 @@ abstract interface class AuthService {
   /// Returns false when the person closed the Google picker.
   Future<bool> signInWithGoogle();
   Future<void> signOut();
+
+  /// Ends every other sign-in to this account.
+  Future<void> signOutOthers();
 }
 
 class GoogleNotConfigured implements Exception {

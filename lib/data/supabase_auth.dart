@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -58,8 +60,29 @@ class SupabaseAuthService implements AuthService {
 
   @override
   Future<void> signOut() async {
-    await _auth.signOut();
-    await _ensureGoogleInit();
-    if (_initialized) await GoogleSignIn.instance.signOut();
+    try {
+      // Removes this phone's session first, so it also works offline.
+      await _auth.signOut();
+    } finally {
+      await _ensureGoogleInit();
+      if (_initialized) await GoogleSignIn.instance.signOut();
+    }
+  }
+
+  @override
+  Future<void> signOutOthers() => _auth.signOut(scope: SignOutScope.others);
+}
+
+/// The ID of one sign-in, read from its own access token. It names the device
+/// in the signed-in list and is never used to allow anything.
+String? sessionIdIn(Session? session) {
+  try {
+    final part = session!.accessToken.split('.')[1];
+    final claims = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(part))),
+    );
+    return (claims as Map)['session_id'] as String?;
+  } catch (_) {
+    return null;
   }
 }

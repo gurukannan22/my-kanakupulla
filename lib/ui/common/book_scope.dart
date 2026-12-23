@@ -43,7 +43,12 @@ final cloudBackupProvider = Provider.autoDispose((ref) {
   void changed() => ref.invalidateSelf();
   backup.addListener(changed);
   ref.onDispose(() => backup.removeListener(changed));
-  return (backup: backup, status: backup.status, savedAt: backup.savedAt);
+  return (
+    backup: backup,
+    status: backup.status,
+    savedAt: backup.savedAt,
+    devices: backup.devices,
+  );
 }, dependencies: [bookControllerProvider]);
 
 final bookGoalsProvider = Provider.autoDispose<List<Goal>>(

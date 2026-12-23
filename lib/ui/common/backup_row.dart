@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/cloud_backup.dart';
 import '../theme.dart';
 import 'book_scope.dart';
-import 'choose_backup.dart';
 import 'full_date.dart';
 import 'menu_row.dart';
 
@@ -19,7 +18,7 @@ class BackupRow extends ConsumerWidget {
     final state = ref.watch(cloudBackupProvider);
     if (state == null) return const SizedBox.shrink();
     final backup = state.backup;
-    void retry() => unawaited(backup.retry());
+    void retry() => unawaited(backup.sync());
     final at = state.savedAt?.toLocal();
     final last = at == null
         ? null
@@ -44,23 +43,17 @@ class BackupRow extends ConsumerWidget {
         'Backing up…',
         null,
       ),
-      BackupStatus.saveFailed => (
+      BackupStatus.failed => (
         Icons.cloud_off_outlined,
         K.peach,
-        'Couldn\'t back up. Your records are safe on this phone. Tap to try again.',
+        'Not backed up yet. Your records are safe on this phone. Tap to try again.',
         retry,
       ),
-      BackupStatus.restoreFailed => (
-        Icons.cloud_off_outlined,
-        K.peach,
-        'Couldn\'t check your backup. Tap to try again.',
-        retry,
-      ),
-      BackupStatus.choose => (
-        Icons.cloud_queue_rounded,
+      BackupStatus.outdated => (
+        Icons.system_update_outlined,
         K.sand,
-        'Choose which records to keep',
-        () => unawaited(chooseBackup(context, backup)),
+        'Your backup is from a newer version. Update the app to go on.',
+        retry,
       ),
     };
     return MenuRow(

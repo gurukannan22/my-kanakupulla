@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io' show gzip;
 
 import '../application/app_controller.dart';
-import 'local_book.dart';
+import '../application/cloud_backup.dart';
+import 'exact_book.dart';
 
 /// How the owner's book travels to the cloud.
 ///
@@ -14,41 +15,22 @@ import 'local_book.dart';
 const _exactKey = 'exact_copy';
 const _exactVersion = 1;
 
-/// Device-only parts of the book. Found payments never leave the phone.
-const _deviceOnly = ['captures', 'captureApps', 'payeeRules'];
-
-/// The cloud copy was written by a newer app. Reading only its plain rows
-/// would lose records, so the app must be updated first.
-class NewerCloudCopy implements Exception {
-  const NewerCloudCopy();
-}
-
-/// The whole book as text, without the device-only parts.
-String exactBook(AppController book) {
-  final json = jsonDecode(encodeBook(book)) as Map<String, dynamic>;
-  _deviceOnly.forEach(json.remove);
-  return jsonEncode({'book': json, 'autoSave': book.captureAutoSaveLimit});
-}
-
 /// Adds the exact copy to [meta], inside the one column that keeps unknown
 /// keys. App versions that do not know the key drop it on their next upload,
 /// so it never outlives the rows it was saved with.
-Map<String, dynamic> withExactCopy(
-  Map<String, dynamic> meta,
-  AppController book,
-) => {
+Map<String, dynamic> withExactCopy(Map<String, dynamic> meta, String exact) => {
   ...meta,
   'savings_planning': {
     ...meta['savings_planning'] as Map,
     _exactKey: {
       'v': _exactVersion,
-      'data': base64Encode(gzip.encode(utf8.encode(exactBook(book)))),
+      'data': base64Encode(gzip.encode(utf8.encode(exact))),
     },
   },
 };
 
-/// [payload] with [mark] beside its exact copy, naming this upload.
-Map<String, dynamic> withMark(Map<String, dynamic> payload, String mark) {
+/// [payload] with [state] beside its exact copy, describing this upload.
+Map<String, dynamic> withState(Map<String, dynamic> payload, CloudState state) {
   final meta = payload['meta'] as Map;
   final savings = meta['savings_planning'] as Map;
   return {
@@ -57,22 +39,101 @@ Map<String, dynamic> withMark(Map<String, dynamic> payload, String mark) {
       ...meta,
       'savings_planning': {
         ...savings,
-        _exactKey: {...savings[_exactKey] as Map, 'mark': mark},
+        _exactKey: {
+          ...savings[_exactKey] as Map,
+          'mark': state.mark,
+          'seen': state.seen,
+          'devices': [
+            for (final d in state.devices)
+              {
+                'id': d.id,
+                'name': d.name,
+                'seen': d.seen.toUtc().toIso8601String(),
+                if (d.signOut) 'out': true,
+              },
+          ],
+        },
       },
     },
   };
 }
 
-/// Selects only the mark from the meta row.
-const markColumn = 'mark:savings_planning->$_exactKey->>mark';
+/// Selects only the state from the meta row, without the book.
+const stateColumns =
+    'mark:savings_planning->$_exactKey->>mark,'
+    'seen:savings_planning->$_exactKey->seen,'
+    'devices:savings_planning->$_exactKey->devices';
 
-/// The mark in a whole cloud copy, or empty when there is none.
-String markIn(Object copy) {
+/// Reads a row selected with [stateColumns], or an exact copy itself.
+/// Anything unreadable counts as missing, so the whole copy is fetched.
+CloudState readState(Map<dynamic, dynamic> row) {
+  final mark = row['mark'], seen = row['seen'], devices = row['devices'];
+  return CloudState(
+    mark: mark is String ? mark : '',
+    seen: {
+      if (seen is Map)
+        for (final e in seen.entries)
+          if (e.value is num) '${e.key}': (e.value as num).toInt(),
+    },
+    devices: [
+      if (devices is List)
+        for (final d in devices)
+          if (d is Map && d['id'] is String)
+            SignedInDevice(
+              id: d['id'] as String,
+              name: d['name'] is String ? d['name'] as String : 'Phone',
+              seen:
+                  DateTime.tryParse('${d['seen']}')?.toLocal() ??
+                  DateTime.fromMillisecondsSinceEpoch(0),
+              signOut: d['out'] == true,
+            ),
+    ],
+  );
+}
+
+/// The state inside a whole cloud copy.
+CloudState stateIn(Object copy) {
   final meta = copy is Map ? copy['meta'] : null;
   final savings = meta is Map ? meta['savings_planning'] : null;
   final exact = savings is Map ? savings[_exactKey] : null;
-  final mark = exact is Map ? exact['mark'] : null;
-  return mark is String ? mark : '';
+  return exact is Map ? readState(exact) : const CloudState();
+}
+
+bool hasExactCopy(Object copy) {
+  final meta = copy is Map ? copy['meta'] : null;
+  return meta is Map && _hasReadableCopy(Map<String, dynamic>.from(meta));
+}
+
+bool _hasReadableCopy(Map<String, dynamic> meta) {
+  final book = readExactCopy(meta, '');
+  book?.dispose();
+  return book != null;
+}
+
+/// Plain rows carry server IDs. [phoneRows] are this phone's own rows, with
+/// both, so records already on the phone are recognised in [text].
+String withPhoneIds(String text, Map<String, dynamic> phoneRows) {
+  final ids = <String, String>{};
+  void collect(Object? value) {
+    if (value is List) return value.forEach(collect);
+    if (value is! Map) return;
+    if (value['id'] is String && value['local_id'] is String) {
+      ids[value['id'] as String] = value['local_id'] as String;
+    }
+    value.values.forEach(collect);
+  }
+
+  Object? swap(Object? value) => switch (value) {
+    final String s => ids[s] ?? s,
+    final List<Object?> all => [for (final v in all) swap(v)],
+    final Map<String, Object?> all => {
+      for (final e in all.entries) ids[e.key] ?? e.key: swap(e.value),
+    },
+    _ => value,
+  };
+
+  collect(phoneRows);
+  return jsonEncode(swap(jsonDecode(text)));
 }
 
 /// Reads the exact copy from [meta]. Null when there is none or it is damaged.
@@ -87,10 +148,8 @@ AppController? readExactCopy(Map<String, dynamic>? meta, String profileName) {
     final text = utf8.decode(
       gzip.decode(base64Decode(exact['data'] as String)),
     );
-    final json = jsonDecode(text) as Map<String, dynamic>;
-    return decodeBook(jsonEncode(json['book']), profileName)
-      ..autoSms = meta!['auto_sms'] == true
-      ..setCaptureAutoSaveLimit((json['autoSave'] as num?)?.toInt());
+    return bookFromExact(text, profileName)
+      ..autoSms = meta!['auto_sms'] == true;
   } catch (_) {
     return null;
   }

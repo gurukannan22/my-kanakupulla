@@ -22,7 +22,6 @@ import '../../common/adaptive_pair.dart';
 import '../../common/app_services.dart';
 import '../../common/bank_logo.dart';
 import '../../common/book_scope.dart';
-import '../../common/choose_backup.dart';
 import '../../common/card_brand.dart';
 import '../../common/card_catalogue_picker.dart';
 import '../../common/control_animation.dart';
@@ -149,7 +148,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               if (sync != null && sync.enabled && !sync.busy) {
                 await sync.sync();
               }
-              await app.cloudBackup?.resume();
+              await app.cloudBackup?.sync();
             },
             child: SnappySwitcher(
               slideOffset: Offset(_planning ? .035 : -.035, 0),
@@ -239,24 +238,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             ),
                     ),
                   ] else ...[
-                    if (!app.together && backup != null)
-                      if (backup.status == BackupStatus.restoreFailed)
-                        _ActionNotice(
-                          icon: Icons.cloud_off_outlined,
-                          tone: K.noticeWarn,
-                          title: 'Couldn\'t check your backup',
-                          message: 'Older records may be missing here. Tap to try again.',
-                          onTap: () => unawaited(backup.backup.retry()),
-                        )
-                      else if (backup.status == BackupStatus.choose)
-                        _ActionNotice(
-                          icon: Icons.cloud_sync_outlined,
-                          tone: K.noticeWarn,
-                          title: 'Choose which records to keep',
-                          message:
-                              'Your backup and this phone both have records.',
-                          onTap: () => chooseBackup(context, backup.backup),
-                        ),
+                    if (!app.together &&
+                        backup?.status == BackupStatus.outdated)
+                      _ActionNotice(
+                        icon: Icons.system_update_outlined,
+                        tone: K.noticeWarn,
+                        title: 'Update the app',
+                        message: 'Another phone uses a newer version, so changes can\'t be shared yet.',
+                        onTap: () => unawaited(backup!.backup.sync()),
+                      ),
                     if (!app.together && app.capturesToReview.isNotEmpty)
                       _ActionNotice(
                         icon: Icons.bolt_rounded,

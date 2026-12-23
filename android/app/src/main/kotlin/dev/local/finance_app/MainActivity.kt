@@ -48,6 +48,12 @@ class MainActivity : FlutterFragmentActivity() {
                 val name = info.versionName ?: "1.0.0"
                 val code = PackageInfoCompat.getLongVersionCode(info)
                 result.success("$name ($code)")
+            } else if (call.method == "device") {
+                val maker = Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }
+                val model = Build.MODEL.orEmpty()
+                result.success(
+                    if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model",
+                )
             } else {
                 result.notImplemented()
             }

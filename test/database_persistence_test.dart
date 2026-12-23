@@ -1,5 +1,8 @@
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/cloud_backup.dart';
+import 'package:finance_app/application/earlier_copies.dart';
+import 'package:finance_app/data/device_copies.dart';
+import 'package:finance_app/data/exact_book.dart';
 import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:finance_app/data/device_book_store.dart';
 import 'package:finance_app/data/platform_device_services.dart';
@@ -28,6 +31,9 @@ import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
+
+import 'fake_cloud.dart';
+import 'full_book.dart';
 
 class _InMemoryBatch implements Batch {
   _InMemoryBatch(this._tables);
@@ -77,6 +83,18 @@ class _InMemoryExecutor implements DatabaseExecutor {
   Batch batch() => _db._newBatch();
 
   @override
+  Future<int> insert(
+    String table,
+    Map<String, Object?> values, {
+    String? nullColumnHack,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) => _db.insert(table, values);
+
+  @override
+  Future<int> delete(String table, {String? where, List<Object?>? whereArgs}) =>
+      _db.delete(table, where: where, whereArgs: whereArgs);
+
+  @override
   Future<List<Map<String, Object?>>> query(
     String table, {
     bool? distinct,
@@ -106,51 +124,6 @@ class _InMemoryExecutor implements DatabaseExecutor {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// A cloud copy that is out of reach at first.
-class _FlakyCloud implements CloudCopy {
-  late AppController book;
-  bool offline = true, restored = false;
-  int uploadsBeforeRestore = 0;
-
-  @override
-  Future<Object?> fetch() async =>
-      offline ? throw StateError('offline') : 'Savings';
-
-  @override
-  Future<String> readMark() async => '';
-  @override
-  String markOf(Object copy) => '';
-  @override
-  bool onPhone(Object copy) => true;
-
-  @override
-  Future<bool> push(String mark) async {
-    if (!restored) uploadsBeforeRestore++;
-    return true;
-  }
-
-  @override
-  Future<void> restore(Object copy) async {
-    final repo = InMemoryLedger()
-      ..addAccount(
-        LedgerAccount(
-          id: 'bank',
-          name: '$copy',
-          kind: AccountKind.asset,
-          ownerId: 'me',
-        ),
-      );
-    final cloudBook = AppController(
-      repo: repo,
-      profileName: 'Owner',
-      local: true,
-    );
-    restored = true;
-    book.restorePersonal(cloudBook);
-    cloudBook.dispose();
-  }
-}
-
 class _InMemoryDatabase implements Database {
   final Map<String, List<Map<String, Object?>>> tables = {
     'app_meta': [],
@@ -168,7 +141,11 @@ class _InMemoryDatabase implements Database {
     'capture_texts': [],
     'lists': [],
     'list_items': [],
+    'sync_meta': [],
+    'sync_points': [],
+    'book_copies': [],
   };
+  int _ids = 0;
   int transactionCalls = 0;
   int queryCalls = 0;
   int closedCalls = 0;
@@ -182,11 +159,19 @@ class _InMemoryDatabase implements Database {
     List<Object?>? args,
   ) {
     if (where == null) return (_) => true;
+    if (where == "key = 'install'") return (row) => row['key'] == 'install';
+    if (where.startsWith('mark != ?')) {
+      final newest = {
+        for (final r in tables['sync_points']!.reversed.take(6)) r['id'],
+      };
+      return (row) =>
+          row['mark'] != args!.single && !newest.contains(row['id']);
+    }
     final m = RegExp(r'^(\w+) ([=<]) \?$').firstMatch(where)!;
-    final column = m.group(1)!, value = args!.single as String;
+    final column = m.group(1)!, value = args!.single;
     return m.group(2) == '='
         ? (row) => row[column] == value
-        : (row) => (row[column] as String).compareTo(value) < 0;
+        : (row) => (row[column] as String).compareTo(value as String) < 0;
   }
 
   @override
@@ -197,7 +182,7 @@ class _InMemoryDatabase implements Database {
     ConflictAlgorithm? conflictAlgorithm,
   }) async {
     final rows = tables[table] ??= [];
-    rows.add({'id': rows.length + 1, ...values});
+    rows.add({'id': ++_ids, ...values});
     return rows.length;
   }
 
@@ -216,7 +201,8 @@ class _InMemoryDatabase implements Database {
   }) async {
     queryCalls++;
     final keep = _filter(where, whereArgs);
-    return [...?tables[table]?.where(keep)];
+    final rows = [...?tables[table]?.where(keep)];
+    return orderBy == 'id DESC' ? rows.reversed.toList() : rows;
   }
 
   @override
@@ -581,48 +567,184 @@ void main() {
     },
   );
 
-  test('a failed restore survives a restart without an upload', () async {
+  test('a new phone waits for the cloud copy across restarts', () async {
     final memDb = _InMemoryDatabase();
     FlutterSecureStorage.setMockInitialValues({});
-    final cloud = _FlakyCloud();
+    final other = decodeBook(null, 'Owner')
+      ..addAccount(
+        LedgerAccount(
+          id: 'bank',
+          name: 'Savings',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+        ),
+      );
+    addTearDown(other.dispose);
+    final cloud = FakeCloud()
+      ..book = exactBook(other)
+      ..state = const CloudState(mark: 'other:1', seen: {'other': 1})
+      ..offline = true;
     final store = DeviceBookStore(
       openDb: (_) async => LocalDatabase.withDatabase(memDb),
-      cloudCopy: (book) => cloud..book = book,
+      cloudCopy: (book) => FakeCloudCopy(cloud, book),
     );
 
     final first = await store.open(owner: 'signed-in', name: 'Owner');
     addTearDown(first.controller.dispose);
-    expect(first.controller.cloudBackup!.status, BackupStatus.restoreFailed);
+    expect(first.controller.cloudBackup!.status, BackupStatus.failed);
 
     cloud.offline = false;
     final second = await store.open(owner: 'signed-in', name: 'Owner');
     final app = second.controller;
     addTearDown(app.dispose);
-    expect(app.cloudBackup!.status, BackupStatus.idle);
     var saved = app.durableRevision;
     app.addListener(() {
       if (app.durableRevision == saved) return;
       saved = app.durableRevision;
       second.save(app);
     });
-    await app.cloudBackup!.resume();
-    await pumpEventQueue();
+    await app.cloudBackup!.sync();
+    await pumpEventQueue(times: 80);
     expect(
       app.ledger.accountsFor('me').map((a) => a.name),
       contains('Savings'),
     );
     expect(app.cloudBackup!.status, BackupStatus.saved);
-    expect(cloud.uploadsBeforeRestore, 0);
+    expect(cloud.book, contains('"Savings"'));
     expect(
       memDb.tables['accounts']!.map((a) => a['name']),
       contains('Savings'),
     );
-    expect(
-      await const FlutterSecureStorage().read(
-        key: 'kanakupulla.private.v1.signed-in.cloudTodo',
-      ),
-      'none',
+    // The next open knows this copy already.
+    expect(memDb.tables['sync_points'], isNotEmpty);
+    final fetches = cloud.fetches;
+    final third = await store.open(owner: 'signed-in', name: 'Owner');
+    addTearDown(third.controller.dispose);
+    await third.controller.cloudBackup!.sync();
+    await pumpEventQueue(times: 80);
+    expect(third.controller.cloudBackup!.status, BackupStatus.saved);
+    expect(cloud.fetches, fetches);
+  });
+
+  test('a new phone that restores at once keeps its sync point', () async {
+    final memDb = _InMemoryDatabase();
+    FlutterSecureStorage.setMockInitialValues({});
+    final other = fullBook();
+    addTearDown(other.dispose);
+    final cloud = FakeCloud()
+      ..book = exactBook(other)
+      ..state = const CloudState(mark: 'other:1', seen: {'other': 1});
+    final store = DeviceBookStore(
+      openDb: (_) async => LocalDatabase.withDatabase(memDb),
+      cloudCopy: (book) => FakeCloudCopy(cloud, book),
     );
+    final opened = await store.open(owner: 'signed-in', name: 'Owner');
+    addTearDown(opened.controller.dispose);
+    await opened.controller.cloudBackup!.sync();
+    await pumpEventQueue(times: 80);
+    expect(
+      sameExactBook(exactBook(opened.controller), exactBook(other)),
+      isTrue,
+    );
+    expect(
+      memDb.tables['sync_points']!.map((p) => p['mark']),
+      contains('other:1'),
+    );
+    expect(opened.controller.cloudBackup!.status, BackupStatus.saved);
+  });
+
+  group('sync notes in SQLite', () {
+    test('the install keeps one id', () async {
+      final db = LocalDatabase.withDatabase(_InMemoryDatabase());
+      final id = await db.installId();
+      expect(id, hasLength(16));
+      expect(await db.installId(), id);
+    });
+
+    test('the newest six points and the shared one are kept', () async {
+      final db = LocalDatabase.withDatabase(_InMemoryDatabase());
+      for (var i = 1; i <= 9; i++) {
+        await db.addSyncPoint(
+          mark: 'a:$i',
+          seen: '{}',
+          book: 'book $i',
+          keep: 'a:1',
+        );
+      }
+      final points = await db.syncPoints();
+      expect(points.map((p) => p.mark), [
+        for (var i = 9; i > 3; i--) 'a:$i',
+        'a:1',
+      ]);
+      expect(points.last.book, 'book 1');
+    });
+  });
+
+  group('earlier copies', () {
+    late LocalDatabase db;
+    late AppController app;
+    late DateTime now;
+    late DeviceCopies copies;
+
+    setUp(() {
+      db = LocalDatabase.withDatabase(_InMemoryDatabase());
+      app = fullBook();
+      now = DateTime(2026, 1, 1, 9);
+      copies = DeviceCopies(db, app, now: () => now);
+    });
+    tearDown(() => app.dispose());
+
+    void addAccount(String name) => app.addAccount(
+      LedgerAccount(
+        id: name,
+        name: name,
+        kind: AccountKind.asset,
+        ownerId: 'me',
+      ),
+    );
+
+    test('one a day is kept, and a blank book never', () async {
+      await copies.keep(exactBook(app), CopyReason.daily);
+      addAccount('Second');
+      await copies.keep(exactBook(app), CopyReason.daily);
+      expect(await copies.list(), hasLength(1));
+      now = now.add(const Duration(days: 1));
+      await copies.keep(exactBook(app), CopyReason.daily);
+      expect(await copies.list(), hasLength(2));
+
+      final empty = decodeBook(null, 'Owner');
+      addTearDown(empty.dispose);
+      final blank = DeviceCopies(
+        LocalDatabase.withDatabase(_InMemoryDatabase()),
+        empty,
+      );
+      await blank.keep(exactBook(empty), CopyReason.daily);
+      expect(await blank.list(), isEmpty);
+    });
+
+    test('copies older than a month are removed', () async {
+      for (var i = 0; i < 45; i++) {
+        addAccount('Account $i');
+        await copies.keep(exactBook(app), CopyReason.daily);
+        now = now.add(const Duration(days: 1));
+      }
+      final kept = await copies.list();
+      expect(kept, hasLength(31));
+      expect(kept.first.at.isAfter(kept.last.at), isTrue);
+    });
+
+    test('going back can be undone', () async {
+      final before = exactBook(app);
+      await copies.keep(before, CopyReason.daily);
+      addAccount('Later');
+      final after = exactBook(app);
+      expect(await copies.bringBack((await copies.list()).last.id), isTrue);
+      expect(sameExactBook(exactBook(app), before), isTrue);
+      final undo = (await copies.list()).first;
+      expect(undo.reason, CopyReason.restore);
+      expect(await copies.bringBack(undo.id), isTrue);
+      expect(sameExactBook(exactBook(app), after), isTrue);
+    });
   });
 
   testWidgets(
@@ -902,7 +1024,7 @@ void main() {
       ),
     ]);
     final found = app.captureQueue.captures.single.id;
-    await SupabaseDbService('owner', app).restore({
+    SupabaseDbService('owner', app).restore({
       'meta': <String, dynamic>{},
       'accounts': [
         {'id': 'a', 'local_id': 'bank', 'name': 'Savings', 'kind': 'asset'},

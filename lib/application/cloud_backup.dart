@@ -1,359 +1,547 @@
 import 'dart:async';
-import 'dart:math';
+import 'dart:developer' as developer;
+import 'dart:math' as math;
 
 import 'app_controller.dart';
+import 'earlier_copies.dart';
 
-/// The signed-in owner's copy of the book in the cloud.
-abstract interface class CloudCopy {
-  /// Makes the cloud match the phone and marks the upload with [mark].
-  /// Returns false when nothing changed since the last upload. Throws when the
-  /// cloud could not be updated.
-  Future<bool> push(String mark);
+/// How long a signed-in device goes without saying it is still in use.
+const _checkInEvery = Duration(hours: 24);
 
-  /// The mark of the upload the cloud holds now. Empty when the cloud holds
-  /// nothing, or an upload from an app version without marks.
-  Future<String> readMark();
+/// How long a signed-out device stays listed for its next check.
+const _showLeavingFor = Duration(days: 30);
 
-  /// The mark carried by a copy from [fetch].
-  String markOf(Object copy);
-
-  /// Whether the phone has every record in a copy from [fetch].
-  bool onPhone(Object copy);
-
-  /// Reads the cloud copy without touching the phone. Null means the cloud
-  /// was reached and holds nothing.
-  Future<Object?> fetch();
-
-  /// Replaces the phone's book with a copy from [fetch].
-  Future<void> restore(Object copy);
+/// The cloud copy was written by a newer app. Reading or replacing it here
+/// would lose records, so the app must be updated first.
+class NewerCloudCopy implements Exception {
+  const NewerCloudCopy();
 }
 
-/// What the cloud still needs, kept across restarts.
-enum BackupTodo { none, push, restore }
+/// A device signed in to this account.
+class SignedInDevice {
+  const SignedInDevice({
+    required this.id,
+    required this.name,
+    required this.seen,
+    this.signOut = false,
+  });
 
-/// Remembers the backup state on the device.
+  final String id, name;
+  final DateTime seen;
+
+  /// Asked to sign out the next time it connects.
+  final bool signOut;
+
+  SignedInDevice leaving() =>
+      SignedInDevice(id: id, name: name, seen: seen, signOut: true);
+}
+
+/// What the cloud copy says about itself, without its records.
+///
+/// [mark] names the upload that wrote it, as `install:count`. [seen] holds the
+/// newest upload of every install whose changes are included.
+class CloudState {
+  const CloudState({
+    this.mark = '',
+    this.seen = const {},
+    this.devices = const [],
+  });
+
+  final String mark;
+  final Map<String, int> seen;
+  final List<SignedInDevice> devices;
+
+  bool includes(String other) {
+    if (other.isEmpty) return false;
+    if (other == mark) return true;
+    final part = other.lastIndexOf(':');
+    if (part < 0) return false;
+    final count = int.tryParse(other.substring(part + 1));
+    return count != null && (seen[other.substring(0, part)] ?? 0) >= count;
+  }
+}
+
+/// A book this phone and the cloud copy named [mark] both had.
+class SyncPoint {
+  const SyncPoint({required this.mark, required this.seen, required this.book});
+
+  final String mark, book;
+  final Map<String, int> seen;
+}
+
+/// The phone's book and the cloud copy put together, not yet applied.
+class CloudMerge {
+  const CloudMerge({
+    required this.book,
+    required this.cloud,
+    required this.changesPhone,
+    required this.sameAsCloud,
+    required this.risky,
+  });
+
+  /// The merged book and the cloud's book, as text.
+  final String book, cloud;
+  final bool changesPhone, sameAsCloud;
+
+  /// A value was chosen over another, or a record leaves this phone.
+  final bool risky;
+}
+
+/// A book ready to send. [text] is what a [SyncPoint] keeps.
+class CloudUpload {
+  const CloudUpload(this.text, this.send);
+
+  final String text;
+  final Future<void> Function(CloudState state) send;
+}
+
+/// The hosted copy of one owner's book.
+///
+/// Every call throws when it fails, so a failure is never mistaken for an
+/// empty cloud or a finished backup.
+abstract interface class CloudCopy {
+  /// This device in the signed-in list, or null when that is not known.
+  ({String id, String name})? get thisDevice;
+
+  /// Null when the cloud holds no summary of a book.
+  Future<CloudState?> readState();
+
+  /// The whole copy, or null when nothing was ever saved.
+  Future<({CloudState state, Object copy})?> fetch();
+
+  /// The book on this phone as text.
+  String phoneBook();
+
+  /// Whether two texts hold the same records.
+  bool same(String a, String b);
+
+  /// Replaces the book on this phone with [copy].
+  void restore(Object copy);
+
+  /// Works out both books together. [base] is the last text both had.
+  Future<CloudMerge> merge(Object copy, String? base);
+
+  /// Shows [book] on this phone, keeping what belongs to the device only.
+  void apply(String book);
+
+  CloudUpload prepare();
+}
+
+/// Sync notes kept beside the book on this device.
 abstract interface class BackupMemory {
-  Future<BackupTodo> readTodo();
-  Future<void> writeTodo(BackupTodo todo);
+  /// Names this install. It never changes and is not the owner's identity.
+  Future<String> installId();
+
+  /// Newest first.
+  Future<List<SyncPoint>> readPoints();
+
+  /// Older points may be dropped, but not the one for the mark [keep].
+  Future<void> addPoint(SyncPoint point, {String keep});
   Future<DateTime?> readSavedAt();
   Future<void> writeSavedAt(DateTime at);
 
-  /// Marks of the uploads that may be in the cloud and came from this phone,
-  /// or that the owner chose to replace.
-  Future<List<String>> readMarks();
-  Future<void> writeMarks(List<String> marks);
+  /// Keeps a copy of a book before it changes. One that is not [important] is
+  /// skipped when there is already a copy from the same day.
+  Future<void> keepCopy(
+    String book,
+    CopyReason reason, {
+    required bool important,
+  });
 }
 
-enum BackupStatus {
-  /// Nothing has been sent or checked yet.
-  idle,
+enum BackupStatus { idle, checking, saving, saved, failed, outdated }
 
-  /// Looking for an existing cloud copy.
-  checking,
-
-  saving,
-  saved,
-
-  /// The last upload did not arrive. It is tried again later.
-  saveFailed,
-
-  /// The cloud copy could not be read, so nothing is uploaded.
-  restoreFailed,
-
-  /// The phone and the cloud both hold records. The owner picks one.
-  choose,
-}
-
-/// Keeps the cloud copy safe and up to date.
+/// Keeps the book the same on every signed-in device.
 ///
-/// An upload replaces the whole cloud copy, so nothing is uploaded until an
-/// unfinished restore is settled. Uploads run one at a time and a failed one
-/// is remembered.
-///
-/// Each upload carries a mark. When the cloud holds a mark this phone does not
-/// know, another device saved there, so the owner picks which records to keep
-/// before anything is replaced. The mark is read just before the upload, so
-/// two devices uploading in the same second can still overtake each other.
+/// The phone's own database is always written first. A cloud copy this phone
+/// has not seen is merged into the book, never swapped for it, and the result
+/// is uploaded. What each upload included travels with it, so when two devices
+/// upload at once the next check still finds and merges both.
 class CloudBackup {
   CloudBackup({
     required this.copy,
     required this.memory,
     required this.book,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  }) : now = now ?? DateTime.now;
 
   final CloudCopy copy;
   final BackupMemory memory;
   final AppController book;
-  final DateTime Function() _now;
+  final DateTime Function() now;
 
-  final _listeners = <void Function()>{};
+  /// Called once when another device signed this one out.
+  Future<void> Function()? onSignedOut;
+
+  final _listeners = <void Function()>[];
+  BackupStatus _status = BackupStatus.idle;
+  DateTime? _savedAt;
+  List<SignedInDevice> _devices = const [];
+  List<SyncPoint>? _points;
+  String? _install;
+
+  /// The newest book revision written to this phone's database.
+  int _saved = -1;
+
+  /// The revision the cloud copy is known to hold.
+  int? _sent;
+
+  /// A cloud copy taken into the book but not yet saved on the phone.
+  ({int revision, SyncPoint? point})? _waiting;
+
+  /// Devices to sign out with the next upload.
+  final _signOut = <String>{};
+  bool _leaving = false;
+  Future<void>? _running;
+  bool _again = false, _disposed = false;
+
+  BackupStatus get status => _status;
+  DateTime? get savedAt => _savedAt;
+  bool get busy =>
+      _status == BackupStatus.checking || _status == BackupStatus.saving;
+  String? get thisDeviceId => copy.thisDevice?.id;
+
+  /// Signed-in devices, this one first and then the latest used. One that was
+  /// asked to sign out long ago stays in the cloud list but is not shown.
+  List<SignedInDevice> get devices => [
+    for (final d in _devices)
+      if (!d.signOut || now().difference(d.seen) <= _showLeavingFor)
+        _signOut.contains(d.id) ? d.leaving() : d,
+  ];
+
   void addListener(void Function() listener) => _listeners.add(listener);
   void removeListener(void Function() listener) => _listeners.remove(listener);
 
-  BackupStatus _status = BackupStatus.idle;
-  BackupStatus get status => _status;
-  DateTime? _savedAt;
-  DateTime? get savedAt => _savedAt;
-
-  bool get busy =>
-      _status == BackupStatus.checking || _status == BackupStatus.saving;
-
-  List<String> _marks = const [];
-
-  /// The mark of the copy the owner is asked about.
-  String? _otherMark;
-
-  bool _restorePending = false;
-  bool _busy = false;
-  bool _pushAgain = false;
-  bool _disposed = false;
-
-  /// The book revision that holds the restored copy. The restore is settled
-  /// only once the phone has saved it.
-  int? _restoredRevision;
-
-  void _set(BackupStatus status) {
-    _status = status;
-    if (_disposed) return;
-    for (final listener in _listeners.toList()) {
-      listener();
-    }
-  }
-
-  /// Finds the cloud copy for a phone with no saved book, before the first
-  /// local save. Throws only when the unfinished restore cannot be noted,
-  /// because opening then would put the cloud copy at risk.
-  Future<void> restoreNewPhone() async {
-    try {
-      final found = await copy.fetch();
-      if (found != null) {
-        await copy.restore(found);
-        await _setMarks([copy.markOf(found)]);
-        _set(BackupStatus.saved);
-      }
-    } catch (_) {
-      await memory.writeTodo(BackupTodo.restore);
-      _restorePending = true;
-      _set(BackupStatus.restoreFailed);
-    }
-  }
-
-  /// Picks up work an earlier session left behind.
-  Future<void> resume() async {
-    if (_busy || _status == BackupStatus.choose) return;
-    // A restored copy is only waiting for the phone to save it.
-    if (_restoredRevision != null) return;
-    if (_restorePending) return _check();
-    if (_status == BackupStatus.saveFailed) return _push();
-    if (!book.personalBookUntouched) return _lookForOtherDevice();
-  }
-
-  /// Asks before the owner adds to a book that another device has moved on.
-  Future<void> _lookForOtherDevice() async {
-    _busy = true;
-    var known = true;
-    try {
-      known = await _cloudIsKnown();
-    } catch (_) {
-      // Checked again before the next upload.
-    }
-    _busy = false;
-    if (_disposed) return;
-    if (!known) return _ask();
-    if (_pushAgain) return _push();
-  }
-
-  /// Whether an upload would only replace records this phone already has.
-  Future<bool> _cloudIsKnown() async {
-    final mark = await copy.readMark();
-    if (_marks.contains(mark)) {
-      _marks = [mark];
-      return true;
-    }
-    if (mark.isEmpty) {
-      final found = await copy.fetch();
-      if (found == null) return true;
-      // The first check after an update from a version without marks.
-      if (copy.markOf(found).isEmpty && _marks.isEmpty && copy.onPhone(found)) {
-        return true;
-      }
-    }
-    _otherMark = mark;
-    return false;
-  }
-
-  /// Holds every upload until the owner picks a copy, also after a restart.
-  Future<void> _ask() async {
-    _pushAgain = false;
-    _restorePending = true;
-    _set(BackupStatus.choose);
-    await _note(BackupTodo.restore);
-  }
-
-  Future<void> _setMarks(List<String> marks) async {
-    _marks = marks;
-    try {
-      await memory.writeMarks(marks);
-    } catch (_) {
-      // A forgotten mark only means the owner is asked.
-    }
-  }
-
-  static final _random = Random.secure();
-  static String _newMark() => [
-    for (var i = 0; i < 16; i++)
-      _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-  ].join();
-
-  /// Reads what an earlier session left. Must finish before the first save.
+  /// Reads the sync notes without contacting the cloud.
   Future<void> load() async {
-    BackupTodo todo;
-    try {
-      _savedAt = await memory.readSavedAt();
-      _marks = await memory.readMarks();
-      todo = await memory.readTodo();
-    } catch (_) {
-      // Unknown, so look at the cloud before uploading anything.
-      todo = BackupTodo.restore;
-    }
-    // A blank book with nothing waiting to upload may be a restore that an
-    // older version of the app lost track of.
-    if (todo == BackupTodo.restore ||
-        (todo == BackupTodo.none && book.personalBookUntouched)) {
-      _restorePending = true;
-    } else if (todo == BackupTodo.push) {
-      _set(BackupStatus.saveFailed);
-    }
+    _savedAt = await memory.readSavedAt();
+    _saved = book.durableRevision;
+    if (_savedAt != null) _set(BackupStatus.saved);
   }
 
-  /// Call after the phone has saved [revision] of the book.
-  Future<void> bookSaved(int revision) async {
-    final restored = _restoredRevision;
-    if (restored != null && revision >= restored) {
-      _restoredRevision = null;
-      _restorePending = false;
-      await _note(BackupTodo.none);
-      if (!_busy) _set(BackupStatus.saved);
+  /// Brings the cloud copy to a phone with an empty book, before it opens.
+  Future<void> restoreNewPhone() async {
+    _savedAt = await memory.readSavedAt();
+    await sync();
+  }
+
+  /// The book was saved on this phone up to [revision].
+  Future<void> bookSaved(int revision) {
+    _saved = math.max(_saved, revision);
+    return sync();
+  }
+
+  /// Sends and takes in changes. A [quiet] check shows nothing unless there
+  /// is something to do.
+  Future<void> sync({bool quiet = false}) {
+    if (_disposed) return Future.value();
+    if (_running case final running?) {
+      if (!quiet) _again = true;
+      return running;
     }
-    if (_restorePending) {
-      if (restored == null) await resume();
-      return;
-    }
-    await _push();
+    return _running = _run(quiet).whenComplete(() => _running = null);
   }
 
-  /// Tries again after a failure, on the owner's request.
-  Future<void> retry() => resume();
-
-  /// Replaces the phone's records with the cloud copy.
-  Future<void> useCloudCopy() async {
-    if (_restorePending && !_busy) await _check(useCloud: true);
+  Future<void> _run(bool quiet) async {
+    do {
+      _again = false;
+      try {
+        await _syncOnce(quiet);
+      } on NewerCloudCopy {
+        _set(BackupStatus.outdated);
+      } catch (error, stack) {
+        developer.log(
+          'Cloud sync failed: ${error.runtimeType}',
+          name: 'backup',
+          stackTrace: stack,
+        );
+        // Nothing is waiting to be sent, so the last backup still stands.
+        _set(
+          _savedAt != null && _sent == book.durableRevision
+              ? BackupStatus.saved
+              : BackupStatus.failed,
+        );
+      }
+      quiet = false;
+    } while (_again && !_disposed);
   }
 
-  /// Keeps the phone's records and replaces the cloud copy.
-  Future<void> usePhoneCopy() async {
-    if (!_restorePending || _busy) return;
-    _restorePending = false;
-    // Still asks if yet another upload arrives before this one.
-    if (_otherMark case final mark?) await _setMarks([mark]);
-    await _push();
-  }
-
-  Future<void> _check({bool useCloud = false}) async {
-    if (_busy) return;
-    _busy = true;
-    _set(BackupStatus.checking);
-    var empty = false;
-    try {
+  Future<void> _syncOnce(bool quiet) async {
+    if (!await _finishWaiting() || _disposed) return;
+    if (!quiet) _set(BackupStatus.checking);
+    var cloud = await copy.readState();
+    if (_disposed) return;
+    var points = _points ??= await memory.readPoints();
+    final known = cloud != null && points.any((p) => p.mark == cloud!.mark);
+    if (!known || cloud.mark.isEmpty) {
       final found = await copy.fetch();
       if (_disposed) return;
-      if (found == null) {
-        empty = true;
-      } else if (useCloud || book.personalBookUntouched) {
-        // Restoring notifies the book's listeners, which saves the phone.
-        // [bookSaved] then settles the restore.
-        final before = book.durableRevision;
-        _restoredRevision = before + 1;
-        await copy.restore(found);
-        await _setMarks([copy.markOf(found)]);
-      } else {
-        _otherMark = copy.markOf(found);
-        _set(BackupStatus.choose);
+      cloud = found?.state;
+      if (found != null &&
+          (found.state.mark.isEmpty ||
+              !points.any((p) => p.mark == found.state.mark))) {
+        _set(BackupStatus.checking);
+        await _takeIn(found.state, found.copy, points);
+        if (!await _finishWaiting() || _disposed) return;
+        points = _points!;
       }
-    } catch (_) {
-      _restoredRevision = null;
-      _set(BackupStatus.restoreFailed);
-    } finally {
-      _busy = false;
     }
-    if (_disposed) return;
-    if (empty) {
-      _restorePending = false;
-      if (book.personalBookUntouched) {
-        await _note(BackupTodo.none);
-        _set(BackupStatus.idle);
-      } else {
-        await _push();
-      }
-    } else if (!_restorePending) {
-      // The phone saved the restored book while this check was finishing.
-      await _push();
-    }
-  }
-
-  Future<void> _push() async {
-    if (_busy) {
-      _pushAgain = true;
+    _readDevices(cloud);
+    if (_leaving) {
+      await _leaveAsAsked(cloud);
       return;
     }
-    _busy = true;
-    _set(BackupStatus.saving);
-    // Noted first, so an upload cut short by a closed app is tried again.
-    await _note(BackupTodo.push);
-    var failed = false;
-    var sent = false;
-    do {
-      _pushAgain = false;
-      try {
-        if (!await _cloudIsKnown()) {
-          _busy = false;
-          if (!_disposed) await _ask();
-          return;
-        }
-        // Noted before the upload, so one whose reply is lost is still known.
-        final before = _marks;
-        final mark = _newMark();
-        await _setMarks([...before, mark]);
-        final stored = await copy.push(mark);
-        await _setMarks(stored ? [mark] : before);
-        sent = stored || sent;
-        failed = false;
-      } catch (_) {
-        failed = true;
-      }
-    } while (_pushAgain && !_disposed);
-    if (!failed) {
-      await _note(BackupTodo.none);
-      if (sent || _savedAt == null) {
-        _savedAt = _now();
-        try {
-          await memory.writeSavedAt(_savedAt!);
-        } catch (_) {
-          // The time is only shown to the owner.
-        }
-      }
+
+    if (_sent == book.durableRevision && known && !_devicesChanged(cloud)) {
+      _set(BackupStatus.saved);
+      return;
     }
-    _busy = false;
-    if (_pushAgain && !_disposed) return _push();
-    _set(failed ? BackupStatus.saveFailed : BackupStatus.saved);
+    await _send(cloud, points);
   }
 
-  Future<void> _note(BackupTodo todo) async {
+  /// Writes the sync point of a merge once the merged book is on the phone.
+  /// False while that save is still to come; it starts another sync.
+  Future<bool> _finishWaiting() async {
+    final waiting = _waiting;
+    if (waiting == null) return true;
+    if (_saved < waiting.revision) return false;
+    if (waiting.point case final point?) await _keepPoint(point, point.mark);
+    _waiting = null;
+    return true;
+  }
+
+  Future<void> _keepPoint(SyncPoint point, String keep) async {
+    await memory.addPoint(point, keep: keep);
+    _points = await memory.readPoints();
+  }
+
+  Future<void> _takeIn(
+    CloudState cloud,
+    Object found,
+    List<SyncPoint> points,
+  ) async {
+    final seen = _joined([
+      if (points.isNotEmpty) points.first.seen,
+      cloud.seen,
+    ]);
+    SyncPoint? pointFor(String text) => cloud.mark.isEmpty
+        ? null
+        : SyncPoint(mark: cloud.mark, seen: seen, book: text);
+
+    if (points.isEmpty && book.personalBookUntouched) {
+      copy.restore(found);
+      _waiting = (
+        revision: book.durableRevision,
+        point: pointFor(copy.phoneBook()),
+      );
+      return;
+    }
+
+    final base = points.where((p) => cloud.includes(p.mark)).firstOrNull;
+    while (!_disposed) {
+      final revision = book.durableRevision;
+      final before = copy.phoneBook();
+      final merged = await copy.merge(found, base?.book);
+      if (merged.changesPhone) {
+        final important = merged.risky || base == null;
+        await memory.keepCopy(before, CopyReason.phone, important: important);
+        if (important && !merged.sameAsCloud) {
+          await memory.keepCopy(
+            merged.cloud,
+            CopyReason.cloud,
+            important: true,
+          );
+        }
+      }
+      // An edit made meanwhile must be part of the merge.
+      if (_disposed || book.durableRevision != revision) continue;
+      if (merged.changesPhone) copy.apply(merged.book);
+      _waiting = (
+        revision: merged.changesPhone ? book.durableRevision : _saved,
+        // The same records: keep the phone's own text, so nothing is sent back.
+        point: pointFor(merged.sameAsCloud ? copy.phoneBook() : merged.cloud),
+      );
+      return;
+    }
+  }
+
+  Future<void> _send(CloudState? cloud, List<SyncPoint> points) async {
+    final revision = book.durableRevision;
+    final upload = copy.prepare();
+    final shared = cloud == null || cloud.mark.isEmpty
+        ? null
+        : points.where((p) => p.mark == cloud.mark).firstOrNull;
+    if (shared != null &&
+        !_devicesChanged(cloud) &&
+        (shared.book == upload.text || copy.same(shared.book, upload.text))) {
+      _sent = revision;
+      await _markSaved(changed: _savedAt == null);
+      return;
+    }
+    // The phone's own copy comes first. Its save starts another sync.
+    if (_saved < revision) return;
+    _set(BackupStatus.saving);
+
+    final install = _install ??= await memory.installId();
+    var seen = _joined([
+      for (final p in points) p.seen,
+      if (cloud != null) cloud.seen,
+    ]);
+    final count = (seen[install] ?? 0) + 1;
+    seen = {...seen, install: count};
+    final next = CloudState(
+      mark: '$install:$count',
+      seen: seen,
+      devices: _nextDevices(cloud),
+    );
+    // Written before sending, so an upload whose answer is lost is known.
+    await _keepPoint(
+      SyncPoint(mark: next.mark, seen: seen, book: upload.text),
+      cloud?.mark ?? '',
+    );
+    final latest = await copy.readState();
+    if (_disposed) return;
+    if ((latest?.mark ?? '') != (cloud?.mark ?? '')) {
+      // Another device was quicker. Take its changes in first.
+      _again = true;
+      return;
+    }
+    await upload.send(next);
+    if (_disposed) return;
+    _devices = _sorted(next.devices);
+    _signOut.clear();
+    _sent = revision;
+    await _markSaved(changed: true);
+  }
+
+  Future<void> _markSaved({required bool changed}) async {
+    if (changed) {
+      final at = _savedAt = now();
+      try {
+        await memory.writeSavedAt(at);
+      } catch (_) {
+        // Only the time shown after a restart is lost.
+      }
+    }
+    _set(BackupStatus.saved);
+  }
+
+  static Map<String, int> _joined(List<Map<String, int>> all) {
+    final result = <String, int>{};
+    for (final seen in all) {
+      for (final e in seen.entries) {
+        result[e.key] = math.max(result[e.key] ?? 0, e.value);
+      }
+    }
+    return result;
+  }
+
+  // Signed-in devices
+
+  void _readDevices(CloudState? cloud) {
+    final listed = cloud?.devices ?? const <SignedInDevice>[];
+    _signOut.removeWhere((id) => !listed.any((d) => d.id == id && !d.signOut));
+    final self = thisDeviceId;
+    if (listed.any((d) => d.id == self && d.signOut)) _leaving = true;
+    final before = _devices;
+    _devices = _sorted(listed);
+    if (!_sameDevices(before, _devices)) _notify();
+  }
+
+  bool _sameDevices(List<SignedInDevice> a, List<SignedInDevice> b) =>
+      a.length == b.length &&
+      Iterable<int>.generate(a.length).every(
+        (i) =>
+            a[i].id == b[i].id &&
+            a[i].name == b[i].name &&
+            a[i].seen == b[i].seen &&
+            a[i].signOut == b[i].signOut,
+      );
+
+  List<SignedInDevice> _sorted(List<SignedInDevice> all) =>
+      [...all]..sort((a, b) {
+        if (a.id == thisDeviceId) return -1;
+        if (b.id == thisDeviceId) return 1;
+        return b.seen.compareTo(a.seen);
+      });
+
+  /// Whether the list in the cloud must be written again.
+  bool _devicesChanged(CloudState? cloud) {
+    if (_signOut.isNotEmpty || _leaving) return true;
+    final self = thisDeviceId;
+    if (self == null) return false;
+    final listed = cloud?.devices.where((d) => d.id == self).firstOrNull;
+    return listed == null || now().difference(listed.seen) > _checkInEvery;
+  }
+
+  List<SignedInDevice> _nextDevices(CloudState? cloud) {
+    final self = copy.thisDevice;
+    final at = now();
+    return [
+      if (self != null && !_leaving)
+        SignedInDevice(id: self.id, name: self.name, seen: at),
+      for (final d in cloud?.devices ?? const <SignedInDevice>[])
+        if (d.id != self?.id) _signOut.contains(d.id) ? d.leaving() : d,
+    ];
+  }
+
+  /// Signs out other devices the next time they connect. Null means all of
+  /// them. True once the request is stored in the cloud.
+  Future<bool> signOutDevices([String? id]) async {
+    _signOut.addAll([
+      for (final d in _devices)
+        if (d.id != thisDeviceId && !d.signOut && (id == null || d.id == id))
+          d.id,
+    ]);
+    _notify();
+    await sync();
+    final done = _signOut.isEmpty;
+    if (!done) {
+      _signOut.clear();
+      _notify();
+    }
+    return done;
+  }
+
+  /// Takes this device off the list before its owner signs out here.
+  Future<void> leave() async {
+    onSignedOut = null;
+    _leaving = true;
     try {
-      await memory.writeTodo(todo);
-    } catch (_) {
-      // The upload itself still runs. Only the reminder is lost.
+      await sync();
+    } finally {
+      dispose();
+    }
+  }
+
+  Future<void> _leaveAsAsked(CloudState? cloud) async {
+    final asked = onSignedOut;
+    onSignedOut = null;
+    var retry = false;
+    try {
+      await _send(cloud, _points ?? const []);
+      // Another device uploaded meanwhile, or a save here is still to come.
+      retry = _again || _saved < book.durableRevision;
+      if (retry) onSignedOut = asked;
+    } finally {
+      // Changes that could not be sent stay in this phone's own database.
+      if (!retry && asked != null && !_disposed) {
+        dispose();
+        unawaited(asked());
+      }
+    }
+  }
+
+  void _set(BackupStatus status) {
+    if (_disposed || status == _status) return;
+    _status = status;
+    _notify();
+  }
+
+  void _notify() {
+    if (_disposed) return;
+    for (final listener in [..._listeners]) {
+      listener();
     }
   }
 

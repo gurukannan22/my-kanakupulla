@@ -31,6 +31,10 @@ class _DeviceSessionState extends State<DeviceSession>
   AppController? get book => session.controller;
   bool _started = false;
 
+  /// Looks for changes from other devices while the app is open.
+  Timer? _liveChecks;
+  static const _liveCheckEvery = Duration(seconds: 15);
+
   @override
   void initState() {
     super.initState();
@@ -51,13 +55,23 @@ class _DeviceSessionState extends State<DeviceSession>
         unawaited(drainCaptures());
         book!.recordDueBills(DateTime.now());
         syncReminders();
+        _startLiveChecks();
       }
     }
     setState(() {});
   }
 
+  void _startLiveChecks() {
+    _liveChecks?.cancel();
+    if (book?.cloudBackup == null) return;
+    _liveChecks = Timer.periodic(_liveCheckEvery, (_) {
+      unawaited(book?.cloudBackup?.sync(quiet: true));
+    });
+  }
+
   @override
   void dispose() {
+    _liveChecks?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     session.dispose();
     super.dispose();
@@ -79,13 +93,19 @@ class _DeviceSessionState extends State<DeviceSession>
       syncReminders();
       unawaited(scanIfEnabled());
       unawaited(drainCaptures());
-      unawaited(book?.cloudBackup?.resume());
+      unawaited(book?.cloudBackup?.sync(quiet: true));
+      _startLiveChecks();
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _liveChecks?.cancel();
     }
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.inactive ||
             state == AppLifecycleState.hidden) &&
         book?.lockEnabled == true &&
         !authenticating) {
+      _liveChecks?.cancel();
       setState(() => locked = true);
     }
   }
@@ -105,6 +125,8 @@ class _DeviceSessionState extends State<DeviceSession>
         syncReminders();
         unawaited(scanIfEnabled());
         unawaited(drainCaptures());
+        unawaited(book?.cloudBackup?.sync(quiet: true));
+        _startLiveChecks();
       }
     } catch (_) {
       if (mounted) {

@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io' show gzip;
+import 'dart:math' show Random;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
@@ -43,7 +46,7 @@ class LocalDatabase {
     );
     final db = await openDatabase(
       dbPath,
-      version: 12,
+      version: 13,
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
@@ -93,6 +96,7 @@ class LocalDatabase {
         if (oldVersion < 10) await _createCaptureTables(db);
         if (oldVersion < 11) await _createListTablesV11(db);
         if (oldVersion < 12) await _upgradeToV12(db);
+        if (oldVersion < 13) await _createSyncTables(db);
       },
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
@@ -169,6 +173,7 @@ class LocalDatabase {
         await _createCaptureTables(db);
         await _createListTablesV11(db);
         await _createListTablesV12(db);
+        await _createSyncTables(db);
       },
     );
     return LocalDatabase._(db);
@@ -1036,8 +1041,99 @@ class LocalDatabase {
     whereArgs: [now.subtract(keep).toUtc().toIso8601String()],
   );
 
+  /// Names this install in cloud uploads. Made once and never changed.
+  Future<String> installId() async {
+    final rows = await _db.query('sync_meta', where: "key = 'install'");
+    if (rows.isNotEmpty) return rows.single['value'] as String;
+    final random = Random.secure();
+    final id = [
+      for (var i = 0; i < 8; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    await _db.insert('sync_meta', {'key': 'install', 'value': id});
+    return id;
+  }
+
+  /// Books this phone and the cloud both had, newest first.
+  Future<List<({String mark, String seen, String book})>> syncPoints() async {
+    final rows = await _db.query('sync_points', orderBy: 'id DESC');
+    return [
+      for (final r in rows)
+        (
+          mark: r['mark'] as String,
+          seen: r['seen'] as String,
+          book: _unpack(r['book'] as Uint8List),
+        ),
+    ];
+  }
+
+  /// Keeps the newest six points and the one named [keep].
+  Future<void> addSyncPoint({
+    required String mark,
+    required String seen,
+    required String book,
+    required String keep,
+  }) => _db.transaction((txn) async {
+    await txn.delete('sync_points', where: 'mark = ?', whereArgs: [mark]);
+    await txn.insert('sync_points', {
+      'mark': mark,
+      'seen': seen,
+      'book': _pack(book),
+    });
+    await txn.delete(
+      'sync_points',
+      where:
+          'mark != ? AND id NOT IN '
+          '(SELECT id FROM sync_points ORDER BY id DESC LIMIT 6)',
+      whereArgs: [keep],
+    );
+  });
+
+  /// Earlier copies of the book, newest first, without their contents.
+  Future<List<Map<String, Object?>>> bookCopies() => _db.query(
+    'book_copies',
+    columns: ['id', 'at', 'reason', 'accounts', 'records'],
+    orderBy: 'id DESC',
+  );
+
+  /// One copy's book, or null when it is gone.
+  Future<String?> bookCopy(int id) async {
+    final rows = await _db.query(
+      'book_copies',
+      columns: ['book'],
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return rows.isEmpty ? null : _unpack(rows.single['book'] as Uint8List);
+  }
+
+  Future<void> addBookCopy({
+    required String book,
+    required DateTime at,
+    required String reason,
+    required int accounts,
+    required int records,
+  }) => _db.insert('book_copies', {
+    'at': at.toUtc().toIso8601String(),
+    'reason': reason,
+    'accounts': accounts,
+    'records': records,
+    'book': _pack(book),
+  });
+
+  Future<void> deleteBookCopies(Iterable<int> ids) async {
+    for (final id in ids) {
+      await _db.delete('book_copies', where: 'id = ?', whereArgs: [id]);
+    }
+  }
+
   Future<void> close() => _db.close();
 }
+
+/// Compressed, because Android cannot read rows over about two megabytes.
+Uint8List _pack(String text) =>
+    Uint8List.fromList(gzip.encode(utf8.encode(text)));
+String _unpack(Uint8List bytes) => utf8.decode(gzip.decode(bytes));
 
 /// How long raw payment message text stays on the device.
 const captureTextRetention = Duration(days: 30);
@@ -1087,6 +1183,24 @@ Future<void> _createListTablesV11(DatabaseExecutor db) async {
   );
   await db.execute(
     'CREATE INDEX IF NOT EXISTS list_items_list_idx ON list_items(list_id)',
+  );
+}
+
+/// Sync notes and earlier copies. They belong to this device only.
+Future<void> _createSyncTables(DatabaseExecutor db) async {
+  await db.execute(
+    'CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  );
+  await db.execute(
+    'CREATE TABLE sync_points ('
+    'id INTEGER PRIMARY KEY AUTOINCREMENT, mark TEXT NOT NULL UNIQUE, '
+    'seen TEXT NOT NULL, book BLOB NOT NULL)',
+  );
+  await db.execute(
+    'CREATE TABLE book_copies ('
+    'id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, '
+    'reason TEXT NOT NULL, accounts INTEGER NOT NULL, '
+    'records INTEGER NOT NULL, book BLOB NOT NULL)',
   );
 }
 

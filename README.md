@@ -128,13 +128,20 @@ shows what you own, what you owe and your net worth over time.
 
 ### Check your backup
 
-Sign in with Google to back up your private book. The account card in **More**
-shows the last backup, and you can tap it to try again if one failed. If a
-backup could not be read, the app leaves it alone and keeps your new records on
-the phone. When the phone and the backup have different records, for example after
-you used another phone, choose which to keep: that choice replaces the other
-copy. **Sign out** is at the bottom of
-**More** and leaves your records on the phone.
+Sign in with Google to back up your private book and use it on more than one
+phone. The account card in **More** shows the last backup, and you can tap it
+to try again if one failed. A change on one phone shows on the other within
+about 15 seconds while both have the app open, or when the other next opens it.
+Changes made on both phones are put together, including changes made offline.
+
+**More > Signed-in devices** lists the phones that use your book. Sign out one
+of them, or all the others. A phone you sign out sends its last changes first
+and keeps its records on it.
+
+**More > Earlier copies** keeps your book as it was on recent days. Open one to
+go back to it. The book you had is kept too, so you can undo it.
+
+**Sign out** is at the bottom of **More** and leaves your records on the phone.
 
 ### Payments your bank does not text about
 

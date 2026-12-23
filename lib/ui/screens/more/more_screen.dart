@@ -18,6 +18,8 @@ import '../../common/push_page.dart';
 import '../../theme.dart';
 import '../accounts/accounts_screen.dart';
 import '../capture_inbox/capture_inbox_screen.dart';
+import '../devices/devices_screen.dart';
+import '../earlier_copies/earlier_copies_screen.dart';
 import '../data_controls/data_controls.dart';
 import '../debts/debts_screen.dart';
 import '../import_review/import_review.dart';
@@ -79,6 +81,8 @@ class MoreScreen extends ConsumerWidget {
                   ref.watch(cloudBackupProvider) != null) ...[
                 const Divider(height: 1, indent: 63),
                 const BackupRow(),
+                const Divider(height: 1, indent: 63),
+                const DevicesRow(),
               ],
             ],
           ),
@@ -205,6 +209,14 @@ class MoreScreen extends ConsumerWidget {
               subtitle: 'Dashboard, app lock and CSV export',
               onTap: () => pushPage(context, const DataControls()),
             ),
+            if (app.earlierCopies != null)
+              MenuRow(
+                icon: Icons.history_rounded,
+                color: const Color(0xff2f9e9a),
+                title: 'Earlier copies',
+                subtitle: 'Go back to how your records were',
+                onTap: () => pushPage(context, const EarlierCopiesScreen()),
+              ),
           ],
         ),
         const SignOutGroup(),

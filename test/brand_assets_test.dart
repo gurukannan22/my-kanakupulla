@@ -32,6 +32,9 @@ class _NoAuth implements AuthService {
   @override
   Future<bool> signInWithGoogle() async => false;
   @override
+  Future<void> signOutOthers() async {}
+
+  @override
   Future<void> signOut() async {}
 }
 
