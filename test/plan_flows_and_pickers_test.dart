@@ -226,7 +226,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Add credit card'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(FilledButton, 'Add entry'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Add statement'));
     await _tap(
       tester,
       find.widgetWithText(SheetSelectField<String>, 'Credit card'),

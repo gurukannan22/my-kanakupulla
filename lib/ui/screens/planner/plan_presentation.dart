@@ -16,6 +16,57 @@ const planLabels = {
   PlanType.receipt: 'Receipts',
 };
 
+/// What one entry of each kind is called, for its form and its add button.
+const planItemNames = {
+  PlanType.bill: 'payment',
+  PlanType.shopping: 'item',
+  PlanType.warranty: 'warranty',
+  PlanType.investment: 'valuation',
+  PlanType.loan: 'loan',
+  PlanType.card: 'statement',
+  PlanType.template: 'template',
+  PlanType.rule: 'rule',
+  PlanType.receipt: 'receipt',
+};
+
+/// The title and message of each list while it is empty.
+const planEmpty = {
+  PlanType.bill: (
+    'No planned payments yet',
+    'Add rent, bills or an EMI to see what is due and when.',
+  ),
+  PlanType.shopping: ('Nothing to buy yet', 'Add what you need to buy.'),
+  PlanType.warranty: (
+    'No warranties yet',
+    'Add a phone or an appliance to know when its cover ends.',
+  ),
+  PlanType.investment: (
+    'No investments or valuations yet',
+    'Add an investment account or record a valuation to track it here.',
+  ),
+  PlanType.loan: (
+    'No personal loans yet',
+    'Add an EMI, personal, or vehicle loan to track principal, interest, and '
+        'repayments.',
+  ),
+  PlanType.card: (
+    'No card statements yet',
+    'Add a statement to see what you owe and by when.',
+  ),
+  PlanType.template: (
+    'No templates yet',
+    'Save rent, tea or your bus fare once, then add it in one tap.',
+  ),
+  PlanType.rule: (
+    'No category rules yet',
+    'Choose the category for a shop once, and new records there use it.',
+  ),
+  PlanType.receipt: (
+    'No receipts yet',
+    'Add a photo of a bill to keep it and find it later.',
+  ),
+};
+
 const planIcons = {
   PlanType.bill: Icons.event_repeat_outlined,
   PlanType.shopping: Icons.shopping_bag_outlined,

@@ -50,11 +50,7 @@ class PlannerScreen extends ConsumerWidget {
     final completed = items.where(closed).toList();
     final estimates = upcoming.where((i) => i.payment.variableAmount).length;
     final total = upcoming.fold(0, (sum, i) => sum + i.amount);
-    final addLabel = type == PlanType.bill
-        ? 'Add payment'
-        : type == PlanType.loan
-        ? 'Add loan'
-        : 'Add entry';
+    final addLabel = 'Add ${planItemNames[type]}';
     void edit([PlannerItem? item]) => pushPage(
       context,
       item != null && item.isTracked
@@ -584,22 +580,14 @@ class PlannerScreen extends ConsumerWidget {
         ],
         if (items.isEmpty && loanAccounts.isEmpty) ...[
           EmptyState(
-            title: type == PlanType.loan
-                ? 'No personal loans yet'
-                : type == PlanType.investment && investmentAccounts.isEmpty
-                ? 'No investments or valuations yet'
-                : 'No entries yet',
-            message: type == PlanType.loan
-                ? 'Add an EMI, personal, or vehicle loan to track principal, interest, and repayments.'
-                : type == PlanType.investment && investmentAccounts.isEmpty
-                ? 'Add an investment account or record a valuation entry to track it here.'
-                : 'Add your first item in ${planLabels[type]!.toLowerCase()} to track it here.',
-            icon: type == PlanType.loan
-                ? Icons.request_quote_outlined
-                : Icons.event_note_outlined,
-            actionLabel: type == PlanType.investment
-                ? 'Add valuation'
-                : addLabel,
+            title: investmentAccounts.isEmpty
+                ? planEmpty[type]!.$1
+                : 'No valuations yet',
+            message: investmentAccounts.isEmpty
+                ? planEmpty[type]!.$2
+                : 'Record what an investment is worth to see how it grows.',
+            icon: planIcons[type]!,
+            actionLabel: addLabel,
             onAction: addEntry,
           ),
           if (type == PlanType.card) ...[
@@ -713,9 +701,7 @@ class PlannerScreen extends ConsumerWidget {
           FilledButton.icon(
             onPressed: addEntry,
             icon: const Icon(Icons.add),
-            label: Text(
-              type == PlanType.investment ? 'Add valuation' : addLabel,
-            ),
+            label: Text(addLabel),
           ),
         ],
       ],

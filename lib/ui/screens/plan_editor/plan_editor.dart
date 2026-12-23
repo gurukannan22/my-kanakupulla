@@ -275,7 +275,11 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
         ? linkedListId
         : '';
     return Scaffold(
-      appBar: AppBar(title: Text(planLabels[type]!)),
+      appBar: AppBar(
+        title: Text(
+          '${widget.existing == null ? 'New' : 'Edit'} ${planItemNames[type]}',
+        ),
+      ),
       body: Form(
         key: form,
         child: SingleChildScrollView(
@@ -671,7 +675,11 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
               ],
               TextFormField(
                 controller: note,
-                maxLines: type == PlanType.receipt ? 6 : 2,
+                maxLines: type == PlanType.receipt
+                    ? 6
+                    : type == PlanType.rule || (payment && !transfer)
+                    ? 1
+                    : 2,
                 decoration: InputDecoration(
                   labelText: type == PlanType.rule || (payment && !transfer)
                       ? 'Category'
