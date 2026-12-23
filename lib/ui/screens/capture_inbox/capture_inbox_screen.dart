@@ -125,7 +125,7 @@ class _CaptureInboxState extends ConsumerState<CaptureInboxScreen> {
     ];
     final auto = app.autoSavedCaptures(DateTime.now());
     return SubPage(
-      title: 'To review',
+      title: 'Payments to save',
       subtitle: waiting.isEmpty
           ? null
           : 'Nothing here counts until you save it.',

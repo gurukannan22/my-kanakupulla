@@ -49,7 +49,10 @@ AppController _book() {
       name: 'HDFC Savings',
       kind: AccountKind.asset,
       ownerId: 'me',
-      bankDetails: const BankDetails(bankName: 'HDFC Bank', accountNumber: '1234'),
+      bankDetails: const BankDetails(
+        bankName: 'HDFC Bank',
+        accountNumber: '1234',
+      ),
     ),
   );
   return app;
@@ -141,7 +144,7 @@ void main() {
     expect(app.capturesToReview, hasLength(2));
   });
 
-  testWidgets('To review saves with a chosen category', (tester) async {
+  testWidgets('Payments to save records a chosen category', (tester) async {
     final app = _book();
     _teach(app);
     app.captureQueue.ingest(_mail(_tea)!);

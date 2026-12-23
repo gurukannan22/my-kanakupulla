@@ -7,6 +7,7 @@ import '../../common/account_group.dart';
 import '../../common/app_services.dart';
 import '../../common/appearance_picker.dart';
 import '../../common/app_version.dart';
+import '../../common/backup_row.dart';
 import '../../common/book_scope.dart';
 import '../../common/brand.dart';
 import '../../common/demo_footer.dart';
@@ -38,36 +39,49 @@ class MoreScreen extends ConsumerWidget {
       children: [
         KCard(
           borderColor: K.border,
-          child: Row(
+          padding: EdgeInsets.zero,
+          child: Column(
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: K.sage.bg,
-                child: Text(
-                  app.profileName.trim().isNotEmpty
-                      ? app.profileName.trim()[0].toUpperCase()
-                      : '?',
-                  style: TextStyle(
-                    color: K.sage.fg,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.all(K.pad),
+                child: Row(
                   children: [
-                    Text(app.profileName, style: K.h3),
-                    Text(
-                      auth?.signedIn == true
-                          ? (auth!.email ?? 'Google account')
-                          : 'On this device',
-                      style: K.small,
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: K.sage.bg,
+                      child: Text(
+                        app.profileName.trim().isNotEmpty
+                            ? app.profileName.trim()[0].toUpperCase()
+                            : '?',
+                        style: TextStyle(
+                          color: K.sage.fg,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(app.profileName, style: K.h3),
+                          Text(
+                            auth?.signedIn == true
+                                ? (auth!.email ?? 'Google account')
+                                : 'On this device',
+                            style: K.small,
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
+              if (auth?.signedIn == true &&
+                  ref.watch(cloudBackupProvider) != null) ...[
+                const Divider(height: 1, indent: 63),
+                const BackupRow(),
+              ],
             ],
           ),
         ),
@@ -195,6 +209,7 @@ class MoreScreen extends ConsumerWidget {
             ),
           ],
         ),
+        const SignOutGroup(),
         const SizedBox(height: 24),
         const DemoFooter(),
         const SizedBox(height: 16),
