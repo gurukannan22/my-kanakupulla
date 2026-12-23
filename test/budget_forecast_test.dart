@@ -82,4 +82,36 @@ void main() {
     expect(find.text('Forecasted spend at end: 0%'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('dark budgets stay dark and the period arrows are easy to tap', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    await tester.pumpWidget(
+      BookScope(
+        controller: app,
+        child: MaterialApp(theme: buildTheme(), home: const BudgetsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final circle = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.byIcon(Icons.savings_outlined),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final fill = (circle.decoration! as BoxDecoration).color!;
+    expect(fill.computeLuminance(), lessThan(.1));
+
+    for (final tooltip in ['Previous budget period', 'Next budget period']) {
+      final size = tester.getSize(find.byTooltip(tooltip));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
+  });
 }

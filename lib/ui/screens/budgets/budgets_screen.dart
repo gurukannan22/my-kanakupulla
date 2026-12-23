@@ -152,16 +152,13 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                         width: 180,
                         height: 180,
                         decoration: BoxDecoration(
-                          color: K.pick(
-                            const Color(0xfff6d7c3),
-                            const Color(0xfffbe3d3),
-                          ),
+                          color: K.peach.bg,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.savings_outlined,
                           size: 84,
-                          color: Color(0xffd9785a),
+                          color: K.peach.fg,
                         ),
                       ),
                       const SizedBox(height: 28),
@@ -214,8 +211,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
       color: K.appBar,
       padding: const EdgeInsets.fromLTRB(13, 7, 13, 7),
       child: Container(
-        height: 34,
-        decoration: ShapeDecoration(color: K.button, shape: StadiumBorder()),
+        height: 50,
+        decoration: ShapeDecoration(
+          color: K.surface,
+          shape: StadiumBorder(side: BorderSide(color: K.border)),
+        ),
         child: Row(
           children: [
             _navArrow(
@@ -224,25 +224,15 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               () => setState(() => _offset--),
             ),
             Expanded(
-              child: Container(
-                height: 30,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: K.pick(
-                    const Color(0xff161616),
-                    const Color(0xff2a5bb5),
-                  ),
-                  borderRadius: BorderRadius.circular(K.rXs),
-                ),
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: K.text,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -261,9 +251,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
       IconButton(
         tooltip: tooltip,
         onPressed: onTap,
-        constraints: const BoxConstraints(minWidth: 56, minHeight: 34),
+        constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
         padding: EdgeInsets.zero,
-        icon: Icon(icon, color: Colors.white, size: 24),
+        icon: Icon(icon, color: K.text, size: 24),
       );
 
   Widget _statusCard(
