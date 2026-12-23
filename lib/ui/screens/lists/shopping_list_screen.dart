@@ -555,12 +555,6 @@ class _ShoppingFooter extends StatelessWidget {
   );
 }
 
-String _paiseToEditable(int paise) {
-  final rupees = paise ~/ 100;
-  final rem = paise % 100;
-  return rem == 0 ? '$rupees' : '$rupees.${rem.toString().padLeft(2, '0')}';
-}
-
 class _ItemFormSheet extends StatefulWidget {
   const _ItemFormSheet({
     required this.app,
@@ -596,7 +590,7 @@ class _ItemFormSheetState extends State<_ItemFormSheet> {
     _unit = TextEditingController(text: existing?.unit ?? '');
     _estimate = TextEditingController(
       text: existing != null && existing.estimatedPaise > 0
-          ? _paiseToEditable(existing.estimatedPaise)
+          ? editableRupees(existing.estimatedPaise)
           : '',
     );
   }
@@ -765,7 +759,7 @@ class _BillTotalSheetState extends State<_BillTotalSheet> {
     super.initState();
     final initial = widget.list.billTotalPaise ?? widget.pickedEst;
     _controller = TextEditingController(
-      text: initial > 0 ? _paiseToEditable(initial) : '',
+      text: initial > 0 ? editableRupees(initial) : '',
     );
   }
 
@@ -868,10 +862,10 @@ class _SaveExpenseSheetState extends State<_SaveExpenseSheet> {
             ? shoppingEstimatedPickedTotal(widget.items)
             : shoppingEstimatedPlannedTotal(widget.items));
     _totalController = TextEditingController(
-      text: defaultTotal > 0 ? _paiseToEditable(defaultTotal) : '',
+      text: defaultTotal > 0 ? editableRupees(defaultTotal) : '',
     );
     _partOneController = TextEditingController(
-      text: defaultTotal > 100 ? _paiseToEditable(defaultTotal ~/ 2) : '',
+      text: defaultTotal > 100 ? editableRupees(defaultTotal ~/ 2) : '',
     );
   }
 

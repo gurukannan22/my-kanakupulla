@@ -171,7 +171,7 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
     final note = old?.note ?? widget.found?.category ?? '';
     final item = PlannerItem(
       id: old?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
-      workspace: app.workspace,
+      workspace: old?.workspace ?? app.workspace,
       type: PlanType.bill,
       title: _title.text.trim(),
       amount: parseRupees(_amount.text) ?? 0,
@@ -211,7 +211,7 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
     final accounts = app
-        .paymentAccountsFor(app.workspace, paying: true)
+        .paymentAccountsFor(old?.workspace ?? app.workspace, paying: true)
         .toList();
     final today = DateUtils.dateOnly(DateTime.now());
     final guess = _refill || _date != null

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'dart:math' as math;
+
+import '../../domain/earlier_instalments.dart';
 import '../../domain/investment_funding.dart';
 import '../../domain/ledger.dart';
 import '../../domain/money.dart';
@@ -7,6 +10,7 @@ import '../../domain/planned_payment.dart';
 import 'account_identity.dart';
 import 'calendar_date_field.dart';
 import 'amount_field.dart';
+import 'paid_instalments_field.dart';
 import 'sheet_select_field.dart';
 
 class InvestmentFundingDraft {
@@ -16,10 +20,37 @@ class InvestmentFundingDraft {
   int interval = 1;
   bool enabled = false;
 
+  /// Set once the owner corrects the number of payments already made.
+  int? paidCount;
+
+  /// Payments since the first date that are already made. [balancePaise] is
+  /// null when an empty balance should follow this count.
+  int paidSoFar({required int? balancePaise, required bool once}) {
+    final first = date, paise = parseRupees(amount);
+    if (once || interval == 0 || first == null || paise == null || paise <= 0) {
+      return 0;
+    }
+    final today = DateTime.now();
+    return switch (paidCount) {
+      final count? => math.min(
+        count,
+        dueDatesThrough(first, today, months: interval),
+      ),
+      null => likelyPaidInstalments(
+        first: first,
+        amountPaise: paise,
+        balancePaise: balancePaise,
+        today: today,
+        months: interval,
+      ),
+    };
+  }
+
   InvestmentFunding? build({
     required List<LedgerAccount> sources,
     required List<Goal> goals,
     required bool once,
+    int? balancePaise,
   }) {
     if (!enabled || sources.isEmpty || date == null) return null;
     final paise = parseRupees(amount);
@@ -30,6 +61,7 @@ class InvestmentFundingDraft {
       amountPaise: paise,
       dueDate: date!,
       intervalMonths: once ? 0 : interval,
+      paidCount: paidSoFar(balancePaise: balancePaise, once: once),
       goalId:
           sources.any((a) => a.id == source && a.kind == AccountKind.asset) &&
               goals.any((goal) => goal.id == goalId)
@@ -50,6 +82,7 @@ class InvestmentFundingFields extends StatefulWidget {
     this.goals = const [],
     required this.once,
     this.ends,
+    this.balancePaise,
     this.recurringDeposit = false,
     this.onToggle,
   });
@@ -61,16 +94,29 @@ class InvestmentFundingFields extends StatefulWidget {
   final VoidCallback? onToggle;
   final DateTime? ends;
 
+  /// What the account already holds, or null when it should follow the
+  /// payments already made.
+  final int? balancePaise;
+
   @override
   State<InvestmentFundingFields> createState() =>
       _InvestmentFundingFieldsState();
 }
 
 class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
+  bool get _asksPaid {
+    final draft = widget.draft, first = widget.draft.date;
+    return !widget.once &&
+        first != null &&
+        (parseRupees(draft.amount) ?? 0) > 0 &&
+        dueDatesThrough(first, DateTime.now(), months: draft.interval) > 0;
+  }
+
   @override
   Widget build(BuildContext context) {
     final draft = widget.draft;
     final once = widget.once;
+    final paid = draft.paidSoFar(balancePaise: widget.balancePaise, once: once);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -118,7 +164,7 @@ class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
             labelText: widget.recurringDeposit
                 ? 'Monthly investment amount'
                 : 'Payment amount',
-            onChanged: (amount) => draft.amount = amount,
+            onChanged: (amount) => setState(() => draft.amount = amount),
             validator: positiveRupees(),
           ),
           const SizedBox(height: 12),
@@ -140,7 +186,10 @@ class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
                   label: once ? 'Payment due date' : 'First payment due date',
                   value: draft.date,
                   onSelected: (date) {
-                    draft.date = date;
+                    setState(() {
+                      draft.date = date;
+                      draft.paidCount = null;
+                    });
                     field.didChange(date);
                   },
                 ),
@@ -186,7 +235,23 @@ class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
                 SheetSelectOption(value: 3, label: 'Quarterly'),
                 SheetSelectOption(value: 12, label: 'Yearly'),
               ],
-              onChanged: (months) => draft.interval = months ?? 1,
+              onChanged: (months) => setState(() {
+                draft.interval = months ?? 1;
+                draft.paidCount = null;
+              }),
+            ),
+          ],
+          if (_asksPaid) ...[
+            const SizedBox(height: 12),
+            PaidInstalmentsField(
+              first: draft.date!,
+              months: draft.interval,
+              count: paid,
+              note: widget.balancePaise == null && paid > 0
+                  ? 'The balance starts at '
+                        '${money(paid * parseRupees(draft.amount)!)}.'
+                  : null,
+              onChanged: (count) => setState(() => draft.paidCount = count),
             ),
           ],
         ],

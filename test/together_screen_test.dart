@@ -239,7 +239,10 @@ class _FakeTogetherRepository implements TogetherRepository {
       expenses: _current.expenses,
       repayments: _current.repayments,
       summaries: _current.summaries,
-      budgets: [..._current.budgets, (title: title, limitPaise: limitPaise)],
+      budgets: [
+        ..._current.budgets,
+        (id: 'budget-new', title: title, limitPaise: limitPaise),
+      ],
       goals: _current.goals,
     );
   }
@@ -263,7 +266,13 @@ class _FakeTogetherRepository implements TogetherRepository {
       budgets: _current.budgets,
       goals: [
         ..._current.goals,
-        (id: 'goal-new', title: title, savedPaise: 0, targetPaise: targetPaise),
+        (
+          id: 'goal-new',
+          ownerId: _current.memberId,
+          title: title,
+          savedPaise: 0,
+          targetPaise: targetPaise,
+        ),
       ],
     );
   }
@@ -286,6 +295,7 @@ class _FakeTogetherRepository implements TogetherRepository {
           if (g.id == goalId)
             (
               id: g.id,
+              ownerId: g.ownerId,
               title: g.title,
               savedPaise: g.savedPaise + amountPaise,
               targetPaise: g.targetPaise,
@@ -295,6 +305,55 @@ class _FakeTogetherRepository implements TogetherRepository {
       ],
     );
   }
+
+  void _with({List<SharedBudget>? budgets, List<SharedGoal>? goals}) {
+    _current = TogetherOverview(
+      memberId: _current.memberId,
+      workspaceId: _current.workspaceId,
+      partnerId: _current.partnerId,
+      partnerName: _current.partnerName,
+      linkedAt: _current.linkedAt,
+      expenses: _current.expenses,
+      repayments: _current.repayments,
+      summaries: _current.summaries,
+      budgets: budgets ?? _current.budgets,
+      goals: goals ?? _current.goals,
+    );
+  }
+
+  @override
+  Future<void> updateBudget(String id, String title, int limitPaise) async =>
+      _with(
+        budgets: [
+          for (final b in _current.budgets)
+            b.id == id ? (id: id, title: title, limitPaise: limitPaise) : b,
+        ],
+      );
+
+  @override
+  Future<void> removeBudget(String id) async =>
+      _with(budgets: [..._current.budgets.where((b) => b.id != id)]);
+
+  @override
+  Future<void> updateGoal(String id, String title, int targetPaise) async =>
+      _with(
+        goals: [
+          for (final g in _current.goals)
+            g.id == id
+                ? (
+                    id: id,
+                    ownerId: g.ownerId,
+                    title: title,
+                    savedPaise: g.savedPaise,
+                    targetPaise: targetPaise,
+                  )
+                : g,
+        ],
+      );
+
+  @override
+  Future<void> removeGoal(String id) async =>
+      _with(goals: [..._current.goals.where((g) => g.id != id)]);
 }
 
 Future<void> _mountTab(
@@ -454,6 +513,83 @@ void main() {
     expect(find.text('Linked'), findsOneWidget);
   });
 
+  testWidgets('shared budgets and own goals can be changed and deleted', (
+    tester,
+  ) async {
+    final repo = _FakeTogetherRepository(
+      initial: TogetherOverview(
+        memberId: 'me',
+        workspaceId: 'ws-1',
+        partnerId: 'partner-1',
+        partnerName: 'Asha',
+        budgets: const [(id: 'b', title: 'Household', limitPaise: 80000)],
+        goals: const [
+          (
+            id: 'mine',
+            ownerId: 'me',
+            title: 'Trip',
+            savedPaise: 50000,
+            targetPaise: 100000,
+          ),
+          (
+            id: 'theirs',
+            ownerId: 'partner-1',
+            title: 'Laptop',
+            savedPaise: 0,
+            targetPaise: 50000,
+          ),
+        ],
+      ),
+    );
+    await _mountTab(tester, repo: repo);
+
+    await _scrollTo(tester, find.text('Household'));
+    await tester.tap(find.text('Household'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, '900');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(repo.cached!.budgets.single, (
+      id: 'b',
+      title: 'Household',
+      limitPaise: 90000,
+    ));
+
+    await _scrollTo(tester, find.text('Household'));
+    await tester.tap(find.text('Household'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Household?'), findsOneWidget);
+    expect(repo.cached!.budgets, hasLength(1));
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(repo.cached!.budgets, isEmpty);
+
+    // Only the partner who added a goal can change it.
+    await _scrollTo(tester, find.byTooltip('Edit Trip'));
+    expect(find.byTooltip('Edit Laptop'), findsNothing);
+    await tester.tap(find.byTooltip('Edit Trip'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, '400');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('₹500 is already saved'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).last, '2000');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(repo.cached!.goals.first.targetPaise, 200000);
+
+    await _scrollTo(tester, find.byTooltip('Edit Trip'));
+    await tester.tap(find.byTooltip('Edit Trip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(repo.cached!.goals.single.id, 'theirs');
+  });
+
   testWidgets(
     'linked overview supports settlement, budgets, goals, totals, errors, non-blocking refresh, and leaving',
     (tester) async {
@@ -475,16 +611,20 @@ void main() {
               ownerShareBps: 5000,
             ),
           ],
-          budgets: const [(title: 'Household', limitPaise: 80000)],
+          budgets: const [
+            (id: 'b-house', title: 'Household', limitPaise: 80000),
+          ],
           goals: const [
             (
               id: 'g-active',
+              ownerId: 'me',
               title: 'Emergency fund',
               savedPaise: 50000,
               targetPaise: 100000,
             ),
             (
               id: 'g-done',
+              ownerId: 'partner-1',
               title: 'Laptop',
               savedPaise: 50000,
               targetPaise: 50000,

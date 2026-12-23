@@ -149,6 +149,7 @@ class SupabaseTogetherRepository
       goals: results[1].map(
         (row) => (
           id: row['id'] as String,
+          ownerId: row['owner_id'] as String,
           title: row['title'] as String,
           savedPaise: row['saved_paise'] as int,
           targetPaise: row['target_paise'] as int,
@@ -164,6 +165,7 @@ class SupabaseTogetherRepository
       ),
       budgets: results[3].map(
         (row) => (
+          id: row['id'] as String,
           title: row['title'] as String,
           limitPaise: row['limit_paise'] as int,
         ),
@@ -368,6 +370,40 @@ class SupabaseTogetherRepository
     );
   });
 
+  // Row access hides rows this member can't change, so an update that reaches
+  // none is reported instead of looking saved.
+  @override
+  Future<void> updateBudget(String budgetId, String title, int limitPaise) =>
+      _guard(() async {
+        await _db
+            .from('shared_budgets')
+            .update({'title': title, 'limit_paise': limitPaise})
+            .eq('id', budgetId)
+            .select('id')
+            .single();
+      });
+
+  @override
+  Future<void> removeBudget(String budgetId) => _guard(() async {
+    await _db.from('shared_budgets').delete().eq('id', budgetId);
+  });
+
+  @override
+  Future<void> updateGoal(String goalId, String title, int targetPaise) =>
+      _guard(() async {
+        await _db
+            .from('goals')
+            .update({'title': title, 'target_paise': targetPaise})
+            .eq('id', goalId)
+            .select('id')
+            .single();
+      });
+
+  @override
+  Future<void> removeGoal(String goalId) => _guard(() async {
+    await _db.from('goals').delete().eq('id', goalId);
+  });
+
   Future<String> _uuidFor(
     String workspaceId,
     String namespace,
@@ -390,279 +426,277 @@ class SupabaseTogetherRepository
   }
 
   @override
-  Future<TogetherListsSnapshot> fetchTogetherLists(String workspaceId) =>
-      _guard(() async {
-        final db = _db;
-        final listRows = await db
-            .from('lists')
+  Future<TogetherListsSnapshot> fetchTogetherLists(
+    String workspaceId,
+  ) => _guard(() async {
+    final db = _db;
+    final listRows = await db
+        .from('lists')
+        .select()
+        .eq('workspace_id', workspaceId)
+        .eq('visibility', 'together')
+        .order('updated_at', ascending: false);
+    if (listRows.isEmpty) return const TogetherListsSnapshot();
+
+    final listUuids = <String>[];
+    final listLocalByUuid = <String, String>{};
+    final lists = <AppList>[];
+    for (final row in listRows) {
+      final uuid = row['id'] as String;
+      final localId = (row['local_id'] as String?) ?? uuid;
+      _remoteIds['$workspaceId:list:$localId'] = uuid;
+      listUuids.add(uuid);
+      listLocalByUuid[uuid] = localId;
+    }
+    for (final row in listRows) {
+      final uuid = row['id'] as String;
+      final localId = listLocalByUuid[uuid]!;
+      lists.add(
+        AppList(
+          id: localId,
+          workspaceId: 'together',
+          name: row['name'] as String,
+          type: ListType.values.firstWhere(
+            (t) => t.name == row['type'],
+            orElse: () => ListType.shopping,
+          ),
+          visibility: ListVisibility.together,
+          currency: (row['currency'] as String?) ?? 'INR',
+          status: ListStatus.values.firstWhere(
+            (s) => s.name == row['status'],
+            orElse: () => ListStatus.active,
+          ),
+          lockedAt: DateTime.tryParse((row['locked_at'] ?? '') as String)
+              ?.toLocal(),
+          billTotalPaise: (row['bill_total_paise'] as num?)?.toInt(),
+          linkedTransactionIds: List<String>.from(
+            (row['linked_transaction_ids'] as List?) ?? const [],
+          ),
+          migratedFrom: row['migrated_from'] as String?,
+          createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
+          updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
+        ),
+      );
+    }
+
+    final childResults = await Future.wait<List<Map<String, dynamic>>>([
+      db
+          .from('list_items')
+          .select()
+          .inFilter('list_id', listUuids)
+          .order('sort_order'),
+      db
+          .from('list_members')
+          .select()
+          .inFilter('list_id', listUuids)
+          .order('sort_order'),
+      db
+          .from('list_entries')
+          .select()
+          .inFilter('list_id', listUuids)
+          .order('occurred_on', ascending: false),
+      db
+          .from('list_payments')
+          .select()
+          .inFilter('list_id', listUuids)
+          .order('occurred_on', ascending: false),
+    ]);
+
+    final items = <ListItem>[];
+    for (final row in childResults[0]) {
+      final uuid = row['id'] as String;
+      final localId = (row['local_id'] as String?) ?? uuid;
+      _remoteIds['$workspaceId:listitem:$localId'] = uuid;
+      final carriedUuid = row['carried_from_list_id'] as String?;
+      items.add(
+        ListItem(
+          id: localId,
+          listId:
+              listLocalByUuid[row['list_id'] as String] ??
+              row['list_id'] as String,
+          name: row['name'] as String,
+          quantityMilli: (row['quantity_milli'] as num).toInt(),
+          unit: (row['unit'] as String?) ?? '',
+          estimatedPaise: (row['estimated_paise'] as num).toInt(),
+          actualPaise: (row['actual_paise'] as num?)?.toInt(),
+          state: ShoppingItemState.values.firstWhere(
+            (s) => s.name == row['state'],
+            orElse: () => ShoppingItemState.pending,
+          ),
+          carriedFromListId: carriedUuid == null
+              ? null
+              : (listLocalByUuid[carriedUuid] ?? carriedUuid),
+          sortOrder: (row['sort_order'] as num).toInt(),
+          updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
+        ),
+      );
+    }
+
+    final memberLocalByUuid = <String, String>{};
+    final members = <ListMember>[];
+    for (final row in childResults[1]) {
+      final uuid = row['id'] as String;
+      final localId = (row['local_id'] as String?) ?? uuid;
+      _remoteIds['$workspaceId:listmember:$localId'] = uuid;
+      memberLocalByUuid[uuid] = localId;
+      final userId = row['user_id'] as String?;
+      members.add(
+        ListMember(
+          id: localId,
+          listId:
+              listLocalByUuid[row['list_id'] as String] ??
+              row['list_id'] as String,
+          name: row['name'] as String,
+          upiId: row['upi_id'] as String?,
+          userId: userId,
+          isMe: userId != null ? userId == _owner : row['is_me'] == true,
+          isKitty: row['is_kitty'] == true,
+          coupleUnitId: row['couple_unit_id'] as String?,
+          joinedAt: DateTime.parse(row['joined_at'] as String).toLocal(),
+          leftAt: DateTime.tryParse((row['left_at'] ?? '') as String)
+              ?.toLocal(),
+          sortOrder: (row['sort_order'] as num).toInt(),
+          archived: row['archived'] == true,
+        ),
+      );
+    }
+
+    final entryUuids = <String>[];
+    final entryLocalByUuid = <String, String>{};
+    final entries = <ListEntry>[];
+    for (final row in childResults[2]) {
+      final uuid = row['id'] as String;
+      final localId = (row['local_id'] as String?) ?? uuid;
+      _remoteIds['$workspaceId:listentry:$localId'] = uuid;
+      entryUuids.add(uuid);
+      entryLocalByUuid[uuid] = localId;
+    }
+    for (final row in childResults[2]) {
+      final uuid = row['id'] as String;
+      final localId = entryLocalByUuid[uuid]!;
+      final refundUuid = row['refund_of_entry_id'] as String?;
+      final payerUuid = row['payer_member_id'] as String?;
+      entries.add(
+        ListEntry(
+          id: localId,
+          listId:
+              listLocalByUuid[row['list_id'] as String] ??
+              row['list_id'] as String,
+          title: row['title'] as String,
+          date: DateTime.parse(row['occurred_on'] as String),
+          category: (row['category'] as String?) ?? 'Other',
+          note: (row['note'] as String?) ?? '',
+          kind: ListEntryKind.values.firstWhere(
+            (k) => k.name == row['kind'],
+            orElse: () => ListEntryKind.expense,
+          ),
+          refundOfEntryId: refundUuid == null
+              ? null
+              : (entryLocalByUuid[refundUuid] ?? refundUuid),
+          payerMemberId: payerUuid == null
+              ? null
+              : (memberLocalByUuid[payerUuid] ?? payerUuid),
+          originalMinor: (row['original_minor'] as num).toInt(),
+          currencyCode: (row['currency_code'] as String?) ?? 'INR',
+          rateToInrMicros: (row['rate_to_inr_micros'] as num).toInt(),
+          amountPaise: (row['amount_paise'] as num).toInt(),
+          splitMode: SplitMode.values.firstWhere(
+            (m) => m.name == row['split_mode'],
+            orElse: () => SplitMode.equal,
+          ),
+          taxPaise: (row['tax_paise'] as num?)?.toInt() ?? 0,
+          tipPaise: (row['tip_paise'] as num?)?.toInt() ?? 0,
+          discountPaise: (row['discount_paise'] as num?)?.toInt() ?? 0,
+          linkedTransactionId: row['linked_transaction_id'] as String?,
+          linkedPlannerItemId: row['linked_planner_item_id'] as String?,
+          occurrenceKey: row['occurrence_key'] as String?,
+          updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
+        ),
+      );
+    }
+
+    final entryItems = <ListEntryItem>[];
+    final entryShares = <ListEntryShare>[];
+    if (entryUuids.isNotEmpty) {
+      final itemAndShareRows = await Future.wait<List<Map<String, dynamic>>>([
+        db
+            .from('list_entry_items')
             .select()
-            .eq('workspace_id', workspaceId)
-            .eq('visibility', 'together')
-            .order('updated_at', ascending: false);
-        if (listRows.isEmpty) return const TogetherListsSnapshot();
-
-        final listUuids = <String>[];
-        final listLocalByUuid = <String, String>{};
-        final lists = <AppList>[];
-        for (final row in listRows) {
-          final uuid = row['id'] as String;
-          final localId = (row['local_id'] as String?) ?? uuid;
-          _remoteIds['$workspaceId:list:$localId'] = uuid;
-          listUuids.add(uuid);
-          listLocalByUuid[uuid] = localId;
-        }
-        for (final row in listRows) {
-          final uuid = row['id'] as String;
-          final localId = listLocalByUuid[uuid]!;
-          lists.add(
-            AppList(
-              id: localId,
-              workspaceId: 'together',
-              name: row['name'] as String,
-              type: ListType.values.firstWhere(
-                (t) => t.name == row['type'],
-                orElse: () => ListType.shopping,
-              ),
-              visibility: ListVisibility.together,
-              currency: (row['currency'] as String?) ?? 'INR',
-              status: ListStatus.values.firstWhere(
-                (s) => s.name == row['status'],
-                orElse: () => ListStatus.active,
-              ),
-              lockedAt: DateTime.tryParse((row['locked_at'] ?? '') as String)
-                  ?.toLocal(),
-              billTotalPaise: (row['bill_total_paise'] as num?)?.toInt(),
-              linkedTransactionIds: List<String>.from(
-                (row['linked_transaction_ids'] as List?) ?? const [],
-              ),
-              migratedFrom: row['migrated_from'] as String?,
-              createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
-              updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
-            ),
-          );
-        }
-
-        final childResults = await Future.wait<List<Map<String, dynamic>>>([
-          db
-              .from('list_items')
-              .select()
-              .inFilter('list_id', listUuids)
-              .order('sort_order'),
-          db
-              .from('list_members')
-              .select()
-              .inFilter('list_id', listUuids)
-              .order('sort_order'),
-          db
-              .from('list_entries')
-              .select()
-              .inFilter('list_id', listUuids)
-              .order('occurred_on', ascending: false),
-          db
-              .from('list_payments')
-              .select()
-              .inFilter('list_id', listUuids)
-              .order('occurred_on', ascending: false),
-        ]);
-
-        final items = <ListItem>[];
-        for (final row in childResults[0]) {
-          final uuid = row['id'] as String;
-          final localId = (row['local_id'] as String?) ?? uuid;
-          _remoteIds['$workspaceId:listitem:$localId'] = uuid;
-          final carriedUuid = row['carried_from_list_id'] as String?;
-          items.add(
-            ListItem(
-              id: localId,
-              listId:
-                  listLocalByUuid[row['list_id'] as String] ??
-                  row['list_id'] as String,
-              name: row['name'] as String,
-              quantityMilli: (row['quantity_milli'] as num).toInt(),
-              unit: (row['unit'] as String?) ?? '',
-              estimatedPaise: (row['estimated_paise'] as num).toInt(),
-              actualPaise: (row['actual_paise'] as num?)?.toInt(),
-              state: ShoppingItemState.values.firstWhere(
-                (s) => s.name == row['state'],
-                orElse: () => ShoppingItemState.pending,
-              ),
-              carriedFromListId: carriedUuid == null
-                  ? null
-                  : (listLocalByUuid[carriedUuid] ?? carriedUuid),
-              sortOrder: (row['sort_order'] as num).toInt(),
-              updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
-            ),
-          );
-        }
-
-        final memberLocalByUuid = <String, String>{};
-        final members = <ListMember>[];
-        for (final row in childResults[1]) {
-          final uuid = row['id'] as String;
-          final localId = (row['local_id'] as String?) ?? uuid;
-          _remoteIds['$workspaceId:listmember:$localId'] = uuid;
-          memberLocalByUuid[uuid] = localId;
-          final userId = row['user_id'] as String?;
-          members.add(
-            ListMember(
-              id: localId,
-              listId:
-                  listLocalByUuid[row['list_id'] as String] ??
-                  row['list_id'] as String,
-              name: row['name'] as String,
-              upiId: row['upi_id'] as String?,
-              userId: userId,
-              isMe: userId != null ? userId == _owner : row['is_me'] == true,
-              isKitty: row['is_kitty'] == true,
-              coupleUnitId: row['couple_unit_id'] as String?,
-              joinedAt: DateTime.parse(row['joined_at'] as String).toLocal(),
-              leftAt: DateTime.tryParse((row['left_at'] ?? '') as String)
-                  ?.toLocal(),
-              sortOrder: (row['sort_order'] as num).toInt(),
-              archived: row['archived'] == true,
-            ),
-          );
-        }
-
-        final entryUuids = <String>[];
-        final entryLocalByUuid = <String, String>{};
-        final entries = <ListEntry>[];
-        for (final row in childResults[2]) {
-          final uuid = row['id'] as String;
-          final localId = (row['local_id'] as String?) ?? uuid;
-          _remoteIds['$workspaceId:listentry:$localId'] = uuid;
-          entryUuids.add(uuid);
-          entryLocalByUuid[uuid] = localId;
-        }
-        for (final row in childResults[2]) {
-          final uuid = row['id'] as String;
-          final localId = entryLocalByUuid[uuid]!;
-          final refundUuid = row['refund_of_entry_id'] as String?;
-          final payerUuid = row['payer_member_id'] as String?;
-          entries.add(
-            ListEntry(
-              id: localId,
-              listId:
-                  listLocalByUuid[row['list_id'] as String] ??
-                  row['list_id'] as String,
-              title: row['title'] as String,
-              date: DateTime.parse(row['occurred_on'] as String),
-              category: (row['category'] as String?) ?? 'Other',
-              note: (row['note'] as String?) ?? '',
-              kind: ListEntryKind.values.firstWhere(
-                (k) => k.name == row['kind'],
-                orElse: () => ListEntryKind.expense,
-              ),
-              refundOfEntryId: refundUuid == null
-                  ? null
-                  : (entryLocalByUuid[refundUuid] ?? refundUuid),
-              payerMemberId: payerUuid == null
-                  ? null
-                  : (memberLocalByUuid[payerUuid] ?? payerUuid),
-              originalMinor: (row['original_minor'] as num).toInt(),
-              currencyCode: (row['currency_code'] as String?) ?? 'INR',
-              rateToInrMicros: (row['rate_to_inr_micros'] as num).toInt(),
-              amountPaise: (row['amount_paise'] as num).toInt(),
-              splitMode: SplitMode.values.firstWhere(
-                (m) => m.name == row['split_mode'],
-                orElse: () => SplitMode.equal,
-              ),
-              taxPaise: (row['tax_paise'] as num?)?.toInt() ?? 0,
-              tipPaise: (row['tip_paise'] as num?)?.toInt() ?? 0,
-              discountPaise: (row['discount_paise'] as num?)?.toInt() ?? 0,
-              linkedTransactionId: row['linked_transaction_id'] as String?,
-              linkedPlannerItemId: row['linked_planner_item_id'] as String?,
-              occurrenceKey: row['occurrence_key'] as String?,
-              updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
-            ),
-          );
-        }
-
-        final entryItems = <ListEntryItem>[];
-        final entryShares = <ListEntryShare>[];
-        if (entryUuids.isNotEmpty) {
-          final itemAndShareRows = await Future.wait<List<Map<String, dynamic>>>([
-            db
-                .from('list_entry_items')
-                .select()
-                .inFilter('entry_id', entryUuids)
-                .order('sort_order'),
-            db
-                .from('list_entry_shares')
-                .select()
-                .inFilter('entry_id', entryUuids),
-          ]);
-          for (final row in itemAndShareRows[0]) {
-            final uuid = row['id'] as String;
-            final localId = (row['local_id'] as String?) ?? uuid;
-            _remoteIds['$workspaceId:listentryitem:$localId'] = uuid;
-            final rawIds = List<String>.from(
-              (row['participant_member_ids'] as List?) ?? const [],
-            );
-            entryItems.add(
-              ListEntryItem(
-                id: localId,
-                entryId:
-                    entryLocalByUuid[row['entry_id'] as String] ??
-                    row['entry_id'] as String,
-                name: row['name'] as String,
-                amountPaise: (row['amount_paise'] as num).toInt(),
-                participantMemberIds: [
-                  for (final id in rawIds) memberLocalByUuid[id] ?? id,
-                ],
-                sortOrder: (row['sort_order'] as num).toInt(),
-              ),
-            );
-          }
-          for (final row in itemAndShareRows[1]) {
-            final eUuid = row['entry_id'] as String;
-            final mUuid = row['member_id'] as String;
-            entryShares.add(
-              ListEntryShare(
-                entryId: entryLocalByUuid[eUuid] ?? eUuid,
-                memberId: memberLocalByUuid[mUuid] ?? mUuid,
-                sharePaise: (row['share_paise'] as num).toInt(),
-                inputValue: (row['input_value'] as num).toInt(),
-                included: row['included'] != false,
-              ),
-            );
-          }
-        }
-
-        final payments = <ListPayment>[];
-        for (final row in childResults[3]) {
-          final uuid = row['id'] as String;
-          final localId = (row['local_id'] as String?) ?? uuid;
-          _remoteIds['$workspaceId:listpayment:$localId'] = uuid;
-          final fromUuid = row['from_member_id'] as String;
-          final toUuid = row['to_member_id'] as String;
-          payments.add(
-            ListPayment(
-              id: localId,
-              listId:
-                  listLocalByUuid[row['list_id'] as String] ??
-                  row['list_id'] as String,
-              fromMemberId: memberLocalByUuid[fromUuid] ?? fromUuid,
-              toMemberId: memberLocalByUuid[toUuid] ?? toUuid,
-              amountPaise: (row['amount_paise'] as num).toInt(),
-              date: DateTime.parse(row['occurred_on'] as String),
-              note: (row['note'] as String?) ?? '',
-              linkedTransactionId: row['linked_transaction_id'] as String?,
-              updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
-            ),
-          );
-        }
-
-        return TogetherListsSnapshot(
-          lists: lists,
-          items: items,
-          members: members,
-          entries: entries,
-          entryItems: entryItems,
-          entryShares: entryShares,
-          payments: payments,
+            .inFilter('entry_id', entryUuids)
+            .order('sort_order'),
+        db.from('list_entry_shares').select().inFilter('entry_id', entryUuids),
+      ]);
+      for (final row in itemAndShareRows[0]) {
+        final uuid = row['id'] as String;
+        final localId = (row['local_id'] as String?) ?? uuid;
+        _remoteIds['$workspaceId:listentryitem:$localId'] = uuid;
+        final rawIds = List<String>.from(
+          (row['participant_member_ids'] as List?) ?? const [],
         );
-      });
+        entryItems.add(
+          ListEntryItem(
+            id: localId,
+            entryId:
+                entryLocalByUuid[row['entry_id'] as String] ??
+                row['entry_id'] as String,
+            name: row['name'] as String,
+            amountPaise: (row['amount_paise'] as num).toInt(),
+            participantMemberIds: [
+              for (final id in rawIds) memberLocalByUuid[id] ?? id,
+            ],
+            sortOrder: (row['sort_order'] as num).toInt(),
+          ),
+        );
+      }
+      for (final row in itemAndShareRows[1]) {
+        final eUuid = row['entry_id'] as String;
+        final mUuid = row['member_id'] as String;
+        entryShares.add(
+          ListEntryShare(
+            entryId: entryLocalByUuid[eUuid] ?? eUuid,
+            memberId: memberLocalByUuid[mUuid] ?? mUuid,
+            sharePaise: (row['share_paise'] as num).toInt(),
+            inputValue: (row['input_value'] as num).toInt(),
+            included: row['included'] != false,
+          ),
+        );
+      }
+    }
+
+    final payments = <ListPayment>[];
+    for (final row in childResults[3]) {
+      final uuid = row['id'] as String;
+      final localId = (row['local_id'] as String?) ?? uuid;
+      _remoteIds['$workspaceId:listpayment:$localId'] = uuid;
+      final fromUuid = row['from_member_id'] as String;
+      final toUuid = row['to_member_id'] as String;
+      payments.add(
+        ListPayment(
+          id: localId,
+          listId:
+              listLocalByUuid[row['list_id'] as String] ??
+              row['list_id'] as String,
+          fromMemberId: memberLocalByUuid[fromUuid] ?? fromUuid,
+          toMemberId: memberLocalByUuid[toUuid] ?? toUuid,
+          amountPaise: (row['amount_paise'] as num).toInt(),
+          date: DateTime.parse(row['occurred_on'] as String),
+          note: (row['note'] as String?) ?? '',
+          linkedTransactionId: row['linked_transaction_id'] as String?,
+          updatedAt: DateTime.parse(row['updated_at'] as String).toLocal(),
+        ),
+      );
+    }
+
+    return TogetherListsSnapshot(
+      lists: lists,
+      items: items,
+      members: members,
+      entries: entries,
+      entryItems: entryItems,
+      entryShares: entryShares,
+      payments: payments,
+    );
+  });
 
   @override
   Future<void> pushTogetherLists(
@@ -779,10 +813,16 @@ class SupabaseTogetherRepository
           'id': await _uuidFor(workspaceId, 'listpayment', p.id),
           'list_id': await _uuidFor(workspaceId, 'list', p.listId),
           'local_id': p.id,
-          'from_member_id':
-              await _uuidFor(workspaceId, 'listmember', p.fromMemberId),
-          'to_member_id':
-              await _uuidFor(workspaceId, 'listmember', p.toMemberId),
+          'from_member_id': await _uuidFor(
+            workspaceId,
+            'listmember',
+            p.fromMemberId,
+          ),
+          'to_member_id': await _uuidFor(
+            workspaceId,
+            'listmember',
+            p.toMemberId,
+          ),
           'amount_paise': p.amountPaise,
           'occurred_on': p.date.toIso8601String().split('T').first,
           'note': p.note,
@@ -864,9 +904,7 @@ class SupabaseTogetherRepository
         },
     ];
     if (entryItemRows.isNotEmpty) {
-      await db
-          .from('list_entry_items')
-          .upsert(entryItemRows, onConflict: 'id');
+      await db.from('list_entry_items').upsert(entryItemRows, onConflict: 'id');
     }
     if (entryShareRows.isNotEmpty) {
       await db

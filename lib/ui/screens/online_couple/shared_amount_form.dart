@@ -30,12 +30,23 @@ enum SharedEntry {
   final String title, amountLabel, action, helper;
 }
 
+/// The entry being changed. [minPaise] is the least the amount can be, such as
+/// what a goal has already saved. [onDelete] closes the form first.
+typedef SharedEdit = ({
+  String name,
+  int paise,
+  int minPaise,
+  VoidCallback onDelete,
+});
+
 Future<SharedAmount?> showSharedAmountForm(
   BuildContext context,
-  SharedEntry entry,
-) {
+  SharedEntry entry, {
+  SharedEdit? edit,
+}) {
   final form = GlobalKey<FormState>();
-  var name = '', amount = '';
+  var name = edit?.name ?? '';
+  var amount = edit == null ? '' : editableRupees(edit.paise);
   var paidByMe = true, share = 50;
   return showDialog<SharedAmount>(
     context: context,
@@ -57,7 +68,9 @@ Future<SharedAmount?> showSharedAmountForm(
             horizontal: 18,
             vertical: 20,
           ),
-          title: Text(entry.title),
+          title: Text(
+            edit == null ? entry.title : 'Edit ${entry.title.toLowerCase()}',
+          ),
           content: Form(
             key: form,
             child: Column(
@@ -66,6 +79,7 @@ Future<SharedAmount?> showSharedAmountForm(
               spacing: 12,
               children: [
                 TextFormField(
+                  initialValue: name,
                   decoration: const InputDecoration(labelText: 'Name'),
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.next,
@@ -75,13 +89,19 @@ Future<SharedAmount?> showSharedAmountForm(
                       (value ?? '').trim().isEmpty ? 'Enter a name' : null,
                 ),
                 AmountField(
+                  initialValue: amount,
                   labelText: entry.amountLabel,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => save(),
                   onChanged: (value) => amount = value,
-                  validator: (value) => parseRupees(value ?? '') == null
-                      ? 'Enter a positive amount'
-                      : null,
+                  validator: (value) {
+                    final paise = parseRupees(value ?? '');
+                    if (paise == null) return 'Enter a positive amount';
+                    if (edit != null && paise < edit.minPaise) {
+                      return '${money(edit.minPaise)} is already saved';
+                    }
+                    return null;
+                  },
                 ),
                 if (entry == SharedEntry.expense) ...[
                   SwitchListTile(
@@ -132,11 +152,23 @@ Future<SharedAmount?> showSharedAmountForm(
             ),
           ),
           actions: [
+            if (edit != null)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: K.destructive),
+                onPressed: () {
+                  Navigator.pop(dialog);
+                  edit.onDelete();
+                },
+                child: const Text('Delete'),
+              ),
             TextButton(
               onPressed: () => Navigator.pop(dialog),
               child: const Text('Cancel'),
             ),
-            FilledButton(onPressed: save, child: Text(entry.action)),
+            FilledButton(
+              onPressed: save,
+              child: Text(edit == null ? entry.action : 'Save changes'),
+            ),
           ],
         );
       },

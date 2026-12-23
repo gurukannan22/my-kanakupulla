@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
+import '../../../domain/categories.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../../domain/quick_fill.dart';
@@ -155,6 +156,60 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
       t.postings.length == 2 &&
       !_debtRepaymentId.hasMatch(t.id);
 
+  static String _defaultCategory(TransactionKind kind) => switch (kind) {
+    TransactionKind.income => 'Income',
+    TransactionKind.repayment => 'Repayment',
+    TransactionKind.transfer => 'Transfer',
+    TransactionKind.expense => 'Other',
+  };
+
+  /// A plain record of the owner's can become another type. One that a debt,
+  /// list, refund or Together share counts on keeps its type.
+  bool _canChangeKind(AppController app, Set<String> accounts) =>
+      !widget.copy &&
+      _canEditAccounts &&
+      t.workspaceId == 'me' &&
+      t.visibility != Visibility.shared &&
+      t.split == null &&
+      t.settlesDebtId == null &&
+      t.settlesListPaymentId == null &&
+      t.linkedListId == null &&
+      app.debtRepaidBy(t) == null &&
+      app.debtMadeWith(t) == null &&
+      (t.kind != TransactionKind.expense ||
+          app.refundable(t) == t.amountPaise) &&
+      (t.kind == TransactionKind.transfer
+          ? t.postings.every((p) => accounts.contains(p.accountId))
+          : t.postings.any((p) => accounts.contains(p.accountId)));
+
+  void _changeKind(TransactionKind next) => setState(() {
+    final comesIn = {TransactionKind.income, TransactionKind.repayment};
+    if (_kind == TransactionKind.transfer) {
+      // Money in went to the second account, money out left the first.
+      if (comesIn.contains(next)) _fromAccountId = _toAccountId;
+      _toAccountId = null;
+    } else if (next == TransactionKind.transfer) {
+      final account = _fromAccountId;
+      final into = comesIn.contains(_kind);
+      _fromAccountId = into ? null : account;
+      _toAccountId = into ? account : null;
+    }
+    // A ready-made category from the other side, such as Groceries on income,
+    // is dropped. The owner's own categories stay.
+    final typed = category.text.trim();
+    final group = categoryInfo(typed)?.group;
+    final other =
+        group != null &&
+        (group == CategoryGroup.income) != (next == TransactionKind.income);
+    if (other ||
+        typed == _defaultCategory(_kind) ||
+        typed == 'Debt repayment' ||
+        next == TransactionKind.transfer) {
+      category.text = _defaultCategory(next);
+    }
+    _kind = next;
+  });
+
   void _save(AppController app) {
     if (!form.currentState!.validate()) return;
     try {
@@ -182,6 +237,11 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
               .map((p) => p.accountId)
               .firstOrNull;
       if ((_canEditAccounts || _kind != t.kind) && acctId != null) {
+        if (_kind == TransactionKind.transfer &&
+            t.kind != TransactionKind.transfer &&
+            (_fromAccountId == null || _toAccountId == null)) {
+          throw StateError('Choose both accounts for a transfer.');
+        }
         if (_kind == TransactionKind.transfer && _toAccountId != null) {
           if (acctId == _toAccountId) {
             throw StateError('Choose two different accounts for a transfer.');
@@ -207,7 +267,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
 
       final edited = t.revised(
         title: title.text.trim(),
-        category: category.text.trim(),
+        category: category.text.trim().isNotEmpty
+            ? category.text.trim()
+            : _defaultCategory(_kind),
         accountLabel: nextAccountLabel,
         labels: labels,
         kind: _kind,
@@ -224,8 +286,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                 mySharePaise: t.split!.mySharePaise,
               )
             : null,
-        foreignAmount: foreignAmount,
-        clearForeignAmount: foreignAmount == null,
+        foreignAmount: _kind == TransactionKind.transfer ? null : foreignAmount,
+        clearForeignAmount:
+            foreignAmount == null || _kind == TransactionKind.transfer,
       );
       if (widget.copy) {
         if (!canCloneRecord(t, app)) {
@@ -397,10 +460,11 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
               ? money(accountBalance(account, workspaceTx))
               : K.masked);
 
-    final primaryAccount = _fromAccountId != null
+    final changed = _kind != t.kind;
+    final primaryAccount = _fromAccountId != null || changed
         ? accountsById[_fromAccountId]
         : t.postings.map((p) => accountsById[p.accountId]).nonNulls.firstOrNull;
-    final secondaryAccount = _toAccountId != null
+    final secondaryAccount = _toAccountId != null || changed
         ? accountsById[_toAccountId]
         : t.postings
               .where((p) => p.amountPaise > 0)
@@ -417,6 +481,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     // Money lent, borrowed or paid back moves one account only.
     final oneSided =
         transfer &&
+        !changed &&
         !adjustment &&
         (primaryAccount == null) != (secondaryAccount == null);
     final leaves = primaryAccount != null;
@@ -424,16 +489,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         _canEditAccounts &&
         activeFinancial.isNotEmpty &&
         (!transfer || oneSided || activeFinancial.length >= 2);
-    final canToggleIncomeRepayment =
-        !widget.copy &&
-        !shared &&
-        !adjustment &&
-        t.refundOf == null &&
-        t.postings.length == 2 &&
-        t.settlesDebtId == null &&
-        t.settlesListPaymentId == null &&
-        (t.kind == TransactionKind.income ||
-            t.kind == TransactionKind.repayment);
+    final canChangeKind = _canChangeKind(app, accountsById.keys.toSet());
     final debtCandidates = !widget.copy && t.status == RecordStatus.needsReview
         ? app.lentDebtCandidatesForTransaction(t)
         : const [];
@@ -478,7 +534,8 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     final heroRoute = oneSided
         ? (primaryAccount ?? secondaryAccount)!.name
         : transfer && !adjustment
-        ? '${primaryAccount?.name ?? t.accountLabel} → ${secondaryAccount?.name ?? ''}'
+        ? '${primaryAccount?.name ?? (changed ? 'Choose' : t.accountLabel)} → '
+              '${secondaryAccount?.name ?? (changed ? 'Choose' : '')}'
         : (primaryAccount?.name ?? t.accountLabel);
 
     final actions = <(String, IconData, Tone, VoidCallback)>[
@@ -665,21 +722,12 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                   children: [
                     TransactionKindStrip(
                       selected: _kind,
-                      onlyIncomeAndRepayment: canToggleIncomeRepayment,
-                      onChanged: canToggleIncomeRepayment
-                          ? (next) => setState(() {
-                              _kind = next;
-                              if (next == TransactionKind.repayment &&
-                                  category.text.trim() == 'Income') {
-                                category.text = 'Repayment';
-                              } else if (next == TransactionKind.income &&
-                                  (category.text.trim() == 'Repayment' ||
-                                      category.text.trim() ==
-                                          'Debt repayment')) {
-                                category.text = 'Income';
-                              }
-                            })
-                          : null,
+                      allowTransfer: transfer || activeFinancial.length >= 2,
+                      allowRepayment:
+                          canChangeKind &&
+                          t.kind != TransactionKind.expense &&
+                          t.kind != TransactionKind.transfer,
+                      onChanged: canChangeKind ? _changeKind : null,
                     ),
                     const SizedBox(height: 14),
                     if (!transfer && !adjustment) ...[
@@ -747,7 +795,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                     else if (transfer && !adjustment) ...[
                       TransactionPickerRow(
                         label: 'From account',
-                        value: primaryAccount?.name ?? t.accountLabel,
+                        value:
+                            primaryAccount?.name ??
+                            (changed ? 'Choose' : t.accountLabel),
                         account: primaryAccount,
                         trailingText: accountBalanceText(primaryAccount),
                         enabled: canEditAccountPickers,
@@ -777,7 +827,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                       const SizedBox(height: 12),
                       TransactionPickerRow(
                         label: 'To account',
-                        value: secondaryAccount?.name ?? t.accountLabel,
+                        value:
+                            secondaryAccount?.name ??
+                            (changed ? 'Choose' : t.accountLabel),
                         account: secondaryAccount,
                         trailingText: accountBalanceText(secondaryAccount),
                         enabled: canEditAccountPickers,
@@ -801,7 +853,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                     ] else
                       TransactionPickerRow(
                         label: 'Account',
-                        value: primaryAccount?.name ?? t.accountLabel,
+                        value:
+                            primaryAccount?.name ??
+                            (changed ? 'Choose' : t.accountLabel),
                         account: primaryAccount,
                         trailingText: accountBalanceText(primaryAccount),
                         enabled: canEditAccountPickers,

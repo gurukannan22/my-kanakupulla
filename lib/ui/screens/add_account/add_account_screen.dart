@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
 import '../../../domain/gold_investment.dart';
 import '../../../domain/investment_funding.dart';
@@ -23,12 +24,15 @@ import '../../common/investment_funding_fields.dart';
 import '../../common/space_picker.dart';
 import '../../common/amount_field.dart';
 import '../../common/control_animation.dart';
+import '../../../domain/loan_type.dart';
+import '../gold_loans/gold_loans_screen.dart';
 
 Future<void> openAddAccount(
   BuildContext context, {
   String initialType = 'bank',
   bool fromPlannedPayment = false,
   bool? initiallyTogether,
+  BankDetails? loanDetails,
 }) => Navigator.of(context).push(
   SnappyPageRoute(
     fullscreenDialog: true,
@@ -36,6 +40,7 @@ Future<void> openAddAccount(
       initialType: initialType,
       fromPlannedPayment: fromPlannedPayment,
       initiallyTogether: initiallyTogether,
+      loanDetails: loanDetails,
     ),
   ),
 );
@@ -46,10 +51,14 @@ class AddAccountScreen extends ConsumerStatefulWidget {
     this.initialType = 'bank',
     this.fromPlannedPayment = false,
     this.initiallyTogether,
+    this.loanDetails,
   });
   final String initialType;
   final bool fromPlannedPayment;
   final bool? initiallyTogether;
+
+  /// Carried back from the gold pledge form when another loan type is picked.
+  final BankDetails? loanDetails;
   @override
   ConsumerState<AddAccountScreen> createState() => _AddAccountScreenState();
 }
@@ -69,7 +78,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   final _name = TextEditingController();
   final _balance = TextEditingController();
   final _card = CardDetailsDraft();
-  final _bank = BankDetailsDraft();
+  late final _bank = BankDetailsDraft(widget.loanDetails);
   late final _funding = InvestmentFundingDraft()
     ..enabled = _depositType == TermDepositType.recurring;
 
@@ -82,6 +91,13 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       : _type;
   PaymentPreset? get _fundingPreset =>
       investmentFundingPreset(_accountIcon, product: _product);
+
+  /// What this investment already holds. An RD without a balance starts with
+  /// the instalments already paid.
+  int? get _heldPaise =>
+      _depositType == TermDepositType.recurring && _balance.text.trim().isEmpty
+      ? null
+      : optionalRupees(_balance.text) ?? 0;
   bool get _once => _depositType == TermDepositType.fixed;
   String? get _suggestedName => _type == 'loan'
       ? suggestedLoanName(_bank.accountType, _bank.bankName)
@@ -150,7 +166,6 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
     if (!validateVisibleFields(_form)) return;
     final app = ref.read(bookControllerProvider);
     final together = app.linked && (_together ?? app.together);
-    final paise = optionalRupees(_balance.text)!;
     final typedName = _name.text.trim();
     final suggested = _suggestedName;
     final name =
@@ -158,6 +173,22 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
         ? suggested
         : typedName;
     final depositType = !together ? _depositType : null;
+    final funding = _canSchedule(together)
+        ? _funding.build(
+            sources: app
+                .investmentFundingSources(
+                  _fundingPreset!,
+                  depositBank: _bank.bankName,
+                )
+                .toList(),
+            once: _once,
+            goals: _fundingGoals(app.allGoals),
+            balancePaise: _heldPaise,
+          )
+        : null;
+    final paise = _heldPaise == null && funding != null
+        ? funding.amountPaise * funding.paidCount
+        : optionalRupees(_balance.text)!;
     final saved = app.addAccount(
       LedgerAccount(
         id: newFormId('a'),
@@ -179,18 +210,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
             : null,
       ),
       offlineGoldPlan: _offlinePlan ? _goldDetails : null,
-      funding: _canSchedule(together)
-          ? _funding.build(
-              sources: app
-                  .investmentFundingSources(
-                    _fundingPreset!,
-                    depositBank: _bank.bankName,
-                  )
-                  .toList(),
-              once: _once,
-              goals: _fundingGoals(app.allGoals),
-            )
-          : null,
+      funding: funding,
       depositTerms: depositType == null
           ? null
           : DepositTerms(
@@ -210,6 +230,32 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
     Navigator.pop(context);
     messenger.showSnackBar(SnackBar(content: Text('$name added.')));
   }
+
+  /// Continues in the same form that Gold loans uses, with what is typed.
+  void _openPledge() => Navigator.of(context).pushReplacement(
+    SnappyPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => PledgeForm(
+        lender: _bank.bankName,
+        reference: _bank.accountNumber,
+        principalPaise: optionalRupees(_balance.text),
+        onOtherLoan: (context, type, lender, reference) =>
+            Navigator.of(context).pushReplacement(
+              SnappyPageRoute(
+                fullscreenDialog: true,
+                builder: (_) => AddAccountScreen(
+                  initialType: 'loan',
+                  loanDetails: BankDetails(
+                    accountType: type.label,
+                    bankName: lender.isEmpty ? null : lender,
+                    accountNumber: reference.isEmpty ? null : reference,
+                  ),
+                ),
+              ),
+            ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -292,7 +338,17 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
           const SizedBox(height: 14),
         ],
         if (_type == 'loan') ...[
-          LoanFields(draft: _bank, onChanged: () => _edit(() {})),
+          LoanFields(
+            draft: _bank,
+            onChanged: () {
+              _edit(() {});
+              // Gold loans are private pledges with their own form.
+              if (!together &&
+                  LoanType.fromLabel(_bank.accountType) == LoanType.gold) {
+                _openPledge();
+              }
+            },
+          ),
           const SizedBox(height: 14),
         ],
         if (_offlinePlan) ...[
@@ -372,19 +428,23 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
         ],
         if (_canSchedule(together)) ...[
           const SizedBox(height: 16),
-          InvestmentFundingFields(
-            onToggle: _markEdited,
-            draft: _funding,
-            sources: app
-                .investmentFundingSources(
-                  _fundingPreset!,
-                  depositBank: _bank.bankName,
-                )
-                .toList(),
-            goals: _fundingGoals(app.allGoals),
-            ends: _offlinePlan ? _goldDetails.maturity : _maturity,
-            once: _once,
-            recurringDeposit: _depositType == TermDepositType.recurring,
+          ListenableBuilder(
+            listenable: _balance,
+            builder: (context, _) => InvestmentFundingFields(
+              onToggle: _markEdited,
+              draft: _funding,
+              sources: app
+                  .investmentFundingSources(
+                    _fundingPreset!,
+                    depositBank: _bank.bankName,
+                  )
+                  .toList(),
+              goals: _fundingGoals(app.allGoals),
+              ends: _offlinePlan ? _goldDetails.maturity : _maturity,
+              once: _once,
+              recurringDeposit: _depositType == TermDepositType.recurring,
+              balancePaise: _heldPaise,
+            ),
           ),
         ],
         if (_type == 'card') ...[

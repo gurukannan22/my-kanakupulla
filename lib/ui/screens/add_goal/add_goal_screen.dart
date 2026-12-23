@@ -53,7 +53,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.existing?.title);
   late final _target = TextEditingController(text: _initialTarget());
-  final _saved = TextEditingController();
+  late final _saved = TextEditingController(text: _initialSaved());
   late final _note = TextEditingController(text: widget.existing?.detail);
   late String _icon = widget.existing?.icon ?? 'flag';
   late DateTime? targetDate = widget.existing?.targetDate;
@@ -76,6 +76,25 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
     return goal.isGold
         ? goldWeight(goal.targetUnits).split(' ').first
         : '${goal.targetPaise ~/ 100}.${(goal.targetPaise % 100).toString().padLeft(2, '0')}';
+  }
+
+  String? _initialSaved() {
+    final goal = widget.existing;
+    if (goal == null) return null;
+    final saved = ref.read(bookControllerProvider).enteredGoalSaving(goal);
+    if (saved == 0) return null;
+    return goal.isGold
+        ? goldWeight(saved).split(' ').first
+        : '${saved ~/ 100}.${(saved % 100).toString().padLeft(2, '0')}';
+  }
+
+  /// Transfers and deposits linked to the goal, counted on top of the entry.
+  int get _linkedSaving {
+    final goal = widget.existing;
+    return goal == null
+        ? 0
+        : goal.savedUnits -
+              ref.read(bookControllerProvider).enteredGoalSaving(goal);
   }
 
   @override
@@ -103,6 +122,9 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
         note: _note.text,
         icon: _icon,
         targetDate: targetDate,
+        saved: _gold
+            ? parseGoldWeight(_saved.text, allowZero: true) ?? 0
+            : optionalRupees(_saved.text)!,
       );
       if (!saved) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -193,33 +215,36 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
               ? 'Enter a target like 50000'
               : null,
         ),
-        if (!editing) ...[
-          const SizedBox(height: 14),
-          AmountField(
-            controller: _saved,
-            rupees: !_gold,
-            labelText: _gold ? 'Gold saved so far (g)' : 'Saved so far',
-            helperText: 'Optional',
-            validator: (v) {
-              final raw = (v ?? '').trim();
-              final saved = _gold
-                  ? (raw.isEmpty ? 0 : parseGoldWeight(raw, allowZero: true))
-                  : optionalRupees(raw);
-              if (saved == null) {
-                return _gold
-                    ? 'Enter a weight like 2.75'
-                    : 'Enter an amount like 2500 or 99.50';
-              }
-              final target = _gold
-                  ? parseGoldWeight(_target.text)
-                  : parseRupees(_target.text);
-              if (target != null && saved > target) {
-                return 'Saved cannot exceed target';
-              }
-              return null;
-            },
-          ),
-        ],
+        const SizedBox(height: 14),
+        AmountField(
+          controller: _saved,
+          rupees: !_gold,
+          labelText: _gold ? 'Gold saved so far (g)' : 'Saved so far',
+          helperText: switch (_linkedSaving) {
+            > 0 && final linked when app.showBalance =>
+              'Linked transfers add ${_gold ? goldWeight(linked) : money(linked)} to this',
+            > 0 => 'Linked transfers are added to this',
+            _ => 'Optional',
+          },
+          validator: (v) {
+            final raw = (v ?? '').trim();
+            final saved = _gold
+                ? (raw.isEmpty ? 0 : parseGoldWeight(raw, allowZero: true))
+                : optionalRupees(raw);
+            if (saved == null) {
+              return _gold
+                  ? 'Enter a weight like 2.75'
+                  : 'Enter an amount like 2500 or 99.50';
+            }
+            final target = _gold
+                ? parseGoldWeight(_target.text)
+                : parseRupees(_target.text);
+            if (!editing && target != null && saved > target) {
+              return 'Saved cannot exceed target';
+            }
+            return null;
+          },
+        ),
         const SizedBox(height: 14),
         TextFormField(
           controller: _note,

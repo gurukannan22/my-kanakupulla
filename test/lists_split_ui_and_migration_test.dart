@@ -119,6 +119,18 @@ class _FakeTogetherListsRepo
   ) async {}
 
   @override
+  Future<void> updateBudget(String id, String title, int limitPaise) async {}
+
+  @override
+  Future<void> removeBudget(String id) async {}
+
+  @override
+  Future<void> updateGoal(String id, String title, int targetPaise) async {}
+
+  @override
+  Future<void> removeGoal(String id) async {}
+
+  @override
   Future<void> cancelInvite(String code) async {}
 
   @override

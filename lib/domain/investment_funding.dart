@@ -50,12 +50,18 @@ class InvestmentFunding {
     required this.dueDate,
     this.intervalMonths = 1,
     this.goalId,
+    this.paidCount = 0,
   });
 
   final String sourceId;
   final String? goalId;
   final int amountPaise, intervalMonths;
+
+  /// The first payment, which can be in the past.
   final DateTime dueDate;
+
+  /// Payments since [dueDate] that the opening balance already holds.
+  final int paidCount;
 }
 
 /// Eligibility shared by plan creation, editing and posting.

@@ -1,17 +1,67 @@
 part of 'gold_loans_screen.dart';
 
-class _PledgeForm extends ConsumerStatefulWidget {
-  const _PledgeForm({this.loan});
+/// Adds a gold pledge, corrects one, or records its renewal. Every way of
+/// adding a gold loan opens this form.
+class PledgeForm extends ConsumerStatefulWidget {
+  const PledgeForm({
+    super.key,
+    this.lender = '',
+    this.reference = '',
+    this.principalPaise,
+    this.onOtherLoan,
+    this.replacing,
+  }) : loan = null,
+       editing = false;
+
+  const PledgeForm.renew(GoldLoan this.loan, {super.key})
+    : editing = false,
+      lender = '',
+      reference = '',
+      principalPaise = null,
+      onOtherLoan = null,
+      replacing = null;
+
+  const PledgeForm.edit(GoldLoan this.loan, {super.key})
+    : editing = true,
+      lender = '',
+      reference = '',
+      principalPaise = null,
+      onOtherLoan = null,
+      replacing = null;
+
   final GoldLoan? loan;
+  final bool editing;
+
+  /// Carried over from the loan form or from [replacing].
+  final String lender, reference;
+  final int? principalPaise;
+
+  /// Shows the loan type, and is called when another type is picked.
+  final void Function(
+    BuildContext context,
+    LoanType type,
+    String lender,
+    String reference,
+  )?
+  onOtherLoan;
+
+  /// A plain loan account this pledge takes over from.
+  final LedgerAccount? replacing;
+
   @override
-  ConsumerState<_PledgeForm> createState() => _PledgeFormState();
+  ConsumerState<PledgeForm> createState() => _PledgeFormState();
 }
+
+/// Paise as typed in an amount field: 12 rather than 12.0.
+String _typed(int paise) =>
+    paise % 100 == 0 ? '${paise ~/ 100}' : (paise / 100).toStringAsFixed(2);
 
 class _PieceDraft {
-  String name = '', weight = '';
+  _PieceDraft([this.name = '', this.weight = '']);
+  String name, weight;
 }
 
-class _PledgeFormState extends ConsumerState<_PledgeForm> {
+class _PledgeFormState extends ConsumerState<PledgeForm> {
   String paidFee = '0';
   String? feeAccount;
   String borrower = '',
@@ -22,6 +72,7 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
       rate = '',
       fee = '0',
       note = '',
+      firstRate = '',
       error = '';
   final pieces = <_PieceDraft>[_PieceDraft()];
   bool customLender = false, laterReceipt = false;
@@ -33,11 +84,41 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
   @override
   void initState() {
     super.initState();
-    final term = widget.loan?.terms.last;
-    if (term != null) {
-      rate = (term.rateBps / 100).toString();
-      fee = (term.fee / 100).toString();
-      note = term.note;
+    lender = widget.lender;
+    customLender = lender.isNotEmpty && !isKnownBank(lender);
+    reference = widget.reference;
+    if (widget.principalPaise case final paise?) principal = _typed(paise);
+    final loan = widget.loan;
+    if (loan == null) return;
+    final term = loan.terms.last;
+    rate = _typed(term.rateBps);
+    fee = _typed(term.fee);
+    note = term.note;
+    if (!widget.editing) return;
+    borrower = loan.borrower;
+    lender = loan.lender;
+    customLender = !isKnownBank(lender);
+    reference = loan.reference;
+    principal = _typed(loan.opening);
+    unpaid = _typed(loan.unpaid);
+    firstRate = _typed(loan.terms.first.rateBps);
+    originated = DateUtils.dateOnly(loan.startDate);
+    start = DateUtils.dateOnly(loan.terms.first.start);
+    laterReceipt = start != originated;
+    due = DateUtils.dateOnly(term.interestDue);
+    renew = DateUtils.dateOnly(term.renewal);
+    if (loan.pieces.isNotEmpty) {
+      pieces
+        ..clear()
+        ..addAll([
+          for (final p in loan.pieces)
+            _PieceDraft(
+              p.name,
+              (p.mg / 1000)
+                  .toStringAsFixed(3)
+                  .replaceFirst(RegExp(r'\.?0+$'), ''),
+            ),
+        ]);
     }
   }
 
@@ -81,7 +162,7 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
       feeAccount: feeAccount,
       note: note.trim(),
     );
-    if (loan == null &&
+    if ((loan == null || widget.editing) &&
         (amount == null ||
             interest == null ||
             borrower.trim().isEmpty ||
@@ -91,17 +172,76 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
       );
       return;
     }
+    final items = [
+      for (final p in entries)
+        (name: p.name.trim(), mg: parseGoldWeight(p.weight)!),
+    ];
+    if (loan != null && widget.editing) {
+      final opened = parseRupees(firstRate, allowZero: true);
+      if (_renewed && opened == null) {
+        setState(() => error = 'Enter the annual rate before the renewal.');
+        return;
+      }
+      final saved = app.editGoldLoan(
+        loan,
+        loan.corrected(
+          borrower: borrower.trim(),
+          lender: lender.trim(),
+          reference: reference.trim(),
+          started: originated,
+          pieces: items,
+          opening: amount!,
+          unpaid: interest!,
+          terms: [
+            for (final (i, old) in loan.terms.indexed)
+              if (i == loan.terms.length - 1)
+                PledgeTerms(
+                  i == 0 ? start : old.start,
+                  bps,
+                  due,
+                  renew,
+                  fee: charge,
+                  paidFee: old.paidFee,
+                  feeAccount: old.feeAccount,
+                  note: note.trim(),
+                )
+              else if (i == 0)
+                PledgeTerms(
+                  start,
+                  opened!,
+                  old.interestDue,
+                  old.renewal,
+                  fee: old.fee,
+                  paidFee: old.paidFee,
+                  feeAccount: old.feeAccount,
+                  note: old.note,
+                )
+              else
+                old,
+          ],
+        ),
+      );
+      if (!saved) {
+        setState(
+          () => error = 'Check the principal and dates. They must fit the payments and renewals already recorded.',
+        );
+        return;
+      }
+      if (renew != DateUtils.dateOnly(loan.terms.last.renewal)) {
+        _cancelReminder(ref, loan);
+      }
+      Navigator.pop(context);
+      return;
+    }
     final ok = loan == null
         ? app.createGoldLoan(
+            replacing: widget.replacing,
             GoldLoan(
               id: 'gold-loan-${DateTime.now().microsecondsSinceEpoch}',
               borrower: borrower.trim(),
               lender: lender.trim(),
               started: originated,
-              pieces: [
-                for (final p in entries)
-                  (name: p.name.trim(), mg: parseGoldWeight(p.weight)!),
-              ],
+              pieces: items,
               reference: reference.trim(),
               opening: amount!,
               unpaid: interest!,
@@ -112,6 +252,10 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
     if (ok) {
       if (loan != null) _cancelReminder(ref, loan);
       Navigator.pop(context);
+    } else if (loan == null) {
+      setState(
+        () => error = 'Check the dates. The loan cannot start in the future.',
+      );
     } else {
       setState(
         () => error = 'Check the dates. Renewal must follow the previous terms and include all recorded payments.',
@@ -119,9 +263,43 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
     }
   }
 
+  bool get _renewed => (widget.loan?.terms.length ?? 1) > 1;
+
+  Future<void> _delete(GoldLoan loan) async {
+    final app = ref.read(bookControllerProvider);
+    if (app.goldLoanDeletionBlock(loan) case final reason?) {
+      setState(() => error = reason);
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this pledge?'),
+        content: Text('${loan.title} and its account will be removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: K.destructive),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    if (app.deleteGoldLoan(loan)) {
+      _cancelReminder(ref, loan);
+      Navigator.pop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final renewalMode = widget.loan != null;
+    final editing = widget.editing;
+    final renewalMode = widget.loan != null && !editing;
     final assetAccounts = ref
         .watch(bookStateProvider)
         .controller
@@ -130,9 +308,24 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
         .toList();
 
     return SubPage(
-      title: renewalMode ? 'Renew pledge' : 'Add gold pledge',
+      title: editing
+          ? 'Edit pledge'
+          : renewalMode
+          ? 'Renew pledge'
+          : 'Add gold pledge',
       subtitle: widget.loan?.title,
       children: [
+        if (widget.onOtherLoan case final other?) ...[
+          LoanTypeField(
+            value: LoanType.gold,
+            onChanged: (type) {
+              if (type != null && type != LoanType.gold) {
+                other(context, type, lender, reference);
+              }
+            },
+          ),
+          const SizedBox(height: 20),
+        ],
         if (!renewalMode) ...[
           const Padding(
             padding: EdgeInsets.only(left: 4, bottom: 9),
@@ -291,6 +484,10 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
                   originated,
                   (d) => setState(() {
                     originated = d;
+                    if (editing) {
+                      if (!laterReceipt || start.isBefore(d)) start = d;
+                      return;
+                    }
                     start = d;
                     renew = pledgeRenewal(d);
                     due = renew;
@@ -321,6 +518,13 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
                   numeric: true,
                 ),
               ],
+              if (editing && _renewed)
+                _field(
+                  'Annual interest before renewal (%)',
+                  (s) => firstRate = s,
+                  initial: firstRate,
+                  numeric: true,
+                ),
               _field(
                 'Annual interest (%)',
                 (s) => rate = s,
@@ -422,6 +626,14 @@ class _PledgeFormState extends ConsumerState<_PledgeForm> {
         ],
         const SizedBox(height: 18),
         FilledButton(onPressed: save, child: const Text('Save pledge')),
+        if (widget.loan case final loan? when editing) ...[
+          const SizedBox(height: 10),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: K.destructive),
+            onPressed: () => _delete(loan),
+            child: const Text('Delete pledge'),
+          ),
+        ],
       ],
     );
   }

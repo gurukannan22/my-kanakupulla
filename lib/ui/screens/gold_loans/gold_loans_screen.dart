@@ -8,6 +8,7 @@ import '../../../application/app_controller.dart';
 import '../../../domain/gold_loan.dart';
 import '../../../domain/gold_weight.dart';
 import '../../../domain/ledger.dart';
+import '../../../domain/loan_type.dart';
 import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
@@ -19,6 +20,7 @@ import '../../common/empty_state.dart';
 import '../../common/eyebrow.dart';
 import '../../common/k_badge.dart';
 import '../../common/k_card.dart';
+import '../../common/loan_fields.dart';
 import '../../common/money_label.dart';
 import '../../common/notice.dart';
 import '../../common/pill_choices.dart';
@@ -379,7 +381,7 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
           IconButton(
             tooltip: 'Add pledge',
             icon: const Icon(Icons.add_rounded),
-            onPressed: () => _open(context, const _PledgeForm()),
+            onPressed: () => _open(context, const PledgeForm()),
           ),
       ],
       children: [
@@ -390,7 +392,7 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
             icon: Icons.diamond_outlined,
             actionLabel: app.workspace == 'me' ? 'Add pledge' : null,
             onAction: app.workspace == 'me'
-                ? () => _open(context, const _PledgeForm())
+                ? () => _open(context, const PledgeForm())
                 : null,
           )
         else ...[
@@ -476,7 +478,7 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
               ),
               if (app.workspace == 'me')
                 FilledButton.icon(
-                  onPressed: () => _open(context, const _PledgeForm()),
+                  onPressed: () => _open(context, const PledgeForm()),
                   icon: const Icon(Icons.add),
                   label: const Text('Add pledge'),
                 ),
@@ -554,6 +556,14 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
         loan.branch,
         loan.reference,
       ].where((s) => s.isNotEmpty).join(' · '),
+      actions: [
+        if (app.workspace == 'me')
+          IconButton(
+            tooltip: 'Edit pledge',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => _open(context, PledgeForm.edit(loan)),
+          ),
+      ],
       children: [
         KCard(
           borderColor: overdue
@@ -652,7 +662,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
             runSpacing: 10,
             children: [
               OutlinedButton.icon(
-                onPressed: () => _open(context, _PledgeForm(loan: loan)),
+                onPressed: () => _open(context, PledgeForm.renew(loan)),
                 icon: const Icon(Icons.autorenew_rounded),
                 label: const Text('Record renewal'),
               ),
@@ -773,7 +783,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
               ),
               const Divider(height: 1),
               DetailRow(
-                'Estimated at renewal',
+                'To pay at renewal',
                 '${_value(app, renewalBalance.interest + asOf.fee)} incl. fee',
               ),
               if (!closed &&

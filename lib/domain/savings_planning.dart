@@ -1,3 +1,4 @@
+import 'earlier_instalments.dart';
 import 'gold_investment.dart';
 import 'ledger.dart';
 
@@ -70,6 +71,7 @@ class SavingsPlanning {
   final maturityByAccount = <String, DateTime>{};
   final annualRateByAccount = <String, int>{};
   final offlineGoldPlans = <String, OfflineGoldPlanDetails>{};
+  final earlierInstalments = <String, EarlierInstalments>{};
   final goalByPurchase = <String, String>{};
   final paymentOccurrences = <String, String>{};
 
@@ -102,6 +104,10 @@ class SavingsPlanning {
     if (offlineGoldPlans.isNotEmpty)
       'offlineGoldPlans': offlineGoldPlans.map(
         (id, details) => MapEntry(id, details.toJson()),
+      ),
+    if (earlierInstalments.isNotEmpty)
+      'earlierInstalments': earlierInstalments.map(
+        (id, earlier) => MapEntry(id, earlier.toJson()),
       ),
     if (goalByPurchase.isNotEmpty) 'purchases': goalByPurchase,
     if (paymentOccurrences.isNotEmpty) 'payments': paymentOccurrences,
@@ -180,6 +186,15 @@ class SavingsPlanning {
             targetDate: date('targetDate'),
             reachedDate: date('reachedDate'),
           );
+        }
+      }
+    }
+    if (raw['earlierInstalments'] case final Map entries) {
+      for (final entry in entries.entries) {
+        final id = entry.key;
+        final earlier = EarlierInstalments.fromJson(entry.value);
+        if (id is String && earlier != null) {
+          value.earlierInstalments[id] = earlier;
         }
       }
     }

@@ -5,6 +5,8 @@ import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
+import '../../common/push_page.dart';
+import '../debt_form/debt_form_page.dart';
 import '../debts/debt_actions.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/money_label.dart';
@@ -64,6 +66,11 @@ class DebtRecordsPage extends ConsumerWidget {
         scrolledUnderElevation: 0,
         title: const Text('Debt Records'),
         actions: [
+          IconButton(
+            tooltip: 'Edit debt',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => pushPage(context, DebtFormPage.edit(debt)),
+          ),
           PopupMenuButton<String>(
             tooltip: 'More options',
             icon: const Icon(Icons.more_vert),

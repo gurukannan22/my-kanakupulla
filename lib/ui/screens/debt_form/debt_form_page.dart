@@ -30,21 +30,29 @@ DateTime _today() {
 
 /// The "I Lent" / "I Borrowed" form.
 class DebtFormPage extends ConsumerStatefulWidget {
-  const DebtFormPage({super.key, required this.kind, this.record});
+  const DebtFormPage({super.key, required this.kind, this.record})
+    : existing = null;
+  DebtFormPage.edit(Debt this.existing, {super.key})
+    : kind = existing.kind,
+      record = null;
   final DebtKind kind;
   final LedgerTransaction? record;
+  final Debt? existing;
 
   @override
   ConsumerState<DebtFormPage> createState() => _DebtFormPageState();
 }
 
 class _DebtFormPageState extends ConsumerState<DebtFormPage> {
-  final _name = TextEditingController();
-  late final _note = TextEditingController(text: widget.record?.title ?? '');
-  String? _accountId;
-  late int _amountPaise = widget.record?.amountPaise ?? 0;
-  late DateTime _date = widget.record?.date ?? _today();
-  DateTime? _due;
+  late final _old = widget.existing;
+  late final _name = TextEditingController(text: _old?.person);
+  late final _note = TextEditingController(
+    text: _old?.note ?? widget.record?.title,
+  );
+  late String? _accountId = _old?.accountId;
+  late int _amountPaise = _old?.amountPaise ?? widget.record?.amountPaise ?? 0;
+  late DateTime _date = _old?.date ?? widget.record?.date ?? _today();
+  late DateTime? _due = _old?.dueDate;
   bool _accountResolved = false;
 
   bool get _lent => widget.kind == DebtKind.lent;
@@ -68,10 +76,11 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   }
 
   bool get _hasEdits =>
-      _name.text.trim().isNotEmpty ||
-      _note.text != (widget.record?.title ?? '') ||
-      _amountPaise != (widget.record?.amountPaise ?? 0) ||
-      _due != null;
+      _name.text.trim() != (_old?.person ?? '') ||
+      _note.text != (_old?.note ?? widget.record?.title ?? '') ||
+      _amountPaise != (_old?.amountPaise ?? widget.record?.amountPaise ?? 0) ||
+      _due != _old?.dueDate ||
+      (_old != null && (_date != _old.date || _accountId != _old.accountId));
 
   Future<void> _close() async {
     if (_hasEdits && !await confirmDiscard(context)) return;
@@ -140,6 +149,38 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
     }
     final app = ref.read(bookControllerProvider);
     final record = widget.record;
+    if (_old case final old?) {
+      if (_amountPaise < old.repaidPaise) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              app.showBalance
+                  ? '${money(old.repaidPaise)} is already repaid, so the amount cannot be lower.'
+                  : 'The amount cannot be lower than what is already repaid.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (!app.editDebt(
+        old,
+        person: name,
+        amountPaise: _amountPaise,
+        date: _date,
+        dueDate: _due,
+        note: _note.text.trim(),
+        accountId: _accountId,
+      )) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('This debt changed. Open it again to edit it.'),
+          ),
+        );
+        return;
+      }
+      Navigator.of(context).pop();
+      return;
+    }
     final debt = Debt(
       id: record == null
           ? 'debt-${DateTime.now().microsecondsSinceEpoch}'
@@ -174,9 +215,19 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
     // A linked record already moved the money, so its own account is shown.
-    final accounts = widget.record == null
-        ? app.paymentAccountsFor(app.workspace, paying: _lent).toList()
-        : app.activeAccounts;
+    final old = _old;
+    final linked =
+        widget.record != null || (old?.id.startsWith('rec-') ?? false);
+    final payable = linked
+        ? app.activeAccounts
+        : app.paymentAccountsFor(app.workspace, paying: _lent).toList();
+    final accounts = [
+      ...payable,
+      // An archived or changed account stays selectable for its own debt.
+      if (old != null && !payable.any((a) => a.id == old.accountId))
+        ...app.accounts.where((a) => a.id == old.accountId),
+    ];
+    final posted = old == null ? null : app.postedDebtRecord(old);
     final valueStyle = K.body.copyWith(fontSize: 17, color: K.text);
     final hintStyle = valueStyle.copyWith(color: K.faint);
     InputDecoration plain(String hint, {Widget? suffix}) => InputDecoration(
@@ -206,7 +257,13 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
             icon: const Icon(Icons.close),
             onPressed: _close,
           ),
-          title: Text(_lent ? 'I Lent' : 'I Borrowed'),
+          title: Text(
+            old != null
+                ? 'Edit debt'
+                : _lent
+                ? 'I Lent'
+                : 'I Borrowed',
+          ),
           actions: [
             IconButton(
               tooltip: 'Save',
@@ -302,7 +359,23 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
                 ],
               ),
             ),
-            if (widget.record != null) ...[
+            if (old != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                linked
+                    ? 'This debt was made from a record. That record and account balances stay as they are.'
+                    : posted != null && _accountId == null
+                    ? 'The record added with this debt will be deleted, and its account balance goes back.'
+                    : posted != null
+                    ? 'The record added with this debt changes too.'
+                    : _accountId != null && _accountId != old.accountId
+                    ? _lent
+                          ? 'The amount will be taken out of this account.'
+                          : 'The amount will be added to this account.'
+                    : 'Only the debt changes. Account balances stay as they are.',
+                style: K.small,
+              ),
+            ] else if (widget.record != null) ...[
               const SizedBox(height: 16),
               Text(
                 'Linked to the record "${widget.record!.title}". Account balances stay as they are.',

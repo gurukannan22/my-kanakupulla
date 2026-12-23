@@ -1026,6 +1026,149 @@ mixin _ListsWorkflow on _BookState {
     return payment;
   }
 
+  /// The record a payment made itself, as opposed to one it was matched to.
+  LedgerTransaction? ownRecordOfPayment(ListPayment payment) {
+    final id = payment.linkedTransactionId;
+    if (id == null || !id.startsWith('split-pay-')) return null;
+    return _repo.transactionsFor('me').where((t) => t.id == id).firstOrNull;
+  }
+
+  /// Changes a recorded payment. The record it made follows it: a new amount,
+  /// date or account is written there too, and choosing no account removes it.
+  /// A payment matched to an existing record keeps that record as it is, so
+  /// its two members can't change.
+  bool updateSplitPayment({
+    required String listId,
+    required String paymentId,
+    required String fromMemberId,
+    required String toMemberId,
+    required int amountPaise,
+    required DateTime date,
+    String note = '',
+    String? accountId,
+  }) {
+    final list = listById(listId);
+    final old = _listPayments
+        .where((p) => p.id == paymentId && p.listId == listId)
+        .firstOrNull;
+    if (list == null ||
+        old == null ||
+        !list.isSplit ||
+        list.isLocked ||
+        (list.isTogether && !linked) ||
+        fromMemberId == toMemberId ||
+        amountPaise <= 0) {
+      return false;
+    }
+    final members = membersForList(listId);
+    final from = members.where((m) => m.id == fromMemberId).firstOrNull;
+    final to = members.where((m) => m.id == toMemberId).firstOrNull;
+    if (from == null || to == null) return false;
+    final sameMembers =
+        old.fromMemberId == fromMemberId && old.toMemberId == toMemberId;
+
+    final record = ownRecordOfPayment(old);
+    final matched = record == null && old.linkedTransactionId != null;
+    if (matched && !sameMembers) return false;
+
+    final now = DateTime.now();
+    var linkedId = old.linkedTransactionId;
+    LedgerTransaction? created;
+    if (!matched) {
+      final wanted = accountId != null && (from.isMe || to.isMe);
+      LedgerTransaction? next;
+      if (wanted) {
+        final account =
+            paymentAccountsFor(
+              'me',
+              paying: from.isMe,
+            ).where((a) => a.id == accountId).firstOrNull ??
+            // An account closed since then can stay on its own record.
+            (record != null &&
+                    sameMembers &&
+                    record.postings.any((p) => p.accountId == accountId)
+                ? _repo
+                      .accountsFor('me')
+                      .where((a) => a.id == accountId)
+                      .firstOrNull
+                : null);
+        if (account == null) return false;
+        final incoming = to.isMe;
+        final signed = incoming ? amountPaise : -amountPaise;
+        final kind = incoming
+            ? TransactionKind.repayment
+            : TransactionKind.expense;
+        final title = incoming
+            ? 'Repaid by ${from.name} · ${list.name}'
+            : 'Paid ${to.name} · ${list.name}';
+        final category = incoming ? 'Repayment' : 'Split settlement';
+        final postings = [
+          Posting(account.id, signed),
+          Posting(incoming ? 'equity' : 'expense', -signed),
+        ];
+        next = record == null
+            ? LedgerTransaction(
+                id: 'split-pay-${now.microsecondsSinceEpoch}',
+                workspaceId: 'me',
+                title: title,
+                date: date,
+                kind: kind,
+                category: category,
+                accountLabel: account.name,
+                status: RecordStatus.verified,
+                settlesListPaymentId: incoming ? paymentId : null,
+                linkedListId: listId,
+                postings: postings,
+              )
+            : record.revised(
+                title: sameMembers ? null : title,
+                category: sameMembers ? null : category,
+                accountLabel: account.name,
+                date: date,
+                kind: kind,
+                settlesListPaymentId: incoming ? paymentId : null,
+                linkedListId: listId,
+                postings: postings,
+              );
+      }
+      // Throws when the record can't change, before the payment does.
+      if (record != null) {
+        revise(record, next);
+      } else {
+        created = next;
+      }
+      linkedId = next?.id;
+    }
+
+    final index = _listPayments.indexWhere((p) => p.id == paymentId);
+    _listPayments[index] = ListPayment(
+      id: paymentId,
+      listId: listId,
+      fromMemberId: fromMemberId,
+      toMemberId: toMemberId,
+      amountPaise: amountPaise,
+      date: date,
+      note: note.trim(),
+      linkedTransactionId: linkedId,
+      updatedAt: now,
+    );
+    final current = listById(listId)!;
+    final settled = splitSummary(listId)?.isSettled ?? false;
+    _touchList(
+      current.copyWith(
+        status: switch (current.status) {
+          ListStatus.active when settled => ListStatus.settled,
+          ListStatus.settled when !settled => ListStatus.active,
+          final status => status,
+        },
+      ),
+      now,
+    );
+    if (created != null) addTransaction(created);
+    _notifyListChange(list.workspaceId);
+    return true;
+  }
+
   bool deleteSplitPayment(String listId, String paymentId) {
     final list = listById(listId);
     final idx = _listPayments.indexWhere(

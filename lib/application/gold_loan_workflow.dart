@@ -18,7 +18,9 @@ mixin _GoldLoanWorkflow on _BookState, _SavingsWorkflow, _PlanningWorkflow {
       !paymentDay(t.interestDue).isBefore(paymentDay(t.start)) &&
       !paymentDay(t.renewal).isBefore(paymentDay(t.start));
 
-  bool createGoldLoan(GoldLoan loan) {
+  /// [replacing] is a plain loan account, still without records, that this
+  /// pledge takes over from.
+  bool createGoldLoan(GoldLoan loan, {LedgerAccount? replacing}) {
     if (workspace != 'me' ||
         loan.opening <= 0 ||
         loan.unpaid < 0 ||
@@ -31,9 +33,11 @@ mixin _GoldLoanWorkflow on _BookState, _SavingsWorkflow, _PlanningWorkflow {
         loan.payments.isNotEmpty ||
         loan.collected != null ||
         _goldLoans.containsKey(loan.id) ||
-        accounts.any((a) => a.id == loan.id)) {
+        accounts.any((a) => a.id == loan.id) ||
+        (replacing != null && accountDeletionBlock(replacing) != null)) {
       return false;
     }
+    if (replacing != null) _removeAccount(replacing);
     _repo.addAccount(
       LedgerAccount(
         id: loan.id,
@@ -45,6 +49,92 @@ mixin _GoldLoanWorkflow on _BookState, _SavingsWorkflow, _PlanningWorkflow {
       ),
     );
     _goldLoans[loan.id] = loan;
+    _notifyDurable();
+    return true;
+  }
+
+  /// Corrects what was entered for a pledge. Payments and the fee paid at a
+  /// renewal are records, so they stay as they are.
+  bool editGoldLoan(GoldLoan loan, GoldLoan next) {
+    final account = _repo
+        .accountsFor('me')
+        .where((a) => a.id == loan.id)
+        .firstOrNull;
+    final first = paymentDay(next.terms.first.start);
+    if (workspace != 'me' ||
+        account == null ||
+        _goldLoans[loan.id] != loan ||
+        next.id != loan.id ||
+        next.opening <= 0 ||
+        next.unpaid < 0 ||
+        next.borrower.trim().isEmpty ||
+        next.lender.trim().isEmpty ||
+        paymentDay(next.startDate).isAfter(first) ||
+        next.collected != loan.collected ||
+        !_sameItems(next.payments, loan.payments) ||
+        next.terms.length != loan.terms.length ||
+        !next.terms.every(_validTerms)) {
+      return false;
+    }
+    for (var i = 0; i < next.terms.length; i++) {
+      if (next.terms[i].paidFee != loan.terms[i].paidFee ||
+          next.terms[i].feeAccount != loan.terms[i].feeAccount ||
+          (i > 0 &&
+              (next.terms[i].start != loan.terms[i].start ||
+                  !paymentDay(next.terms[i].start)
+                      .isAfter(paymentDay(next.terms[i - 1].start))))) {
+        return false;
+      }
+    }
+    final repaid = next.payments.fold(0, (sum, p) => sum + p.principal);
+    if (repaid > next.opening ||
+        (next.collected != null && repaid != next.opening) ||
+        next.payments.any((p) => paymentDay(p.date).isBefore(first))) {
+      return false;
+    }
+    _goldLoans[loan.id] = next;
+    _repo.updateAccount(
+      LedgerAccount(
+        id: account.id,
+        name: next.title,
+        kind: account.kind,
+        ownerId: account.ownerId,
+        visibility: account.visibility,
+        openingPaise: -next.opening,
+        icon: account.icon,
+        colorValue: account.colorValue,
+        cardDetails: account.cardDetails,
+        bankDetails: account.bankDetails,
+        archived: account.archived,
+      ),
+    );
+    _notifyDurable();
+    return true;
+  }
+
+  bool _sameItems(List<PledgePayment> a, List<PledgePayment> b) =>
+      a.length == b.length &&
+      [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((same) => same);
+
+  /// Why a pledge has to stay, or null when it can be deleted.
+  String? goldLoanDeletionBlock(GoldLoan loan) {
+    final account = _repo
+        .accountsFor('me')
+        .where((a) => a.id == loan.id)
+        .firstOrNull;
+    if (workspace != 'me' || account == null || _goldLoans[loan.id] != loan) {
+      return 'This pledge has changed. Reopen it to delete.';
+    }
+    if (loan.payments.isNotEmpty || loan.terms.any((t) => t.paidFee > 0)) {
+      return 'This pledge has recorded payments, so its history is kept.';
+    }
+    return _linkedDeletionBlock(account);
+  }
+
+  bool deleteGoldLoan(GoldLoan loan) {
+    if (goldLoanDeletionBlock(loan) != null) return false;
+    _goldLoans.remove(loan.id);
+    _removeAccount(_repo.accountsFor('me').singleWhere((a) => a.id == loan.id));
     _notifyDurable();
     return true;
   }

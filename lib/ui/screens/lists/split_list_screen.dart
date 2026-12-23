@@ -135,13 +135,19 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
     );
   }
 
-  Future<void> _renameList(AppController app, AppList list) async {
-    final updated = await showDialog<String>(
+  Future<void> _editList(AppController app, AppList list) async {
+    final updated = await showDialog<({String name, String currency})>(
       context: context,
-      builder: (_) => _RenameSplitListDialog(initialName: list.name),
+      builder: (_) => _EditSplitListDialog(list: list),
     );
     if (updated != null) {
-      app.saveAppList(list.copyWith(name: updated, updatedAt: DateTime.now()));
+      app.saveAppList(
+        list.copyWith(
+          name: updated.name,
+          currency: updated.currency,
+          updatedAt: DateTime.now(),
+        ),
+      );
     }
   }
 
@@ -175,13 +181,14 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
     String? initialFromMemberId,
     String? initialToMemberId,
     int? initialAmountPaise,
+    ListPayment? existing,
   }) async {
     if (list.isLocked) return;
     final members = app
         .membersForList(list.id)
         .where((m) => !m.archived)
         .toList();
-    if (members.length < 2) {
+    if (existing == null && members.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Add another member to record a payment.'),
@@ -201,6 +208,7 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
         initialFromMemberId: initialFromMemberId,
         initialToMemberId: initialToMemberId,
         initialAmountPaise: initialAmountPaise,
+        existing: existing,
       ),
     );
   }
@@ -299,7 +307,7 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
               onSelected: (action) async {
                 switch (action) {
                   case 'rename':
-                    await _renameList(app, list);
+                    await _editList(app, list);
                   case 'settled':
                     final ok = app.markSplitListSettled(
                       list.id,
@@ -329,7 +337,7 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
                 }
               },
               itemBuilder: (_) => [
-                const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                const PopupMenuItem(value: 'rename', child: Text('Edit list')),
                 PopupMenuItem(
                   value: 'settled',
                   child: Text(list.isSettled ? 'Mark active' : 'Mark settled'),
@@ -427,6 +435,8 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
               onRecordCustom: () => _openPaymentSheet(app, list),
               onContributeKitty: (kitty) =>
                   _openPaymentSheet(app, list, initialToMemberId: kitty.id),
+              onEditPayment: (payment) =>
+                  _openPaymentSheet(app, list, existing: payment),
               onDeletePayment: (payment) async {
                 if (await confirmRemoval(
                       context,
@@ -806,6 +816,7 @@ class _SettleUpTab extends StatelessWidget {
     required this.onRecordSuggested,
     required this.onRecordCustom,
     required this.onContributeKitty,
+    required this.onEditPayment,
     required this.onDeletePayment,
   });
 
@@ -818,6 +829,7 @@ class _SettleUpTab extends StatelessWidget {
   final ValueChanged<SuggestedTransfer> onRecordSuggested;
   final VoidCallback onRecordCustom;
   final ValueChanged<ListMember> onContributeKitty;
+  final ValueChanged<ListPayment> onEditPayment;
   final ValueChanged<ListPayment> onDeletePayment;
 
   @override
@@ -993,6 +1005,7 @@ class _SettleUpTab extends StatelessWidget {
           for (final p in payments) ...[
             KCard(
               borderColor: K.border,
+              onTap: list.isLocked ? null : () => onEditPayment(p),
               padding: EdgeInsets.fromLTRB(
                 K.s4,
                 K.s3,
@@ -1185,12 +1198,6 @@ class _MembersTab extends StatelessWidget {
   }
 }
 
-String _paiseToEditable(int paise) {
-  final rupees = paise ~/ 100;
-  final rem = paise % 100;
-  return rem == 0 ? '$rupees' : '$rupees.${rem.toString().padLeft(2, '0')}';
-}
-
 String _minorToEditable(String code, int minorUnits) {
   final digits = currencyMinorDigits(code);
   if (digits == 0) return '$minorUnits';
@@ -1299,7 +1306,7 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
     _title = TextEditingController(text: e?.title ?? '');
     _inrAmount = TextEditingController(
       text: e != null && _currency == 'INR'
-          ? _paiseToEditable(e.amountPaise)
+          ? editableRupees(e.amountPaise)
           : '',
     );
     _foreignAmount = TextEditingController(
@@ -1314,14 +1321,14 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
     );
     _note = TextEditingController(text: e?.note ?? '');
     _tax = TextEditingController(
-      text: e != null && e.taxPaise > 0 ? _paiseToEditable(e.taxPaise) : '',
+      text: e != null && e.taxPaise > 0 ? editableRupees(e.taxPaise) : '',
     );
     _tip = TextEditingController(
-      text: e != null && e.tipPaise > 0 ? _paiseToEditable(e.tipPaise) : '',
+      text: e != null && e.tipPaise > 0 ? editableRupees(e.tipPaise) : '',
     );
     _discount = TextEditingController(
       text: e != null && e.discountPaise > 0
-          ? _paiseToEditable(e.discountPaise)
+          ? editableRupees(e.discountPaise)
           : '',
     );
 
@@ -1348,7 +1355,7 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
             name: TextEditingController(text: item.name),
             amount: TextEditingController(
               text: item.amountPaise > 0
-                  ? _paiseToEditable(item.amountPaise)
+                  ? editableRupees(item.amountPaise)
                   : '',
             ),
             participantIds: {...item.participantMemberIds},
@@ -1375,7 +1382,7 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
     if (share == null) return _splitMode == SplitMode.shares ? '1' : '';
     return switch (_splitMode) {
       SplitMode.exact =>
-        share.sharePaise > 0 ? _paiseToEditable(share.sharePaise) : '',
+        share.sharePaise > 0 ? editableRupees(share.sharePaise) : '',
       SplitMode.percent =>
         share.inputValue > 0 ? _minorToEditable('USD', share.inputValue) : '',
       SplitMode.shares => '${share.inputValue > 0 ? share.inputValue : 1}',
@@ -1421,7 +1428,7 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
     }
     final net = _computedItemsNetPaise();
     if (net > 0) {
-      _inrAmount.text = _paiseToEditable(net);
+      _inrAmount.text = editableRupees(net);
     }
   }
 
@@ -1443,7 +1450,7 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
       _title.text = picked.title;
       _date = picked.date;
       _category = picked.category;
-      _inrAmount.text = _paiseToEditable(picked.amountPaise);
+      _inrAmount.text = editableRupees(picked.amountPaise);
       if (me != null) _payerMemberId = me.id;
       final active = allMembers
           .where((m) => !m.archived && !m.isKitty && m.isActiveOn(picked.date))
@@ -2189,6 +2196,7 @@ class _RecordSplitPaymentSheet extends StatefulWidget {
     this.initialFromMemberId,
     this.initialToMemberId,
     this.initialAmountPaise,
+    this.existing,
   });
 
   final AppController app;
@@ -2196,6 +2204,7 @@ class _RecordSplitPaymentSheet extends StatefulWidget {
   final String? initialFromMemberId;
   final String? initialToMemberId;
   final int? initialAmountPaise;
+  final ListPayment? existing;
 
   @override
   State<_RecordSplitPaymentSheet> createState() =>
@@ -2209,15 +2218,54 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
   late String _fromMemberId;
   late String _toMemberId;
   late String _accountId;
-  var _date = DateTime.now();
+  late DateTime _date;
+  String? _error;
+
+  /// Matched to a record that was already there, which stays as it is.
+  bool get _matched =>
+      widget.existing?.linkedTransactionId != null &&
+      widget.app.ownRecordOfPayment(widget.existing!) == null;
+
+  /// Members who can pay or be paid, and anyone the edited payment names.
+  List<ListMember> get _members => [
+    for (final m in widget.app.membersForList(widget.list.id))
+      if (!m.archived ||
+          m.id == widget.existing?.fromMemberId ||
+          m.id == widget.existing?.toMemberId)
+        m,
+  ];
+
+  /// The account on the record this payment made, kept even if since closed.
+  LedgerAccount? get _recordAccount {
+    final existing = widget.existing;
+    final record = existing == null
+        ? null
+        : widget.app.ownRecordOfPayment(existing);
+    if (record == null) return null;
+    final ids = record.postings.map((p) => p.accountId).toSet();
+    return widget.app.ledger
+        .accountsFor('me')
+        .where((a) => ids.contains(a.id))
+        .firstOrNull;
+  }
 
   @override
   void initState() {
     super.initState();
-    final members = widget.app
-        .membersForList(widget.list.id)
-        .where((m) => !m.archived)
-        .toList();
+    final existing = widget.existing;
+    if (existing != null) {
+      _fromMemberId = existing.fromMemberId;
+      _toMemberId = existing.toMemberId;
+      _amount = TextEditingController(
+        text: editableRupees(existing.amountPaise),
+      );
+      _note = TextEditingController(text: existing.note);
+      _accountId = _recordAccount?.id ?? '';
+      _date = existing.date;
+      return;
+    }
+    _date = DateTime.now();
+    final members = _members;
     final nonKitty = members.where((m) => !m.isKitty).toList();
     final preferredFrom = nonKitty.isEmpty ? members : nonKitty;
     if (widget.initialFromMemberId != null) {
@@ -2238,7 +2286,7 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
         members.firstWhere((m) => m.id != _fromMemberId).id;
     _amount = TextEditingController(
       text: widget.initialAmountPaise != null && widget.initialAmountPaise! > 0
-          ? _paiseToEditable(widget.initialAmountPaise!)
+          ? editableRupees(widget.initialAmountPaise!)
           : '',
     );
     _note = TextEditingController();
@@ -2252,6 +2300,28 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
     super.dispose();
   }
 
+  void _saveEdit(ListPayment existing, int paise, bool involvesMe) {
+    try {
+      final saved = widget.app.updateSplitPayment(
+        listId: widget.list.id,
+        paymentId: existing.id,
+        fromMemberId: _fromMemberId,
+        toMemberId: _toMemberId,
+        amountPaise: paise,
+        date: _date,
+        note: _note.text,
+        accountId: involvesMe && _accountId.isNotEmpty ? _accountId : null,
+      );
+      if (saved) {
+        Navigator.pop(context, true);
+      } else {
+        setState(() => _error = 'This payment can no longer be changed.');
+      }
+    } on StateError catch (e) {
+      setState(() => _error = e.message);
+    }
+  }
+
   String _memberOptionLabel(ListMember m) {
     if (m.isKitty) return '${m.name} (Kitty pool)';
     return m.label;
@@ -2259,10 +2329,8 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final members = widget.app
-        .membersForList(widget.list.id)
-        .where((m) => !m.archived)
-        .toList();
+    final existing = widget.existing;
+    final members = _members;
     final fromMember = members.where((m) => m.id == _fromMemberId).firstOrNull;
     final toMember = members.where((m) => m.id == _toMemberId).firstOrNull;
     final involvesMe = (fromMember?.isMe ?? false) || (toMember?.isMe ?? false);
@@ -2270,6 +2338,13 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
     final accounts = widget.app
         .paymentAccountsFor('me', paying: fromMember?.isMe ?? false)
         .toList();
+    final kept = _recordAccount;
+    if (kept != null &&
+        _fromMemberId == existing?.fromMemberId &&
+        _toMemberId == existing?.toMemberId &&
+        !accounts.any((a) => a.id == kept.id)) {
+      accounts.add(kept);
+    }
     // Swapping who pays can rule out the account picked earlier.
     if (!accounts.any((a) => a.id == _accountId)) _accountId = '';
 
@@ -2288,7 +2363,11 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  toKitty ? 'Contribute to kitty' : 'Record payment',
+                  existing != null
+                      ? 'Edit payment'
+                      : toKitty
+                      ? 'Contribute to kitty'
+                      : 'Record payment',
                   style: K.h2,
                 ),
                 const SizedBox(height: K.s4),
@@ -2303,9 +2382,11 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
                           label: _memberOptionLabel(m),
                         ),
                   ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _fromMemberId = v);
-                  },
+                  onChanged: _matched
+                      ? null
+                      : (v) {
+                          if (v != null) setState(() => _fromMemberId = v);
+                        },
                 ),
                 const SizedBox(height: K.s3),
                 SheetSelectField<String>(
@@ -2319,9 +2400,11 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
                           label: _memberOptionLabel(m),
                         ),
                   ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _toMemberId = v);
-                  },
+                  onChanged: _matched
+                      ? null
+                      : (v) {
+                          if (v != null) setState(() => _toMemberId = v);
+                        },
                 ),
                 if (toKitty) ...[
                   const SizedBox(height: K.s2),
@@ -2336,7 +2419,13 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
                   labelText: 'Amount',
                   validator: positiveRupees('Enter payment amount'),
                 ),
-                if (involvesMe && accounts.isNotEmpty) ...[
+                if (_matched) ...[
+                  const SizedBox(height: K.s2),
+                  Notice(
+                    'Matched to a record in Records. That record stays as it is.',
+                    tone: K.lilac,
+                  ),
+                ] else if (involvesMe && accounts.isNotEmpty) ...[
                   const SizedBox(height: K.s3),
                   SheetSelectField<String>(
                     value: _accountId,
@@ -2365,6 +2454,12 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
                           : 'Records an expense from your account.',
                       tone: K.badgeGreen,
                     ),
+                  ] else if (kept != null) ...[
+                    const SizedBox(height: K.s2),
+                    Notice(
+                      'Removes the record this payment made.',
+                      tone: K.badgeAmber,
+                    ),
                   ],
                 ],
                 const SizedBox(height: K.s3),
@@ -2381,12 +2476,20 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
                     labelText: 'Note (optional)',
                   ),
                 ),
+                if (_error case final error?) ...[
+                  const SizedBox(height: K.s3),
+                  Notice(error, tone: K.badgeRed),
+                ],
                 const SizedBox(height: K.s5),
                 FilledButton(
                   onPressed: () {
                     if (!(_formKey.currentState?.validate() ?? false)) return;
                     final paise = parseRupees(_amount.text);
                     if (paise == null) return;
+                    if (existing != null) {
+                      _saveEdit(existing, paise, involvesMe);
+                      return;
+                    }
                     final payment = widget.app.recordSplitPayment(
                       listId: widget.list.id,
                       fromMemberId: _fromMemberId,
@@ -2400,7 +2503,9 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
                     );
                     if (payment != null) Navigator.pop(context, true);
                   },
-                  child: const Text('Save payment'),
+                  child: Text(
+                    existing == null ? 'Save payment' : 'Save changes',
+                  ),
                 ),
               ],
             ),
@@ -2683,33 +2788,55 @@ class _PickExpenseSheetState extends State<_PickExpenseSheet> {
   }
 }
 
-class _RenameSplitListDialog extends StatefulWidget {
-  const _RenameSplitListDialog({required this.initialName});
+class _EditSplitListDialog extends StatefulWidget {
+  const _EditSplitListDialog({required this.list});
 
-  final String initialName;
+  final AppList list;
 
   @override
-  State<_RenameSplitListDialog> createState() => _RenameSplitListDialogState();
+  State<_EditSplitListDialog> createState() => _EditSplitListDialogState();
 }
 
-class _RenameSplitListDialogState extends State<_RenameSplitListDialog> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initialName,
+class _EditSplitListDialogState extends State<_EditSplitListDialog> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.list.name,
   );
+  late var _currency = widget.list.currency;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _name.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Rename list'),
-    content: TextField(
-      controller: _controller,
-      autofocus: true,
-      decoration: const InputDecoration(labelText: 'List name'),
+    scrollable: true,
+    title: const Text('Edit list'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _name,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'List name'),
+        ),
+        const SizedBox(height: K.s3),
+        SheetSelectField<String>(
+          value: _currency,
+          labelText: 'Default currency',
+          options: [
+            for (final code in {_currency, ...supportedCurrencyCodes})
+              SheetSelectOption(value: code, label: code),
+          ],
+          onChanged: (value) {
+            if (value != null) setState(() => _currency = value);
+          },
+        ),
+        const SizedBox(height: K.s2),
+        Text('New entries start in this currency.', style: K.small),
+      ],
     ),
     actions: [
       TextButton(
@@ -2718,8 +2845,10 @@ class _RenameSplitListDialogState extends State<_RenameSplitListDialog> {
       ),
       FilledButton(
         onPressed: () {
-          final next = _controller.text.trim();
-          if (next.isNotEmpty) Navigator.pop(context, next);
+          final next = _name.text.trim();
+          if (next.isNotEmpty) {
+            Navigator.pop(context, (name: next, currency: _currency));
+          }
         },
         child: const Text('Save'),
       ),

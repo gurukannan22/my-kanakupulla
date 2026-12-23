@@ -217,6 +217,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('a small change stays a gentle slope in the balance trend', () {
+    final small = trendHeights([-497829300, -497829300, -497874300]);
+    expect(small.first - small.last, lessThan(0.01));
+    final large = trendHeights([0, 100000]);
+    expect(large.last - large.first, closeTo(0.7, 0.0001));
+    expect(trendHeights([0, 0]), [0.5, 0.5]);
+  });
+
+  testWidgets('a small fall in net worth is not shown as a rise', (
+    tester,
+  ) async {
+    final app = _fixture();
+    app.addAccount(
+      const LedgerAccount(
+        id: 'loan',
+        name: 'Loan',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'loan',
+        openingPaise: -50000000,
+      ),
+    );
+    app.addTransaction(_expense('tea', _dashboardDay(0, 1), 45000, _category));
+    await _mount(
+      tester,
+      app,
+      const SingleChildScrollView(child: NetWorthCard()),
+    );
+    expect(find.text('Down under 1% this month'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Home chart puts linked refunds in the edited category', (
     tester,
   ) async {

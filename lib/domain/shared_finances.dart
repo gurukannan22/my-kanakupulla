@@ -26,9 +26,12 @@ typedef SharedMonthlyTotals = ({
   int incomePaise,
   int expensePaise,
 });
-typedef SharedBudget = ({String title, int limitPaise});
+typedef SharedBudget = ({String id, String title, int limitPaise});
+
+/// Only [ownerId] can change or delete a goal. Both partners can add to it.
 typedef SharedGoal = ({
   String id,
+  String ownerId,
   String title,
   int savedPaise,
   int targetPaise,

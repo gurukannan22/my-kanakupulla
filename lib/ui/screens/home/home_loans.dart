@@ -109,7 +109,7 @@ class _HomeLoans extends ConsumerWidget {
               title: loan.title,
               subtitle: _pledgeSubtitle(loan, today),
               value: MoneyLabel(hide ? K.masked : money(owed)),
-              onTap: () => pushPage(context, const GoldLoansScreen()),
+              onTap: () => pushPage(context, GoldPledgeScreen(loan.id)),
             ),
           if (debts.isNotEmpty)
             MenuRow(

@@ -209,6 +209,33 @@ class GoldLoan {
     schedule: plan ?? schedule,
   );
 
+  /// The same pledge with what was entered for it corrected.
+  GoldLoan corrected({
+    required String borrower,
+    required String lender,
+    required String reference,
+    required DateTime started,
+    required List<PledgedPiece> pieces,
+    required int opening,
+    required int unpaid,
+    required List<PledgeTerms> terms,
+  }) => GoldLoan(
+    id: id,
+    borrower: borrower,
+    lender: lender,
+    branch: branch,
+    reference: reference,
+    item: item,
+    started: started,
+    pieces: pieces,
+    opening: opening,
+    unpaid: unpaid,
+    terms: terms,
+    payments: payments,
+    collected: collected,
+    schedule: schedule,
+  );
+
   LoanBalance balance(DateTime asOf) {
     final end = paymentDay(asOf);
     var cursor = paymentDay(terms.first.start);

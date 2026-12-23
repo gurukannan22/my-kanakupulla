@@ -182,10 +182,13 @@ final _surfaces = <String, Widget Function()>{
             expensePaise: 76543210987,
           ),
         ],
-        budgets: const [(title: _long, limitPaise: 98765432125)],
+        budgets: const [
+          (id: 'layout-budget', title: _long, limitPaise: 98765432125),
+        ],
         goals: const [
           (
             id: 'layout-goal',
+            ownerId: 'me',
             title: _long,
             savedPaise: 76543210987,
             targetPaise: 98765432125,
@@ -258,6 +261,18 @@ class _LayoutTogetherRepo implements TogetherRepository {
     String title,
     int targetPaise,
   ) async {}
+
+  @override
+  Future<void> updateBudget(String id, String title, int limitPaise) async {}
+
+  @override
+  Future<void> removeBudget(String id) async {}
+
+  @override
+  Future<void> updateGoal(String id, String title, int targetPaise) async {}
+
+  @override
+  Future<void> removeGoal(String id) async {}
 
   @override
   Future<void> contribute(String goalId, int amountPaise) async {}
@@ -347,7 +362,12 @@ void main() {
     testWidgets(
       '$name report expansion keeps long money and category readable',
       (tester) async {
-        await _mount(tester, const ReportsScreen(), size, scale);
+        await _mount(
+          tester,
+          const ReportsScreen(tab: StatTab.report),
+          size,
+          scale,
+        );
         // The month table sits below the charts, a long way down at 200%.
         final month = find.descendant(
           of: find.byType(ExpansionTile),

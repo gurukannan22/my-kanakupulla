@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
+import '../../../domain/earlier_instalments.dart';
 import '../../../domain/gold_investment.dart';
 import '../../../domain/investment_funding.dart';
 import '../../../domain/investment_product.dart';
 import '../../common/investment_product_fields.dart';
 import '../../../domain/ledger.dart';
+import '../../../domain/money.dart';
 import '../../../domain/term_deposit.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_type_field.dart';
@@ -20,8 +22,11 @@ import '../../common/card_fields.dart';
 import '../../common/creation_fields.dart';
 import '../../common/deposit_fields.dart';
 import '../../common/app_services.dart';
+import '../../common/calendar_date_field.dart';
 import '../../common/form_page.dart';
 import '../../common/gold_investment_fields.dart';
+import '../../common/paid_instalments_field.dart';
+import 'investment_payments_card.dart';
 
 String _formatOpeningRupees(int paise) {
   if (paise == 0) return '';
@@ -102,6 +107,57 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
   late String _annualRate;
   late bool _maturityLocked;
   bool _loadedTerms = false;
+  DateTime? _firstInstalment;
+  String _instalment = '';
+  int _paidBefore = 0;
+  bool _instalmentsEdited = false;
+
+  bool get _recurring =>
+      _depositType == TermDepositType.recurring &&
+      account.visibility == Visibility.private;
+
+  void _editInstalments(VoidCallback change) => _edit(() {
+    _instalmentsEdited = true;
+    change();
+  });
+
+  /// Leaves out instalments already recorded here.
+  int _likelyPaidBefore(DateTime first) {
+    final opening = optionalRupees(_opening.text) ?? 0;
+    final today = DateTime.now();
+    final likely = likelyPaidInstalments(
+      first: first,
+      amountPaise: parseRupees(_instalment) ?? 0,
+      balancePaise: opening == 0 ? null : opening,
+      today: today,
+    );
+    final recorded = ref
+        .read(bookControllerProvider)
+        .recurringDepositProgress(account, today)
+        .instalments
+        .length;
+    return likely > recorded ? likely - recorded : 0;
+  }
+
+  EarlierInstalments? get _earlier {
+    final amount = parseRupees(_instalment);
+    final first = _firstInstalment;
+    return first == null || amount == null || amount <= 0
+        ? null
+        : EarlierInstalments(
+            first: first,
+            amountPaise: amount,
+            count: _paidBefore,
+          );
+  }
+
+  /// An empty balance starts with the instalments already paid.
+  bool get _balanceFollowsPaid =>
+      _instalmentsEdited &&
+      _recurring &&
+      _paidBefore > 0 &&
+      _earlier != null &&
+      optionalRupees(_opening.text) == 0;
 
   @override
   void didChangeDependencies() {
@@ -121,6 +177,19 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
     _maturityLocked = app.depositPayout(account) != null;
     final rate = app.depositAnnualRate(account);
     _annualRate = rate == null ? '' : depositRateText(rate);
+    final plan = app
+        .investmentPayments(account)
+        .where((item) => item.interval == 1)
+        .firstOrNull;
+    final earlier =
+        app.earlierInstalments(account) ??
+        app.suggestedEarlierInstalments(account, DateTime.now());
+    _firstInstalment = earlier?.first ?? plan?.date;
+    _instalment = switch (earlier?.amountPaise ?? plan?.amount) {
+      final paise? when paise > 0 => _formatOpeningRupees(paise),
+      _ => '',
+    };
+    _paidBefore = earlier?.count ?? 0;
     _loadedTerms = true;
   }
 
@@ -130,7 +199,9 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
 
   void _save() {
     if (!validateVisibleFields(_form)) return;
-    final opening = optionalRupees(_opening.text)!;
+    final opening = _balanceFollowsPaid
+        ? _earlier!.totalPaise
+        : optionalRupees(_opening.text)!;
     final signedOpening = _owed ? -opening : opening;
     ref
         .read(bookControllerProvider)
@@ -162,6 +233,9 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
               ? null
               : const BankDetails(),
           offlineGoldPlan: _offlinePlan ? _goldDetails : null,
+          earlierInstalments: _recurring && _instalmentsEdited
+              ? _earlier
+              : null,
           depositTerms: _depositType == null
               ? null
               : DepositTerms(
@@ -236,10 +310,15 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final reason = ref
-        .watch(bookStateProvider)
-        .controller
-        .accountDeletionBlock(account);
+    final app = ref.watch(bookStateProvider).controller;
+    final reason = app.accountDeletionBlock(account);
+    final canPlanPayments =
+        !app.together &&
+        account.visibility == Visibility.private &&
+        account.isInvestmentAccount &&
+        !account.archived &&
+        (!app.isMatured(account) ||
+            app.fundedFixedDepositPrincipal(account) > 0);
     final catalogue =
         ref.watch(cardCatalogueProvider).value ?? CardCatalogue.empty;
     final matchedCard = _icon == 'card'
@@ -363,6 +442,44 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
           ),
           const SizedBox(height: 14),
         ],
+        if (_recurring) ...[
+          CalendarDateField(
+            label: 'First instalment',
+            value: _firstInstalment,
+            onSelected: (date) => _editInstalments(() {
+              _firstInstalment = date;
+              _paidBefore = _likelyPaidBefore(date);
+            }),
+          ),
+          const SizedBox(height: 14),
+          if (_firstInstalment != null) ...[
+            AmountField(
+              key: const ValueKey('edit-instalment-amount'),
+              initialValue: _instalment,
+              labelText: 'Monthly instalment',
+              onChanged: (value) => _editInstalments(() => _instalment = value),
+              validator: (value) =>
+                  (value ?? '').trim().isEmpty && !_instalmentsEdited
+                  ? null
+                  : positiveRupees()(value),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_earlier case final earlier?
+              when dueDatesThrough(earlier.first, DateTime.now()) > 0) ...[
+            PaidInstalmentsField(
+              label: 'Paid before you added it here',
+              first: earlier.first,
+              count: _paidBefore,
+              showNext: false,
+              note: _balanceFollowsPaid
+                  ? 'The opening balance becomes ${money(earlier.totalPaise)}.'
+                  : 'These are part of the opening balance.',
+              onChanged: (count) => _editInstalments(() => _paidBefore = count),
+            ),
+            const SizedBox(height: 14),
+          ],
+        ],
         if (_loan) ...[
           LoanFields(draft: _bank, onChanged: () => _edit(() {})),
           const SizedBox(height: 14),
@@ -395,6 +512,10 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
               : null,
         ),
         const SizedBox(height: 14),
+        if (canPlanPayments) ...[
+          InvestmentPaymentsCard(account: account),
+          const SizedBox(height: 14),
+        ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Archive account'),

@@ -5,6 +5,7 @@ typedef GoalContribution = ({LedgerTransaction transfer, GoalFunding link});
 typedef DepositInstalment = ({LedgerTransaction record, int principalPaise});
 
 typedef DepositProgress = ({
+  EarlierInstalments? earlier,
   List<DepositInstalment> instalments,
   int principalPaise,
   int? interestPaise,
@@ -55,6 +56,74 @@ mixin _SavingsWorkflow on _BookState {
         .goalsFor(requested.workspaceId)
         .where((g) => g.id == requested.id)
         .firstOrNull;
+  }
+
+  /// What was entered as already saved, before linked transfers and deposits.
+  int enteredGoalSaving(Goal goal) =>
+      [
+        ..._repo.goalsFor(goal.workspaceId),
+        if (goal.workspaceId == 'me') ..._savings.goldGoals.values,
+      ].where((g) => g.id == goal.id).firstOrNull?.savedUnits ??
+      0;
+
+  /// Deletes [goal] and its links. Records, accounts and planned payments
+  /// stay. Returns a way to put it back, or null when it is already gone.
+  void Function()? deleteGoal(Goal goal) {
+    final personal = goal.workspaceId == 'me';
+    if (!personal && !linked) return null;
+    final gold = personal ? _savings.goldGoals[goal.id] : null;
+    final stored =
+        gold ??
+        _repo
+            .goalsFor(goal.workspaceId)
+            .where((g) => g.id == goal.id)
+            .firstOrNull;
+    if (stored == null) return null;
+    Map<String, String> take(Map<String, String> links) {
+      if (!personal) return const {};
+      final taken = {
+        for (final link in links.entries)
+          if (link.value == goal.id) link.key: link.value,
+      };
+      links.removeWhere((key, _) => taken.containsKey(key));
+      return taken;
+    }
+
+    final plans = take(_savings.goalByPlan);
+    final deposits = take(_savings.goalByFundedDeposit);
+    final purchases = take(_savings.goalByPurchase);
+    final funding = {
+      if (personal)
+        for (final link in _savings.fundingByTransfer.entries)
+          if (link.value.goalId == goal.id) link.key: link.value,
+    };
+    for (final MapEntry(key: record, value: link) in funding.entries) {
+      _savings.fundingByTransfer.remove(record);
+      // Keeps the payment marked as made, so its plan never asks again.
+      _savings.paymentOccurrences.putIfAbsent(
+        record,
+        () => '${link.planId}@${link.dueDay}',
+      );
+    }
+    if (gold != null) {
+      _savings.goldGoals.remove(goal.id);
+    } else {
+      _repo.removeGoal(stored);
+    }
+    _notifyDurable();
+    return () {
+      if (_goalsFor(goal.workspaceId).any((g) => g.id == goal.id)) return;
+      if (gold != null) {
+        _savings.goldGoals[goal.id] = gold;
+      } else {
+        _repo.addGoal(stored);
+      }
+      _savings.goalByPlan.addAll(plans);
+      _savings.goalByFundedDeposit.addAll(deposits);
+      _savings.goalByPurchase.addAll(purchases);
+      _savings.fundingByTransfer.addAll(funding);
+      _notifyDurable();
+    };
   }
 
   Goal _withFunding(
@@ -309,9 +378,25 @@ mixin _SavingsWorkflow on _BookState {
           source.id,
     };
     final instalments = <DepositInstalment>[];
-    var principal = account.openingPaise;
+    final earlier = earlierInstalments(account);
     final rate = depositAnnualRate(account);
+    var principal = account.openingPaise;
     var estimatedInterest = 0;
+    if (earlier != null && rate != null) {
+      for (final date in earlier.dates) {
+        estimatedInterest += simpleDepositInterestPaise(
+          earlier.amountPaise,
+          rate,
+          interestThrough.difference(date).inDays,
+        );
+      }
+      // A balance above the instalments already holds credited interest.
+      final credited = principal - earlier.totalPaise;
+      if (earlier.count > 0 && credited > 0) {
+        principal = earlier.totalPaise;
+        estimatedInterest = math.max(estimatedInterest, credited);
+      }
+    }
     for (final record in _repo.transactionsFor('me')) {
       if (account.termDepositType != TermDepositType.recurring ||
           account.visibility != Visibility.private ||
@@ -339,10 +424,104 @@ mixin _SavingsWorkflow on _BookState {
       }
     }
     return (
+      earlier: earlier,
       instalments: instalments,
       principalPaise: principal,
       interestPaise: rate == null ? null : estimatedInterest,
     );
+  }
+
+  /// The instalments of a recurring deposit paid before it was added here.
+  EarlierInstalments? earlierInstalments(LedgerAccount account) =>
+      account.termDepositType == TermDepositType.recurring &&
+          account.visibility == Visibility.private
+      ? _savings.earlierInstalments[account.id]
+      : null;
+
+  /// A guess for a deposit whose balance seems to hold instalments that are
+  /// still listed as due, until the owner confirms or declines it.
+  EarlierInstalments? suggestedEarlierInstalments(
+    LedgerAccount account,
+    DateTime today,
+  ) {
+    if (account.termDepositType != TermDepositType.recurring ||
+        account.visibility != Visibility.private ||
+        _savings.earlierInstalments.containsKey(account.id)) {
+      return null;
+    }
+    final plan = investmentPayments(account)
+        .where((item) => item.interval == 1)
+        .firstOrNull;
+    final first = plan?.date;
+    if (plan == null ||
+        first == null ||
+        plan.amount <= 0 ||
+        recurringDepositProgress(account, today).instalments.isNotEmpty) {
+      return null;
+    }
+    final count = likelyPaidInstalments(
+      first: first,
+      amountPaise: plan.amount,
+      balancePaise: account.openingPaise,
+      today: today,
+    );
+    return count == 0
+        ? null
+        : EarlierInstalments(
+            first: first,
+            amountPaise: plan.amount,
+            count: count,
+          );
+  }
+
+  bool setEarlierInstalments(
+    LedgerAccount account,
+    EarlierInstalments earlier,
+  ) {
+    if (!_repo.accountsFor('me').any((a) => a.id == account.id) ||
+        account.termDepositType != TermDepositType.recurring) {
+      return false;
+    }
+    _storeEarlierInstalments(account, earlier);
+    _notifyDurable();
+    return true;
+  }
+
+  /// Keeps the monthly plan in step, so a paid instalment is not shown as due.
+  @override
+  void _storeEarlierInstalments(
+    LedgerAccount account,
+    EarlierInstalments earlier,
+  ) {
+    final before = _savings.earlierInstalments[account.id];
+    _savings.earlierInstalments[account.id] = earlier;
+    final index = _items.indexWhere(
+      (item) =>
+          item.workspace == 'me' &&
+          item.isTransfer &&
+          !item.done &&
+          item.interval == 1 &&
+          item.destinationAccount == account.id,
+    );
+    final date = index < 0 ? null : _items[index].date;
+    if (date == null) return;
+    if (before?.amountPaise != earlier.amountPaise) {
+      _items[index] = PlannerItem.fromJson({
+        ..._items[index].toJson(),
+        'amount': earlier.amountPaise,
+      });
+    }
+    if (before?.next == earlier.next) return;
+    // Once the plan has moved on by a recorded payment, it only moves forward.
+    final untouched = before == null
+        ? recurringDepositProgress(account, DateTime.now()).instalments.isEmpty
+        : paymentDay(date) == before.next;
+    if (!untouched && !earlier.next.isAfter(paymentDay(date))) return;
+    _items[index] = PlannerItem.fromJson({
+      ..._items[index].toJson(),
+      'date': earlier.next.toIso8601String(),
+      'anchor': earlier.first.day,
+    });
   }
 
   /// A full payout is a real transfer of the remaining deposit balance to an

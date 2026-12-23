@@ -8,6 +8,7 @@ import 'package:finance_app/domain/bank_details.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/gold_loan.dart';
+import 'package:finance_app/domain/investment_funding.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/list_split_engine.dart';
 import 'package:finance_app/domain/lists.dart';
@@ -272,6 +273,22 @@ AppController fullBook() {
       date: day,
       amount: 500000,
       interest: 80000,
+    )
+    ..addAccount(
+      const LedgerAccount(
+        id: 'started-rd',
+        name: 'Started RD',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+        icon: 'rd',
+        openingPaise: 400000,
+      ),
+      funding: InvestmentFunding(
+        sourceId: 'bank',
+        amountPaise: 200000,
+        dueDate: DateTime(2026, 8, 12),
+        paidCount: 2,
+      ),
     )
     ..setAppearance('dark')
     ..setHomeOrder(const ['budgets', 'accounts'])

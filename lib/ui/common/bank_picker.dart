@@ -1,5 +1,8 @@
 part of 'bank_fields.dart';
 
+/// Whether [name] is listed, rather than typed by the owner.
+bool isKnownBank(String name) => _allBanks.contains(name);
+
 final _allBanks = {
   for (final group in indianBanks.values) ...group,
   ...loanLenders,

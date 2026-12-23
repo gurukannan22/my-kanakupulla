@@ -5,7 +5,9 @@ import '../../../domain/budget.dart';
 import '../../../domain/money.dart' show parseRupees;
 import '../../common/category_picker.dart';
 import '../../common/book_scope.dart';
+import '../../common/confirm_removal.dart';
 import '../../common/form_page.dart';
+import '../../common/undo_snack.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
 import '../../common/sheet_select_field.dart';
@@ -181,10 +183,22 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
             ),
             if (widget.existing != null)
               TextButton(
-                onPressed: () {
-                  ref
-                      .read(bookControllerProvider)
-                      .deleteBudget(widget.existing!.id);
+                onPressed: () async {
+                  final app = ref.read(bookControllerProvider);
+                  final budget = widget.existing!;
+                  final messenger = ScaffoldMessenger.of(context);
+                  final confirmed = await confirmRemoval(
+                    context,
+                    title: 'Delete ${budget.title}?',
+                    message: 'Your records stay as they are.',
+                  );
+                  if (!confirmed || !context.mounted) return;
+                  app.deleteBudget(budget.id);
+                  showUndo(
+                    messenger,
+                    'Budget deleted',
+                    () => app.saveBudget(budget),
+                  );
                   Navigator.pop(context);
                 },
                 child: const Text('Delete budget'),

@@ -18,6 +18,7 @@ import '../account_detail/account_detail_screen.dart';
 import '../add_goal/add_goal_screen.dart';
 import '../record_editor/transaction_details.dart';
 import '../planner/investment_goal_link.dart';
+import 'goal_actions.dart';
 import 'goal_purchases.dart';
 import '../../common/full_date.dart';
 
@@ -75,6 +76,11 @@ class GoalDetailScreen extends ConsumerWidget {
           tooltip: 'Edit goal',
           icon: const Icon(Icons.edit_outlined),
           onPressed: () => openAddGoal(context, existing: goal),
+        ),
+        IconButton(
+          tooltip: 'Delete goal',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () => deleteGoalFlow(context, app, goal),
         ),
       ],
       eyebrow: goal.completed

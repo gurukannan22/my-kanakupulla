@@ -17,6 +17,7 @@ import '../../common/control_animation.dart';
 import '../../common/eyebrow.dart';
 import '../../common/full_date.dart';
 import '../../common/icon_square.dart';
+import '../../common/confirm_removal.dart';
 import '../../common/k_badge.dart';
 import '../../common/k_card.dart';
 import '../../common/k_progress.dart';
@@ -283,6 +284,65 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     final entry = await showSharedAmountForm(context, SharedEntry.goal);
     if (entry == null || !mounted) return;
     await run(() => repository.addGoal(space, entry.name, entry.paise));
+  }
+
+  Future<void> _editBudget(SharedBudget budget) async {
+    final entry = await showSharedAmountForm(
+      context,
+      SharedEntry.budget,
+      edit: (
+        name: budget.title,
+        paise: budget.limitPaise,
+        minPaise: 1,
+        onDelete: () => unawaited(_deleteBudget(budget)),
+      ),
+    );
+    if (entry == null || !mounted) return;
+    await run(
+      () => repository.updateBudget(budget.id, entry.name, entry.paise),
+    );
+  }
+
+  Future<void> _deleteBudget(SharedBudget budget) async {
+    if (!await confirmRemoval(
+          context,
+          title: 'Delete ${budget.title}?',
+          message: 'It is removed for both of you. Shared expenses stay.',
+        ) ||
+        !mounted) {
+      return;
+    }
+    await run(() => repository.removeBudget(budget.id));
+  }
+
+  Future<void> _editGoal(SharedGoal goal) async {
+    final entry = await showSharedAmountForm(
+      context,
+      SharedEntry.goal,
+      edit: (
+        name: goal.title,
+        paise: goal.targetPaise,
+        minPaise: goal.savedPaise < 1 ? 1 : goal.savedPaise,
+        onDelete: () => unawaited(_deleteGoal(goal)),
+      ),
+    );
+    if (entry == null || !mounted) return;
+    await run(() => repository.updateGoal(goal.id, entry.name, entry.paise));
+  }
+
+  Future<void> _deleteGoal(SharedGoal goal) async {
+    if (!await confirmRemoval(
+          context,
+          title: 'Delete ${goal.title}?',
+          message: goal.savedPaise > 0
+              ? 'It is removed for both of you, with the '
+                    '${money(goal.savedPaise)} progress you added.'
+              : 'It is removed for both of you.',
+        ) ||
+        !mounted) {
+      return;
+    }
+    await run(() => repository.removeGoal(goal.id));
   }
 
   Future<void> _contribute(SharedGoal goal) async {
@@ -793,6 +853,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                 final over = monthlySpent > b.limitPaise;
                 return KCard(
                   borderColor: K.border,
+                  onTap: busy ? null : () => _editBudget(b),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -862,6 +923,13 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                             reached ? 'Reached' : '${(ratio * 100).round()}%',
                             tone: reached ? K.badgeGreen : K.blue,
                           ),
+                          if (g.ownerId == current.memberId)
+                            IconButton(
+                              tooltip: 'Edit ${g.title}',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: busy ? null : () => _editGoal(g),
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 6),

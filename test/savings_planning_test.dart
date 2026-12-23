@@ -606,7 +606,7 @@ void main() {
     await tester.pumpAndSettle();
     final name = find.widgetWithText(TextFormField, 'Goal name');
     expect(tester.widget<TextFormField>(name).controller!.text, goal.title);
-    expect(find.text('Saved so far'), findsNothing);
+    expect(find.text('Saved so far'), findsOneWidget);
     await tester.enterText(name, 'Laptop upgrade');
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Target amount'),

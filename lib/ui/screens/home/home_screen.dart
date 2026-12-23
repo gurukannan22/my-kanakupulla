@@ -472,7 +472,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       'Net worth' => _DashCard(
         title: homeCardTitles[key]!,
         onHide: hide,
-        onMore: () => _push(const ReportsScreen(showWorth: true)),
+        onMore: () => _push(const ReportsScreen(tab: StatTab.assets)),
         child: const NetWorthCard(),
       ),
       'Upcoming planned payments' => _UpcomingBillsCard(onHide: hide),

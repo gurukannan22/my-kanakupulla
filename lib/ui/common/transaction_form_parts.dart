@@ -229,30 +229,23 @@ class TransactionKindStrip extends StatelessWidget {
     required this.selected,
     this.allowTransfer = true,
     this.allowRepayment = false,
-    this.onlyIncomeAndRepayment = false,
     this.onChanged,
   });
 
   final TransactionKind selected;
   final bool allowTransfer;
   final bool allowRepayment;
-  final bool onlyIncomeAndRepayment;
   final ValueChanged<TransactionKind>? onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final kinds = onlyIncomeAndRepayment
-        ? const [
-            (TransactionKind.income, 'Income'),
-            (TransactionKind.repayment, 'Repayment'),
-          ]
-        : [
-            (TransactionKind.income, 'Income'),
-            (TransactionKind.expense, 'Expense'),
-            if (allowTransfer) (TransactionKind.transfer, 'Transfer'),
-            if (allowRepayment || selected == TransactionKind.repayment)
-              (TransactionKind.repayment, 'Repayment'),
-          ];
+    final kinds = [
+      (TransactionKind.income, 'Income'),
+      (TransactionKind.expense, 'Expense'),
+      if (allowTransfer) (TransactionKind.transfer, 'Transfer'),
+      if (allowRepayment || selected == TransactionKind.repayment)
+        (TransactionKind.repayment, 'Repayment'),
+    ];
     final interactive = onChanged != null;
     final reduced = MediaQuery.disableAnimationsOf(context);
     return Semantics(

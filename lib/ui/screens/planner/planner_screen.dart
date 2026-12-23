@@ -578,7 +578,7 @@ class PlannerScreen extends ConsumerWidget {
               child: Eyebrow('VALUATIONS'),
             ),
         ],
-        if (items.isEmpty && loanAccounts.isEmpty) ...[
+        if (items.isEmpty && loanAccounts.isEmpty && activeGold.isEmpty) ...[
           EmptyState(
             title: investmentAccounts.isEmpty
                 ? planEmpty[type]!.$1
@@ -590,6 +590,14 @@ class PlannerScreen extends ConsumerWidget {
             actionLabel: addLabel,
             onAction: addEntry,
           ),
+          if (type == PlanType.investment && investmentAccounts.isEmpty) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => openAddAccount(context, initialType: 'invest'),
+              icon: const Icon(Icons.add),
+              label: const Text('Add investment'),
+            ),
+          ],
           if (type == PlanType.card) ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(

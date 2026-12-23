@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../domain/account_credit.dart';
 import '../domain/bank_details.dart';
 import '../domain/budget.dart';
@@ -17,6 +19,7 @@ import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/tracked_plan.dart';
 import '../domain/savings_planning.dart';
+import '../domain/earlier_instalments.dart';
 import '../domain/shared_finances.dart';
 import '../domain/statement_line.dart';
 import '../domain/term_deposit.dart';
@@ -272,6 +275,9 @@ abstract class _BookState {
 
   SavingsPlanning _savings = SavingsPlanning();
   Map<String, Object> get savingsPlanning => _savings.toJson();
+
+  /// Records made by paying a plan, so they are not everyday spending.
+  Set<String> get plannedRecordIds => _savings.paymentOccurrences.keys.toSet();
   void loadSavingsPlanning(Object? raw) {
     _savings = SavingsPlanning.fromJson(raw);
   }
@@ -735,6 +741,7 @@ abstract class _BookState {
     bool? archived,
     DepositTerms? depositTerms,
     OfflineGoldPlanDetails? offlineGoldPlan,
+    EarlierInstalments? earlierInstalments,
   }) {
     if (a.visibility == Visibility.shared && !linked) return;
     final space = a.visibility == Visibility.shared ? 'together' : 'me';
@@ -772,6 +779,11 @@ abstract class _BookState {
         depositTerms,
         preserveMaturity: _hasDepositPayout(current),
       );
+    }
+    if (nextType != TermDepositType.recurring) {
+      _savings.earlierInstalments.remove(current.id);
+    } else if (earlierInstalments != null) {
+      _storeEarlierInstalments(current, earlierInstalments);
     }
     _repo.updateAccount(
       LedgerAccount(
@@ -828,8 +840,14 @@ abstract class _BookState {
     if (!_repo.accountsFor('me').contains(account)) {
       return 'This account has changed. Reopen it to delete.';
     }
+    if (_goldLoans.containsKey(account.id)) {
+      return 'This account tracks a gold pledge.';
+    }
+    return _linkedDeletionBlock(account);
+  }
+
+  String? _linkedDeletionBlock(LedgerAccount account) {
     final id = account.id;
-    if (_goldLoans.containsKey(id)) return 'This account tracks a gold pledge.';
     if (_repo
             .transactionsFor('me')
             .any(
@@ -861,18 +879,23 @@ abstract class _BookState {
         !pending.every(confirmedFundingPlans.contains)) {
       return false;
     }
-    _repo.removeAccount(account);
     for (final item in pending) {
       _items.remove(item);
       _savings.goalByPlan.remove(item.id);
     }
+    _removeAccount(account);
+    _notifyDurable();
+    return true;
+  }
+
+  void _removeAccount(LedgerAccount account) {
+    _repo.removeAccount(account);
     _savings.goalByFundedDeposit.remove(account.id);
     _savings.maturityByAccount.remove(account.id);
     _savings.annualRateByAccount.remove(account.id);
     _savings.offlineGoldPlans.remove(account.id);
+    _savings.earlierInstalments.remove(account.id);
     _clearSmsAccountSelection(account.id);
-    _notifyDurable();
-    return true;
   }
 
   void _clearSmsAccountSelection(String accountId);
@@ -999,6 +1022,7 @@ abstract class _BookState {
     required String note,
     required String icon,
     required DateTime? targetDate,
+    int? saved,
   }) {
     final latest = allGoals
         .where(
@@ -1017,11 +1041,13 @@ abstract class _BookState {
       return false;
     }
     final stored = _editableGoal(latest);
-    if (stored == null) return false;
-    final reached = target == latest.targetUnits
+    if (stored == null || (saved != null && saved < 0)) return false;
+    final own = saved ?? stored.savedUnits;
+    final total = latest.savedUnits - stored.savedUnits + own;
+    final reached = target == latest.targetUnits && own == stored.savedUnits
         ? stored.reachedDate
-        : latest.savedUnits >= target
-        ? DateTime.now()
+        : total >= target
+        ? stored.reachedDate ?? DateTime.now()
         : null;
     _updateGoal(
       Goal(
@@ -1029,9 +1055,9 @@ abstract class _BookState {
         workspaceId: stored.workspaceId,
         title: title.trim(),
         targetPaise: stored.isGold ? 0 : target,
-        savedPaise: stored.savedPaise,
+        savedPaise: stored.isGold ? stored.savedPaise : own,
         targetGoldMg: stored.isGold ? target : null,
-        savedGoldMg: stored.savedGoldMg,
+        savedGoldMg: stored.isGold ? own : stored.savedGoldMg,
         detail: note.trim(),
         icon: stored.isGold ? stored.icon : icon,
         targetDate: targetDate,
@@ -1314,6 +1340,15 @@ abstract class _BookState {
             preset == null ||
             funding.amountPaise <= 0 ||
             funding.intervalMonths < 0 ||
+            funding.paidCount < 0 ||
+            funding.paidCount >
+                dueDatesThrough(
+                  funding.dueDate,
+                  DateTime.now(),
+                  months: preset == PaymentPreset.fd
+                      ? 0
+                      : funding.intervalMonths,
+                ) ||
             funding.sourceId == a.id ||
             !investmentFundingSources(
               preset,
@@ -1329,24 +1364,41 @@ abstract class _BookState {
     }
     _repo.addAccount(a);
     if (funding != null && preset != null) {
-      final due = funding.dueDate;
-      final planId = 'funding-${a.id}';
-      if (goalId != null) _savings.goalByPlan[planId] = goalId;
-      _items.add(
-        PlannerItem(
-          id: planId,
-          workspace: 'me',
-          type: PlanType.bill,
-          title: a.name,
-          date: DateTime(due.year, due.month, due.day),
-          anchorDay: due.day,
-          amount: funding.amountPaise,
-          account: funding.sourceId,
-          destinationAccount: a.id,
-          interval: preset == PaymentPreset.fd ? 0 : funding.intervalMonths,
-          payment: PlannedPayment(preset: preset),
-        ),
+      final first = funding.dueDate;
+      final due = dueDateAfter(
+        first,
+        funding.paidCount,
+        months: funding.intervalMonths,
       );
+      if (a.termDepositType == TermDepositType.recurring &&
+          funding.paidCount > 0) {
+        _savings.earlierInstalments[a.id] = EarlierInstalments(
+          first: first,
+          amountPaise: funding.amountPaise,
+          count: funding.paidCount,
+        );
+      }
+      // Nothing is left to plan once every payment up to maturity is made.
+      if (fundingEnd == null ||
+          !paymentDay(due).isAfter(paymentDay(fundingEnd))) {
+        final planId = 'funding-${a.id}';
+        if (goalId != null) _savings.goalByPlan[planId] = goalId;
+        _items.add(
+          PlannerItem(
+            id: planId,
+            workspace: 'me',
+            type: PlanType.bill,
+            title: a.name,
+            date: due,
+            anchorDay: first.day,
+            amount: funding.amountPaise,
+            account: funding.sourceId,
+            destinationAccount: a.id,
+            interval: preset == PaymentPreset.fd ? 0 : funding.intervalMonths,
+            payment: PlannedPayment(preset: preset),
+          ),
+        );
+      }
     }
     if (offlineGoldPlan != null) _storeOfflineGoldPlan(a.id, offlineGoldPlan);
     if (supportsDeposit) {
@@ -1385,6 +1437,11 @@ abstract class _BookState {
   }
 
   bool _hasDepositPayout(LedgerAccount account);
+
+  void _storeEarlierInstalments(
+    LedgerAccount account,
+    EarlierInstalments earlier,
+  );
 
   void _storeDepositTerms(
     String id,
