@@ -51,8 +51,8 @@ Other loans are liability accounts with icon `loan`. Their type (`lib/domain/loa
 
 ## Recent changes
 
+- 2026-12-23: KANA-21: `20261217120000_lists_phase1.sql` and `20261217130000_lists_phase2_repayment.sql` in `supabase/patches/` grant UPDATE on every column that list upserts set, so personal and Together saves are not refused once applied. Added `supabase/tests/lists_sync.sql` and `test/lists_migration_grants_test.dart`. Hosted Lists SQL pending.
 - 2026-12-23: KANA-21: `app_controller.dart` adds `paymentAccountsFor`, and `lists_workflow.dart`, `split_list_screen.dart` and `shopping_list_screen.dart` use it so list payments accept only cash, bank accounts and, when paying, credit cards. The three Lists SQL files moved to `supabase/patches/`. Checked on a physical Android phone. Hosted Lists SQL pending.
 - 2026-12-23: KANA-37: `repay_debt_dialog.dart` leaves a gap between the amount in words and the payment date. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-40: `add_goal_screen.dart` retains both rupee and gram drafts and shows the gold icon in weight mode. Checked on a physical Android phone. No deployment required.
 - 2026-12-23: KANA-39: `planned_transfer_dialog.dart` shows each matching record’s debit or credit account even when amounts are hidden. Checked on a physical Android phone. No deployment required.
-- 2026-12-23: KANA-38: `form_page.dart`, `add_account_screen.dart`, `edit_account_screen.dart` and `add_goal_screen.dart` confirm discarding edited forms on Android Back and Close. Checked on a physical Android phone. No deployment required.

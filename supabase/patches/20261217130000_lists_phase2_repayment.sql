@@ -187,14 +187,16 @@ revoke all on
   public.list_payments
 from public, anon, authenticated;
 
+-- Upserts set every column they send, including keys, so each insertable
+-- column also needs UPDATE. RLS still limits which rows can be written.
 grant select,
   insert (
     id, list_id, local_id, name, upi_id, user_id, is_me, is_kitty,
     couple_unit_id, joined_at, left_at, sort_order, archived, updated_at
   ),
   update (
-    local_id, name, upi_id, user_id, is_me, is_kitty, couple_unit_id,
-    joined_at, left_at, sort_order, archived, updated_at
+    id, list_id, local_id, name, upi_id, user_id, is_me, is_kitty,
+    couple_unit_id, joined_at, left_at, sort_order, archived, updated_at
   ),
   delete on public.list_members to authenticated;
 
@@ -207,21 +209,22 @@ grant select,
     occurrence_key, updated_at
   ),
   update (
-    local_id, title, occurred_on, category, note, kind, refund_of_entry_id,
-    payer_member_id, original_minor, currency_code, rate_to_inr_micros,
-    amount_paise, split_mode, tax_paise, tip_paise, discount_paise,
-    linked_transaction_id, linked_planner_item_id, occurrence_key, updated_at
+    id, list_id, local_id, title, occurred_on, category, note, kind,
+    refund_of_entry_id, payer_member_id, original_minor, currency_code,
+    rate_to_inr_micros, amount_paise, split_mode, tax_paise, tip_paise,
+    discount_paise, linked_transaction_id, linked_planner_item_id,
+    occurrence_key, updated_at
   ),
   delete on public.list_entries to authenticated;
 
 grant select,
   insert (id, entry_id, local_id, name, amount_paise, participant_member_ids, sort_order),
-  update (local_id, name, amount_paise, participant_member_ids, sort_order),
+  update (id, entry_id, local_id, name, amount_paise, participant_member_ids, sort_order),
   delete on public.list_entry_items to authenticated;
 
 grant select,
   insert (entry_id, member_id, share_paise, input_value, included),
-  update (share_paise, input_value, included),
+  update (entry_id, member_id, share_paise, input_value, included),
   delete on public.list_entry_shares to authenticated;
 
 grant select,
@@ -230,8 +233,8 @@ grant select,
     occurred_on, note, linked_transaction_id, updated_at
   ),
   update (
-    local_id, from_member_id, to_member_id, amount_paise, occurred_on,
-    note, linked_transaction_id, updated_at
+    id, list_id, local_id, from_member_id, to_member_id, amount_paise,
+    occurred_on, note, linked_transaction_id, updated_at
   ),
   delete on public.list_payments to authenticated;
 

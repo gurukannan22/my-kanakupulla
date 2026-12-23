@@ -353,6 +353,7 @@ flutter build apk --debug
 # On a disposable database, install all migrations first.
 # Then verify with:
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_finance.sql
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/lists_sync.sql
 ```
 
 This is a private, low-maintenance project for two people. Use synthetic data
