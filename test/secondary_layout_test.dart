@@ -475,7 +475,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pumpAndSettle();
       await _scroll(tester);
-      expect(find.byTooltip('Save transaction').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Save record').hitTestable(), findsOneWidget);
     });
   }
 }

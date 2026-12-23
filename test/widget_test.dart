@@ -72,22 +72,22 @@ void main() {
     'expense entry supports save, edit, cancelled delete and delete',
     (tester) async {
       await _start(tester);
-      await tester.tap(find.byTooltip('Add transaction'));
+      await tester.tap(find.byTooltip('Add record'));
       await tester.pumpAndSettle();
       expect(find.text('Transfer'), findsOneWidget);
       expect(find.text('Templates'), findsOneWidget);
       await _tapText(tester, 'Expense');
       expect(find.bySemanticsLabel('New expense'), findsOneWidget);
-      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
       expect(find.text('Enter an amount greater than zero'), findsOneWidget);
       for (final key in ['4', '0', '+', '2', '.', '5', '=']) {
         await _tapText(tester, key);
       }
-      await tester.tap(find.byTooltip('More transaction details'));
+      await tester.tap(find.byTooltip('More record details'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Tea');
-      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
       await _tab(tester, 'Records');
       expect(find.text('"Tea"'), findsOneWidget);
@@ -99,16 +99,16 @@ void main() {
         find.widgetWithText(TextFormField, 'Note'),
         'Tea and toast',
       );
-      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
       expect(find.text('"Tea and toast"'), findsOneWidget);
 
       await _tapText(tester, '"Tea and toast"');
-      await tester.tap(find.byTooltip('Delete transaction'));
+      await tester.tap(find.byTooltip('Delete record'));
       await tester.pumpAndSettle();
       await _tapText(tester, 'Cancel');
       expect(find.text('Record detail'), findsOneWidget);
-      await tester.tap(find.byTooltip('Delete transaction'));
+      await tester.tap(find.byTooltip('Delete record'));
       await tester.pumpAndSettle();
       await _tapText(tester, 'Delete');
       expect(find.text('"Tea and toast"'), findsNothing);
@@ -137,12 +137,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.tap(find.byTooltip('Add record'));
     await tester.pumpAndSettle();
     await _tapText(tester, 'Template test expense ₹43');
     expect(find.bySemanticsLabel(RegExp(r'^−₹43(?:\.00)?$')), findsOneWidget);
     expect(app.transactions.length, before);
-    await tester.tap(find.byTooltip('Save transaction'));
+    await tester.tap(find.byTooltip('Save record'));
     await tester.pumpAndSettle();
     expect(app.transactions.length, before + 1);
     expect(
@@ -159,7 +159,7 @@ void main() {
         tester.element(find.byType(Scaffold).first),
         listen: false,
       ).read(bookControllerProvider);
-      await tester.tap(find.byTooltip('Add transaction'));
+      await tester.tap(find.byTooltip('Add record'));
       await tester.pumpAndSettle();
       await _tapText(tester, 'Expense');
       await tester.tap(find.byTooltip('Choose currency'));
@@ -178,7 +178,7 @@ void main() {
       for (final key in ['2', '1', '0']) {
         await _tapText(tester, key);
       }
-      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
       expect(app.transactions.first.amountPaise, 21000);
       expect(app.transactions.first.foreignAmount?.display, 'USD 2.50');
@@ -187,7 +187,7 @@ void main() {
 
   testWidgets('add an account, then spend from it', (tester) async {
     await _start(tester);
-    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.tap(find.byTooltip('Add record'));
     await tester.pumpAndSettle();
     expect(find.text('More add options'), findsNothing);
     await tester.tap(find.text('Add account').hitTestable().last);
@@ -203,7 +203,7 @@ void main() {
     expect(find.text('Wallet added.'), findsOneWidget);
 
     // Spend ₹250 from the new account.
-    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.tap(find.byTooltip('Add record'));
     await tester.pumpAndSettle();
     await _tapText(tester, 'Expense');
     expect(find.text('Wallet added.'), findsNothing);
@@ -214,10 +214,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Wallet').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('More transaction details'));
+    await tester.tap(find.byTooltip('More record details'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Snacks');
-    await tester.tap(find.byTooltip('Save transaction'));
+    await tester.tap(find.byTooltip('Save record'));
     await tester.pumpAndSettle();
 
     await _tab(tester, 'Accounts');
@@ -256,7 +256,7 @@ void main() {
     expect(find.text('Salary'), findsWidgets);
     await tester.enterText(find.byType(TextField).first, 'zzz');
     await tester.pumpAndSettle();
-    expect(find.text('No matching transactions'), findsOneWidget);
+    expect(find.text('No matching records'), findsOneWidget);
   });
 
   testWidgets('Together without a repository offers no simulated pairing', (

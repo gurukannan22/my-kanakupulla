@@ -197,7 +197,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byTooltip('Add transaction'), findsOneWidget);
+      expect(find.byTooltip('Add record'), findsOneWidget);
       final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
       expect(
         nav.destinations.every(
@@ -208,11 +208,11 @@ void main() {
 
       await tester.tap(find.text('Plan'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Add transaction'), findsNothing);
+      expect(find.byTooltip('Add record'), findsNothing);
 
       await tester.tap(find.text('Records'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Add transaction'), findsOneWidget);
+      expect(find.byTooltip('Add record'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

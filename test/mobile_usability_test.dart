@@ -169,7 +169,7 @@ void main() {
     try {
       expect(
         tester
-            .getSemantics(find.byTooltip('Add transaction'))
+            .getSemantics(find.byTooltip('Add record'))
             .getSemanticsData()
             .hasAction(ui.SemanticsAction.tap),
         isTrue,
@@ -237,11 +237,11 @@ void main() {
     await _screen(tester, FinanceApp(controller: _fixture()));
     await tester.tap(find.widgetWithText(NavigationDestination, 'Records'));
     await tester.pumpAndSettle();
-    final add = find.text('Add a transaction');
+    final add = find.text('Add a record');
     await _reveal(tester, add);
     await _capture(tester, 'activity-empty-320-200');
     await _tap(tester, add);
-    expect(find.text('Add transaction'), findsOneWidget);
+    expect(find.text('Add record'), findsOneWidget);
   });
 
   testWidgets(

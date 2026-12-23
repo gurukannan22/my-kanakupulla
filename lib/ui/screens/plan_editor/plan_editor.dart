@@ -325,8 +325,8 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                   value: app.transactions.any((t) => t.id == record)
                       ? record
                       : '',
-                  labelText: 'Related transaction',
-                  searchHintText: 'Search transactions',
+                  labelText: 'Related record',
+                  searchHintText: 'Search records',
                   options: [
                     const SheetSelectOption(value: '', label: 'None'),
                     for (final t in app.transactions)

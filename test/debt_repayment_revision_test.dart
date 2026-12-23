@@ -53,7 +53,7 @@ void main() {
     final amount = find.widgetWithText(TextFormField, 'Amount');
     await tester.ensureVisible(amount);
     await tester.enterText(amount, '250');
-    final save = find.byTooltip('Save transaction');
+    final save = find.byTooltip('Save record');
     final revision = app.durableRevision;
     await tester.tap(save);
     await tester.pumpAndSettle();
@@ -62,7 +62,7 @@ void main() {
     expect(app.durableRevision, revision + 1);
 
     await openEditor();
-    final remove = find.byTooltip('Delete transaction');
+    final remove = find.byTooltip('Delete record');
     await tester.tap(remove);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));

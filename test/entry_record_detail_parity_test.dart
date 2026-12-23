@@ -65,7 +65,7 @@ void main() {
         await tester.tap(find.text(key).last);
       }
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('More transaction details'));
+      await tester.tap(find.byTooltip('More record details'));
       await tester.pumpAndSettle();
 
       expect(find.text('DETAILS'), findsOneWidget);
@@ -108,7 +108,7 @@ void main() {
       await tester.tap(find.text('Uncleared').last);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
 
       expect(app.transactions.length, beforeCount + 1);
@@ -162,13 +162,13 @@ void main() {
 
       expect(find.text('DETAILS'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Duplicate transaction'),
+        find.text('Duplicate record'),
         150,
         scrollable: _vertical.last,
       );
       expect(find.text('MORE DETAILS'), findsOneWidget);
       expect(find.text('ACTIONS'), findsOneWidget);
-      expect(find.text('Duplicate transaction'), findsOneWidget);
+      expect(find.text('Duplicate record'), findsOneWidget);
 
       // Reassign account via shared bottom sheet.
       await _tap(tester, find.text(first.name).last);
@@ -190,7 +190,7 @@ void main() {
       await _tap(tester, find.widgetWithText(ActionChip, 'Travel'));
       expect(find.widgetWithText(RecordLabelChip, 'Travel'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
 
       final updated = app.transactions.firstWhere((t) => t.id == 'edit-target');
@@ -231,7 +231,7 @@ void main() {
         await tester.tap(find.text(key).last);
       }
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('More transaction details'));
+      await tester.tap(find.byTooltip('More record details'));
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
@@ -257,7 +257,7 @@ void main() {
         scrollable: _vertical.last,
       );
       await tester.enterText(find.byType(TextField).first, 'Shared dinner');
-      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
 
       final sharedTx = app.ledger
@@ -290,7 +290,7 @@ void main() {
           matching: find.text('You'),
         ),
       );
-      await tester.tap(find.byTooltip('Save transaction'));
+      await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
 
       final editedShared = app.ledger
@@ -315,7 +315,7 @@ void main() {
         size: const Size(320, 640),
         textScale: 2.0,
       );
-      await tester.tap(find.byTooltip('More transaction details'));
+      await tester.tap(find.byTooltip('More record details'));
       await tester.pumpAndSettle();
       for (var i = 0; i < 10; i++) {
         await tester.drag(_vertical.last, const Offset(0, -250));
@@ -356,7 +356,7 @@ void main() {
       expect(find.text(second.name.toUpperCase()), findsOneWidget);
       expect(find.text(secondBalance), findsOneWidget);
 
-      await tester.tap(find.byTooltip('More transaction details'));
+      await tester.tap(find.byTooltip('More record details'));
       await tester.pumpAndSettle();
       expect(find.text(secondBalance), findsOneWidget);
 

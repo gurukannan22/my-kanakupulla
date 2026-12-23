@@ -67,7 +67,7 @@ class _AddSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Add transaction', style: K.h2),
+            Text('Add record', style: K.h2),
             if (app.together) ...[
               const SizedBox(height: 4),
               Text('Together', style: K.label),

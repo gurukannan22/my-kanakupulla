@@ -272,8 +272,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         icon: Icons.mark_email_unread_outlined,
                         tone: K.notice,
                         title: review == 1
-                            ? '1 transaction needs a look'
-                            : '$review transactions need a look',
+                            ? '1 record needs a look'
+                            : '$review records need a look',
                         message: 'Detected from SMS. Nothing counts until you confirm.',
                         onTap: () => _push(const ImportReview(sms: true)),
                       ),
@@ -473,7 +473,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 child: TextButton.icon(
                   onPressed: widget.onAdd,
                   icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Add a transaction'),
+                  label: const Text('Add a record'),
                 ),
               ),
           ],

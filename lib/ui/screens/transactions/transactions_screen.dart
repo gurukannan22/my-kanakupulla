@@ -348,7 +348,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       style: K.body.copyWith(color: K.text),
       textAlignVertical: TextAlignVertical.center,
       decoration: InputDecoration(
-        hintText: 'Search transactions',
+        hintText: 'Search records',
         filled: true,
         fillColor: K.surface,
         isDense: true,
@@ -602,16 +602,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               if (list.isEmpty) ...[
                 if (app.transactions.isEmpty)
                   EmptyState(
-                    title: 'No transactions yet',
+                    title: 'No records yet',
                     message:
                         'Add an expense, income or transfer to get started.',
                     icon: Icons.receipt_long_outlined,
-                    actionLabel: 'Add a transaction',
+                    actionLabel: 'Add a record',
                     onAction: widget.onAdd ?? () => showAddSheet(context),
                   )
                 else
                   EmptyState(
-                    title: 'No matching transactions',
+                    title: 'No matching records',
                     message: 'Try a different search or clear your filters.',
                     icon: Icons.search_off_rounded,
                     actionLabel: 'Clear search and filters',
@@ -751,15 +751,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 padding: const EdgeInsets.only(left: 8),
                                 child: Semantics(
                                   label: app.showBalance
-                                      ? 'Net for $periodTitle: ${money(total, signed: total != 0, showPaise: true)}'
+                                      ? 'Net for $periodTitle: ${money(total, signed: total != 0)}'
                                       : 'Net hidden',
                                   child: MoneyLabel(
                                     app.showBalance
-                                        ? money(
-                                            total,
-                                            signed: total != 0,
-                                            showPaise: true,
-                                          )
+                                        ? money(total, signed: total != 0)
                                         : K.masked,
                                     style: K.bodyStrong.copyWith(
                                       fontSize: 16,

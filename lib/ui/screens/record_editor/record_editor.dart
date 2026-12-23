@@ -484,7 +484,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     final actions = <(String, IconData, Tone, VoidCallback)>[
       if (t.status == RecordStatus.needsReview)
         (
-          'Confirm transaction',
+          'Confirm record',
           Icons.check_circle_outline_rounded,
           K.sage,
           () {
@@ -518,7 +518,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         ),
       if (canCloneRecord(t, app))
         (
-          'Duplicate transaction',
+          'Duplicate record',
           Icons.copy_rounded,
           K.lilac,
           () {
@@ -560,12 +560,12 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         actions: [
           if (!widget.copy)
             IconButton(
-              tooltip: 'Delete transaction',
+              tooltip: 'Delete record',
               icon: const Icon(Icons.delete_outline_rounded),
               onPressed: () => _delete(app),
             ),
           IconButton(
-            tooltip: widget.copy ? 'Save copy' : 'Save transaction',
+            tooltip: widget.copy ? 'Save copy' : 'Save record',
             icon: const Icon(Icons.check_rounded),
             onPressed: () => _save(app),
           ),

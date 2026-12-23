@@ -197,7 +197,7 @@ class _ShellState extends ConsumerState<Shell>
               ? const SizedBox.shrink(key: ValueKey('shell-fab-hidden'))
               : FloatingActionButton(
                   key: const ValueKey('shell-fab-visible'),
-                  tooltip: 'Add transaction',
+                  tooltip: 'Add record',
                   onPressed: () {
                     HapticFeedback.lightImpact();
                     showAddSheet(context);

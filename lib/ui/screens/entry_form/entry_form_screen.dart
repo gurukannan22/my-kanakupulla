@@ -380,9 +380,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
     messenger.showSnackBar(
-      SnackBar(
-        content: Text(shared ? 'Saved to Together.' : 'Transaction saved.'),
-      ),
+      SnackBar(content: Text(shared ? 'Saved to Together.' : 'Record saved')),
     );
   }
 
@@ -653,7 +651,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                   child: LayoutBuilder(
                     builder: (context, stripBox) {
                       final showIcons =
-                          stripBox.maxWidth >= (options.length > 3 ? 330 : 280);
+                          stripBox.maxWidth >= (options.length > 3 ? 460 : 280);
                       final reduced = MediaQuery.disableAnimationsOf(context);
                       return Row(
                         children: [
@@ -713,19 +711,21 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                                               const SizedBox(width: 4),
                                             ],
                                             Flexible(
-                                              child: Text(
-                                                o.value.$1,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: o.key == _entry
-                                                      ? Colors.white
-                                                      : white70,
-                                                  fontSize: 12.5,
-                                                  fontWeight: o.key == _entry
-                                                      ? FontWeight.w700
-                                                      : FontWeight.w500,
-                                                  letterSpacing: .5,
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  o.value.$1,
+                                                  maxLines: 1,
+                                                  style: TextStyle(
+                                                    color: o.key == _entry
+                                                        ? Colors.white
+                                                        : white70,
+                                                    fontSize: 12,
+                                                    fontWeight: o.key == _entry
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
+                                                    letterSpacing: .5,
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -973,10 +973,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                     right: 0,
                     top: 18,
                     child: Tooltip(
-                      message: 'More transaction details',
+                      message: 'More record details',
                       child: Semantics(
                         button: true,
-                        label: 'More transaction details',
+                        label: 'More record details',
                         excludeSemantics: true,
                         child: Material(
                           color: Colors.white,
@@ -1183,7 +1183,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
           child: clear
               ? Icon(Icons.backspace_outlined, color: keyColor, size: 22)
               : Text(
-                  key == '×' ? '*' : key,
+                  key,
                   style: TextStyle(
                     color: keyColor,
                     fontSize: 26,
@@ -1577,7 +1577,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
             onPressed: _save,
             icon: const Icon(Icons.check_rounded),
             label: Text(
-              shared ? 'Save to Together' : 'Save transaction',
+              shared ? 'Save to Together' : 'Save record',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -1628,7 +1628,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
           ),
           actions: [
             IconButton(
-              tooltip: 'Save transaction',
+              tooltip: 'Save record',
               onPressed: _save,
               icon: const Icon(Icons.check_rounded),
             ),

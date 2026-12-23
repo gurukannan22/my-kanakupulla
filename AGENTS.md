@@ -53,8 +53,8 @@ Other loans are liability accounts with icon `loan`. Their type (`lib/domain/loa
 
 ## Recent changes
 
+- 2026-12-23: KANA-53: `entry_form_screen.dart` fits four tab labels on a phone and shows ×, and screens say "record" (statement import keeps "transaction"). Checked on an emulator. No SQL required.
 - 2026-12-23: KANA-52: `README.md` covers Add again, templates, Undo, Statistics and backups, and its diagrams use the five tabs. Checks on the phone pending. No SQL required.
 - 2026-12-23: KANA-51: `app_controller.dart` `deleteRecord` gives plain records an Undo, `tx_row.dart` drops the date under a day heading, and own categories such as Petrol use the closest icon. Goals hide empty paise and Planned payments hides a second reminder. Phone check pending. No SQL required.
 - 2026-12-23: KANA-50: `month_bars.dart` stands bars on the baseline and `worth_chart.dart` uses `axisRange` from `statistics.dart`, so small changes look small. Phone check pending. No SQL required.
 - 2026-12-23: KANA-52: `more_screen.dart`, `account_group.dart` and `backup_row.dart` show the account once with its backup state, and ask before signing out from the bottom of More. The capture inbox is titled Payments to save everywhere. Phone check pending. No SQL required.
-- 2026-12-23: KANA-49: `cloud_backup.dart`, `device_book_store.dart`, `supabase_db.dart`, `choose_backup.dart` and Home stop a failed restore from replacing the cloud copy, retry missed uploads and let the owner choose when both copies have records. Phone check with a signed-in account pending. No SQL required.
