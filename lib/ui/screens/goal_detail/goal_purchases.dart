@@ -6,6 +6,7 @@ import '../../common/book_scope.dart';
 import '../../common/detail_row.dart';
 import '../../theme.dart';
 import '../record_editor/transaction_details.dart';
+import '../../common/full_date.dart';
 
 class GoalPurchases extends ConsumerWidget {
   const GoalPurchases({super.key, required this.goal});
@@ -17,7 +18,6 @@ class GoalPurchases extends ConsumerWidget {
     final purchases = app.goalPurchases(goal);
     final available = app.availableGoalPurchases(goal);
     if (purchases.isEmpty && available.isEmpty) return const SizedBox.shrink();
-    final dates = MaterialLocalizations.of(context);
     final spent = app.goalPurchasedPaise(goal);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -38,7 +38,7 @@ class GoalPurchases extends ConsumerWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(purchase.title),
-            subtitle: Text(dates.formatMediumDate(purchase.date)),
+            subtitle: Text(fullDate(purchase.date)),
             onTap: () => showTransactionDetails(context, purchase),
             trailing: IconButton(
               tooltip: 'Unlink purchase',
@@ -60,7 +60,7 @@ class GoalPurchases extends ConsumerWidget {
                         child: Text(
                           [
                             record.title,
-                            dates.formatMediumDate(record.date),
+                            fullDate(record.date),
                             if (app.showBalance)
                               money(record.amountPaise, showPaise: true),
                           ].join(' · '),

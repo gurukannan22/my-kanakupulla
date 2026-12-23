@@ -28,6 +28,7 @@ import '../../common/sub_page.dart';
 import '../../theme.dart' show K;
 import '../planner/payment_shortfall.dart';
 import '../planner/plan_presentation.dart';
+import '../../common/full_date.dart';
 
 part 'pledge_form.dart';
 part 'pledge_payment_form.dart';
@@ -77,7 +78,7 @@ Widget _dateField(
               children: [
                 Text(label, style: K.label),
                 const SizedBox(height: 2),
-                Text(calendarDate(value), style: K.bodyStrong),
+                Text(fullDate(value), style: K.bodyStrong),
               ],
             ),
           ),
@@ -576,7 +577,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
                           Text('Gold pledge · ${loan.lender}', style: K.title),
                           const SizedBox(height: 2),
                           Text(
-                            'Started ${calendarDate(loan.startDate)} · ${asOf.rateBps / 100}% p.a.',
+                            'Started ${fullDate(loan.startDate)} · ${asOf.rateBps / 100}% p.a.',
                             style: K.small,
                           ),
                         ],
@@ -720,7 +721,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
           )
         else
           Notice(
-            'Gold collected on ${calendarDate(loan.collected!)}',
+            'Gold collected on ${fullDate(loan.collected!)}',
             tone: K.badgeGreen,
             icon: Icons.check_circle_outline_rounded,
           ),
@@ -762,9 +763,9 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
                 _value(app, balance.principal + balance.interest),
               ),
               const Divider(height: 1),
-              DetailRow('Interest due', calendarDate(asOf.interestDue)),
+              DetailRow('Interest due', fullDate(asOf.interestDue)),
               const Divider(height: 1),
-              DetailRow('Renew by', calendarDate(asOf.renewal)),
+              DetailRow('Renew by', fullDate(asOf.renewal)),
               const Divider(height: 1),
               DetailRow(
                 'Estimated interest at renewal',
@@ -859,11 +860,11 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
                     children: [
                       _ResponsivePair(
                         primary: Text(
-                          '${calendarDate(term.start)} · ${term.rateBps / 100}% per year',
+                          '${fullDate(term.start)} · ${term.rateBps / 100}% per year',
                           style: K.bodyStrong,
                         ),
                         secondaryBuilder: (_) => Text(
-                          'Renew ${calendarDate(term.renewal)}',
+                          'Renew ${fullDate(term.renewal)}',
                           style: K.small,
                         ),
                       ),
@@ -915,7 +916,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${calendarDate(p.date)} · ${p.payer}',
+                                '${fullDate(p.date)} · ${p.payer}',
                                 style: K.bodyStrong,
                               ),
                               const SizedBox(height: 3),

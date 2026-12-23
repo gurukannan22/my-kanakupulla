@@ -8,6 +8,7 @@ import '../../common/k_card.dart';
 import '../../theme.dart';
 import '../planner/planned_transfer_dialog.dart';
 import 'jewellery_redemption_dialog.dart';
+import '../../common/full_date.dart';
 
 class JewelleryAdvanceCard extends ConsumerWidget {
   const JewelleryAdvanceCard({super.key, required this.account});
@@ -18,7 +19,6 @@ class JewelleryAdvanceCard extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final balance = accountBalance(account, app.ledger.transactionsFor('me'));
     final details = app.offlineGoldPlanDetails(account);
-    final dates = MaterialLocalizations.of(context);
     final sources = app
         .activeAccountsFor('me')
         .where((a) => a.kind == AccountKind.asset && a.icon != 'jewellery')
@@ -32,11 +32,12 @@ class JewelleryAdvanceCard extends ConsumerWidget {
             if (details.jeweller.isNotEmpty)
               DetailRow('Jeweller', details.jeweller),
             if (details.scheme.isNotEmpty) DetailRow('Scheme', details.scheme),
-            if (details.planType.isNotEmpty) DetailRow('Plan type', details.planType),
+            if (details.planType.isNotEmpty)
+              DetailRow('Plan type', details.planType),
             if (details.reference.isNotEmpty)
               DetailRow('Policy or reference number', details.reference),
             if (details.maturity case final date?)
-              DetailRow('Plan maturity date', dates.formatMediumDate(date)),
+              DetailRow('Plan maturity date', fullDate(date)),
           ],
           if (app.showBalance) Text(money(balance, showPaise: true)),
           if (balance > 0 && !account.archived)

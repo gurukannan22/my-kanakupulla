@@ -7,7 +7,6 @@ class _BalanceHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dates = MaterialLocalizations.of(context);
     final start = points.first;
     final end = points.last;
     return KCard(
@@ -36,13 +35,11 @@ class _BalanceHistory extends StatelessWidget {
             runSpacing: 4,
             children: [
               Text(
-                '${dates.formatShortDate(start.$1)} · ${money(start.$2, showPaise: true)}',
+                '${fullDate(start.$1)} · ${money(start.$2, showPaise: true)}',
                 style: K.small,
               ),
               Text(
-                dates.formatShortDate(
-                  DateTime(end.$1.year, end.$1.month, end.$1.day - 1),
-                ),
+                fullDate(DateTime(end.$1.year, end.$1.month, end.$1.day - 1)),
                 style: K.small,
               ),
             ],

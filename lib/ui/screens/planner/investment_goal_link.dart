@@ -11,6 +11,7 @@ import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
+import '../../common/full_date.dart';
 
 Future<void> linkInvestmentGoal(
   BuildContext context,
@@ -126,13 +127,12 @@ Future<void> linkInvestmentGoal(
   if (plans.length == 1) {
     existing = plans.single;
   } else if (plans.isNotEmpty) {
-    final dates = MaterialLocalizations.of(context);
     existing = await _pick(context, 'Choose a planned payment', plans, (plan) {
       final date = plan.date;
       return Text(
         [
           plan.title,
-          if (date != null) dates.formatMediumDate(date),
+          if (date != null) fullDate(date),
           if (app.linkedGoalForPlan(plan) case final target?) target.title,
         ].join(' · '),
       );

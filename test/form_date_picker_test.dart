@@ -101,8 +101,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Jan 13, 2027'), findsOneWidget);
-    await tap(tester, find.text('Jan 13, 2027'));
+    expect(find.text('13 Jan 2027'), findsOneWidget);
+    await tap(tester, find.text('13 Jan 2027'));
     await tap(tester, find.widgetWithText(TextButton, 'OK'));
     expect(date, DateTime(2027, 1, 13));
     await tap(tester, find.byTooltip('Clear target date'));

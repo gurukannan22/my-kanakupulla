@@ -20,6 +20,7 @@ import '../../common/tx_row.dart';
 import '../../common/workspace_switch.dart';
 import '../../theme.dart';
 import '../add_sheet/add_sheet.dart';
+import '../../common/full_date.dart';
 
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key, this.onAdd});
@@ -912,9 +913,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     if (day == today.subtract(const Duration(days: 1))) {
       return 'Yesterday · ${dayMonth(day)}';
     }
-    return day.year == today.year
-        ? dayMonth(day)
-        : '${day.day} ${monthShort(day.month)} ${day.year}';
+    return day.year == today.year ? dayMonth(day) : fullDate(day);
   }
 
   static String _periodName(AccountRecordRange p) => switch (p) {

@@ -48,7 +48,7 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
     final value = await showDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Payment on ${calendarDate(day)}'),
+        title: Text('Payment on ${fullDate(day)}'),
         content: _field('Amount (₹)', (s) => input = s, numeric: true),
         actions: [
           TextButton(
@@ -152,7 +152,7 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
                           Text(l.title, style: K.title),
                           const SizedBox(height: 2),
                           Text(
-                            'Next renewal · ${calendarDate(l.terms.last.renewal)}',
+                            'Next renewal · ${fullDate(l.terms.last.renewal)}',
                             style: K.small,
                           ),
                         ],
@@ -173,7 +173,7 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
               if (hasEstimate)
                 Text(
                   base != null
-                      ? 'Estimated payoff · ${calendarDate(base.day)} · Interest ${_value(app, base.interest)}'
+                      ? 'Estimated payoff · ${fullDate(base.day)} · Interest ${_value(app, base.interest)}'
                       : !coversInterest
                       ? 'Payment does not cover ongoing interest.'
                       : 'No payoff within 50 years.',
@@ -184,14 +184,14 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
               if (recent > 0) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Recent pace · ${_value(app, recent)}/month · ${observed == null ? 'No payoff within 50 years' : calendarDate(observed.day)}',
+                  'Recent pace · ${_value(app, recent)}/month · ${observed == null ? 'No payoff within 50 years' : fullDate(observed.day)}',
                   style: K.small,
                 ),
               ],
               if (bonus > 0 && faster != null) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Extra payment here · ${calendarDate(faster.day)}${base == null ? '' : ' · ${base.day.difference(faster.day).inDays} days earlier · ${_value(app, math.max(0, base.interest - faster.interest))} interest saved'}',
+                  'Extra payment here · ${fullDate(faster.day)}${base == null ? '' : ' · ${base.day.difference(faster.day).inDays} days earlier · ${_value(app, math.max(0, base.interest - faster.interest))} interest saved'}',
                   style: K.body.copyWith(color: K.positive),
                 ),
               ],
@@ -277,7 +277,7 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${calendarDate(e.key)} · ${_value(app, e.value)}',
+                          '${fullDate(e.key)} · ${_value(app, e.value)}',
                           style: K.bodyStrong,
                         ),
                       ),
@@ -349,7 +349,7 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
         ),
         if (all && last != null) ...[
           Notice(
-            'All selected pledges cleared by ${calendarDate(last)}',
+            'All selected pledges cleared by ${fullDate(last)}',
             tone: K.badgeGreen,
             icon: Icons.event_available_rounded,
           ),

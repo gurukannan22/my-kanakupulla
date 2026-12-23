@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../domain/ledger.dart';
 import 'plan_presentation.dart';
 import '../../common/account_identity.dart';
+import '../../common/full_date.dart';
 
 typedef PlannedTransferChoice = ({LedgerTransaction? match});
 
@@ -67,7 +68,7 @@ class PlannedTransferDialog extends StatelessWidget {
                     ),
                 Text(
                   [
-                    calendarDate(record.date),
+                    fullDate(record.date),
                     if (showAmounts) planAmount(record.amountPaise),
                   ].join(' · '),
                 ),

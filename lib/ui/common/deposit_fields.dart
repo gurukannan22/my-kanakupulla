@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../domain/money.dart';
 import '../../domain/planner.dart';
 import 'calendar_date_field.dart';
+import 'full_date.dart';
 
 String depositRateText(int rate) {
   final fraction = rate % 100;
@@ -61,9 +62,7 @@ class _DepositFieldsState extends State<DepositFields> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.maturityLocked)
-          Text(
-            'Maturity date: ${MaterialLocalizations.of(context).formatMediumDate(date!)}',
-          )
+          Text('Maturity date: ${fullDate(date!)}')
         else ...[
           const Text('Maturity date'),
           const SizedBox(height: 4),
@@ -88,11 +87,7 @@ class _DepositFieldsState extends State<DepositFields> {
           else if (date != null)
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    'Matures ${MaterialLocalizations.of(context).formatMediumDate(date)}',
-                  ),
-                ),
+                Expanded(child: Text('Matures ${fullDate(date)}')),
                 IconButton(
                   tooltip: 'Clear maturity date',
                   onPressed: () {

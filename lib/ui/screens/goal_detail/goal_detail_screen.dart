@@ -19,6 +19,7 @@ import '../add_goal/add_goal_screen.dart';
 import '../record_editor/transaction_details.dart';
 import '../planner/investment_goal_link.dart';
 import 'goal_purchases.dart';
+import '../../common/full_date.dart';
 
 class GoalDetailScreen extends ConsumerWidget {
   const GoalDetailScreen({
@@ -45,7 +46,6 @@ class GoalDetailScreen extends ConsumerWidget {
       );
     }
     final weekly = goal.weeklyTargetPaise(DateTime.now());
-    final dates = MaterialLocalizations.of(context);
     final percent = '${(goal.progress * 100).floor()}%';
     final contributions = app.goalContributions(goal);
     final accounts = workspace == 'me'
@@ -128,9 +128,9 @@ class GoalDetailScreen extends ConsumerWidget {
                   ),
               ],
               if (goal.targetDate case final date?)
-                DetailRow('Target date', dates.formatMediumDate(date)),
+                DetailRow('Target date', fullDate(date)),
               if (goal.reachedDate case final date?)
-                DetailRow('Reached on', dates.formatMediumDate(date)),
+                DetailRow('Reached on', fullDate(date)),
               if (goal.detail.isNotEmpty) DetailRow('Notes', goal.detail),
             ],
           ),
@@ -156,7 +156,7 @@ class GoalDetailScreen extends ConsumerWidget {
                   'Payout received in ${nameFor(payout.postings.firstWhere((p) => p.amountPaise > 0).accountId)}',
                 null when app.isMatured(account) => 'Awaiting deposit payout',
                 null when app.accountMaturity(account) != null =>
-                  'Matures ${dates.formatMediumDate(app.accountMaturity(account)!)}',
+                  'Matures ${fullDate(app.accountMaturity(account)!)}',
                 _ => 'Linked to this goal',
               }),
               trailing: const Icon(Icons.chevron_right),
@@ -180,7 +180,7 @@ class GoalDetailScreen extends ConsumerWidget {
               subtitle: AccountCaption(
                 accounts: accounts.where((a) => a.id == entry.link.toAccountId),
                 caption: Text(
-                  '${dates.formatMediumDate(entry.transfer.date)} · ${nameFor(entry.link.toAccountId)}',
+                  '${fullDate(entry.transfer.date)} · ${nameFor(entry.link.toAccountId)}',
                 ),
               ),
               trailing: app.showBalance

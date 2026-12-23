@@ -11,6 +11,7 @@ import '../../common/k_card.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
 import '../planner/investment_goal_link.dart';
+import '../../common/full_date.dart';
 
 class InvestmentPaymentsCard extends ConsumerWidget {
   const InvestmentPaymentsCard({super.key, required this.account});
@@ -26,7 +27,6 @@ class InvestmentPaymentsCard extends ConsumerWidget {
     final linkedGoal = app.allGoals
         .where((goal) => goal.workspaceId == 'me' && goal.id == linkedId)
         .firstOrNull;
-    final dates = MaterialLocalizations.of(context);
     void edit([PlannerItem? item]) => Navigator.of(context).push<void>(
       SnappyPageRoute(
         builder: (_) => PlanEditor(
@@ -66,8 +66,7 @@ class InvestmentPaymentsCard extends ConsumerWidget {
               title: Text(plan.title),
               subtitle: Text(
                 [
-                  if (plan.date case final date?)
-                    'Due ${dates.formatMediumDate(date)}',
+                  if (plan.date case final date?) 'Due ${fullDate(date)}',
                   if (app.linkedGoalForPlan(plan) case final goal?)
                     'Goal: ${goal.title}',
                 ].join(' · '),

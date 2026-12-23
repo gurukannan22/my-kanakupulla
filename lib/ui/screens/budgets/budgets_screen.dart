@@ -9,6 +9,7 @@ import '../../common/book_scope.dart';
 import '../../common/demo_footer.dart';
 import '../../theme.dart';
 import '../budget_editor/budget_editor.dart';
+import '../../common/full_date.dart';
 
 class BudgetsScreen extends ConsumerStatefulWidget {
   const BudgetsScreen({super.key});
@@ -578,8 +579,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 /// "1 Dec – 7 Dec 2026" style label for a one-time budget's dates.
 String budgetRange(Budget budget) {
   final a = budget.startDate!, b = budget.endDate!;
-  final left = a.year == b.year
-      ? '${a.day} ${monthShort(a.month)}'
-      : '${a.day} ${monthShort(a.month)} ${a.year}';
-  return '$left – ${b.day} ${monthShort(b.month)} ${b.year}';
+  final left = a.year == b.year ? dayMonth(a) : fullDate(a);
+  return '$left – ${fullDate(b)}';
 }

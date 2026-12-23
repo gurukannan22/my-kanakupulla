@@ -9,6 +9,7 @@ import '../../common/form_page.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
 import '../../common/sheet_select_field.dart';
+import '../../common/full_date.dart';
 
 class BudgetEditor extends ConsumerStatefulWidget {
   const BudgetEditor({super.key, this.existing, this.initialPeriod = 1});
@@ -83,7 +84,7 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
             suffixIcon: const Icon(Icons.event_outlined),
           ),
           child: Text(
-            '${value.day} ${monthShort(value.month)} ${value.year}',
+            fullDate(value),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

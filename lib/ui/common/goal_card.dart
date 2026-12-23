@@ -11,6 +11,7 @@ import 'control_animation.dart';
 import 'glass_press.dart';
 import 'ledger_icons.dart';
 import 'push_page.dart';
+import 'full_date.dart';
 
 /// Goal tile in the Figma style: tinted card, symbol, badge, progress.
 /// Bright circle colours for goal icons, as in the reference goal list.
@@ -36,10 +37,6 @@ class GoalCard extends ConsumerWidget {
     final tone = [K.sage, K.blue, K.lilac][toneIndex % 3];
     final circle = goalCircleColors[toneIndex % goalCircleColors.length];
     final date = goal.completed ? goal.reachedDate : goal.targetDate;
-    String short(DateTime d) =>
-        '${d.day.toString().padLeft(2, '0')}/'
-        '${d.month.toString().padLeft(2, '0')}/'
-        '${(d.year % 100).toString().padLeft(2, '0')}';
     final green = K.pick(const Color(0xff5cc98a), const Color(0xff1e8a47));
     return GlassPress(
       haptic: true,
@@ -84,7 +81,7 @@ class GoalCard extends ConsumerWidget {
                         if (date != null)
                           Text(
                             '${goal.completed ? 'Reached on' : 'Target date'} '
-                            '${short(date)}',
+                            '${fullDate(date)}',
                             style: TextStyle(color: K.muted, fontSize: 13),
                           )
                         else if (goal.completed)

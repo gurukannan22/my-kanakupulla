@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/planner.dart';
 import '../../theme.dart';
+import '../../common/full_date.dart';
 
 const planLabels = {
   PlanType.bill: 'Planned payments',
@@ -41,11 +42,7 @@ const planColors = {
 
 String planAmount(int amount) => money(amount, showPaise: amount % 100 != 0);
 
-String calendarDate(DateTime date) => date.toIso8601String().substring(0, 10);
-
 String planDateLabel(DateTime date, {DateTime? now}) {
   final reference = now ?? DateTime.now();
-  return date.year == reference.year
-      ? dayMonth(date)
-      : '${date.day} ${monthShort(date.month)} ${date.year}';
+  return date.year == reference.year ? dayMonth(date) : fullDate(date);
 }

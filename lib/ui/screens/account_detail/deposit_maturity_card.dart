@@ -10,6 +10,7 @@ import '../../common/detail_row.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
 import 'deposit_payout_dialog.dart';
+import '../../common/full_date.dart';
 
 class DepositMaturityCard extends ConsumerWidget {
   const DepositMaturityCard({
@@ -27,7 +28,6 @@ class DepositMaturityCard extends ConsumerWidget {
     final maturity = app.accountMaturity(account);
     final matured = app.isMatured(account);
     final payout = app.depositPayout(account);
-    final dates = MaterialLocalizations.of(context);
     final accounts = app.ledger.accountsFor('me');
     final balance = accountBalance(account, app.ledger.transactionsFor('me'));
     final destinations = app
@@ -57,7 +57,7 @@ class DepositMaturityCard extends ConsumerWidget {
           const SizedBox(height: 8),
           DetailRow(
             'Maturity date',
-            maturity == null ? 'Not set' : dates.formatMediumDate(maturity),
+            maturity == null ? 'Not set' : fullDate(maturity),
           ),
           if (app.depositAnnualRate(account) case final rate?)
             DetailRow('Annual interest rate', '${depositRateText(rate)}%'),
@@ -78,7 +78,7 @@ class DepositMaturityCard extends ConsumerWidget {
               _ => 'Matured · Paid out',
             }),
             if (payout != null) ...[
-              DetailRow('Paid on', dates.formatMediumDate(payout.date)),
+              DetailRow('Paid on', fullDate(payout.date)),
               DetailRow(
                 'Received by',
                 receivingAccount?.name ?? 'Receiving account',

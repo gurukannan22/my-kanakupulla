@@ -38,6 +38,7 @@ import 'jewellery_advance_card.dart';
 import 'rd_progress_card.dart';
 import 'investment_payments_card.dart';
 import '../../common/amount_field.dart';
+import '../../common/full_date.dart';
 
 part 'adjust_option.dart';
 part 'balance_history.dart';
@@ -353,7 +354,6 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
               ].join(' · ').ifEmpty(accountTypeLabel(account));
     final showKind =
         kindLabel.trim().toLowerCase() != account.name.trim().toLowerCase();
-    final dates = MaterialLocalizations.of(context);
     String hidden(String text) => app.showBalance ? text : K.masked;
 
     Widget sectionHeading(String title, {String? trailing}) => Padding(
@@ -498,7 +498,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             ),
           if (lastPayment case final payment?) ...[
             Text(
-              'Last bill paid: ${dates.formatMediumDate(payment.date.toLocal())}',
+              'Last bill paid: ${fullDate(payment.date.toLocal())}',
               style: K.small.copyWith(color: K.muted),
             ),
             Text(
@@ -512,7 +512,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             ),
           if (card.paymentDue case final date?)
             Text(
-              'Payment due: ${dates.formatMediumDate(date)}',
+              'Payment due: ${fullDate(date)}',
               style: K.small.copyWith(color: K.muted),
             ),
         ],

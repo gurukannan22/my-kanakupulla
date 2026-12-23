@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../common/app_language.dart';
 import '../../application/app_controller.dart';
 import '../../application/book_session.dart';
 import '../../application/device_services.dart';
@@ -164,6 +165,9 @@ class _DeviceSessionState extends State<DeviceSession>
     final theme = buildTheme(_brightness(current?.appearance));
     if (current == null || session.status == BookSessionStatus.saveFailed) {
       return MaterialApp(
+        locale: appLocale,
+        supportedLocales: appLocales,
+        localizationsDelegates: appLocalizations,
         debugShowCheckedModeBanner: false,
         theme: theme,
         home: Scaffold(
@@ -220,6 +224,9 @@ class _DeviceSessionState extends State<DeviceSession>
         if (locked)
           Positioned.fill(
             child: MaterialApp(
+              locale: appLocale,
+              supportedLocales: appLocales,
+              localizationsDelegates: appLocalizations,
               debugShowCheckedModeBanner: false,
               theme: theme,
               home: Scaffold(

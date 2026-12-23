@@ -9,6 +9,7 @@ import '../../common/detail_row.dart';
 import '../../common/k_card.dart';
 import '../../theme.dart';
 import '../record_editor/transaction_details.dart';
+import '../../common/full_date.dart';
 
 class RdProgressCard extends ConsumerWidget {
   const RdProgressCard({super.key, required this.account});
@@ -34,7 +35,6 @@ class RdProgressCard extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final progress = app.recurringDepositProgress(account, DateTime.now());
     final paid = progress.instalments.length;
-    final dates = MaterialLocalizations.of(context);
     final payout = app.depositPayout(account);
     final schedule = app.investmentPayments(account).firstOrNull;
     final remaining = _remaining(schedule, app.accountMaturity(account));
@@ -81,7 +81,7 @@ class RdProgressCard extends ConsumerWidget {
                 for (final entry in progress.instalments)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(dates.formatMediumDate(entry.record.date)),
+                    title: Text(fullDate(entry.record.date)),
                     subtitle: Text(entry.record.title),
                     trailing: app.showBalance
                         ? Text(money(entry.principalPaise))

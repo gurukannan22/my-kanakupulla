@@ -27,6 +27,7 @@ import '../../common/picker_bottom_bar.dart';
 import '../../common/pill_choices.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
+import '../../common/full_date.dart';
 
 class SplitListScreen extends ConsumerStatefulWidget {
   const SplitListScreen({super.key, required this.listId});
@@ -687,8 +688,7 @@ class _SplitEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dateText = MaterialLocalizations.of(context)
-        .formatShortDate(entry.date);
+    final dateText = fullDate(entry.date);
     final myShare = meMemberId == null
         ? null
         : shares.where((s) => s.memberId == meMemberId).firstOrNull;
@@ -982,8 +982,7 @@ class _SettleUpTab extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           [
-                            MaterialLocalizations.of(context)
-                                .formatShortDate(p.date),
+                            fullDate(p.date),
                             if (p.note.isNotEmpty) p.note,
                             if (p.linkedTransactionId != null) 'In ledger',
                           ].join(' · '),
@@ -1121,7 +1120,7 @@ class _MembersTab extends StatelessWidget {
                       if (m.leftAt != null) ...[
                         const SizedBox(height: 2),
                         Text(
-                          'Active ${MaterialLocalizations.of(context).formatShortDate(m.joinedAt)} – ${MaterialLocalizations.of(context).formatShortDate(m.leftAt!)}',
+                          'Active ${fullDate(m.joinedAt)} – ${fullDate(m.leftAt!)}',
                           style: K.small,
                         ),
                       ],
@@ -2637,8 +2636,7 @@ class _PickExpenseSheetState extends State<_PickExpenseSheet> {
                     title: Text(tx.title, style: K.bodyStrong),
                     subtitle: Text(
                       [
-                        MaterialLocalizations.of(context)
-                            .formatShortDate(tx.date),
+                        fullDate(tx.date),
                         tx.category,
                         tx.accountLabel,
                         if (alreadyLinked) 'Already linked',

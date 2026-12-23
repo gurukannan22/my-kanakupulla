@@ -14,7 +14,13 @@ void main() {
     const allowedPackages = {
       'domain': <String>{},
       'application': {'cryptography'},
-      'ui': {'flutter', 'flutter_riverpod', 'flutter_svg', 'google_fonts'},
+      'ui': {
+        'flutter',
+        'flutter_riverpod',
+        'flutter_localizations',
+        'flutter_svg',
+        'google_fonts',
+      },
     };
     final directives = RegExp(
       r"""^\s*(?:import|export|part)\s+['"]([^'"]+)['"]""",

@@ -55,7 +55,7 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
             primary: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Balance on ${calendarDate(date)}', style: K.small),
+                Text('Balance on ${fullDate(date)}', style: K.small),
                 const SizedBox(height: 2),
                 MoneyLabel(
                   _value(app, balance.principal + balance.interest),
