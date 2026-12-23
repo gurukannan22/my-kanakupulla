@@ -75,9 +75,21 @@ the check is repeated on opening, resuming, pulling to refresh or tapping the
 notice. An untouched phone book then takes the cloud copy. If both hold
 records, the owner picks one. A restore counts as finished only after the phone
 has saved it. A failed upload is remembered across restarts and tried again.
-Payments found on the phone are kept through a restore. With two phones signed
-in to one account, the last one to save replaces the cloud copy; the books are
-not merged. The separate encrypted backup sync adapter is dormant in the normal
+Payments found on the phone are kept through a restore and never uploaded.
+
+`cloud_wire.dart` shapes each upload. Rows are shortened or repaired to fit the
+table limits, so one value cannot stop the backup. A compressed exact copy of
+the book travels in `personal_book_meta.savings_planning.exact_copy`, and a
+restore reads it first. Lists and details without a column therefore survive on
+a server that does not have their SQL. A copy without it is read from the rows,
+and the phone keeps what those rows cannot hold.
+
+Each upload carries a random mark beside the exact copy. Before replacing the
+cloud copy, and when a saved book opens, the phone reads the mark there. If
+another device wrote it, nothing is uploaded and the owner picks which records
+to keep; the books are not merged. The check and the upload are separate
+requests, so two devices saving at the same moment can still overtake each
+other. The separate encrypted backup sync adapter is dormant in the normal
 startup flow. Activity CSV export
 creates a readable file for the chosen workspace.
 

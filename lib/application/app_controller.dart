@@ -299,6 +299,31 @@ abstract class _BookState {
     _notifyDurable();
   }
 
+  /// Carries over from [device] what an older cloud copy could not hold, so
+  /// restoring one does not erase it. Lists are kept only when the copy came
+  /// from a server without them ([keepLists]).
+  void keepFromDevice(AppController device, {required bool keepLists}) {
+    appearance = device.appearance;
+    homeOrder = device.homeOrder;
+    _captureAutoSaveLimit = device._captureAutoSaveLimit;
+    history
+      ..clear()
+      ..addAll(device.history);
+    final accounts = {for (final a in _repo.accountsFor('me')) a.id};
+    loadGoldLoans([
+      for (final loan in device.personalGoldLoanData)
+        if (accounts.contains(loan['id'])) loan,
+    ]);
+    if (!keepLists) return;
+    _lists.addAll(device._lists);
+    _listItems.addAll(device._listItems);
+    _listMembers.addAll(device._listMembers);
+    _listEntries.addAll(device._listEntries);
+    _listEntryItems.addAll(device._listEntryItems);
+    _listEntryShares.addAll(device._listEntryShares);
+    _listPayments.addAll(device._listPayments);
+  }
+
   /// Populates cached state from the database in O(n) without triggering per-row
   /// listener notifications during initial load.
   void hydrateFromDb({
@@ -405,57 +430,52 @@ abstract class _BookState {
     _debts
       ..removeWhere((d) => d.workspaceId == 'me')
       ..addAll(restored._debts.where((d) => d.workspaceId == 'me'));
-    final restoredMeListIds = {
+    // Children go with their list, including a list both books hold, so no
+    // row is kept twice.
+    final oldLists = {
+      for (final l in _lists)
+        if (l.workspaceId == 'me') l.id,
+    };
+    final newLists = {
       for (final l in restored._lists)
         if (l.workspaceId == 'me') l.id,
     };
+    final replacedLists = {...oldLists, ...newLists};
+    final newEntries = {
+      for (final e in restored._listEntries)
+        if (newLists.contains(e.listId)) e.id,
+    };
+    final replacedEntries = {
+      for (final e in _listEntries)
+        if (replacedLists.contains(e.listId)) e.id,
+      ...newEntries,
+    };
     _lists
-      ..removeWhere((l) => l.workspaceId == 'me')
-      ..addAll(restored._lists.where((l) => l.workspaceId == 'me'));
+      ..removeWhere((l) => replacedLists.contains(l.id))
+      ..addAll(restored._lists.where((l) => newLists.contains(l.id)));
     _listItems
-      ..removeWhere((i) => !_lists.any((l) => l.id == i.listId))
-      ..addAll(
-        restored._listItems.where((i) => restoredMeListIds.contains(i.listId)),
-      );
+      ..removeWhere((i) => replacedLists.contains(i.listId))
+      ..addAll(restored._listItems.where((i) => newLists.contains(i.listId)));
     _listMembers
-      ..removeWhere((m) => !_lists.any((l) => l.id == m.listId))
-      ..addAll(
-        restored._listMembers.where(
-          (m) => restoredMeListIds.contains(m.listId),
-        ),
-      );
+      ..removeWhere((m) => replacedLists.contains(m.listId))
+      ..addAll(restored._listMembers.where((m) => newLists.contains(m.listId)));
     _listEntries
-      ..removeWhere((e) => !_lists.any((l) => l.id == e.listId))
-      ..addAll(
-        restored._listEntries.where(
-          (e) => restoredMeListIds.contains(e.listId),
-        ),
-      );
-    final meEntryIds = {for (final e in _listEntries) e.id};
+      ..removeWhere((e) => replacedLists.contains(e.listId))
+      ..addAll(restored._listEntries.where((e) => newLists.contains(e.listId)));
     _listEntryItems
-      ..removeWhere((ei) => !meEntryIds.contains(ei.entryId))
+      ..removeWhere((i) => replacedEntries.contains(i.entryId))
       ..addAll(
-        restored._listEntryItems.where(
-          (ei) => restored._listEntries.any(
-            (e) => e.id == ei.entryId && restoredMeListIds.contains(e.listId),
-          ),
-        ),
+        restored._listEntryItems.where((i) => newEntries.contains(i.entryId)),
       );
     _listEntryShares
-      ..removeWhere((es) => !meEntryIds.contains(es.entryId))
+      ..removeWhere((s) => replacedEntries.contains(s.entryId))
       ..addAll(
-        restored._listEntryShares.where(
-          (es) => restored._listEntries.any(
-            (e) => e.id == es.entryId && restoredMeListIds.contains(e.listId),
-          ),
-        ),
+        restored._listEntryShares.where((s) => newEntries.contains(s.entryId)),
       );
     _listPayments
-      ..removeWhere((p) => !_lists.any((l) => l.id == p.listId))
+      ..removeWhere((p) => replacedLists.contains(p.listId))
       ..addAll(
-        restored._listPayments.where(
-          (p) => restoredMeListIds.contains(p.listId),
-        ),
+        restored._listPayments.where((p) => newLists.contains(p.listId)),
       );
     history
       ..clear()

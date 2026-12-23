@@ -15,9 +15,15 @@ import 'auth_test.dart' show FakeAuth;
 class _Copy implements CloudCopy {
   bool offline = false;
   @override
+  Future<String> readMark() async => '';
+  @override
+  String markOf(Object copy) => '';
+  @override
+  bool onPhone(Object copy) => true;
+  @override
   Future<Object?> fetch() async => null;
   @override
-  Future<bool> push() async {
+  Future<bool> push(String mark) async {
     if (offline) throw StateError('offline');
     return true;
   }
@@ -37,6 +43,10 @@ class _Memory implements BackupMemory {
   Future<DateTime?> readSavedAt() async => at;
   @override
   Future<void> writeSavedAt(DateTime value) async => at = value;
+  @override
+  Future<List<String>> readMarks() async => const [];
+  @override
+  Future<void> writeMarks(List<String> marks) async {}
 }
 
 void main() {

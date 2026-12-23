@@ -117,7 +117,14 @@ class _FlakyCloud implements CloudCopy {
       offline ? throw StateError('offline') : 'Savings';
 
   @override
-  Future<bool> push() async {
+  Future<String> readMark() async => '';
+  @override
+  String markOf(Object copy) => '';
+  @override
+  bool onPhone(Object copy) => true;
+
+  @override
+  Future<bool> push(String mark) async {
     if (!restored) uploadsBeforeRestore++;
     return true;
   }

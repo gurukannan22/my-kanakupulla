@@ -1,12 +1,24 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'app_controller.dart';
 
 /// The signed-in owner's copy of the book in the cloud.
 abstract interface class CloudCopy {
-  /// Makes the cloud match the phone. Returns false when it already did.
-  /// Throws when the cloud could not be updated.
-  Future<bool> push();
+  /// Makes the cloud match the phone and marks the upload with [mark].
+  /// Returns false when nothing changed since the last upload. Throws when the
+  /// cloud could not be updated.
+  Future<bool> push(String mark);
+
+  /// The mark of the upload the cloud holds now. Empty when the cloud holds
+  /// nothing, or an upload from an app version without marks.
+  Future<String> readMark();
+
+  /// The mark carried by a copy from [fetch].
+  String markOf(Object copy);
+
+  /// Whether the phone has every record in a copy from [fetch].
+  bool onPhone(Object copy);
 
   /// Reads the cloud copy without touching the phone. Null means the cloud
   /// was reached and holds nothing.
@@ -25,6 +37,11 @@ abstract interface class BackupMemory {
   Future<void> writeTodo(BackupTodo todo);
   Future<DateTime?> readSavedAt();
   Future<void> writeSavedAt(DateTime at);
+
+  /// Marks of the uploads that may be in the cloud and came from this phone,
+  /// or that the owner chose to replace.
+  Future<List<String>> readMarks();
+  Future<void> writeMarks(List<String> marks);
 }
 
 enum BackupStatus {
@@ -52,6 +69,11 @@ enum BackupStatus {
 /// An upload replaces the whole cloud copy, so nothing is uploaded until an
 /// unfinished restore is settled. Uploads run one at a time and a failed one
 /// is remembered.
+///
+/// Each upload carries a mark. When the cloud holds a mark this phone does not
+/// know, another device saved there, so the owner picks which records to keep
+/// before anything is replaced. The mark is read just before the upload, so
+/// two devices uploading in the same second can still overtake each other.
 class CloudBackup {
   CloudBackup({
     required this.copy,
@@ -76,6 +98,11 @@ class CloudBackup {
 
   bool get busy =>
       _status == BackupStatus.checking || _status == BackupStatus.saving;
+
+  List<String> _marks = const [];
+
+  /// The mark of the copy the owner is asked about.
+  String? _otherMark;
 
   bool _restorePending = false;
   bool _busy = false;
@@ -102,6 +129,7 @@ class CloudBackup {
       final found = await copy.fetch();
       if (found != null) {
         await copy.restore(found);
+        await _setMarks([copy.markOf(found)]);
         _set(BackupStatus.saved);
       }
     } catch (_) {
@@ -118,13 +146,72 @@ class CloudBackup {
     if (_restoredRevision != null) return;
     if (_restorePending) return _check();
     if (_status == BackupStatus.saveFailed) return _push();
+    if (!book.personalBookUntouched) return _lookForOtherDevice();
   }
+
+  /// Asks before the owner adds to a book that another device has moved on.
+  Future<void> _lookForOtherDevice() async {
+    _busy = true;
+    var known = true;
+    try {
+      known = await _cloudIsKnown();
+    } catch (_) {
+      // Checked again before the next upload.
+    }
+    _busy = false;
+    if (_disposed) return;
+    if (!known) return _ask();
+    if (_pushAgain) return _push();
+  }
+
+  /// Whether an upload would only replace records this phone already has.
+  Future<bool> _cloudIsKnown() async {
+    final mark = await copy.readMark();
+    if (_marks.contains(mark)) {
+      _marks = [mark];
+      return true;
+    }
+    if (mark.isEmpty) {
+      final found = await copy.fetch();
+      if (found == null) return true;
+      // The first check after an update from a version without marks.
+      if (copy.markOf(found).isEmpty && _marks.isEmpty && copy.onPhone(found)) {
+        return true;
+      }
+    }
+    _otherMark = mark;
+    return false;
+  }
+
+  /// Holds every upload until the owner picks a copy, also after a restart.
+  Future<void> _ask() async {
+    _pushAgain = false;
+    _restorePending = true;
+    _set(BackupStatus.choose);
+    await _note(BackupTodo.restore);
+  }
+
+  Future<void> _setMarks(List<String> marks) async {
+    _marks = marks;
+    try {
+      await memory.writeMarks(marks);
+    } catch (_) {
+      // A forgotten mark only means the owner is asked.
+    }
+  }
+
+  static final _random = Random.secure();
+  static String _newMark() => [
+    for (var i = 0; i < 16; i++)
+      _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
 
   /// Reads what an earlier session left. Must finish before the first save.
   Future<void> load() async {
     BackupTodo todo;
     try {
       _savedAt = await memory.readSavedAt();
+      _marks = await memory.readMarks();
       todo = await memory.readTodo();
     } catch (_) {
       // Unknown, so look at the cloud before uploading anything.
@@ -168,6 +255,8 @@ class CloudBackup {
   Future<void> usePhoneCopy() async {
     if (!_restorePending || _busy) return;
     _restorePending = false;
+    // Still asks if yet another upload arrives before this one.
+    if (_otherMark case final mark?) await _setMarks([mark]);
     await _push();
   }
 
@@ -187,7 +276,9 @@ class CloudBackup {
         final before = book.durableRevision;
         _restoredRevision = before + 1;
         await copy.restore(found);
+        await _setMarks([copy.markOf(found)]);
       } else {
+        _otherMark = copy.markOf(found);
         _set(BackupStatus.choose);
       }
     } catch (_) {
@@ -225,7 +316,18 @@ class CloudBackup {
     do {
       _pushAgain = false;
       try {
-        sent = await copy.push() || sent;
+        if (!await _cloudIsKnown()) {
+          _busy = false;
+          if (!_disposed) await _ask();
+          return;
+        }
+        // Noted before the upload, so one whose reply is lost is still known.
+        final before = _marks;
+        final mark = _newMark();
+        await _setMarks([...before, mark]);
+        final stored = await copy.push(mark);
+        await _setMarks(stored ? [mark] : before);
+        sent = stored || sent;
         failed = false;
       } catch (_) {
         failed = true;

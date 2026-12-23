@@ -22,7 +22,8 @@ class _Cloud implements CloudCopy {
 
   final AppController book;
   String? saved;
-  bool offline = false;
+  String mark = '';
+  bool offline = false, losesReply = false;
   int pushes = 0, running = 0, mostAtOnce = 0;
   Completer<void>? gate;
 
@@ -33,7 +34,17 @@ class _Cloud implements CloudCopy {
   }
 
   @override
-  Future<bool> push() async {
+  Future<String> readMark() async =>
+      offline ? throw StateError('offline') : mark;
+  @override
+  String markOf(Object copy) => mark;
+  @override
+  bool onPhone(Object copy) => '$copy'
+      .split(',')
+      .every(book.ledger.accountsFor('me').map((a) => a.name).contains);
+
+  @override
+  Future<bool> push(String mark) async {
     pushes++;
     running++;
     if (running > mostAtOnce) mostAtOnce = running;
@@ -41,6 +52,8 @@ class _Cloud implements CloudCopy {
     running--;
     if (offline) throw StateError('offline');
     saved = book.ledger.accountsFor('me').map((a) => a.name).join(',');
+    this.mark = mark;
+    if (losesReply) throw StateError('timed out');
     return true;
   }
 
@@ -74,6 +87,12 @@ class _Memory implements BackupMemory {
   Future<DateTime?> readSavedAt() async => savedAt;
   @override
   Future<void> writeSavedAt(DateTime at) async => savedAt = at;
+
+  List<String> marks = const [];
+  @override
+  Future<List<String>> readMarks() async => marks;
+  @override
+  Future<void> writeMarks(List<String> value) async => marks = value;
 }
 
 void main() {
@@ -223,6 +242,104 @@ void main() {
     expect(cloud.mostAtOnce, 1);
     expect(cloud.pushes, 2);
     expect(cloud.saved, contains('Late'));
+  });
+
+  group('a second device', () {
+    /// Another phone saved its own book after this one's last upload.
+    Future<void> otherDeviceSaves() async {
+      addRecords();
+      await save();
+      cloud
+        ..saved = 'New,Theirs'
+        ..mark = 'other';
+    }
+
+    test('is not overwritten by the next save here', () async {
+      await otherDeviceSaves();
+      book.addAccount(_account('more', 'More'));
+      await save();
+
+      expect(cloud.saved, 'New,Theirs');
+      expect(backup.status, BackupStatus.choose);
+      expect(has('More'), isTrue, reason: 'nothing is lost on the phone');
+
+      // Still held after a restart.
+      backup = reopen();
+      await backup.load();
+      await backup.resume();
+      await save();
+      expect(cloud.saved, 'New,Theirs');
+      expect(backup.status, BackupStatus.choose);
+    });
+
+    test('is noticed on opening, before anything is added', () async {
+      await otherDeviceSaves();
+      backup = reopen();
+      await backup.load();
+      await backup.resume();
+      expect(backup.status, BackupStatus.choose);
+      expect(cloud.pushes, 1);
+    });
+
+    test('can be replaced or restored by choice', () async {
+      await otherDeviceSaves();
+      await backup.resume();
+      await backup.usePhoneCopy();
+      expect(cloud.saved, isNot(contains('Theirs')));
+      expect(backup.status, BackupStatus.saved);
+
+      cloud
+        ..saved = 'Theirs'
+        ..mark = 'other';
+      await backup.resume();
+      await backup.useCloudCopy();
+      expect(memory.marks, ['other']);
+      await save();
+      expect(has('Theirs'), isTrue);
+      expect(backup.status, BackupStatus.saved);
+    });
+
+    test('that saves after the choice is asked about again', () async {
+      await otherDeviceSaves();
+      await backup.resume();
+      cloud
+        ..saved = 'Newer'
+        ..mark = 'newer';
+      await backup.usePhoneCopy();
+      expect(cloud.saved, 'Newer');
+      expect(backup.status, BackupStatus.choose);
+    });
+  });
+
+  test('one phone is never asked, even after a lost reply', () async {
+    addRecords();
+    cloud.losesReply = true;
+    await save();
+    expect(backup.status, BackupStatus.saveFailed);
+
+    cloud.losesReply = false;
+    backup = reopen();
+    await backup.load();
+    await backup.resume();
+    expect(backup.status, BackupStatus.saved);
+    expect(memory.marks, [cloud.mark]);
+  });
+
+  test('after an update, only missing records are asked about', () async {
+    addRecords();
+    cloud.saved = 'New';
+    await save();
+    expect(backup.status, BackupStatus.saved);
+
+    memory.marks = const [];
+    cloud
+      ..saved = 'New,Theirs'
+      ..mark = '';
+    backup = reopen();
+    await backup.load();
+    await save();
+    expect(cloud.saved, 'New,Theirs');
+    expect(backup.status, BackupStatus.choose);
   });
 
   test('only a copy with records counts as a saved book', () {

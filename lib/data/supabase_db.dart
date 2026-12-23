@@ -17,6 +17,7 @@ import '../domain/money.dart';
 import '../domain/payment_capture.dart';
 import '../domain/planner.dart';
 import '../domain/planned_payment.dart';
+import 'cloud_wire.dart';
 import 'in_memory_ledger.dart';
 
 /// Persists and retrieves the authenticated user's personal book in Supabase
@@ -66,6 +67,15 @@ class SupabaseDbService implements CloudCopy {
     return '${s.substring(0, 8)}-${s.substring(8, 12)}-${s.substring(12, 16)}-${s.substring(16, 20)}-${s.substring(20, 32)}';
   }
 
+  /// The server never changes the kind or date of a saved debt, or the type of
+  /// a saved plan. They are part of the row's ID, so an edit replaces the row.
+  Future<String> _debtRow(Debt d) =>
+      _uuidFor('debt', '${d.id}:${d.kind.name}:${_day(d.date)}');
+  Future<String> _planRow(PlannerItem i) =>
+      _uuidFor('plan', '${i.id}:${i.type.name}');
+
+  static String _day(DateTime date) => date.toIso8601String().split('T').first;
+
   /// Builds the canonical Postgres sync payload for testing or atomic RPC push.
   @visibleForTesting
   Future<Map<String, dynamic>> buildPayload() async {
@@ -113,6 +123,12 @@ class SupabaseDbService implements CloudCopy {
       });
     }
 
+    final debtRows = {
+      for (final d in book.debtsFor('me')) d.id: await _debtRow(d),
+    };
+    final planRows = {
+      for (final i in book.itemsFor('me')) i.id: await _planRow(i),
+    };
     final txRows = <Map<String, dynamic>>[];
     for (final t in txs) {
       txRows.add({
@@ -138,9 +154,7 @@ class SupabaseDbService implements CloudCopy {
         'settles_list_payment_id': t.settlesListPaymentId == null
             ? null
             : await _uuidFor('listpayment', t.settlesListPaymentId!),
-        'settles_debt_id': t.settlesDebtId == null
-            ? null
-            : await _uuidFor('debt', t.settlesDebtId!),
+        'settles_debt_id': debtRows[t.settlesDebtId],
         'linked_list_id': t.linkedListId == null
             ? null
             : await _uuidFor('list', t.linkedListId!),
@@ -214,9 +228,7 @@ class SupabaseDbService implements CloudCopy {
           'linked_transaction_id': e.linkedTransactionId == null
               ? null
               : await _uuidFor('tx', e.linkedTransactionId!),
-          'linked_planner_item_id': e.linkedPlannerItemId == null
-              ? null
-              : await _uuidFor('plan', e.linkedPlannerItemId!),
+          'linked_planner_item_id': planRows[e.linkedPlannerItemId],
           'occurrence_key': e.occurrenceKey,
           'updated_at': e.updatedAt.toUtc().toIso8601String(),
         });
@@ -313,7 +325,7 @@ class SupabaseDbService implements CloudCopy {
       'planner_items': [
         for (final i in book.itemsFor('me'))
           {
-            'id': await _uuidFor('plan', i.id),
+            'id': planRows[i.id],
             'local_id': i.id,
             'type': i.type.name,
             'title': i.title,
@@ -337,7 +349,7 @@ class SupabaseDbService implements CloudCopy {
       'debts': [
         for (final d in book.debtsFor('me'))
           {
-            'id': await _uuidFor('debt', d.id),
+            'id': debtRows[d.id],
             'local_id': d.id,
             'kind': d.kind.name,
             'person': d.person,
@@ -422,6 +434,40 @@ class SupabaseDbService implements CloudCopy {
     return hasCloudBook(raw) ? raw : null;
   }
 
+  @override
+  Future<String> readMark() async {
+    final (:db, :space) = await _connect();
+    final row = await db
+        .from('personal_book_meta')
+        .select(markColumn)
+        .eq('workspace_id', space)
+        .maybeSingle();
+    if (!active) throw StateError('Cloud copy is not available');
+    return row?['mark'] as String? ?? '';
+  }
+
+  @override
+  String markOf(Object copy) => markIn(copy);
+
+  @override
+  bool onPhone(Object copy) {
+    final cloud = _read(copy);
+    if (cloud == null) return true;
+    final phone = _recordIds(book);
+    final all = _recordIds(cloud).every(phone.contains);
+    cloud.dispose();
+    return all;
+  }
+
+  static Set<String> _recordIds(AppController book) => {
+    for (final a in book.ledger.accountsFor('me')) 'account ${a.id}',
+    for (final t in book.ledger.transactionsFor('me')) 'record ${t.id}',
+    for (final g in book.ledger.goalsFor('me')) 'goal ${g.id}',
+    for (final b in book.budgetsFor('me')) 'budget ${b.id}',
+    for (final i in book.itemsFor('me')) 'plan ${i.id}',
+    for (final d in book.debtsFor('me')) 'debt ${d.id}',
+  };
+
   /// Applies [copy] before the first await, so no edit can slip in between.
   @override
   Future<void> restore(Object copy) async {
@@ -443,7 +489,7 @@ class SupabaseDbService implements CloudCopy {
       ),
     );
     final revision = book.durableRevision;
-    final digest = jsonEncode(await buildPayload());
+    final digest = jsonEncode(await _snapshot());
     if (book.durableRevision == revision) _lastSyncedDigest = digest;
   }
 
@@ -452,11 +498,8 @@ class SupabaseDbService implements CloudCopy {
   static bool hasCloudBook(Map<dynamic, dynamic> data) =>
       data['meta'] is Map ||
       (data['accounts'] as List? ?? const []).any(
-        (a) => !const {
-          'income',
-          'expense',
-          'equity',
-        }.contains((a as Map)['kind']),
+        (a) =>
+            !const {'income', 'expense', 'equity'}.contains((a as Map)['kind']),
       ) ||
       [
         'transactions',
@@ -469,7 +512,16 @@ class SupabaseDbService implements CloudCopy {
 
   @visibleForTesting
   bool restoreFromResponse(Object? raw) {
-    if (raw is! Map) return false;
+    final restored = _read(raw);
+    if (restored == null) return false;
+    book.restorePersonal(restored);
+    restored.dispose();
+    return true;
+  }
+
+  /// The book held by a cloud response, or null when it holds none.
+  AppController? _read(Object? raw) {
+    if (raw is! Map) return null;
     final data = Map<String, dynamic>.from(raw);
     final accountsJson = List<Map<String, dynamic>>.from(
       (data['accounts'] as List? ?? const []).map(
@@ -489,7 +541,10 @@ class SupabaseDbService implements CloudCopy {
     final realAccounts = accountsJson
         .where((row) => !internalIds.containsKey(row['id']))
         .toList();
-    if (!hasCloudBook(data)) return false;
+    if (!hasCloudBook(data)) return null;
+
+    final exact = readExactCopy(metaJson, book.profileName);
+    if (exact != null) return exact;
 
     final repo = InMemoryLedger();
     for (final a in realAccounts) {
@@ -530,7 +585,12 @@ class SupabaseDbService implements CloudCopy {
           workspaceId: 'me',
           title: t['title'] as String,
           date: DateTime.parse(t['occurred_on'] as String),
-          kind: TransactionKind.values.byName(t['kind'] as String),
+          // A server without Lists keeps a repayment as a transfer.
+          kind:
+              t['settles_list_payment_id'] == null &&
+                  t['settles_debt_id'] == null
+              ? TransactionKind.values.byName(t['kind'] as String)
+              : TransactionKind.repayment,
           refundOf: t['refund_of'] as String?,
           split: paidByMe == null
               ? null
@@ -813,94 +873,63 @@ class SupabaseDbService implements CloudCopy {
       ],
     );
 
+    restored.keepFromDevice(book, keepLists: !data.containsKey('lists'));
     restored.migrateLegacyShoppingPlans();
     restored.migrateLegacyDebtRepayments();
-    book.restorePersonal(restored);
-    restored.dispose();
-    return true;
+    return restored;
+  }
+
+  /// Everything an upload stores: the plain rows and the exact copy.
+  Future<Map<String, dynamic>> _snapshot() async {
+    // Taken before the first await, so both describe the same book.
+    final savings = withExactCopy({
+      'savings_planning': book.savingsPlanning,
+    }, book)['savings_planning'];
+    final payload = await buildPayload();
+    return {
+      ...payload,
+      'meta': {...payload['meta'] as Map, 'savings_planning': savings},
+    };
+  }
+
+  /// The upload as the tables accept it, for servers with and without Lists.
+  @visibleForTesting
+  Future<Map<String, dynamic>> buildUpload({bool lists = true}) async {
+    final rows = acceptedRows(await _snapshot());
+    return lists ? rows : rowsWithoutLists(rows);
   }
 
   /// Persists the personal book to Supabase Postgres in a single atomic RPC
   /// call. Skips Postgres completely when the payload digest is unchanged.
   @override
-  Future<bool> push() async {
+  Future<bool> push(String mark) async {
     final (:db, :space) = await _connect();
 
-    final payload = await buildPayload();
-    final digest = jsonEncode(payload);
+    final snapshot = await _snapshot();
+    final digest = jsonEncode(snapshot);
     if (digest == _lastSyncedDigest) return false;
 
-    final params = {'p_workspace_id': space, 'p_payload': payload};
-    try {
-      await db.rpc('sync_personal_book_with_lists_v2', params: params);
-    } on PostgrestException catch (error) {
-      final hasPhase2Data =
-          (payload['list_members'] as List).isNotEmpty ||
-          (payload['list_entries'] as List).isNotEmpty ||
-          (payload['list_payments'] as List).isNotEmpty ||
-          (payload['transactions'] as List).any((tx) {
-            final m = tx as Map;
-            return m['kind'] == 'repayment' ||
-                m['owner_share_paise'] != null ||
-                m['settles_list_payment_id'] != null ||
-                m['settles_debt_id'] != null ||
-                m['linked_list_id'] != null;
-          });
-      if (error.code != 'PGRST202' || hasPhase2Data) rethrow;
-      await _pushWithPhase1Lists(db, params, payload);
+    final rows = acceptedRows(withMark(snapshot, mark));
+    final older = rowsWithoutLists(rows);
+    // Newest first. Each one stores the exact copy, so a server that is
+    // missing a newer function still keeps every record.
+    final steps = [
+      ('sync_personal_book_with_lists_v2', rows),
+      ('sync_personal_book_with_plans', older),
+      ('sync_personal_book_with_savings', older),
+    ];
+    for (final (index, (function, payload)) in steps.indexed) {
+      try {
+        await db.rpc(
+          function,
+          params: {'p_workspace_id': space, 'p_payload': payload},
+        );
+        break;
+      } on PostgrestException catch (error) {
+        if (error.code != 'PGRST202' || index == steps.length - 1) rethrow;
+      }
     }
     _lastSyncedDigest = digest;
     return true;
-  }
-
-  Future<void> _pushWithPhase1Lists(
-    SupabaseClient db,
-    Map<String, dynamic> params,
-    Map<String, dynamic> payload,
-  ) async {
-    try {
-      await db.rpc('sync_personal_book_with_lists', params: params);
-    } on PostgrestException catch (error) {
-      if (error.code != 'PGRST202' ||
-          (payload['lists'] as List).isNotEmpty ||
-          (payload['list_items'] as List).isNotEmpty) {
-        rethrow;
-      }
-      await _pushWithoutLists(db, params, payload);
-    }
-  }
-
-  Future<void> _pushWithoutLists(
-    SupabaseClient db,
-    Map<String, dynamic> params,
-    Map<String, dynamic> payload,
-  ) async {
-    try {
-      await db.rpc('sync_personal_book_with_plans', params: params);
-    } on PostgrestException catch (error) {
-      if (error.code != 'PGRST202' ||
-          (payload['planner_items'] as List).any(
-            (item) => (item as Map).containsKey('payment_details'),
-          )) {
-        rethrow;
-      }
-      await _pushOlderBook(db, params, payload);
-    }
-  }
-
-  Future<void> _pushOlderBook(
-    SupabaseClient db,
-    Map<String, dynamic> params,
-    Map<String, dynamic> payload,
-  ) async {
-    try {
-      await db.rpc('sync_personal_book_with_savings', params: params);
-    } on PostgrestException catch (error) {
-      // Older servers can still sync books with no savings metadata.
-      // A book with goal links must not appear successfully backed up there.
-      final savings = (payload['meta'] as Map)['savings_planning'] as Map;
-      if (error.code != 'PGRST202' || savings.isNotEmpty) rethrow;
-      await db.rpc('sync_personal_book', params: params);
-    }
   }
 }

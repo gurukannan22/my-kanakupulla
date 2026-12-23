@@ -13,7 +13,17 @@ class _Uploads implements CloudCopy, BackupMemory {
   BackupTodo todo = BackupTodo.push;
 
   @override
-  Future<bool> push() async => ++pushes > 0;
+  Future<bool> push(String mark) async => ++pushes > 0;
+  @override
+  Future<String> readMark() async => '';
+  @override
+  String markOf(Object copy) => '';
+  @override
+  bool onPhone(Object copy) => true;
+  @override
+  Future<List<String>> readMarks() async => const [];
+  @override
+  Future<void> writeMarks(List<String> marks) async {}
   @override
   Future<Object?> fetch() async => null;
   @override

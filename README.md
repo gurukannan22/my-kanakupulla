@@ -131,8 +131,9 @@ shows what you own, what you owe and your net worth over time.
 Sign in with Google to back up your private book. The account card in **More**
 shows the last backup, and you can tap it to try again if one failed. If a
 backup could not be read, the app leaves it alone and keeps your new records on
-the phone. When the phone and the backup both have records, choose which to
-keep: that choice replaces the other copy. **Sign out** is at the bottom of
+the phone. When the phone and the backup have different records, for example after
+you used another phone, choose which to keep: that choice replaces the other
+copy. **Sign out** is at the bottom of
 **More** and leaves your records on the phone.
 
 ### Payments your bank does not text about

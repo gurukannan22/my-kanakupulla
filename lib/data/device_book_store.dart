@@ -176,4 +176,14 @@ class _BackupNotes implements BackupMemory {
   @override
   Future<void> writeSavedAt(DateTime at) =>
       storage.write(key: '$key.cloudSavedAt', value: at.toIso8601String());
+
+  /// Joined by commas. An unmarked copy is kept as an empty part.
+  @override
+  Future<List<String>> readMarks() async =>
+      (await storage.read(key: '$key.cloudMarks'))?.split(',') ?? const [];
+
+  @override
+  Future<void> writeMarks(List<String> marks) => marks.isEmpty
+      ? storage.delete(key: '$key.cloudMarks')
+      : storage.write(key: '$key.cloudMarks', value: marks.join(','));
 }
