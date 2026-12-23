@@ -5,7 +5,7 @@ import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
-import '../../common/confirm_removal.dart';
+import '../debts/debt_actions.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/money_label.dart';
 import '../../theme.dart';
@@ -50,9 +50,8 @@ class DebtRecordsPage extends ConsumerWidget {
     final kindWord = debt.kind == DebtKind.lent ? 'Lent' : 'Borrowed';
 
     Future<void> delete() async {
-      if (await confirmRemoval(context) && context.mounted) {
+      if (await deleteDebtFlow(context, app, debt) && context.mounted) {
         Navigator.of(context).pop();
-        app.deleteDebt(debt);
       }
     }
 
@@ -79,7 +78,7 @@ class DebtRecordsPage extends ConsumerWidget {
                 case 'repay':
                   repayDebtDialog(context, app, debt);
                 case 'forgive':
-                  app.forgiveDebt(debt);
+                  forgiveDebtFlow(context, app, debt);
                 case 'delete':
                   delete();
               }

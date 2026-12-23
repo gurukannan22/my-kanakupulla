@@ -399,7 +399,11 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
               onEditEntry: (entry) =>
                   _openEntrySheet(app, list, existing: entry),
               onDeleteEntry: (entry) async {
-                if (await confirmRemoval(context) && mounted) {
+                if (await confirmRemoval(
+                      context,
+                      message: entry.linkedTransactionId == null ? null : 'Its record stays in Records. Delete that too if you did not pay this.',
+                    ) &&
+                    mounted) {
                   app.deleteSplitEntry(list.id, entry.id);
                 }
               },
@@ -422,7 +426,14 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
               onContributeKitty: (kitty) =>
                   _openPaymentSheet(app, list, initialToMemberId: kitty.id),
               onDeletePayment: (payment) async {
-                if (await confirmRemoval(context) && mounted) {
+                if (await confirmRemoval(
+                      context,
+                      title: 'Delete this payment?',
+                      message: payment.linkedTransactionId == null
+                          ? 'The amount counts as unpaid in this list again.'
+                          : 'The amount counts as unpaid in this list again. Its record stays in Records, so delete that too if the money never moved.',
+                    ) &&
+                    mounted) {
                   app.deleteSplitPayment(list.id, payment.id);
                 }
               },

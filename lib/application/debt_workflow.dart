@@ -169,6 +169,25 @@ mixin _DebtWorkflow on _BookState {
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 
+  /// The debt that was added together with [record], if it is still kept.
+  Debt? debtMadeWith(LedgerTransaction record) => _debts
+      .where(
+        (d) =>
+            d.workspaceId == record.workspaceId &&
+            (d.id == 'rec-${record.id}' || record.id == 'debt-${d.id}'),
+      )
+      .firstOrNull;
+
+  /// The debt [record] paid back, when it is one of its repayments.
+  Debt? debtRepaidBy(LedgerTransaction record) {
+    final id = record.settlesDebtId ?? _repaymentDebtId(record);
+    return id == null
+        ? null
+        : _debts
+              .where((d) => d.id == id && d.workspaceId == record.workspaceId)
+              .firstOrNull;
+  }
+
   void deleteDebt(Debt debt) {
     _debts.removeWhere(
       (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,

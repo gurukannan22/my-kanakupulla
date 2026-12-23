@@ -7,6 +7,7 @@ import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
 import '../../common/contact_picker.dart';
+import '../../common/form_page.dart';
 import '../../common/full_date.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
@@ -43,7 +44,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   String? _accountId;
   late int _amountPaise = widget.record?.amountPaise ?? 0;
   late DateTime _date = widget.record?.date ?? _today();
-  late DateTime _due = DateTime(_date.year + 1, _date.month, _date.day);
+  DateTime? _due;
   bool _accountResolved = false;
 
   bool get _lent => widget.kind == DebtKind.lent;
@@ -64,6 +65,17 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
         .map((p) => p.accountId)
         .where(ids.contains)
         .firstOrNull;
+  }
+
+  bool get _hasEdits =>
+      _name.text.trim().isNotEmpty ||
+      _note.text != (widget.record?.title ?? '') ||
+      _amountPaise != (widget.record?.amountPaise ?? 0) ||
+      _due != null;
+
+  Future<void> _close() async {
+    if (_hasEdits && !await confirmDiscard(context)) return;
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -89,7 +101,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   }
 
   Future<void> _pickDate({required bool due}) async {
-    final current = due ? _due : _date;
+    final current = due ? _due ?? _date : _date;
     final picked = await showDatePicker(
       context: context,
       initialDate: current,
@@ -102,7 +114,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
         _due = picked;
       } else {
         _date = picked;
-        if (_due.isBefore(picked)) _due = picked;
+        if (_due?.isBefore(picked) ?? false) _due = picked;
       }
     });
   }
@@ -161,7 +173,10 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
-    final accounts = app.activeAccounts;
+    // A linked record already moved the money, so its own account is shown.
+    final accounts = widget.record == null
+        ? app.paymentAccountsFor(app.workspace, paying: _lent).toList()
+        : app.activeAccounts;
     final valueStyle = K.body.copyWith(fontSize: 17, color: K.text);
     final hintStyle = valueStyle.copyWith(color: K.faint);
     InputDecoration plain(String hint, {Widget? suffix}) => InputDecoration(
@@ -175,112 +190,137 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
       contentPadding: const EdgeInsets.symmetric(vertical: 6),
       suffixIcon: suffix,
     );
-    return Scaffold(
-      backgroundColor: K.canvas,
-      appBar: AppBar(
-        backgroundColor: K.appBar,
-        foregroundColor: K.text,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(_lent ? 'I Lent' : 'I Borrowed'),
-        actions: [
-          IconButton(
-            tooltip: 'Save',
-            icon: const Icon(Icons.check),
-            onPressed: _save,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _close();
+      },
+      child: Scaffold(
+        backgroundColor: K.canvas,
+        appBar: AppBar(
+          backgroundColor: K.appBar,
+          foregroundColor: K.text,
+          surfaceTintColor: Colors.transparent,
+          leading: IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close),
+            onPressed: _close,
           ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        children: [
-          _FieldRow(
-            label: 'Name',
-            child: TextField(
-              controller: _name,
-              style: valueStyle,
-              cursorColor: K.button,
-              textCapitalization: TextCapitalization.words,
-              decoration: plain(
-                _lent
-                    ? 'To whom you have lent?'
-                    : 'From whom you have borrowed?',
-                suffix: ContactPickerIconButton(onPressed: _pickContact),
-              ),
-            ),
-          ),
-          _FieldRow(
-            label: 'Description',
-            child: TextField(
-              controller: _note,
-              style: valueStyle,
-              cursorColor: K.button,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: plain('What was it for?'),
-            ),
-          ),
-          _FieldRow(
-            label: 'Account',
-            child: SheetSelectField<String?>(
-              value: _accountId,
-              sheetTitle: 'Account',
-              plain: true,
-              plainStyle: valueStyle,
-              plainHintStyle: hintStyle,
-              hintText: 'Select an account, please.',
-              options: [
-                if (_accountId != null)
-                  SheetSelectOption<String?>(
-                    value: null,
-                    label: 'No account',
-                    child: Text('No account', style: valueStyle),
-                  ),
-                for (final a in accounts)
-                  SheetSelectOption<String?>(
-                    value: a.id,
-                    label: a.name,
-                    searchText: a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
-                    child: AccountLabel(a),
-                  ),
-              ],
-              onChanged: (v) => setState(() => _accountId = v),
-            ),
-          ),
-          _FieldRow(
-            label: 'Amount in INR',
-            onTap: _editAmount,
-            child: Text(_plainAmount(_amountPaise), style: valueStyle),
-          ),
-          _FieldRow(
-            label: 'Date',
-            onTap: () => _pickDate(due: false),
-            child: Text(fullDate(_date), style: valueStyle),
-          ),
-          _FieldRow(
-            label: 'Due date',
-            onTap: () => _pickDate(due: true),
-            child: Text(fullDate(_due), style: valueStyle),
-          ),
-          if (widget.record != null) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Linked to the record "${widget.record!.title}". Account balances stay as they are.',
-              style: K.small,
-            ),
-          ] else if (_accountId != null) ...[
-            const SizedBox(height: 16),
-            Text(
-              _lent
-                  ? 'The amount will be taken out of this account.'
-                  : 'The amount will be added to this account.',
-              style: K.small,
+          title: Text(_lent ? 'I Lent' : 'I Borrowed'),
+          actions: [
+            IconButton(
+              tooltip: 'Save',
+              icon: const Icon(Icons.check),
+              onPressed: _save,
             ),
           ],
-        ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          children: [
+            _FieldRow(
+              label: 'Name',
+              child: TextField(
+                controller: _name,
+                style: valueStyle,
+                cursorColor: K.button,
+                textCapitalization: TextCapitalization.words,
+                decoration: plain(
+                  _lent
+                      ? 'To whom you have lent?'
+                      : 'From whom you have borrowed?',
+                  suffix: ContactPickerIconButton(onPressed: _pickContact),
+                ),
+              ),
+            ),
+            _FieldRow(
+              label: 'Description',
+              child: TextField(
+                controller: _note,
+                style: valueStyle,
+                cursorColor: K.button,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: plain('What was it for?'),
+              ),
+            ),
+            _FieldRow(
+              label: 'Account',
+              child: SheetSelectField<String?>(
+                value: _accountId,
+                sheetTitle: 'Account',
+                plain: true,
+                plainStyle: valueStyle,
+                plainHintStyle: hintStyle,
+                hintText: 'No account',
+                options: [
+                  if (_accountId != null)
+                    SheetSelectOption<String?>(
+                      value: null,
+                      label: 'No account',
+                      child: Text('No account', style: valueStyle),
+                    ),
+                  for (final a in accounts)
+                    SheetSelectOption<String?>(
+                      value: a.id,
+                      label: a.name,
+                      searchText:
+                          a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                      child: AccountLabel(a),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _accountId = v),
+              ),
+            ),
+            _FieldRow(
+              label: 'Amount in INR',
+              onTap: _editAmount,
+              child: Text(_plainAmount(_amountPaise), style: valueStyle),
+            ),
+            _FieldRow(
+              label: 'Date',
+              onTap: () => _pickDate(due: false),
+              child: Text(fullDate(_date), style: valueStyle),
+            ),
+            _FieldRow(
+              label: 'Due date',
+              onTap: () => _pickDate(due: true),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _due == null ? 'No due date' : fullDate(_due!),
+                      style: _due == null ? hintStyle : valueStyle,
+                    ),
+                  ),
+                  if (_due != null)
+                    IconButton(
+                      tooltip: 'Remove due date',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.close_rounded, color: K.muted),
+                      onPressed: () => setState(() => _due = null),
+                    ),
+                ],
+              ),
+            ),
+            if (widget.record != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Linked to the record "${widget.record!.title}". Account balances stay as they are.',
+                style: K.small,
+              ),
+            ] else ...[
+              const SizedBox(height: 16),
+              Text(
+                _accountId == null
+                    ? 'Only the debt is saved. No account balance changes.'
+                    : _lent
+                    ? 'The amount will be taken out of this account.'
+                    : 'The amount will be added to this account.',
+                style: K.small,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

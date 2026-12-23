@@ -97,13 +97,11 @@ class _DebtList extends StatelessWidget {
                                 : d.note,
                             style: K.body,
                           ),
-                          if (d.dueDate != null && !d.isClosed)
+                          if (debtDue(d, DateTime.now()) case final due?)
                             Text(
-                              'Due ${d.dueDate!.day}/${d.dueDate!.month}/${d.dueDate!.year}',
+                              due.text,
                               style: K.small.copyWith(
-                                color: d.dueDate!.isBefore(DateTime.now())
-                                    ? K.destructive
-                                    : K.muted,
+                                color: due.overdue ? K.destructive : K.muted,
                               ),
                             ),
                         ],
@@ -121,10 +119,7 @@ class _DebtList extends StatelessWidget {
                                   : K.muted,
                             ),
                           ),
-                          Text(
-                            '${displayDate.day}/${displayDate.month}/${displayDate.year}',
-                            style: K.small,
-                          ),
+                          Text(fullDate(displayDate), style: K.small),
                         ],
                       ),
                     ),

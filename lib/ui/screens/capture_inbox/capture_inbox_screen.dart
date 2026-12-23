@@ -13,6 +13,7 @@ import '../../common/k_card.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/section_title.dart';
 import '../../common/sub_page.dart';
+import '../../common/undo_snack.dart';
 import '../../theme.dart';
 import '../entry_form/entry_form_screen.dart';
 import '../planner/plan_presentation.dart';
@@ -32,16 +33,8 @@ class _CaptureInboxState extends ConsumerState<CaptureInboxScreen> {
 
   AppController get _app => ref.read(bookControllerProvider);
 
-  void _confirm(String message, VoidCallback undo) {
-    ScaffoldMessenger.of(context)
-      ..removeCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: SnackBarAction(label: 'Undo', onPressed: undo),
-        ),
-      );
-  }
+  void _confirm(String message, VoidCallback undo) =>
+      showUndo(ScaffoldMessenger.of(context), message, undo);
 
   void _save(List<PaymentCapture> captures) {
     final app = _app;

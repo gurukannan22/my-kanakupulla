@@ -258,7 +258,19 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
   }
 
   Future<void> _delete(AppController app) async {
-    if (!await confirmRemoval(context) || !mounted) return;
+    final repays = app.debtRepaidBy(t);
+    final confirmed = await confirmRemoval(
+      context,
+      title: 'Delete this record?',
+      message: repays != null
+          ? 'The debt with ${repays.person} goes back up by ${app.showBalance ? money(t.amountPaise) : 'this amount'}.'
+          : app.debtMadeWith(t) != null
+          ? 'The debt made with it stays in Debts.'
+          : t.settlesListPaymentId != null || t.linkedListId != null
+          ? 'What you added in the list stays there.'
+          : null,
+    );
+    if (!confirmed || !mounted) return;
     try {
       app.revise(t, null);
     } on StateError catch (e) {
@@ -290,7 +302,10 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
   }
 
   Future<void> _addLabel(AppController app) async {
-    final suggestions = labelSuggestions(app.transactions, category: category.text);
+    final suggestions = labelSuggestions(
+      app.transactions,
+      category: category.text,
+    );
     final label = await showAddLabelDialog(
       context,
       existing: labels,
@@ -396,10 +411,16 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         ? K.transfer
         : accountTileColor(financial[accountIndex], accountIndex);
 
+    // Money lent, borrowed or paid back moves one account only.
+    final oneSided =
+        transfer &&
+        !adjustment &&
+        (primaryAccount == null) != (secondaryAccount == null);
+    final leaves = primaryAccount != null;
     final canEditAccountPickers =
         _canEditAccounts &&
         activeFinancial.isNotEmpty &&
-        (!transfer || activeFinancial.length >= 2);
+        (!transfer || oneSided || activeFinancial.length >= 2);
     final canToggleIncomeRepayment =
         !widget.copy &&
         !shared &&
@@ -444,14 +465,16 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         ? 'Balance adjustment'
         : t.refundOf != null
         ? 'Refund'
-        : transfer
+        : transfer && !oneSided
         ? 'Transfer'
         : (title.text.trim().isNotEmpty
               ? title.text.trim()
               : (effectiveCategory.isNotEmpty
                     ? effectiveCategory
                     : recordHeading(t)));
-    final heroRoute = transfer && !adjustment
+    final heroRoute = oneSided
+        ? (primaryAccount ?? secondaryAccount)!.name
+        : transfer && !adjustment
         ? '${primaryAccount?.name ?? t.accountLabel} → ${secondaryAccount?.name ?? ''}'
         : (primaryAccount?.name ?? t.accountLabel);
 
@@ -685,7 +708,40 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    if (transfer && !adjustment) ...[
+                    if (oneSided)
+                      TransactionPickerRow(
+                        label: leaves ? 'Paid from' : 'Received in',
+                        value: (primaryAccount ?? secondaryAccount)!.name,
+                        account: primaryAccount ?? secondaryAccount,
+                        trailingText: accountBalanceText(
+                          primaryAccount ?? secondaryAccount,
+                        ),
+                        enabled: canEditAccountPickers,
+                        onTap: !canEditAccountPickers
+                            ? null
+                            : () async {
+                                final id = await showTransactionAccountSheet(
+                                  context,
+                                  accounts: activeFinancial,
+                                  transactions: workspaceTx,
+                                  showBalance: app.showBalance,
+                                  title: leaves ? 'Paid from' : 'Received in',
+                                  selectedId: leaves
+                                      ? _fromAccountId
+                                      : _toAccountId,
+                                );
+                                if (id != null && mounted) {
+                                  setState(() {
+                                    if (leaves) {
+                                      _fromAccountId = id;
+                                    } else {
+                                      _toAccountId = id;
+                                    }
+                                  });
+                                }
+                              },
+                      )
+                    else if (transfer && !adjustment) ...[
                       TransactionPickerRow(
                         label: 'From account',
                         value: primaryAccount?.name ?? t.accountLabel,

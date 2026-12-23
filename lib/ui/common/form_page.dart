@@ -15,6 +15,26 @@ bool validateVisibleFields(GlobalKey<FormState> key) {
   return false;
 }
 
+/// Asks before typed text is lost. True when the person chose to leave.
+Future<bool> confirmDiscard(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Discard changes?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Discard changes'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
 class FormPage extends StatelessWidget {
   const FormPage({
     super.key,
@@ -37,23 +57,9 @@ class FormPage extends StatelessWidget {
 
   Future<void> _confirmDiscard(BuildContext context) async {
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Discard changes?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Discard changes'),
-          ),
-        ],
-      ),
-    );
-    if (discard == true && context.mounted) Navigator.pop(context);
+    if (await confirmDiscard(context) && context.mounted) {
+      Navigator.pop(context);
+    }
   }
 
   final List<Widget> children;
