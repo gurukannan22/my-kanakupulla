@@ -1,3 +1,5 @@
+import 'package:finance_app/application/device_services.dart';
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -50,7 +52,8 @@ void main() {
         home: BookScope(
           controller: app,
           child: ImportReview(
-            loadStatement: () async => (lines: _readFixture(), source: _source),
+            loadStatement: () async =>
+                PickedStatement(lines: _readFixture(), source: _source),
           ),
         ),
       ),

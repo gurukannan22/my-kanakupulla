@@ -17,7 +17,7 @@ void main() {
         AppFeature.values.where((f) => f.matches(q));
     expect(find('netflix'), [AppFeature.trackers]);
     expect(find('split'), contains(AppFeature.lists));
-    expect(find('EMI'), containsAll([AppFeature.bills, AppFeature.loans]));
+    expect(find('EMI'), containsAll([AppFeature.bills, AppFeature.debts]));
     expect(find('gold loan'), contains(AppFeature.goldLoans));
     expect(find('dark'), [AppFeature.appearance]);
     expect(find('label'), contains(AppFeature.tags));

@@ -109,21 +109,24 @@ class FormPage extends StatelessWidget {
             child: SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.only(bottom: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (subtitle != null || hero != null)
-                    HeaderBlock(
-                      child: hero ?? Text(subtitle!, style: K.headerNote),
+              // Drawn once, then only moved as the keyboard resizes the page.
+              child: RepaintBoundary(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (subtitle != null || hero != null)
+                      HeaderBlock(
+                        child: hero ?? Text(subtitle!, style: K.headerNote),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(K.pad, 18, K.pad, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: children,
+                      ),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(K.pad, 18, K.pad, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

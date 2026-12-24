@@ -138,8 +138,7 @@ changes and signs itself out, and its records stay on it. Signing out all others
 ends the other sessions at Supabase, so they cannot renew. A single device's
 session is not ended on the server.
 
-The separate encrypted backup sync adapter is dormant in the normal startup
-flow. Activity CSV export creates a readable file for the chosen workspace.
+Activity CSV export creates a readable file for the chosen workspace.
 
 Together uses normalized database rows scoped to the active couple workspace. A person explicitly adds a shared expense or publishes a monthly summary. The summary table stores only period totals. It has no merchant, account or receipt details. Authenticated users can manage their own published summaries. The backend enforces workspace membership through row-level policies. The invitation entry point limits attempts per user. Shared goal increments run atomically. The settlement function serializes concurrent repayments and rechecks the expected net balance.
 
@@ -147,5 +146,5 @@ Together uses normalized database rows scoped to the active couple workspace. A 
 
 The SMS bridge asks for read permission after the person chooses to scan. An optional device preference repeats the check on opening or resuming, using the existing permission. It inspects recent messages locally and passes only candidate IDs, dates, amounts and direction to Flutter. It skips unsupported messages, credentials and recognized failure notifications. Review remains available through manual entry or statements when access is denied. No provider or inbox upload runs in the background.
 
-CSV and XLSX are parsed locally. PDFBox extracts text on Android. Imported rows retain source information. Exact re-imports skip previously seen rows for that account; ambiguous duplicate charges require review. Matching an existing entry records provenance without adding another posting. OCR uses ML Kit on a user-selected receipt image and presents text for review. Generic scheduled reminders omit personal amounts and descriptions.
+CSV, XLS, XLSX and PDF statements are read on the phone. PDFBox gives each word of a PDF and its place, and `statement_layout.dart` rebuilds the table. A PDF password is used once and never stored. Pages of a scanned PDF are drawn into the app's cache, read with ML Kit on the phone and deleted. Imported rows retain source information. Exact re-imports skip previously seen rows for that account; ambiguous duplicate charges require review. Matching an existing entry records provenance without adding another posting. OCR uses ML Kit on a user-selected receipt image and presents text for review. Generic scheduled reminders omit personal amounts and descriptions.
 

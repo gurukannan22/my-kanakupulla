@@ -11,7 +11,8 @@ import 'package:finance_app/ui/screens/account_detail/edit_account_screen.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/screens/debt_form/debt_form_page.dart';
 import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
-import 'package:finance_app/ui/screens/planner/planner_screen.dart';
+import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
+import 'package:finance_app/ui/screens/debts/debts_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,7 +55,7 @@ void main() {
   });
 
   testWidgets(
-    'Plan -> Loans lists loan accounts and opens the same Add loan screen',
+    'Debts and loans lists loan accounts and opens the same Add loan screen',
     (tester) async {
       kUseGoogleFonts = false;
       final app = decodeBook(null, 'Fixture');
@@ -76,18 +77,15 @@ void main() {
       await tester.pumpWidget(
         BookScope(
           controller: app,
-          child: MaterialApp(
-            theme: buildTheme(),
-            home: const PlannerScreen(PlanType.loan),
-          ),
+          child: MaterialApp(theme: buildTheme(), home: const DebtsScreen()),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Loan accounts'), findsOneWidget);
+      expect(find.text('Loans'), findsWidgets);
       expect(find.text('HDFC Bank home loan'), findsOneWidget);
 
-      await _tap(tester, find.byTooltip('Add loan'));
+      await _tap(tester, find.text('Add loan'));
       expect(find.text('New account'), findsOneWidget);
       expect(find.byType(LoanFields), findsOneWidget);
 
@@ -121,7 +119,7 @@ void main() {
   );
 
   testWidgets(
-    'Plan -> Investment valuations lists all investment accounts and updates FD/MF valuation',
+    'an investment page adds a valuation and applies it to the account',
     (tester) async {
       kUseGoogleFonts = false;
       final app = decodeBook(null, 'Fixture');
@@ -154,26 +152,17 @@ void main() {
           controller: app,
           child: MaterialApp(
             theme: buildTheme(),
-            home: const PlannerScreen(PlanType.investment),
+            home: const AccountDetailScreen(
+              accountId: 'fd-1',
+              workspaceId: 'me',
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Investments'), findsOneWidget);
-      expect(find.text('Nifty 50 Index'), findsOneWidget);
-      expect(find.text('SBI · FD'), findsOneWidget);
-      expect(find.text('Add investment'), findsOneWidget);
-
-      await _tap(tester, find.text('Add valuation').first);
+      await _tap(tester, find.text('Add a valuation'));
       expect(find.byType(PlanEditor), findsOneWidget);
-
-      await _tap(
-        tester,
-        find.widgetWithText(SheetSelectField<String>, 'Investment account'),
-      );
-      expect(find.text('SBI · FD'), findsOneWidget);
-      await _tap(tester, find.text('SBI · FD').last);
 
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Name'),
@@ -198,9 +187,7 @@ void main() {
     },
   );
 
-  testWidgets('Plan -> Card statements lets you pick or add a credit card', (
-    tester,
-  ) async {
+  testWidgets('a card page adds a statement for that card', (tester) async {
     kUseGoogleFonts = false;
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
@@ -219,19 +206,16 @@ void main() {
         controller: app,
         child: MaterialApp(
           theme: buildTheme(),
-          home: const PlannerScreen(PlanType.card),
+          home: const AccountDetailScreen(
+            accountId: 'card-1',
+            workspaceId: 'me',
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Add credit card'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(FilledButton, 'Add statement'));
-    await _tap(
-      tester,
-      find.widgetWithText(SheetSelectField<String>, 'Credit card'),
-    );
-    await _tap(tester, find.text('Amazon Pay ICICI').last);
+    await _tap(tester, find.text('Add a statement'));
 
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Name'),
@@ -245,6 +229,67 @@ void main() {
 
     expect(app.items.single.destinationAccount, 'card-1');
     expect(app.items.single.amount, 820000);
+    expect(find.text('Amazon Pay statement'), findsOneWidget);
+  });
+
+  testWidgets('entries saved before the move are all still reachable', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    PlannerItem item(String id, PlanType type, {bool done = false}) =>
+        PlannerItem(
+          id: id,
+          workspace: 'me',
+          type: type,
+          title: id,
+          amount: 500000,
+          done: done,
+        );
+    for (final i in [
+      item('Old car loan', PlanType.loan),
+      item('Old bike loan', PlanType.loan, done: true),
+      item('Old statement', PlanType.card),
+      item('Old valuation', PlanType.investment),
+    ]) {
+      app.saveItem(i);
+    }
+    final saved = decodeBook(encodeBook(app), 'Fixture');
+    addTearDown(saved.dispose);
+    Future<void> open(Widget page) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        BookScope(
+          controller: saved,
+          child: MaterialApp(theme: buildTheme(), home: page),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> see(String text) async {
+      await tester.scrollUntilVisible(
+        find.text(text),
+        120,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      expect(find.text(text), findsOneWidget);
+    }
+
+    await open(const DebtsScreen());
+    await see('Old car loan');
+    expect(find.text('Old bike loan'), findsNothing);
+    await _tap(tester, find.text('Closed'));
+    await see('Old bike loan');
+
+    await open(const AccountsScreen());
+    await see('Old statement');
+    await see('Old valuation');
   });
 
   testWidgets(

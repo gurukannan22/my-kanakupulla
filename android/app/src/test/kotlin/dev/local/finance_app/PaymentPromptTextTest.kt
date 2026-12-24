@@ -28,6 +28,10 @@ class PaymentPromptTextTest {
         assertNull(PaymentPromptText.debitPaise("Ravi requested money: Rs 200 sent to you?"))
         assertNull(PaymentPromptText.debitPaise("Your statement is ready"))
         assertNull(PaymentPromptText.debitPaise("Paid. Thank you"))
+        assertNull(
+            PaymentPromptText.debitPaise("Rs.500.00 debited from A/c XX1234 to add money to UPI Lite"),
+        )
+        assertEquals(5000L, PaymentPromptText.debitPaise("₹50 paid to Tea Stall via UPI Lite"))
     }
 
     @Test

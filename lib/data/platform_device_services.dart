@@ -11,11 +11,13 @@ import 'package:local_auth/local_auth.dart';
 import '../application/device_services.dart';
 import '../domain/ledger.dart';
 import '../domain/list_pdf_model.dart';
+import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import 'list_pdf.dart';
 import 'payment_capture_channel.dart' as capture;
 import 'reminders.dart' as reminders;
 import 'sms_review.dart';
+import 'statement_pdf.dart';
 import 'statements.dart';
 
 /// Far more than a lifetime of records.
@@ -43,6 +45,24 @@ class PlatformDeviceServices implements DeviceServices {
 
   @override
   Future<String?> takeOpenedCapture() => capture.takeOpenedCapture();
+
+  @override
+  Future<Map<String, String>> takeCaptureChoices() =>
+      capture.takeCaptureChoices();
+
+  @override
+  Future<void> setCaptureHints(CaptureHints hints) =>
+      capture.setCaptureHints(hints);
+
+  @override
+  Future<void> setCaptureOverApps(bool enabled) =>
+      capture.setCaptureOverApps(enabled);
+
+  @override
+  Future<bool> openOverlayAccess() => capture.openOverlayAccess();
+
+  @override
+  Future<bool> sendTestPrompt() => capture.sendTestPrompt();
 
   @override
   Future<CaptureAccess> captureAccess() => capture.captureAccess();
@@ -74,37 +94,47 @@ class PlatformDeviceServices implements DeviceServices {
   Future<bool> openAutostartSettings() => capture.openAutostartSettings();
 
   @override
-  Future<PickedStatement?> pickStatement() async {
+  Future<PickedStatement?> pickStatement({
+    required bool card,
+    required AskPassword askPassword,
+    required AskColumns askColumns,
+  }) async {
     try {
-      return await _pickStatement();
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['csv', 'txt', 'xls', 'xlsx', 'pdf'],
+      );
+      if (file == null) return null;
+      if ((await file.length() ?? 8000001) > 8000000) {
+        throw const FormatException('Choose a file smaller than 8 MB.');
+      }
+      final bytes = await file.readAsBytes();
+      ReadStatement read;
+      if (file.extension?.toLowerCase() == 'pdf') {
+        final words = await readStatementPdf(bytes, askPassword: askPassword);
+        if (words == null) return null;
+        read = await compute(
+          (data) => readStatementPages(data.$1, card: data.$2),
+          (words, card),
+        );
+      } else {
+        final rows = await compute(readStatementCells, bytes);
+        try {
+          read = readStatementRows(rows, card: card);
+        } on UnknownStatementLayout catch (unknown) {
+          final columns = await askColumns(unknown.table);
+          if (columns == null) return null;
+          read = readStatementRows(rows, card: card, columns: columns);
+        }
+      }
+      return PickedStatement(
+        lines: read.lines,
+        source: file.name,
+        note: read.note,
+      );
     } on PlatformException catch (error) {
       throw ImportUnavailable(permissionDenied: error.code == 'denied');
     }
-  }
-
-  Future<PickedStatement?> _pickStatement() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['csv', 'xlsx', 'pdf'],
-    );
-    if (file == null) return null;
-    if ((await file.length() ?? 8000001) > 8000000) {
-      throw const FormatException('Choose a file smaller than 8 MB.');
-    }
-    final ext = file.extension?.toLowerCase() ?? '';
-    final bytes = await file.readAsBytes();
-    final List<StatementLine> parsed;
-    if (ext == 'pdf') {
-      final text = await const MethodChannel('kanakupulla/pdf')
-          .invokeMethod<String>('extract', bytes);
-      parsed = parsePdfText(text ?? '');
-    } else {
-      parsed = await compute((data) => parseStatement(data.$1, data.$2), (
-        ext,
-        bytes,
-      ));
-    }
-    return (lines: parsed, source: file.name);
   }
 
   @override

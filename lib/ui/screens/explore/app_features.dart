@@ -4,6 +4,7 @@ import '../../../application/app_controller.dart';
 import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
 import '../../common/appearance_picker.dart';
+import '../../common/chosen_account.dart' show isLoanAccount;
 import '../../common/push_page.dart';
 import '../../theme.dart' show monthYear;
 import '../accounts/accounts_screen.dart';
@@ -45,7 +46,9 @@ enum AppFeature {
     'Banks, cards, cash and investments',
     Icons.account_balance_outlined,
     Color(0xff3f6fc0),
-    'bank card cash wallet balance investment fd rd deposit gold loan credit',
+    'bank card cash wallet balance investment fd rd deposit gold loan credit '
+        'statement bill due minimum valuation mutual fund stock shares gain '
+        'profit',
   ),
   statistics(
     FeatureGroup.money,
@@ -90,19 +93,12 @@ enum AppFeature {
   ),
   debts(
     FeatureGroup.owed,
-    'Debts',
-    'What you lent and borrowed',
+    'Debts and loans',
+    'People, EMIs and bank loans',
     Icons.handshake_outlined,
     Color(0xff2f8f63),
-    'lent borrowed owe friend repay money udhaar',
-  ),
-  loans(
-    FeatureGroup.owed,
-    'Loans',
-    'EMI, personal and vehicle loans',
-    Icons.request_quote_outlined,
-    Color(0xffc9503f),
-    'emi home bike car personal interest principal bank',
+    'lent borrowed owe friend repay money udhaar emi home bike car vehicle '
+        'personal interest principal',
   ),
   goldLoans(
     FeatureGroup.owed,
@@ -111,14 +107,6 @@ enum AppFeature {
     Icons.diamond_outlined,
     Color(0xffb07a12),
     'pledge jewellery interest renewal payoff',
-  ),
-  cardStatements(
-    FeatureGroup.owed,
-    'Card statements',
-    'What each card needs, and by when',
-    Icons.credit_card_outlined,
-    Color(0xff3d6bc4),
-    'credit card bill due minimum statement',
   ),
   lists(
     FeatureGroup.keep,
@@ -143,14 +131,6 @@ enum AppFeature {
     Icons.receipt_outlined,
     Color(0xffc9661c),
     'bill photo invoice proof',
-  ),
-  valuations(
-    FeatureGroup.keep,
-    'Investment valuations',
-    'What your investments are worth now',
-    Icons.trending_up_rounded,
-    Color(0xff3b8f57),
-    'investment valuation mutual fund stock shares gold gain profit',
   ),
   smsReview(
     FeatureGroup.capture,
@@ -289,7 +269,6 @@ enum AppFeature {
         1 => '1 active',
         final n => '$n active',
       },
-      valuations => saved(PlanType.investment),
       budgets => budgetSummary(app, today),
       goals => goalSummary(app),
       bills => switch (_late(app, today)) {
@@ -297,7 +276,9 @@ enum AppFeature {
         final n => '$n overdue',
       },
       trackers => trackerSummary(app, today),
-      debts => switch (app.debts.where((d) => !d.isClosed).length) {
+      debts => switch (app.debts.where((d) => !d.isClosed).length +
+          app.activeAccounts.where(isLoanAccount).length +
+          app.items.where((i) => i.type == PlanType.loan && !i.done).length) {
         0 => about,
         final n => '$n active',
       },
@@ -308,8 +289,6 @@ enum AppFeature {
         0 => about,
         final n => '$n active',
       },
-      loans => saved(PlanType.loan),
-      cardStatements => saved(PlanType.card),
       lists => listSummary(app),
       warranties => saved(PlanType.warranty),
       receipts => saved(PlanType.receipt),
@@ -386,8 +365,6 @@ enum AppFeature {
         go(const AccountsScreen());
       case statistics:
         go(const ReportsScreen());
-      case valuations:
-        go(const PlannerScreen(PlanType.investment));
       case budgets:
         go(const BudgetsScreen());
       case goals:
@@ -398,12 +375,8 @@ enum AppFeature {
         go(const TrackersScreen());
       case debts:
         go(const DebtsScreen());
-      case loans:
-        go(const PlannerScreen(PlanType.loan));
       case goldLoans:
         go(const GoldLoansScreen());
-      case cardStatements:
-        go(const PlannerScreen(PlanType.card));
       case lists:
         go(const ListsScreen());
       case warranties:
@@ -441,9 +414,9 @@ AppFeature featureFor(PlanType type) => switch (type) {
   PlanType.bill => AppFeature.bills,
   PlanType.shopping => AppFeature.lists,
   PlanType.warranty => AppFeature.warranties,
-  PlanType.investment => AppFeature.valuations,
-  PlanType.loan => AppFeature.loans,
-  PlanType.card => AppFeature.cardStatements,
+  PlanType.investment => AppFeature.accounts,
+  PlanType.loan => AppFeature.debts,
+  PlanType.card => AppFeature.accounts,
   PlanType.template => AppFeature.templates,
   PlanType.rule => AppFeature.rules,
   PlanType.receipt => AppFeature.receipts,

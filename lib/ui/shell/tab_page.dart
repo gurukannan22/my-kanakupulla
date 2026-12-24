@@ -8,6 +8,7 @@ import '../common/page_tint.dart';
 import '../common/push_page.dart';
 import '../screens/import_review/import_review.dart';
 import '../theme.dart';
+import '../common/pop_in.dart';
 
 /// One of the five tabs: a coloured row that stays at the top, with a title
 /// or the account pills, and the tab's own scrolling [body].
@@ -98,10 +99,9 @@ class _AlertsButton extends ConsumerWidget {
           : 'Notifications',
       color: K.onTint,
       onPressed: () => pushPage(context, const ImportReview(sms: true)),
-      icon: Badge(
-        isLabelVisible: pending > 0,
-        smallSize: 9,
-        backgroundColor: const Color(0xffffb199),
+      icon: AlertDot(
+        shown: pending > 0,
+        color: const Color(0xffffb199),
         child: const Icon(Icons.notifications_none_rounded),
       ),
     );

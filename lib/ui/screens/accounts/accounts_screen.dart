@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/color_strip.dart';
 import '../../common/section_title.dart';
+import '../../common/segment_gap.dart';
 import '../../common/add_action.dart';
 import '../../common/push_page.dart';
 
@@ -9,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/card_catalogue.dart';
 import '../../../domain/ledger.dart';
+import '../../../domain/planner.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/account_identity.dart';
 import '../../common/bank_logo.dart';
@@ -21,6 +23,7 @@ import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
 import '../add_account/add_account_screen.dart';
+import '../planner/plan_card.dart';
 import '../../common/page_tint.dart';
 
 class AccountsScreen extends ConsumerWidget implements TintedPage {
@@ -145,6 +148,7 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
                             catalogueCard: a.cardDetails?.catalogueCard,
                           )
                         : null,
+                    due: isCard(a) ? statementDue(app, a, workspaceId) : null,
                     onTap: () => pushPage(
                       context,
                       AccountDetailScreen(
@@ -154,6 +158,28 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
                     ),
                   ),
                 ),
+              const SizedBox(height: K.s3),
+            ],
+        for (final (workspaceId, _, _) in workspaces)
+          for (final (type, title, how) in [
+            (
+              PlanType.card,
+              'Statements without a card',
+              'Open one to choose its card.',
+            ),
+            (
+              PlanType.investment,
+              'Valuations without an account',
+              'Open one to choose its investment.',
+            ),
+          ])
+            if (plansWithoutAccount(app, type, workspaceId) case final loose
+                when loose.isNotEmpty) ...[
+              SectionTitle(title, subtitle: how),
+              ...divided([
+                for (final item in loose)
+                  PlanCard(item, readOnly: workspaceId != app.workspace),
+              ]),
               const SizedBox(height: K.s3),
             ],
         const Notice(
@@ -173,7 +199,11 @@ class _AccountRow extends StatelessWidget {
     required this.balance,
     required this.onTap,
     this.card,
+    this.due,
   });
+
+  /// When a card's next statement has to be paid.
+  final String? due;
   final LedgerAccount account;
   final Color color;
   final String balance;
@@ -199,7 +229,7 @@ class _AccountRow extends StatelessWidget {
           ? CardArtwork(card!, width: 50, radius: K.rXs, fallback: badge)
           : badge,
       title: account.name,
-      subtitle: subtitle,
+      subtitle: [?subtitle, ?due].join(' · '),
       amount: balance,
       onTap: onTap,
     );

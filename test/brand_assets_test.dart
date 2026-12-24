@@ -49,8 +49,6 @@ void main() {
       BrandAssets.logoMarkSvg,
       BrandAssets.logoForeground,
       BrandAssets.logoForegroundSvg,
-      BrandAssets.logoLockup,
-      BrandAssets.logoSquare,
     ];
     for (final path in assets) {
       final data = await tester.runAsync(() => rootBundle.load(path));

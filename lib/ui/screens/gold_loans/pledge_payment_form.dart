@@ -11,10 +11,17 @@ class _PaymentForm extends ConsumerStatefulWidget implements TintedPage {
 }
 
 class _PaymentFormState extends ConsumerState<_PaymentForm> {
+  final _amount = TextEditingController();
   bool settled = false;
   String total = '', interest = '', payer = 'Me', error = '';
   String? account, matchId;
   DateTime date = _today;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +54,15 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
             account: account,
             extra: match != null ? 0 : amount,
           );
+
+    final covered = warnings.isEmpty || match != null
+        ? 0
+        : app.coveredExtraPayment(account!, amount);
+
+    void setTotal(String value) => setState(() {
+      total = value;
+      matchId = null;
+    });
 
     void save() {
       if (account == null ||
@@ -101,13 +117,13 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
       ),
       children: [
         const SectionTitle('Payment details'),
-        _field(
-          'Payment amount',
-          (s) => setState(() {
-            total = s;
-            matchId = null;
-          }),
-          amount: true,
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: AmountField(
+            controller: _amount,
+            labelText: 'Payment amount',
+            onChanged: setTotal,
+          ),
         ),
         _pair(
           _dateField(
@@ -224,6 +240,14 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
         if (warnings.isNotEmpty) ...[
           const SizedBox(height: K.s3),
           PaymentShortfallCard(warnings.first),
+          if (covered > 0 && covered < amount)
+            TextButton(
+              onPressed: () {
+                _amount.text = rupeeInput(covered);
+                setTotal(_amount.text);
+              },
+              child: Text('Pay ${_value(app, covered)} to stay covered'),
+            ),
         ],
       ],
     );

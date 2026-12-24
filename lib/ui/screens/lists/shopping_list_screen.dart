@@ -14,6 +14,7 @@ import '../../common/book_scope.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/control_animation.dart';
+import '../../common/keyboard_motion.dart';
 import '../../common/empty_state.dart';
 import '../../common/notice.dart';
 import '../../common/pill_choices.dart';
@@ -493,12 +494,8 @@ class _ItemFormSheetState extends State<_ItemFormSheet> {
   Widget build(BuildContext context) {
     final existing = widget.existing;
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: K.s5,
-          right: K.s5,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + K.s5,
-        ),
+      child: KeyboardPadding(
+        padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
         child: SingleChildScrollView(
           child: Form(
             key: _formKey,
@@ -646,12 +643,8 @@ class _BillTotalSheetState extends State<_BillTotalSheet> {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: EdgeInsets.only(
-        left: K.s5,
-        right: K.s5,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + K.s5,
-      ),
+    child: KeyboardPadding(
+      padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
       child: Form(
         key: _formKey,
         child: Column(
@@ -762,12 +755,8 @@ class _SaveExpenseSheetState extends State<_SaveExpenseSheet> {
     final canSplitMethods = accounts.length >= 2;
 
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: K.s5,
-          right: K.s5,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + K.s5,
-        ),
+      child: KeyboardPadding(
+        padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
         child: SingleChildScrollView(
           child: Form(
             key: _formKey,

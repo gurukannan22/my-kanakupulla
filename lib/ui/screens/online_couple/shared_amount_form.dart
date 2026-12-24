@@ -9,6 +9,7 @@ import '../../../domain/money.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
 import '../../common/control_animation.dart';
+import '../../common/keyboard_motion.dart';
 
 typedef SharedAmount = ({String name, int paise, bool paidByMe, int shareBps});
 
@@ -75,10 +76,7 @@ Future<SharedAmount?> showSharedAmountForm(
 
         final full = parseRupees(amount) ?? 0;
         final mine = (full * share + 50) ~/ 100;
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
+        return KeyboardPadding(
           child: SafeArea(
             top: false,
             child: Column(

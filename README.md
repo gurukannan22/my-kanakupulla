@@ -36,7 +36,7 @@ flowchart TD
     setup --> home["Home: balances, spending, and savings"]
     home --> records["Records<br/>Search, edit, label, and refund"]
     home --> add["Add a transaction<br/>Income, expense, or transfer"]
-    home --> plan["Plan<br/>Goals, budgets, payments, subscriptions, debts, and lists"]
+    home --> plan["Plan<br/>Goals, budgets, payments, subscriptions, debts and loans, and lists"]
     home --> together["Together<br/>Shared expenses, budgets, and goals"]
     home --> more["More<br/>Accounts, reviews, statistics, backup, and settings"]
 ```
@@ -73,7 +73,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    planTab["Plan"] --> planning["Planning tools<br/>Goals, budgets, bills, subscriptions, debts, lists, and receipts"]
+    planTab["Plan"] --> planning["Planning tools<br/>Goals, budgets, bills, subscriptions, debts and loans, lists, and receipts"]
     tab["Together"] --> pair{"Use Together?"}
     pair -->|No| private["Stay in your personal book"]
     pair -->|Yes| invite["Create or enter an invite code"]
@@ -92,7 +92,7 @@ flowchart TD
 | --- | --- | --- |
 | Personal book | Google sign-in, use without internet once signed in, automatic cloud copy, optional backup file, device storage, manual entries, accounts, transaction filters, labels, and refunds | End-to-end sign-in and device persistence on the intended phones; durable replacement before removing the device book |
 | SMS | On-device scan, review queue, and optional scan on app open. Recognized HDFC UPI debits and credits use the printed bank date and are grouped by masked account. Detected entries still need approval or matching | Automatically save eligible alerts without routine confirmation, assign them to the right account, and test permission and duplicate handling on both phones |
-| Statements | Preview supported files; link exact candidates, including each side of an existing transfer; correct a same-day private expense with SMS evidence when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances and issuer layouts, and more Android coverage |
+| Statements | Preview supported files; link exact candidates, including each side of an existing transfer; correct a same-day private expense with SMS evidence when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances, a check of each bank's layout with a real statement, and more Android coverage |
 | Planning | Categories, reports, goals, budgets, bills, templates, and additional planning tools | Validate the routine on real devices with synthetic test data first |
 | Together | Opt-in pairing, shared expenses and splits, partial settlements, shared budgets and goals, and optional summaries | Two-device pairing, access and unlinking checks before relying on live sharing |
 | Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV and backup file export stay available. While signed in, More shows when your records were last backed up | Verify on Android and decide the storage and security model before retiring device persistence |
@@ -161,6 +161,12 @@ After you sign in, Home offers to add them to your account.
 
 Open **More > Categories & labels** to add your own categories and labels and choose their icon and colour. A new name also changes the records, budgets and plans that used the old one. Ready-made categories keep their name, but you can recolour or hide them. **Edit** in the category picker opens the same page.
 
+### The payment pop-up
+
+Turn on **More > Payment pop-up**. After a UPI payment a notification asks what it was for. For a payee you have saved before, tap the category on it; the record is saved when you next open the app. **Add details** opens the form for a note, and **Later** keeps the payment in **More > Payments to save**. **Show over other apps** also puts a small card with your categories on top of the payment app. **Send a test pop-up** shows a sample.
+
+If you installed the app from a downloaded file and Android says **Restricted setting**, open App info for Kanakupulla, tap ⋮ and choose **Allow restricted settings**.
+
 ### Payments your bank does not text about
 
 Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app shows a payment mail from a listed bank, the payment appears in **More > Payments to save** and on Home. Pick a category and tap **Save**, or save all ready ones together. **Save small payments for me** saves familiar payees up to your limit and lists each one with Undo. Your mail app's notifications must be on and show the message preview.
@@ -207,13 +213,15 @@ due date and can be set again after a repeating payment advances.
 
 ### Track a gold pledge and plan its payoff
 
-Open **Plan → Loans → Gold loans** or use the diamond icon in **Debts**. Choose **Add pledge**, enter the borrower, select a bank or lender, and add each pledged item with its weight in grams. Renewal defaults to 365 days after the loan start date. Use the later receipt option when starting from a more recent balance. Each pledge stays in the personal book. Record the annual rate, interest due date and renewal deadline. Open a pledge to set an Android reminder or review the estimated renewal and closure amounts.
+Open **Plan → Debts and loans → Gold loans**. The same page lists your other loans and what you owe on them. Card statements are on the card's own page and valuations on the investment's.
+
+Choose **Add pledge**, enter the borrower, select a bank or lender, add its branch if you like, and add each pledged item with its weight in grams. Renewal defaults to 365 days after the loan start date. Use the later receipt option when starting from a more recent balance. Each pledge stays in the personal book. Record the annual rate, interest due date and renewal deadline. The app reminds you a week before the renewal deadline and on the day, if notifications are allowed. Open a pledge to add a reminder on another day or review the estimated renewal and closure amounts.
 
 Choose **Preview or record payment** to enter a payment on its actual date. Select the paying account and confirm the receipt’s interest split. If the same debit already exists, select it to avoid paying twice in the book. Record renewals separately to preserve old terms. After final settlement, mark the gold collected when you receive it.
 
-**Compare payoff plans** accepts weekly, monthly and individually dated payments. Save a plan to reuse it after recording payments. Compare a one-off extra payment or choose a target closure date. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
+**Compare payoff plans** accepts weekly, monthly and individually dated payments. Save a plan to reuse it after recording payments. Compare a one-off extra payment or choose a target closure date. With several pledges, the page shows their total interest and which one the extra payment helps most. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
 
-Home flags the earliest projected shortfall among overdue payments and those due within 30 days. Open **Planned payments → Review upcoming shortfalls** for the list. The loan payment preview also checks the selected account after the proposed debit. Expected income remains separate until its recorded date.
+Home flags the earliest projected shortfall among overdue payments and those due within 30 days. Open **Planned payments → Review upcoming shortfalls** for the list. The loan payment preview also checks the selected account after the proposed debit, and offers the most you can pay while your other payments stay covered. Expected income remains separate until its recorded date.
 
 ### Fund a goal through a deposit
 
@@ -344,14 +352,27 @@ In **Review a statement**, select the destination account and choose a file.
 Use **Add an account** if the book has no eligible accounts. Expand
 **Supported file formats** for the file requirements.
 
-CSV and the first sheet of XLSX use the columns `Date`, `Description` and
-`Amount`. An optional `Transaction ID` column helps match repeat imports
-across overlapping files. If a previously imported ID comes back with a
-different amount, Statement Review flags it and does not add a second record.
-Use `YYYY-MM-DD` and a negative amount for expenses. On Android, text PDFs
-are supported only when each row has a date, description, and one clear
-transaction amount. If a PDF also contains a running balance, or is scanned
-or password-protected, use a CSV export with the supported columns instead.
+Use the statement your bank or card gives you: CSV, text, Excel (`.xls` or
+`.xlsx`) or PDF. The app looks for the row with the column names, such as
+`Narration`, `Withdrawal Amt.` and `Closing Balance`, and reads what is below
+it. If it does not know the names in a CSV or Excel file, it asks which column
+is which.
+
+- A PDF with a password opens after you type it. The password is not saved.
+- A scanned PDF is read with text recognition on the phone, up to 20 pages.
+- When the statement has a running balance, the amounts must agree with it. A
+  PDF that does not agree is refused; a CSV or Excel file shows a warning.
+- On a credit card account, an amount without a sign counts as spending.
+- An Excel file with a password is not supported. Save a copy without one.
+
+These layouts were tested only with made-up statements that use each bank's
+column names. Check the first real one row by row.
+
+The app also reads its own simple CSV or XLSX: `Date` as `YYYY-MM-DD`,
+`Description`, and `Amount`, negative for expenses. An optional `Transaction ID`
+column helps match repeat imports across overlapping files. If a previously
+imported ID comes back with a different amount, Statement Review flags it and
+does not add a second record.
 Receipt OCR is a separate feature. **Export activity as CSV** creates a
 readable report, not a backup or bank statement. Statement Review does not
 accept that report as a bank import.

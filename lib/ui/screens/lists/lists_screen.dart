@@ -12,6 +12,7 @@ import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
+import '../../common/keyboard_motion.dart';
 import '../../common/empty_state.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_badge.dart';
@@ -445,12 +446,8 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
         ? widget.app.shoppingCarryCandidate(visibility: _selectedVisibility)
         : null;
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: K.s5,
-          right: K.s5,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + K.s5,
-        ),
+      child: KeyboardPadding(
+        padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
         child: SingleChildScrollView(
           child: Form(
             key: _formKey,

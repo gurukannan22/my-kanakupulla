@@ -18,6 +18,8 @@ internal object PendingCaptureStore {
     private const val PREFS = "kanakupulla.capture"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_MAIL = "mail"
+    private const val KEY_OVER_APPS = "over_apps"
+    private const val CHOICES = "kanakupulla.capture.choices"
     private const val FILE_NAME = "pending_captures.json"
     const val MAX_ENTRIES = 200
     const val MAX_TEXT = 2000
@@ -38,8 +40,39 @@ internal object PendingCaptureStore {
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_ENABLED, enabled).apply()
-        if (!enabled) synchronized(lock) { file(context).delete() }
+        if (!enabled) {
+            synchronized(lock) { file(context).delete() }
+            choices(context).edit().clear().apply()
+            CaptureHints.clear(context)
+        }
     }
+
+    /** A card over other apps is a separate choice, off until turned on. */
+    fun isOverAppsEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_OVER_APPS, false)
+
+    fun setOverAppsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_OVER_APPS, enabled).apply()
+    }
+
+    /** Keeps the category picked for the message [key]; null forgets it. */
+    fun choose(context: Context, key: String, category: String?) {
+        // Written at once: the process may end when the receiver returns.
+        choices(context).edit().putString(key, category).commit()
+    }
+
+    /** Returns every picked category by message key, and forgets them. */
+    fun takeChoices(context: Context): Map<String, String> {
+        val picked = choices(context).all.mapNotNull { (key, value) ->
+            (value as? String)?.let { key to it }
+        }.toMap()
+        if (picked.isNotEmpty()) choices(context).edit().clear().commit()
+        return picked
+    }
+
+    private fun choices(context: Context) =
+        context.getSharedPreferences(CHOICES, Context.MODE_PRIVATE)
 
     /**
      * Keeps one message. Returns its key, or null when capture is off or the

@@ -34,11 +34,14 @@ class _BankDetailsCardState extends State<_BankDetailsCard> {
                     ? 'Hide account number'
                     : 'Show account number',
                 onPressed: () => setState(() => _reveal = !_reveal),
-                icon: Icon(
-                  _reveal
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 20,
+                icon: SnappySwitcher(
+                  child: Icon(
+                    _reveal
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    key: ValueKey(_reveal),
+                    size: 20,
+                  ),
                 ),
               ),
           ],

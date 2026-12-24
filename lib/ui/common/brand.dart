@@ -9,8 +9,6 @@ abstract final class BrandAssets {
   static const logoMarkSvg = 'assets/brand/logo_mark.svg';
   static const logoForeground = 'assets/brand/logo_foreground.png';
   static const logoForegroundSvg = 'assets/brand/logo_foreground.svg';
-  static const logoLockup = 'assets/brand/logo_lockup.png';
-  static const logoSquare = 'assets/brand/logo_square.png';
 
   static const tileColor = Color(0xff245c43);
   static const wordLight = Color(0xff245c43);

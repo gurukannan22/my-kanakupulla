@@ -120,8 +120,9 @@ void _message(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
 void _cancelReminder(WidgetRef ref, GoldLoan loan) {
-  ref
-      .read(deviceServicesProvider)
+  final device = ref.read(deviceServicesProvider);
+  device?.cancelReminder(renewalReminder(loan)).catchError((_) {});
+  device
       ?.cancelReminder(
         PlannerItem(
           id: loan.id,
@@ -132,6 +133,20 @@ void _cancelReminder(WidgetRef ref, GoldLoan loan) {
         ),
       )
       .catchError((_) {});
+}
+
+/// Asks for a reminder a week before the renewal, replacing the last one.
+void _remindOfRenewal(WidgetRef ref, String id) {
+  final loan = ref
+      .read(bookControllerProvider)
+      .goldLoans
+      .where((l) => l.id == id)
+      .firstOrNull;
+  if (loan == null) return;
+  ref
+      .read(deviceServicesProvider)
+      ?.scheduleReminder(renewalReminder(loan))
+      .ignore();
 }
 
 /// A pledge's weight in milligrams.
@@ -164,7 +179,7 @@ class PledgeStrip extends StatelessWidget {
       amount: _value(app, balance.principal + balance.interest),
       onTap: () => _open(context, GoldPledgeScreen(loan.id)),
       foot: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, K.s2, 0),
+        padding: const EdgeInsets.fromLTRB(14, 0, K.s4, 0),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -188,6 +203,7 @@ class PledgeStrip extends StatelessWidget {
               ],
             ),
             TextButton(
+              style: AdaptivePair.buttonStyle(context),
               onPressed: () => _open(context, _PaymentForm(loan.id)),
               child: const Text('Record payment'),
             ),
@@ -561,7 +577,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
             primary: renewalButton,
             secondary: SoftButton(
               icon: Icons.notifications_outlined,
-              label: 'Set reminder',
+              label: 'Add reminder',
               onPressed: remind,
             ),
           ),

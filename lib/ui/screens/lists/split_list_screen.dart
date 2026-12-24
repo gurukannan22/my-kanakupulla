@@ -18,6 +18,7 @@ import '../../common/calendar_date_field.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
+import '../../common/keyboard_motion.dart';
 import '../../common/empty_state.dart';
 import '../../common/k_badge.dart';
 import '../../common/money_label.dart';
@@ -627,8 +628,8 @@ class _EntriesTabState extends State<_EntriesTab> {
             'List is locked for final settlement. Unlock to edit entries.',
           ),
         ],
-        const SizedBox(height: K.s3),
         if (alone) ...[
+          const SizedBox(height: K.s3),
           FilledButton.icon(
             onPressed: list.isLocked ? null : widget.onAddMember,
             icon: const Icon(Icons.person_add_alt_1_rounded),
@@ -738,6 +739,11 @@ class _SplitEntryCard extends StatelessWidget {
         'Your share ${fmt(myShare.sharePaise)}',
     ];
     final isForeign = entry.currencyCode.toUpperCase() != 'INR';
+    final large = AdaptivePair.isLarge(context);
+    final amount = MoneyLabel(
+      entry.isRefund ? '-${fmt(entry.amountPaise)}' : fmt(entry.amountPaise),
+      style: K.amount.copyWith(color: entry.isRefund ? K.positive : K.text),
+    );
 
     return PressInk(
       onTap: onTap,
@@ -765,6 +771,7 @@ class _SplitEntryCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(subtitleParts.join(' · '), style: K.small),
+                  if (large) ...[const SizedBox(height: K.s1), amount],
                   if (isForeign) ...[
                     const SizedBox(height: 2),
                     Text(
@@ -777,15 +784,7 @@ class _SplitEntryCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: K.s2),
-            MoneyLabel(
-              entry.isRefund
-                  ? '-${fmt(entry.amountPaise)}'
-                  : fmt(entry.amountPaise),
-              style: K.amount.copyWith(
-                color: entry.isRefund ? K.positive : K.text,
-              ),
-            ),
+            if (!large) ...[const SizedBox(width: K.s2), amount],
             if (!locked && onDelete != null)
               IconButton(
                 tooltip: 'Delete entry',
@@ -935,64 +934,66 @@ class _SettleUpTab extends StatelessWidget {
                 horizontal: K.rowPad,
                 vertical: K.s2,
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _FromTo(t.fromLabel, t.toLabel),
-                        if (t.toUpiId != null) ...[
-                          const SizedBox(height: 2),
-                          PressInk(
-                            borderRadius: BorderRadius.circular(K.rXs),
-                            onTap: () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: t.toUpiId!),
-                              );
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Copied ${t.toUpiId}')),
-                              );
-                            },
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    'UPI: ${t.toUpiId}',
-                                    style: K.small.copyWith(color: K.blue.fg),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Icon(
-                                  Icons.copy_rounded,
-                                  size: 13,
-                                  color: K.blue.fg,
-                                ),
-                              ],
+              child: AdaptivePair(
+                primary: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _FromTo(t.fromLabel, t.toLabel),
+                    if (t.toUpiId != null) ...[
+                      const SizedBox(height: 2),
+                      PressInk(
+                        borderRadius: BorderRadius.circular(K.rXs),
+                        onTap: () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: t.toUpiId!),
+                          );
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Copied ${t.toUpiId}')),
+                          );
+                        },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'UPI: ${t.toUpiId}',
+                                style: K.small.copyWith(color: K.blue.fg),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: K.s2),
-                  MoneyLabel(fmt(t.amountPaise), style: K.amount),
-                  const SizedBox(width: K.s2),
-                  RowActions(
-                    strong: true,
-                    children: [
-                      TextButton(
-                        onPressed: list.isLocked
-                            ? null
-                            : () => onRecordSuggested(t),
-                        child: const Text('Record'),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.copy_rounded,
+                              size: 13,
+                              color: K.blue.fg,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
-                  ),
-                ],
+                  ],
+                ),
+                secondary: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: MoneyLabel(fmt(t.amountPaise), style: K.amount),
+                    ),
+                    const SizedBox(width: K.s2),
+                    RowActions(
+                      strong: true,
+                      children: [
+                        TextButton(
+                          onPressed: list.isLocked
+                              ? null
+                              : () => onRecordSuggested(t),
+                          child: const Text('Record'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -2283,12 +2284,8 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
     if (!accounts.any((a) => a.id == _accountId)) _accountId = '';
 
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: K.s5,
-          right: K.s5,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + K.s5,
-        ),
+      child: KeyboardPadding(
+        padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
         child: SingleChildScrollView(
           child: Form(
             key: _formKey,
@@ -2504,12 +2501,8 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
     final existing = widget.existing;
     final canToggleKitty = existing == null || !existing.isMe;
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: K.s5,
-          right: K.s5,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + K.s5,
-        ),
+      child: KeyboardPadding(
+        padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
         child: SingleChildScrollView(
           child: Form(
             key: _formKey,

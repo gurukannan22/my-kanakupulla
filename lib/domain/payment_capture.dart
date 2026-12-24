@@ -95,8 +95,18 @@ class PaymentCapture {
       direction != CaptureDirection.liteTopup &&
       !direction.isOutcomeUnknown;
 
+  /// Money moved into UPI Lite, waiting to be recorded as a transfer.
+  bool get isPendingTopup =>
+      status == CaptureStatus.pending &&
+      direction == CaptureDirection.liteTopup;
+
   /// Payee name, else VPA, for display.
-  String get payeeLabel => payeeName ?? payeeVpa ?? 'Unknown payee';
+  String get payeeLabel =>
+      payeeName ??
+      payeeVpa ??
+      (direction == CaptureDirection.liteTopup
+          ? 'UPI Lite top-up'
+          : 'Unknown payee');
 
   PaymentCapture copyWith({
     CaptureDirection? direction,

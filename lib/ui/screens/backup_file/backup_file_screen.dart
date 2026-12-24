@@ -14,6 +14,7 @@ import '../../common/section_title.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../explore/app_features.dart';
+import '../../common/password_dialog.dart';
 import 'add_old_records.dart';
 
 /// The cloud copy's state, and an optional copy the owner keeps as a file.
@@ -72,7 +73,7 @@ class _BackupFileScreenState extends ConsumerState<BackupFileScreen> {
   Future<String?> _save() async {
     final transfer = ref.read(bookControllerProvider).transfer!;
     final device = ref.read(deviceServicesProvider)!;
-    final password = await askBackupPassword(
+    final password = await askFilePassword(
       context,
       title: 'Save a backup file',
       message:
@@ -102,7 +103,7 @@ class _BackupFileScreenState extends ConsumerState<BackupFileScreen> {
         file = await _wait(transfer.openFile(text, password: password));
       } on BackupLocked catch (locked) {
         if (!mounted) return null;
-        final typed = await askBackupPassword(
+        final typed = await askFilePassword(
           context,
           title: 'Enter the password',
           message: locked.wrong

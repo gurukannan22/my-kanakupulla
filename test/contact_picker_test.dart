@@ -8,10 +8,9 @@ import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/contact_picker.dart';
 import 'package:finance_app/ui/screens/debt_form/debt_form_page.dart';
-import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
 import 'package:finance_app/ui/screens/lists/lists_screen.dart';
 import 'package:finance_app/ui/screens/lists/split_list_screen.dart';
-import 'package:finance_app/ui/screens/record_editor/record_editor.dart';
+import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -208,7 +207,7 @@ void main() {
   );
 
   testWidgets(
-    'DebtFormPage, EntryFormScreen, and RecordEditor search and select contacts',
+    'the debt form and new and saved records search and select contacts',
     (tester) async {
       final app = _book();
       addTearDown(app.dispose);
@@ -258,7 +257,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Meera Nair'), findsWidgets);
 
-      // RecordEditor allows choosing a searched custom contact name ("Use ...").
+      // A saved record allows choosing a searched custom contact name ("Use ...").
       final tx = LedgerTransaction(
         id: 'tx-edit',
         workspaceId: 'me',
@@ -272,7 +271,7 @@ void main() {
       );
       app.addTransaction(tx);
 
-      await tester.pumpWidget(_wrap(app, RecordEditor(tx), services));
+      await tester.pumpWidget(_wrap(app, EntryFormScreen.saved(tx), services));
       await tester.pumpAndSettle();
       final editContactBtn = find.byTooltip('Choose from contacts');
       await tester.ensureVisible(editContactBtn);

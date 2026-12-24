@@ -60,10 +60,9 @@ class _Shortcuts extends ConsumerWidget {
                         padding: const EdgeInsets.symmetric(vertical: K.s2),
                         child: Column(
                           children: [
-                            Badge(
-                              isLabelVisible: feature.needsYou(app, today),
-                              smallSize: 9,
-                              backgroundColor: K.expense,
+                            AlertDot(
+                              shown: feature.needsYou(app, today),
+                              color: K.expense,
                               child: FeatureIcon(feature, size: 52),
                             ),
                             const SizedBox(height: 7),

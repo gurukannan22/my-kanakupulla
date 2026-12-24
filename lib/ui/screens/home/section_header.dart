@@ -50,6 +50,8 @@ class _SectionHeader extends StatelessWidget {
             if (onAction != null && compact)
               IconButton(
                 tooltip: name,
+                padding: EdgeInsets.zero,
+                alignment: AlignmentDirectional.centerEnd,
                 onPressed: onAction,
                 icon: Icon(Icons.chevron_right_rounded, color: context.tintInk),
               )
@@ -66,6 +68,7 @@ class _SectionHeader extends StatelessWidget {
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
                       minimumSize: const Size(48, 48),
+                      alignment: AlignmentDirectional.centerEnd,
                     ),
                     onPressed: onAction,
                     child: Text(action!),

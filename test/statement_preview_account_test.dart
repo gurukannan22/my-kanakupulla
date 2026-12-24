@@ -1,3 +1,5 @@
+import 'package:finance_app/application/device_services.dart';
+
 import 'dart:async';
 
 import 'package:finance_app/application/app_controller.dart';
@@ -12,7 +14,7 @@ import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-typedef _Preview = ({List<StatementLine> lines, String source});
+typedef _Preview = PickedStatement;
 
 const _other = LedgerAccount(
   id: 'another-account',
@@ -21,7 +23,7 @@ const _other = LedgerAccount(
   ownerId: 'me',
 );
 
-_Preview _statement(String label, {int signed = -25000}) => (
+_Preview _statement(String label, {int signed = -25000}) => PickedStatement(
   lines: [StatementLine(label, DateTime(2026, 11, 1), label, signed)],
   source: '$label.csv',
 );
@@ -98,9 +100,9 @@ void main() {
       final scroll = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(choose, 140, scrollable: scroll);
       expect(tester.widget<FilledButton>(choose).onPressed, isNull);
-      expect(find.textContaining('CSV and first-sheet'), findsNothing);
+      expect(find.textContaining('Scanned PDFs'), findsNothing);
       await _tap(tester, find.text('Supported file formats'));
-      expect(find.textContaining('CSV and first-sheet'), findsOneWidget);
+      expect(find.textContaining('Scanned PDFs'), findsOneWidget);
       await _tap(tester, find.text('Supported file formats'));
       expect(loads, 0);
       expect(find.text('Statement preview'), findsNothing);

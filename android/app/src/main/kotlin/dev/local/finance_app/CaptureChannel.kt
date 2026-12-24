@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
@@ -15,6 +17,9 @@ import io.flutter.plugin.common.MethodChannel
 /** `kanakupulla/capture`: drains waiting payment messages and reports access. */
 internal object CaptureChannel {
     private const val PERMISSION_REQUEST = 3942
+
+    /** Time to leave the app before the sample prompt. */
+    private const val TEST_DELAY_MS = 5_000L
 
     /** The permission request waiting for the owner's answer. */
     private var pendingPermission: MethodChannel.Result? = null
@@ -43,7 +48,10 @@ internal object CaptureChannel {
                     } catch (_: Exception) {
                         emptyList()
                     }
-                    activity.runOnUiThread { result.success(rows) }
+                    activity.runOnUiThread {
+                        PaymentPrompt.cancelAll(activity)
+                        result.success(rows)
+                    }
                 }.start()
                 "status" -> result.success(
                     mapOf(
@@ -55,6 +63,8 @@ internal object CaptureChannel {
                         "prompts" to promptsAllowed(activity),
                         "battery" to batteryUnrestricted(activity),
                         "autostart" to AutostartSettings.state(activity),
+                        "overApps" to PendingCaptureStore.isOverAppsEnabled(activity),
+                        "overAppsAllowed" to PaymentOverlay.isAllowed(activity),
                     ),
                 )
                 "requestSms" -> request(activity, Manifest.permission.RECEIVE_SMS, result)
@@ -80,6 +90,34 @@ internal object CaptureChannel {
                 "setMailEnabled" -> {
                     PendingCaptureStore.setMailEnabled(activity, call.arguments == true)
                     result.success(null)
+                }
+                "setOverApps" -> {
+                    PendingCaptureStore.setOverAppsEnabled(activity, call.arguments == true)
+                    if (call.arguments != true) PaymentOverlay.dismiss()
+                    result.success(null)
+                }
+                "openOverlayAccess" -> result.success(
+                    open(
+                        activity,
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.fromParts("package", activity.packageName, null),
+                        ),
+                    ) || open(activity, appDetails(activity)),
+                )
+                "setHints" -> {
+                    CaptureHints.save(activity, call.arguments)
+                    result.success(null)
+                }
+                "takeChoices" -> result.success(PendingCaptureStore.takeChoices(activity))
+                "sendTest" -> {
+                    val app = activity.applicationContext
+                    val canShow = promptsAllowed(activity)
+                    if (canShow) {
+                        Handler(Looper.getMainLooper())
+                            .postDelayed({ PaymentPrompt.showTest(app) }, TEST_DELAY_MS)
+                    }
+                    result.success(canShow)
                 }
                 "takeOpened" -> {
                     result.success(openedKey)

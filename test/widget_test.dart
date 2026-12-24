@@ -5,7 +5,6 @@ import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/theme.dart';
-import 'package:finance_app/ui/common/chip_row.dart';
 import 'package:finance_app/ui/common/segmented.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,7 +94,7 @@ void main() {
       await _tapText(tester, 'Tea');
       expect(find.text('Record detail'), findsOneWidget);
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Note'),
+        find.widgetWithText(TextField, 'Note'),
         'Tea and toast',
       );
       await tester.tap(find.byTooltip('Save record'));
@@ -171,10 +170,10 @@ void main() {
       expect(find.text('Enter a valid amount'), findsOneWidget);
       await tester.enterText(find.byType(TextFormField).last, '2.50');
       await _tapText(tester, 'Apply currency');
-      expect(find.text('USD 2.50'), findsOneWidget);
-      await _tapText(tester, 'USD 2.50');
+      expect(find.text('USD 2.50'), findsWidgets);
+      await _tapText(tester, 'Currency');
       await _tapText(tester, 'Cancel');
-      expect(find.text('USD 2.50'), findsOneWidget);
+      expect(find.text('USD 2.50'), findsWidgets);
       await tester.tap(find.byTooltip('Back to calculator'));
       await tester.pumpAndSettle();
       for (final key in ['2', '1', '0']) {
@@ -275,14 +274,6 @@ void main() {
     await _start(tester);
     await _tab(tester, 'Goals');
     expect(find.text('Active'), findsOneWidget);
-    // Personal goal badges may be visible; the workspace filter is link-only.
-    expect(
-      find.descendant(
-        of: find.byType(ChipRow),
-        matching: find.text('Personal'),
-      ),
-      findsNothing,
-    );
     await _tapText(tester, 'Reached');
     expect(find.text('New laptop'), findsOneWidget);
     expect(find.text('Emergency fund'), findsNothing);

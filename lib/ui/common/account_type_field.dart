@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../../domain/term_deposit.dart';
 import 'ledger_icons.dart';
 import 'sheet_select_field.dart';
+import 'control_animation.dart';
 
 /// Select the broad account category first, then its investment product.
 class AccountTypeField extends StatelessWidget {
@@ -79,6 +80,7 @@ class AccountTypeField extends StatelessWidget {
             key: ValueKey(category),
             value: category,
             labelText: 'Account type',
+            prefixIcon: Icon(accountIcon(category)),
             searchable: false,
             options: [
               for (final option in categoryOptions.entries)
@@ -98,6 +100,7 @@ class AccountTypeField extends StatelessWidget {
             key: ValueKey(('investment-type', value)),
             value: value,
             labelText: 'Investment type',
+            prefixIcon: Icon(accountIcon(value)),
             searchable: true,
             searchHintText: 'Search investment types',
             options: [
@@ -169,7 +172,8 @@ class AccountTypeTiles extends StatelessWidget {
               HapticFeedback.selectionClick();
               onChanged(type);
             },
-            child: Ink(
+            child: AnimatedContainer(
+              duration: snapDurationOf(context),
               width: large ? 116 : null,
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
               decoration: BoxDecoration(

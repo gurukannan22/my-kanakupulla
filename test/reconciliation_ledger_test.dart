@@ -1,3 +1,5 @@
+import 'package:finance_app/application/device_services.dart';
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -325,7 +327,7 @@ void main() {
           controller: reopened,
           child: ImportReview(
             loadStatement: () async =>
-                (lines: [changed], source: 'revised.csv'),
+                PickedStatement(lines: [changed], source: 'revised.csv'),
           ),
         ),
       ),
@@ -357,7 +359,8 @@ void main() {
           home: BookScope(
             controller: app,
             child: ImportReview(
-              loadStatement: () async => (lines: b, source: 'b.csv'),
+              loadStatement: () async =>
+                  PickedStatement(lines: b, source: 'b.csv'),
             ),
           ),
         ),

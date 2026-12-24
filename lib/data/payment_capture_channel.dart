@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../application/device_services.dart';
 import '../domain/money_message.dart';
+import '../domain/payment_capture_rules.dart';
 
 const _channel = MethodChannel('kanakupulla/capture');
 
@@ -60,6 +61,47 @@ Future<String?> takeOpenedCapture() async {
   }
 }
 
+Future<Map<String, String>> takeCaptureChoices() async {
+  try {
+    return await _channel.invokeMapMethod<String, String>('takeChoices') ??
+        const {};
+  } on MissingPluginException {
+    return const {};
+  } on PlatformException {
+    return const {};
+  }
+}
+
+Future<void> setCaptureHints(CaptureHints hints) async {
+  try {
+    await _channel.invokeMethod<void>('setHints', {
+      'payees': [
+        for (final h in hints.payees) [h.payee, h.category],
+      ],
+      'words': [
+        for (final e in hints.words.entries) [e.key, e.value],
+      ],
+      'top': hints.top,
+    });
+  } on MissingPluginException {
+    // Capture needs Android.
+  } on PlatformException {
+    // The prompt still works without a suggested category.
+  }
+}
+
+Future<void> setCaptureOverApps(bool enabled) async {
+  try {
+    await _channel.invokeMethod<void>('setOverApps', enabled);
+  } on MissingPluginException {
+    // Capture needs Android.
+  }
+}
+
+Future<bool> openOverlayAccess() => _ask('openOverlayAccess');
+
+Future<bool> sendTestPrompt() => _ask('sendTest');
+
 Future<CaptureAccess> captureAccess() async {
   try {
     final map = await _channel.invokeMapMethod<String, Object?>('status');
@@ -76,6 +118,8 @@ Future<CaptureAccess> captureAccess() async {
         'unknown' => AutostartState.unknown,
         _ => AutostartState.none,
       },
+      overApps: map?['overApps'] == true,
+      overAppsAllowed: map?['overAppsAllowed'] == true,
     );
   } on MissingPluginException {
     return noCaptureAccess;

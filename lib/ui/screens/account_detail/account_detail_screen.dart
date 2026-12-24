@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import '../../common/k_progress.dart';
 import '../../../domain/planner.dart';
 import '../plan_editor/plan_editor.dart';
+import '../planner/plan_card.dart';
+import '../planner/plan_presentation.dart' show planIcons;
+import '../../common/menu_row.dart';
 import '../entry_form/entry_form_screen.dart';
 import '../../common/push_page.dart';
 import '../../common/notice.dart';
@@ -53,6 +56,7 @@ import '../../common/add_action.dart';
 import '../../common/page_tint.dart';
 import '../../common/dialog_actions.dart';
 
+part 'account_plans.dart';
 part 'adjust_option.dart';
 part 'balance_history.dart';
 part 'bank_details_card.dart';
@@ -637,6 +641,12 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                     ),
                     child: Text(note, style: K.small),
                   ),
+                if (card != null)
+                  _AccountPlans(
+                    app: app,
+                    account: account,
+                    workspaceId: widget.workspaceId,
+                  ),
                 if (bankDetails != null) ...[
                   _BankDetailsCard(details: bankDetails),
                   const SizedBox(height: K.s3),
@@ -681,14 +691,20 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   InvestmentPaymentsCard(account: account),
                   const SizedBox(height: K.s3),
                 ],
+                if (investment)
+                  _AccountPlans(
+                    app: app,
+                    account: account,
+                    workspaceId: widget.workspaceId,
+                  ),
                 if (txs.isEmpty)
                   emptyAccount
                 else ...[
                   const SectionTitle('Balance history'),
                   if (!app.showBalance)
-                    Text(
-                      'Balances are hidden.',
-                      style: K.small.copyWith(color: K.muted),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+                      child: Text('Balances are hidden.', style: K.small),
                     )
                   else if (shown.isNotEmpty)
                     Builder(

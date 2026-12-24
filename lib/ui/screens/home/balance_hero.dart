@@ -14,10 +14,13 @@ class _EyeButton extends ConsumerWidget {
         HapticFeedback.selectionClick();
         app.toggleBalance();
       },
-      icon: Icon(
-        app.showBalance
-            ? Icons.visibility_outlined
-            : Icons.visibility_off_outlined,
+      icon: SnappySwitcher(
+        child: Icon(
+          app.showBalance
+              ? Icons.visibility_outlined
+              : Icons.visibility_off_outlined,
+          key: ValueKey(app.showBalance),
+        ),
       ),
     );
   }
@@ -32,9 +35,12 @@ class _HeroMoney extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
     final look = style ?? K.heroAmount;
-    return app.showBalance
-        ? AnimatedMoney(paise, style: look)
-        : Text(K.masked, style: look);
+    return SnappySwitcher(
+      alignment: Alignment.centerLeft,
+      child: app.showBalance
+          ? AnimatedMoney(key: const ValueKey(true), paise, style: look)
+          : Text(K.masked, key: const ValueKey(false), style: look),
+    );
   }
 }
 

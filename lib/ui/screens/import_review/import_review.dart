@@ -12,11 +12,14 @@ import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
 import '../../../application/device_services.dart';
 import '../../../domain/ledger.dart' hide Visibility;
+import '../../../domain/statement_columns.dart';
 import '../../../domain/statement_line.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
+import '../../common/chosen_account.dart';
 import '../../common/app_services.dart';
 import '../../common/notice.dart';
+import '../../common/password_dialog.dart';
 import '../../common/section_title.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
@@ -24,13 +27,14 @@ import '../../theme.dart';
 import '../add_account/add_account_screen.dart';
 import '../../common/control_animation.dart';
 import '../../common/page_tint.dart';
+import '../../common/push_page.dart';
 import '../../common/dialog_actions.dart';
+import 'statement_columns_page.dart';
 
 class ImportReview extends ConsumerStatefulWidget implements TintedPage {
   const ImportReview({super.key, this.sms = false, this.loadStatement});
   final bool sms;
-  final Future<({List<StatementLine> lines, String source})?> Function()?
-  loadStatement;
+  final Future<PickedStatement?> Function()? loadStatement;
   @override
   Color pageTint(BuildContext context) =>
       (sms ? AppFeature.smsReview : AppFeature.statementImport).color;
@@ -39,20 +43,19 @@ class ImportReview extends ConsumerStatefulWidget implements TintedPage {
   ConsumerState<ImportReview> createState() => _ImportReviewState();
 }
 
-Future<PickedStatement?> _unavailableStatement() async =>
-    throw const ImportUnavailable();
-
 class _StatementPreview {
   _StatementPreview(
     this.app,
     this.accountId,
     this.source,
+    this.note,
     List<StatementLine> lines,
   ) : lines = List.unmodifiable(lines);
 
   final AppController app;
   final String accountId;
   final String source;
+  final String? note;
   final List<StatementLine> lines;
 }
 
@@ -91,6 +94,23 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
       identical(ref.read(bookControllerProvider), app) &&
       _selectedAccount(app)?.id == accountId;
 
+  Future<String?> _askPassword({required bool wrong}) async => !mounted
+      ? null
+      : askFilePassword(
+          context,
+          title: 'This PDF has a password',
+          message:
+              "Your bank's email or app says what it is. It opens the file on "
+              'this phone and is not saved.',
+          action: 'Open PDF',
+          error: wrong ? "That password didn't open the PDF" : null,
+        );
+
+  Future<StatementColumns?> _askColumns(UnknownStatement table) async =>
+      !mounted
+      ? null
+      : pushPage<StatementColumns>(context, StatementColumnsPage(table));
+
   Future<bool> read() async {
     if (busy) return false;
     final app = ref.read(bookControllerProvider);
@@ -112,10 +132,15 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
         }
         app.setSmsReview(app.autoSms, lines);
       } else {
-        final statement =
-            await (widget.loadStatement ??
-                device?.pickStatement ??
-                _unavailableStatement)();
+        final load = widget.loadStatement;
+        if (load == null && device == null) throw const ImportUnavailable();
+        final statement = load != null
+            ? await load()
+            : await device!.pickStatement(
+                card: isCreditCardAccount(_selectedAccount(app)!),
+                askPassword: _askPassword,
+                askColumns: _askColumns,
+              );
         if (statement == null || !mounted) return false;
         if (!identical(ref.read(bookControllerProvider), app) ||
             _selectedAccount(app)?.id != selectedId) {
@@ -131,6 +156,7 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
           app,
           selectedId!,
           statement.source,
+          statement.note,
           statement.lines,
         );
       }
@@ -387,7 +413,10 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
             child: Text(
-              'CSV and first-sheet XLSX need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per row. Match refunds and transfers to existing records during review.',
+              'Use the Excel, CSV or PDF statement from your bank or card. '
+              'Scanned PDFs and PDFs with a password work too. The file is read '
+              'on this phone. Match refunds and transfers to existing records '
+              'during review.',
               style: K.small,
             ),
           ),
@@ -397,6 +426,11 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
             'Statement preview',
             subtitle: '$source · Account: ${selectedAccount!.name}',
             note: '${shown.length} row${shown.length == 1 ? '' : 's'}',
+          ),
+        if (current?.note case final note?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: K.s3),
+            child: Notice(note, tone: K.noticeWarn),
           ),
         if (widget.sms)
           for (final suffix
@@ -471,6 +505,13 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     }
     if (seenSms || app.hasImportedRecord(tx.id)) {
       return _LineRow(line, category: tx.category, note: 'Already imported');
+    }
+    if (!sms && app.recordedFromAlert(line, selected) != null) {
+      return _LineRow(
+        line,
+        category: tx.category,
+        note: 'Already saved from a payment alert',
+      );
     }
     final corrections = sms
         ? const <LedgerTransaction>[]
