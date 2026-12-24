@@ -72,15 +72,10 @@ Future<List<String>?> pickContactNames(
   );
 }
 
-/// Splits a comma-separated member string into trimmed non-empty names.
-List<String> parseCommaNames(String value) => [
-  for (final part in value.split(','))
-    if (part.trim().isNotEmpty) part.trim(),
-];
-
-/// Appends [names] to a comma-separated list without duplicating existing names.
-String appendContactNames(String existing, Iterable<String> names) {
-  final current = parseCommaNames(existing);
+/// [existing] with [names] added, trimmed, leaving out blanks and names already
+/// there.
+List<String> addNames(List<String> existing, Iterable<String> names) {
+  final current = [...existing];
   final seen = {for (final item in current) item.toLowerCase()};
   for (final raw in names) {
     final trimmed = raw.trim();
@@ -89,15 +84,10 @@ String appendContactNames(String existing, Iterable<String> names) {
       current.add(trimmed);
     }
   }
-  return current.join(', ');
+  return current;
 }
 
-/// Appends [name] to a comma-separated list without duplicating existing names.
-String appendContactName(String existing, String name) =>
-    appendContactNames(existing, [name]);
-
-/// Standard trailing contact-picker icon button for member, debt, and
-/// payee/payer text fields.
+/// Opens the whole contact list from a field for a person's name.
 class ContactPickerIconButton extends StatelessWidget {
   const ContactPickerIconButton({
     super.key,
@@ -118,8 +108,15 @@ class ContactPickerIconButton extends StatelessWidget {
 
 bool _matchesContact(DeviceContact contact, String query) {
   final trimmed = query.trim().toLowerCase();
-  if (trimmed.isEmpty) return true;
-  if (contact.name.toLowerCase().contains(trimmed)) return true;
+  return trimmed.isEmpty ||
+      contact.name.toLowerCase().contains(trimmed) ||
+      matchesPhone(contact, trimmed);
+}
+
+/// Whether [query] is part of the contact's number, with or without spaces.
+bool matchesPhone(DeviceContact contact, String query) {
+  final trimmed = query.trim().toLowerCase();
+  if (trimmed.isEmpty) return false;
   final phone = contact.phone;
   if (phone == null || phone.isEmpty) return false;
   if (phone.toLowerCase().contains(trimmed)) return true;

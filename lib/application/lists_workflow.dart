@@ -59,6 +59,27 @@ mixin _ListsWorkflow on _BookState {
     return List.unmodifiable(result);
   }
 
+  /// People from the owner's earlier split lists and debts, newest first, with
+  /// the UPI ID last saved for them.
+  List<({String name, String? upiId})> get knownPeople {
+    final found = <String, ({String name, String? upiId})>{};
+    void add(String raw, [String? upiId]) {
+      final name = raw.trim();
+      if (name.isEmpty) return;
+      final key = name.toLowerCase();
+      final seen = found[key];
+      found[key] = (name: seen?.name ?? name, upiId: seen?.upiId ?? upiId);
+    }
+
+    for (final m in _listMembers.reversed) {
+      if (!m.isMe && !m.isKitty) add(m.name, m.upiId);
+    }
+    for (final d in debts) {
+      add(d.person);
+    }
+    return found.values.toList();
+  }
+
   List<ListMember> membersForList(String listId) {
     final result = _listMembers.where((m) => m.listId == listId).toList()
       ..sort((a, b) {

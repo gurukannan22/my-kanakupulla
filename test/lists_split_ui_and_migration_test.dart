@@ -323,10 +323,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.enterText(
-          find.widgetWithText(
-            TextFormField,
-            'Friends (optional, comma-separated)',
-          ),
+          find.widgetWithText(TextField, 'Friends (optional)'),
           'Arun',
         );
         await tester.tap(find.text('Create list'));

@@ -41,10 +41,6 @@ Future<int?> amountDialog(
 
         return AlertDialog(
           scrollable: true,
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: 20,
-          ),
           title: Text(title),
           content: AmountField(
             initialValue: value,

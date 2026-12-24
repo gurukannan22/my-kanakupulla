@@ -298,7 +298,7 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
         actions: [
           DialogActions(
             children: [
-              FilledButton(
+              TextButton(
                 onPressed: () => Navigator.pop(context, false),
                 child: const Text('Cancel'),
               ),

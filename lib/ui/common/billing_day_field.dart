@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'picker_field.dart';
 import 'control_animation.dart';
+import 'dialog_actions.dart';
+import 'page_tint.dart';
+import 'press_scale.dart';
+import '../theme.dart';
 
 /// A recurring statement day is not a one-off date; every month can use 1–31.
 class BillingDayField extends StatelessWidget {
@@ -25,42 +29,75 @@ class BillingDayField extends StatelessWidget {
         builder: (context) => AlertDialog(
           scrollable: true,
           title: const Text('Billing cycle day'),
-          content: SizedBox(
-            width: 380,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Pick the day of the month your statement is issued.',
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (var day = 1; day <= 31; day++)
-                      ChoiceChip(
-                        key: ValueKey('billing-day-$day'),
-                        label: Text('$day'),
-                        selected: day == value,
-                        showCheckmark: false,
-                        onSelected: (_) => Navigator.pop(context, day),
-                      ),
-                  ],
-                ),
-              ],
-            ),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Pick the day of the month your statement is issued.'),
+              const SizedBox(height: K.s3),
+              // Seven across, like a calendar.
+              Table(
+                children: [
+                  for (var first = 1; first <= 31; first += 7)
+                    TableRow(
+                      children: [
+                        for (var day = first; day < first + 7; day++)
+                          day > 31
+                              ? const SizedBox.shrink()
+                              : _Day(day, selected: day == value),
+                      ],
+                    ),
+                ],
+              ),
+            ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+            DialogActions(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+              ],
             ),
           ],
         ),
       );
       if (day != null && context.mounted) onSelected(day);
     },
+  );
+}
+
+class _Day extends StatelessWidget {
+  const _Day(this.day, {required this.selected});
+  final int day;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    child: Material(
+      key: ValueKey('billing-day-$day'),
+      color: selected ? context.tint : Colors.transparent,
+      shape: const CircleBorder(),
+      child: PressInk(
+        borderRadius: BorderRadius.circular(K.rPill),
+        onTap: () => Navigator.pop(context, day),
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            child: FittedBox(
+              child: Text(
+                '$day',
+                style: K.bodyStrong.copyWith(
+                  color: selected ? K.onTint : K.text,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }

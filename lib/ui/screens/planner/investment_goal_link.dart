@@ -8,6 +8,7 @@ import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
+import '../../common/choice_dialog.dart';
 import '../../common/app_services.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
@@ -46,11 +47,12 @@ Future<void> linkInvestmentGoal(
       );
       return;
     }
-    investment = await _pick(
+    investment = await showChoiceDialog(
       context,
-      'Choose an investment',
-      accounts,
-      (account) => AccountLabel(account),
+      title: 'Choose an investment',
+      choices: accounts,
+      label: (account) => account.name,
+      leading: (account) => AccountBadge(account, size: 36),
     );
   } else {
     final account = investment;
@@ -64,11 +66,11 @@ Future<void> linkInvestmentGoal(
       showMessage('Create a compatible personal goal first.');
       return;
     }
-    goal = await _pick(
+    goal = await showChoiceDialog(
       context,
-      'Choose a goal',
-      goals,
-      (goal) => Text(goal.title),
+      title: 'Choose a goal',
+      choices: goals,
+      label: (goal) => goal.title,
     );
   }
   if (!context.mounted || investment == null || goal == null) return;
@@ -132,16 +134,16 @@ Future<void> linkInvestmentGoal(
   if (plans.length == 1) {
     existing = plans.single;
   } else if (plans.isNotEmpty) {
-    existing = await _pick(context, 'Choose a planned payment', plans, (plan) {
-      final date = plan.date;
-      return Text(
-        [
-          plan.title,
-          if (date != null) fullDate(date),
-          if (app.linkedGoalForPlan(plan) case final target?) target.title,
-        ].join(' · '),
-      );
-    });
+    existing = await showChoiceDialog(
+      context,
+      title: 'Choose a planned payment',
+      choices: plans,
+      label: (plan) => plan.title,
+      detail: (plan) => [
+        if (plan.date case final date?) fullDate(date),
+        if (app.linkedGoalForPlan(plan) case final target?) target.title,
+      ].join(' · '),
+    );
     if (!context.mounted || existing == null) return;
   }
   final previousWorkspace = app.workspace;
@@ -163,26 +165,3 @@ Future<void> linkInvestmentGoal(
     }
   }
 }
-
-Future<T?> _pick<T>(
-  BuildContext context,
-  String title,
-  Iterable<T> choices,
-  Widget Function(T) label,
-) => showSnappyDialog<T>(
-  context: context,
-  builder: (dialog) => SimpleDialog(
-    title: Text(title),
-    children: [
-      for (final choice in choices)
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(dialog, choice),
-          child: label(choice),
-        ),
-      SimpleDialogOption(
-        onPressed: () => Navigator.pop(dialog),
-        child: const Text('Cancel'),
-      ),
-    ],
-  ),
-);

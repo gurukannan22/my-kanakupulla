@@ -211,10 +211,6 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
 
           return AlertDialog(
             scrollable: true,
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 20,
-            ),
             title: const Text('Join partner'),
             content: Column(
               mainAxisSize: MainAxisSize.min,

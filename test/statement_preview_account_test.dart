@@ -3,6 +3,7 @@ import 'package:finance_app/application/device_services.dart';
 import 'dart:async';
 
 import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/common/choice_dialog.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/data/local_book.dart';
@@ -284,7 +285,7 @@ void main() {
 
     await _tap(tester, find.text('Choose statement'));
     await _tap(tester, find.text('Match existing record'));
-    final option = find.textContaining('Manual expense ·');
+    final option = find.widgetWithText(ChoiceDialogRow, 'Manual expense');
     expect(option, findsOneWidget);
 
     app.editAccount(

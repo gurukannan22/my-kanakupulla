@@ -229,11 +229,12 @@ class PlatformDeviceServices implements DeviceServices {
   }
 
   @override
-  Future<ContactDirectory> readContacts() async {
+  Future<ContactDirectory> readContacts({bool ask = true}) async {
     try {
-      final status = await FlutterContacts.permissions.request(
-        PermissionType.read,
-      );
+      const read = PermissionType.read;
+      final status = ask
+          ? await FlutterContacts.permissions.request(read)
+          : await FlutterContacts.permissions.check(read);
       if (status != PermissionStatus.granted &&
           status != PermissionStatus.limited) {
         return (contacts: const <DeviceContact>[], denied: true);

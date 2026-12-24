@@ -24,6 +24,9 @@ import '../../common/section_title.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
+import '../../common/choice_dialog.dart';
+import '../../common/full_date.dart';
+import '../../common/ledger_icons.dart';
 import '../add_account/add_account_screen.dart';
 import '../../common/control_animation.dart';
 import '../../common/page_tint.dart';
@@ -191,28 +194,16 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     _StatementPreview previewToken,
   ) async {
     if (!_canUsePreview(app, account.id, previewToken)) return;
-    final record = await showSnappyDialog<LedgerTransaction>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Correct existing expense'),
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(24, 0, 24, 16),
-            child: Text(
-              'Choose the expense linked to an SMS alert for this statement row.',
-            ),
-          ),
-          for (final candidate in candidates)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, candidate),
-              child: Text(
-                '${candidate.title} · '
-                '${TimeOfDay.fromDateTime(candidate.date.toLocal()).format(context)} · '
-                '${money(candidate.amountPaise, showPaise: true)}',
-              ),
-            ),
-        ],
-      ),
+    final record = await showChoiceDialog(
+      context,
+      title: 'Correct existing expense',
+      message:
+          'Choose the expense linked to an SMS alert for this statement row.',
+      choices: candidates,
+      label: (record) => record.title,
+      detail: (record) =>
+          '${TimeOfDay.fromDateTime(record.date.toLocal()).format(context)} · '
+          '${money(record.amountPaise, showPaise: true)}',
     );
     if (!mounted ||
         record == null ||
@@ -223,7 +214,6 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         title: const Text('Confirm amount correction'),
         content: SizedBox(
           width: double.maxFinite,
@@ -620,20 +610,13 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     String source,
     bool Function() usable,
   ) async {
-    final chosen = await showSnappyDialog<String>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        title: const Text('Match existing record'),
-        children: [
-          for (final t in candidates)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(dialog, t.id),
-              child: Text('${t.title} · ${t.category}'),
-            ),
-        ],
-      ),
+    final match = await showChoiceDialog(
+      context,
+      title: 'Match existing record',
+      choices: candidates,
+      label: (record) => record.title,
+      detail: (record) => '${record.category} · ${fullDate(record.date)}',
     );
-    final match = candidates.where((e) => e.id == chosen).firstOrNull;
     if (match == null || !mounted || !usable()) return;
     final linked = app.matchImportLine(
       line,
@@ -807,9 +790,11 @@ class _LineRow extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          incoming
-                              ? Icons.north_west_rounded
-                              : Icons.south_east_rounded,
+                          kindIcon(
+                            incoming
+                                ? TransactionKind.income
+                                : TransactionKind.expense,
+                          ),
                           size: 17,
                           color: ink,
                         ),

@@ -34,7 +34,7 @@ class PlannedTransferDialog extends StatelessWidget {
           : 'Confirm payment',
     ),
     content: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
@@ -46,8 +46,10 @@ class PlannedTransferDialog extends StatelessWidget {
               ? 'Choose the matching entry from Records to avoid a duplicate. An imported debit or credit will be recorded as a transfer.'
               : 'Choose an entry from Records if you already recorded this payment.',
         ),
+        if (matches.isNotEmpty) const SizedBox(height: 8),
         for (final record in matches)
           ListTile(
+            contentPadding: EdgeInsets.zero,
             title: Text(record.title),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
