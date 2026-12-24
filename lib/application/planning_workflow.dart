@@ -120,7 +120,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
 
   bool applyValuation(PlannerItem item) {
     final account = activeAccounts
-        .where((a) => a.id == item.account && a.isInvestmentAccount)
+        .where((a) => a.id == item.account && isInvestmentHolding(a))
         .firstOrNull;
     if (item.type != PlanType.investment ||
         !items.contains(item) ||

@@ -120,8 +120,9 @@ void _message(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
 void _cancelReminder(WidgetRef ref, GoldLoan loan) {
-  ref
-      .read(deviceServicesProvider)
+  final device = ref.read(deviceServicesProvider);
+  device?.cancelReminder(renewalReminder(loan)).catchError((_) {});
+  device
       ?.cancelReminder(
         PlannerItem(
           id: loan.id,
@@ -132,6 +133,20 @@ void _cancelReminder(WidgetRef ref, GoldLoan loan) {
         ),
       )
       .catchError((_) {});
+}
+
+/// Asks for a reminder a week before the renewal, replacing the last one.
+void _remindOfRenewal(WidgetRef ref, String id) {
+  final loan = ref
+      .read(bookControllerProvider)
+      .goldLoans
+      .where((l) => l.id == id)
+      .firstOrNull;
+  if (loan == null) return;
+  ref
+      .read(deviceServicesProvider)
+      ?.scheduleReminder(renewalReminder(loan))
+      .ignore();
 }
 
 /// A pledge's weight in milligrams.
@@ -561,7 +576,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
             primary: renewalButton,
             secondary: SoftButton(
               icon: Icons.notifications_outlined,
-              label: 'Set reminder',
+              label: 'Add reminder',
               onPressed: remind,
             ),
           ),

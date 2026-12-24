@@ -477,13 +477,18 @@ void main() {
         app,
         const AccountDetailScreen(accountId: 'card-sample', workspaceId: 'me'),
       );
-      expect(find.text('Earlier expense'), findsOneWidget);
+      Future<void> showRecord() => tester.scrollUntilVisible(
+        find.text('Earlier expense'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await showRecord();
       expect(find.text('Net account movement: −₹1.00'), findsOneWidget);
       await tap(tester, find.text('7D'));
       expect(find.text('Earlier expense'), findsNothing);
       expect(find.text('No records in this date range.'), findsOneWidget);
       await tap(tester, find.text('30D'));
-      expect(find.text('Earlier expense'), findsOneWidget);
+      await showRecord();
       expect(accountBalance(app.accounts.last, app.transactions), -51600);
     },
   );

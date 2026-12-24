@@ -172,7 +172,7 @@ class _AddSheet extends ConsumerWidget {
           (AppFeature.trackers, 'Subscription', to(const TrackerPicker())),
           (AppFeature.debts, 'Debt', to(const DebtsScreen(adding: true))),
           (
-            AppFeature.loans,
+            AppFeature.debts,
             'Loan',
             (BuildContext context) =>
                 openAddAccount(context, initialType: 'loan'),
@@ -197,7 +197,11 @@ class _AddSheet extends ConsumerWidget {
         ])
           _AddTile(
             label: label,
-            icon: FeatureIcon(feature, size: 48),
+            icon: FeatureIcon(
+              feature,
+              size: 48,
+              icon: label == 'Loan' ? Icons.request_quote_outlined : null,
+            ),
             onTap: () => _then(context, open),
           ),
       ]),

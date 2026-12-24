@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../common/sub_page.dart';
@@ -11,7 +13,18 @@ import '../explore/app_features.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../application/app_controller.dart';
 import '../../../domain/debt.dart';
+import '../../../domain/gold_loan.dart';
+import '../../../domain/ledger.dart';
+import '../../../domain/planner.dart';
+import '../../common/account_identity.dart';
+import '../../common/account_tile_color.dart';
+import '../../common/chosen_account.dart';
+import '../../common/color_strip.dart';
+import '../account_detail/account_detail_screen.dart';
+import '../add_account/add_account_screen.dart';
+import '../planner/plan_card.dart';
 import '../../../domain/lists.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/book_scope.dart';
@@ -32,6 +45,7 @@ import '../../common/thumb_bar.dart';
 import '../../common/page_tint.dart';
 
 part 'debt_list.dart';
+part 'loan_list.dart';
 
 class DebtsScreen extends ConsumerStatefulWidget implements TintedPage {
   const DebtsScreen({super.key, this.adding = false});
@@ -92,15 +106,27 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
         .fold(0, (sum, d) => sum + d.remainingPaise);
     String shown(int paise) => app.showBalance ? money(paise) : K.masked;
     final list = _closed ? closed : active;
+    final loans = _Loans(
+      app,
+      _query,
+      today: DateUtils.dateOnly(DateTime.now()),
+    );
+    // The totals cover everything, whatever is typed in the search.
+    final owedOnLoans = _query.isEmpty
+        ? loans.owed
+        : _Loans(app, '', today: DateUtils.dateOnly(DateTime.now())).owed;
+    final nothing =
+        list.isEmpty && (_closed ? loans.closedEntries.isEmpty : loans.isEmpty);
 
     return SubPage(
-      title: 'Debts',
+      title: AppFeature.debts.title,
       hero: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           HeaderPair([
             ('To get back', shown(left(DebtKind.lent))),
             ('To pay back', shown(left(DebtKind.borrowed))),
+            if (owedOnLoans > 0) ('Loans', shown(owedOnLoans)),
           ]),
           const SizedBox(height: K.s4),
           Segmented<String>(
@@ -122,12 +148,12 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
       ),
       bottom: ThumbSearch(
         controller: _search,
-        hint: 'Search debts',
+        hint: 'Search debts and loans',
         onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
       ),
       add: AddAction(label: 'Debt', tooltip: 'Add a debt', onPressed: _add),
       children: [
-        if (list.isEmpty)
+        if (nothing)
           _closed
               ? EmptyState(
                   icon: Icons.task_alt_rounded,
@@ -135,7 +161,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
                       ? 'No closed debts yet'
                       : 'No matching debts',
                   message: _query.isEmpty
-                      ? 'Repaid or forgiven debts will appear here.'
+                      ? 'Repaid or forgiven debts and repaid loan entries will appear here.'
                       : 'Try another name or note.',
                 )
               : EmptyState(
@@ -144,7 +170,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
                       ? 'Track what you lent and borrowed'
                       : 'No matching debts',
                   message: _query.isEmpty
-                      ? 'Manage all your debts here. Tap Debt below to add the first one.'
+                      ? 'Tap Debt below for money between you and someone you know.'
                       : 'Try another name or note.',
                 ),
         for (final (kind, title) in [
@@ -167,7 +193,15 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
               ),
             const SizedBox(height: K.s2),
           ],
+        if (_closed && loans.closedEntries.isNotEmpty) ...[
+          SectionTitle(
+            'Earlier loan entries',
+            note: '${loans.closedEntries.length} closed',
+          ),
+          for (final item in loans.closedEntries) PlanCard(item),
+        ],
         if (!_closed) ...[
+          if (_query.isEmpty || !loans.isEmpty) ..._loanRows(context, loans),
           const SizedBox(height: K.s1),
           MenuRow(
             icon: AppFeature.lists.icon,

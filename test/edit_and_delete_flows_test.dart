@@ -302,6 +302,7 @@ void main() {
         loan.corrected(
           borrower: loan.borrower,
           lender: lender ?? loan.lender,
+          branch: 'Branch A',
           reference: 'R-1',
           started: loan.startDate,
           pieces: loan.pieces,
@@ -321,6 +322,7 @@ void main() {
       );
       final next = _reopen(app);
       expect(next.goldLoans.single.lender, 'Bank B');
+      expect(next.goldLoans.single.branch, 'Branch A');
       expect(_balance(next, 'pledge'), -900000);
       expect(app.editGoldLoan(loan, fixed(loan)), isFalse);
 

@@ -11,8 +11,11 @@ import 'app_features.dart';
 
 /// White icon on the feature's own colour, the same everywhere it appears.
 class FeatureIcon extends StatelessWidget {
-  const FeatureIcon(this.feature, {super.key, this.size = 40});
+  const FeatureIcon(this.feature, {super.key, this.size = 40, this.icon});
   final AppFeature feature;
+
+  /// For one part of a feature, such as a loan in Debts and loans.
+  final IconData? icon;
   final double size;
 
   @override
@@ -25,7 +28,7 @@ class FeatureIcon extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * .3),
       ),
     ),
-    child: Icon(feature.icon, size: size * .54, color: Colors.white),
+    child: Icon(icon ?? feature.icon, size: size * .54, color: Colors.white),
   );
 }
 

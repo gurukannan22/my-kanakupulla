@@ -89,6 +89,8 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
     final cards = <Widget>[];
     DateTime? last;
     bool all = true;
+    var totalInterest = 0;
+    ({GoldLoan loan, int saved})? best;
     for (final l in loans.where((l) => selected.contains(l.id))) {
       final balance = l.balance(today), rate = l.terms.last.rateBps;
       final saved = edited ? null : l.schedule;
@@ -134,8 +136,13 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
             );
       if (base == null) {
         all = false;
-      } else if (last == null || base.day.isAfter(last)) {
-        last = base.day;
+      } else {
+        totalInterest += base.interest;
+        if (last == null || base.day.isAfter(last)) last = base.day;
+        if (faster != null) {
+          final saved = base.interest - faster.interest;
+          if (saved > (best?.saved ?? 0)) best = (loan: l, saved: saved);
+        }
       }
       final hasEstimate = pay > 0 || dates.isNotEmpty;
       final coversInterest =
@@ -333,9 +340,16 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
         const SectionTitle('Forecast'),
         if (all && last != null) ...[
           Notice(
-            'All selected pledges cleared by ${fullDate(last)}',
+            'All selected pledges cleared by ${fullDate(last)} · Interest ${_value(app, totalInterest)}',
             tone: K.badgeGreen,
             icon: Icons.event_available_rounded,
+          ),
+          const SizedBox(height: K.s2),
+        ],
+        if (best case final b? when selected.length > 1) ...[
+          Notice(
+            'The extra payment saves the most interest on ${b.loan.title}: ${_value(app, b.saved)}. Its next renewal is ${fullDate(b.loan.terms.last.renewal)}.',
+            icon: Icons.lightbulb_outline_rounded,
           ),
           const SizedBox(height: K.s2),
         ],

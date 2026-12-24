@@ -35,7 +35,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(NavigationDestination, 'Plan'));
     await tester.pumpAndSettle();
-    final debts = find.text('Debts');
+    final debts = find.text('Debts and loans');
     await tester.scrollUntilVisible(
       debts,
       150,

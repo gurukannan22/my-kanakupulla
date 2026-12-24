@@ -331,9 +331,43 @@ mixin _GoldLoanWorkflow on _BookState, _SavingsWorkflow, _PlanningWorkflow {
     return true;
   }
 
+  /// Payments in the next month that their account cannot cover.
+  List<PaymentShortfall> paymentShortfalls({
+    String? account,
+    int extra = 0,
+    DateTime? asOf,
+  }) => [
+    for (final p in _projectPayments(
+      account: account,
+      extra: extra,
+      asOf: asOf,
+    ))
+      if (p.shortage > 0) p,
+  ];
+
+  /// The most of [wanted] that can be paid from [account] today while every
+  /// payment planned from it in the next month stays covered.
+  int coveredExtraPayment(String account, int wanted, {DateTime? asOf}) {
+    final today = paymentDay(asOf ?? DateTime.now());
+    final source = activeAccounts.where((a) => a.id == account).firstOrNull;
+    if (source == null) return 0;
+    var most = math.min(
+      wanted,
+      accountBalance(
+        source,
+        transactions.where((t) => !paymentDay(t.date).isAfter(today)),
+      ),
+    );
+    for (final p in _projectPayments(account: account, asOf: asOf)) {
+      most = math.min(most, -p.shortage);
+    }
+    return math.max(0, most);
+  }
+
   /// A rolling month including unpaid overdue occurrences. Future ledger
   /// income is shown separately and never funds a commitment in advance.
-  List<PaymentShortfall> paymentShortfalls({
+  /// A negative shortage is what is left after the payment.
+  List<PaymentShortfall> _projectPayments({
     String? account,
     int extra = 0,
     DateTime? asOf,
@@ -383,7 +417,7 @@ mixin _GoldLoanWorkflow on _BookState, _SavingsWorkflow, _PlanningWorkflow {
             .toList()
           ..sort((a, b) => a.date.compareTo(b.date));
     var debitIndex = 0;
-    final warnings = <PaymentShortfall>[];
+    final projected = <PaymentShortfall>[];
     for (final event in events) {
       while (debitIndex < futureDebits.length &&
           !paymentDay(futureDebits[debitIndex].date)
@@ -403,7 +437,7 @@ mixin _GoldLoanWorkflow on _BookState, _SavingsWorkflow, _PlanningWorkflow {
         balances[event.destinationAccount] =
             balances[event.destinationAccount]! + event.amount;
       }
-      if (after < 0 && (account == null || account == event.account)) {
+      if (account == null || account == event.account) {
         final due = paymentDay(event.date!);
         final expected = history
             .where(
@@ -415,7 +449,7 @@ mixin _GoldLoanWorkflow on _BookState, _SavingsWorkflow, _PlanningWorkflow {
             .expand((t) => t.postings)
             .where((p) => p.accountId == event.account && p.amountPaise > 0)
             .fold(0, (s, p) => s + p.amountPaise);
-        warnings.add((
+        projected.add((
           item: event,
           day: due,
           before: before,
@@ -424,6 +458,6 @@ mixin _GoldLoanWorkflow on _BookState, _SavingsWorkflow, _PlanningWorkflow {
         ));
       }
     }
-    return warnings;
+    return projected;
   }
 }

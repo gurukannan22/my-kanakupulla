@@ -36,7 +36,7 @@ flowchart TD
     setup --> home["Home: balances, spending, and savings"]
     home --> records["Records<br/>Search, edit, label, and refund"]
     home --> add["Add a transaction<br/>Income, expense, or transfer"]
-    home --> plan["Plan<br/>Goals, budgets, payments, subscriptions, debts, and lists"]
+    home --> plan["Plan<br/>Goals, budgets, payments, subscriptions, debts and loans, and lists"]
     home --> together["Together<br/>Shared expenses, budgets, and goals"]
     home --> more["More<br/>Accounts, reviews, statistics, backup, and settings"]
 ```
@@ -73,7 +73,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    planTab["Plan"] --> planning["Planning tools<br/>Goals, budgets, bills, subscriptions, debts, lists, and receipts"]
+    planTab["Plan"] --> planning["Planning tools<br/>Goals, budgets, bills, subscriptions, debts and loans, lists, and receipts"]
     tab["Together"] --> pair{"Use Together?"}
     pair -->|No| private["Stay in your personal book"]
     pair -->|Yes| invite["Create or enter an invite code"]
@@ -207,13 +207,15 @@ due date and can be set again after a repeating payment advances.
 
 ### Track a gold pledge and plan its payoff
 
-Open **Plan → Loans → Gold loans** or use the diamond icon in **Debts**. Choose **Add pledge**, enter the borrower, select a bank or lender, and add each pledged item with its weight in grams. Renewal defaults to 365 days after the loan start date. Use the later receipt option when starting from a more recent balance. Each pledge stays in the personal book. Record the annual rate, interest due date and renewal deadline. Open a pledge to set an Android reminder or review the estimated renewal and closure amounts.
+Open **Plan → Debts and loans → Gold loans**. The same page lists your other loans and what you owe on them. Card statements are on the card's own page and valuations on the investment's.
+
+Choose **Add pledge**, enter the borrower, select a bank or lender, add its branch if you like, and add each pledged item with its weight in grams. Renewal defaults to 365 days after the loan start date. Use the later receipt option when starting from a more recent balance. Each pledge stays in the personal book. Record the annual rate, interest due date and renewal deadline. The app reminds you a week before the renewal deadline and on the day, if notifications are allowed. Open a pledge to add a reminder on another day or review the estimated renewal and closure amounts.
 
 Choose **Preview or record payment** to enter a payment on its actual date. Select the paying account and confirm the receipt’s interest split. If the same debit already exists, select it to avoid paying twice in the book. Record renewals separately to preserve old terms. After final settlement, mark the gold collected when you receive it.
 
-**Compare payoff plans** accepts weekly, monthly and individually dated payments. Save a plan to reuse it after recording payments. Compare a one-off extra payment or choose a target closure date. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
+**Compare payoff plans** accepts weekly, monthly and individually dated payments. Save a plan to reuse it after recording payments. Compare a one-off extra payment or choose a target closure date. With several pledges, the page shows their total interest and which one the extra payment helps most. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
 
-Home flags the earliest projected shortfall among overdue payments and those due within 30 days. Open **Planned payments → Review upcoming shortfalls** for the list. The loan payment preview also checks the selected account after the proposed debit. Expected income remains separate until its recorded date.
+Home flags the earliest projected shortfall among overdue payments and those due within 30 days. Open **Planned payments → Review upcoming shortfalls** for the list. The loan payment preview also checks the selected account after the proposed debit, and offers the most you can pay while your other payments stay covered. Expected income remains separate until its recorded date.
 
 ### Fund a goal through a deposit
 
