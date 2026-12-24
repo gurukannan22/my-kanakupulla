@@ -148,7 +148,8 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     if (mode == null || !context.mounted) return;
     final recording = mode == BalanceAdjustmentMode.record;
     var input = '';
-    var negative = currentPaise < 0;
+    final owes = account.kind == AccountKind.liability;
+    var negative = currentPaise < 0 || (owes && currentPaise == 0);
     String? conflict;
     final formKey = GlobalKey<FormState>();
     final applied = await showSnappyDialog<bool>(
@@ -184,9 +185,15 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                             MediaQuery.textScalerOf(c).scale(13) * 20
                         ? Axis.vertical
                         : Axis.horizontal,
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Positive (+)')),
-                      ButtonSegment(value: true, label: Text('Negative (−)')),
+                    segments: [
+                      ButtonSegment(
+                        value: false,
+                        label: Text(owes ? 'In credit (+)' : 'Positive (+)'),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        label: Text(owes ? 'Owed (−)' : 'Negative (−)'),
+                      ),
                     ],
                     selected: {negative},
                     onSelectionChanged: (selection) =>
@@ -334,11 +341,8 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         : null;
     final nextDay = DateTime(now.year, now.month, now.day + 1);
     final hasFutureRecords = txs.any((t) => !t.date.isBefore(nextDay));
-    // The card summary is a through-today view. Balance adjustments still
-    // use the full ledger, including future-dated records.
-    final cardBalance = card != null && hasFutureRecords
-        ? accountBalance(account, txs.where((t) => t.date.isBefore(nextDay)))
-        : balance;
+    // What the account holds today. Records dated later count on their date.
+    final todayBalance = accountBalanceOn(account, txs, now);
     final lastPayment = card == null
         ? null
         : latestCardPayment(
@@ -347,7 +351,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             txs,
             asOf: nextDay.subtract(const Duration(microseconds: 1)),
           );
-    final available = card?.availablePaise(cardBalance);
+    final available = card?.availablePaise(todayBalance);
     final limit = card?.limitPaise;
     final availableFirst =
         card?.showAvailableFirst == true && available != null;
@@ -360,12 +364,12 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         ? 'Available credit (est.)'
         : 'Amount owed';
     final mainPaise = owedLoan
-        ? -balance
+        ? -todayBalance
         : card == null
-        ? balance
+        ? todayBalance
         : availableFirst
         ? available
-        : card.owedPaise(cardBalance);
+        : card.owedPaise(todayBalance);
     final monthStart = AccountRecordRange.month.startDate(now);
     final monthStartBalance = accountBalance(
       account,
@@ -511,8 +515,12 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                 icon: Icons.tune_rounded,
                 label: 'Adjust',
                 tooltip: 'Adjust balance',
-                onTap: () =>
-                    _showBalanceAdjustModal(context, app, account, balance),
+                onTap: () => _showBalanceAdjustModal(
+                  context,
+                  app,
+                  account,
+                  todayBalance,
+                ),
               ),
             if (bankDetails != null)
               HeaderAction(
@@ -539,15 +547,15 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           availableFirst
               ? DetailRow(
                   'Amount owed',
-                  hidden(money(card.owedPaise(cardBalance), showPaise: true)),
+                  hidden(money(card.owedPaise(todayBalance), showPaise: true)),
                 )
               : DetailRow(
                   'Available credit (est.)',
                   hidden(money(available, showPaise: true)),
                 ),
         if (limit != null) DetailRow('Credit limit', hidden(money(limit))),
-        if (app.showBalance && cardBalance > 0)
-          DetailRow('Credit on card', money(cardBalance, showPaise: true)),
+        if (app.showBalance && todayBalance > 0)
+          DetailRow('Credit on card', money(todayBalance, showPaise: true)),
         if (card.billingDay case final day?)
           DetailRow('Billing cycle day', '$day'),
         if (card.paymentDue case final date?)
@@ -573,10 +581,8 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
       if (card != null && lastPayment == null)
         'No bank-to-card payments recorded yet.',
       if (app.showBalance && hasFutureRecords)
-        card == null
-            ? 'Ledger balance includes future-dated records.'
-            : 'Card figures are through today. Balance adjustments include '
-                  'future-dated records.',
+        'Figures are through today. With future-dated records: '
+            '${money(balance, showPaise: true)}.',
     ];
 
     final emptyAccount = EmptyState(
@@ -624,11 +630,14 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                     limit != null &&
                     limit > 0 &&
                     app.showBalance)
-                  _CreditUsage(owed: card.owedPaise(cardBalance), limit: limit),
+                  _CreditUsage(
+                    owed: card.owedPaise(todayBalance),
+                    limit: limit,
+                  ),
                 ...divided(cardRows),
                 if (app.showBalance &&
                     card != null &&
-                    card.isLowAvailable(cardBalance))
+                    card.isLowAvailable(todayBalance))
                   const Notice(
                     'Low available credit',
                     icon: Icons.warning_amber_rounded,

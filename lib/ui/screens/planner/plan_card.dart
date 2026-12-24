@@ -230,7 +230,10 @@ class PlanCard extends ConsumerWidget {
           PlanType.warranty,
         ].contains(type);
     final canApplyValuation =
-        type == PlanType.investment && item.account.isNotEmpty;
+        type == PlanType.investment &&
+        item.account.isNotEmpty &&
+        due != null &&
+        !DateUtils.dateOnly(due).isAfter(DateUtils.dateOnly(DateTime.now()));
     final canRepay =
         (type == PlanType.loan || type == PlanType.card) && !item.done;
     final canRecordPlan =
