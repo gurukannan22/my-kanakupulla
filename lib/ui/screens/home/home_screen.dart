@@ -18,7 +18,6 @@ import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
 import '../../common/animated_money.dart';
 import '../../common/account_tile_color.dart';
-import '../../common/app_services.dart';
 import '../../common/bank_logo.dart';
 import '../../common/book_scope.dart';
 import '../../common/chosen_account.dart';
@@ -142,10 +141,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: RefreshIndicator(
           onRefresh: () async {
             app.recordDueBills(DateTime.now());
-            final sync = ref.read(personalSyncControlProvider);
-            if (sync != null && sync.enabled && !sync.busy) {
-              await sync.sync();
-            }
             await app.cloudBackup?.sync();
           },
           child: RevealGroup(

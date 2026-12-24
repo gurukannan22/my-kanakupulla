@@ -138,8 +138,7 @@ changes and signs itself out, and its records stay on it. Signing out all others
 ends the other sessions at Supabase, so they cannot renew. A single device's
 session is not ended on the server.
 
-The separate encrypted backup sync adapter is dormant in the normal startup
-flow. Activity CSV export creates a readable file for the chosen workspace.
+Activity CSV export creates a readable file for the chosen workspace.
 
 Together uses normalized database rows scoped to the active couple workspace. A person explicitly adds a shared expense or publishes a monthly summary. The summary table stores only period totals. It has no merchant, account or receipt details. Authenticated users can manage their own published summaries. The backend enforces workspace membership through row-level policies. The invitation entry point limits attempts per user. Shared goal increments run atomically. The settlement function serializes concurrent repayments and rechecks the expected net balance.
 

@@ -11,14 +11,13 @@ Writes SVG masters and PNGs (drawn with Pillow, 4x supersampled).
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent.parent / "assets" / "brand"
 SIZE = 1024
 SS = 4  # supersampling factor for the PNGs
 
 GREEN = "#245c43"
-INK = "#202a25"
 DOT = "#92aa70"
 ON_DARK = ("#f4f6ef", "#a8c98c", "#dbe7c9", "#c9dbb0")
 ON_LIGHT = (GREEN, "#79a26b", "#b2c29c", DOT)
@@ -92,43 +91,16 @@ def png_mark(colors, scale=1.0, shift=CENTER_SHIFT, center=None):
     return out
 
 
-def tile(rounded=True):
+def tile():
     s = SIZE * SS
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    if rounded:
-        d.rounded_rectangle([0, 0, s - 1, s - 1], radius=232 * SS, fill=GREEN)
-    else:
-        d.rectangle([0, 0, s, s], fill=GREEN)
+    d.rounded_rectangle([0, 0, s - 1, s - 1], radius=232 * SS, fill=GREEN)
     return img
 
 
 def finish(img, size=SIZE):
     return img.resize((size, size), Image.LANCZOS)
-
-
-def lockup_png():
-    w, h = 1240 * SS, 320 * SS
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    icon = tile()
-    icon.alpha_composite(png_mark(ON_DARK))
-    icon = icon.resize((272 * SS, 272 * SS), Image.LANCZOS)
-    img.alpha_composite(icon, (24 * SS, 24 * SS))
-    font = None
-    for path, idx in (("/System/Library/Fonts/Avenir Next.ttc", 2), ("/System/Library/Fonts/HelveticaNeue.ttc", 1)):
-        try:
-            font = ImageFont.truetype(path, 112 * SS, index=idx)
-            break
-        except OSError:
-            continue
-    if font is None:
-        font = ImageFont.load_default(112 * SS)
-    d = ImageDraw.Draw(img)
-    x, y = 340 * SS, 200 * SS
-    d.text((x, y), "kanakupulla", font=font, fill=INK, anchor="ls")
-    x += d.textlength("kanakupulla", font=font)
-    d.text((x, y), ".", font=font, fill=DOT, anchor="ls")
-    return img.resize((1240, 320), Image.LANCZOS)
 
 
 def main():
@@ -145,15 +117,10 @@ def main():
     icon.alpha_composite(png_mark(ON_DARK))
     finish(icon).save(OUT / "logo.png")
 
-    square = tile(rounded=False)
-    square.alpha_composite(png_mark(ON_DARK))
-    finish(square).save(OUT / "logo_square.png")  # launcher source; Android masks it
-
     fg = png_mark(ON_DARK, scale=ADAPTIVE_SCALE, center=(SIZE // 2, SIZE // 2))
     finish(fg).save(OUT / "logo_foreground.png")
 
     finish(png_mark(ON_LIGHT)).save(OUT / "logo_mark.png")
-    lockup_png().save(OUT / "logo_lockup.png")
     print("wrote", ", ".join(sorted(p.name for p in OUT.iterdir())), file=sys.stderr)
     android(icon, fg)
 

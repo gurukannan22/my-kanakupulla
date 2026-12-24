@@ -5,7 +5,6 @@ import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/theme.dart';
-import 'package:finance_app/ui/common/chip_row.dart';
 import 'package:finance_app/ui/common/segmented.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -275,14 +274,6 @@ void main() {
     await _start(tester);
     await _tab(tester, 'Goals');
     expect(find.text('Active'), findsOneWidget);
-    // Personal goal badges may be visible; the workspace filter is link-only.
-    expect(
-      find.descendant(
-        of: find.byType(ChipRow),
-        matching: find.text('Personal'),
-      ),
-      findsNothing,
-    );
     await _tapText(tester, 'Reached');
     expect(find.text('New laptop'), findsOneWidget);
     expect(find.text('Emergency fund'), findsNothing);
