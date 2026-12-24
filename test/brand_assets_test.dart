@@ -89,7 +89,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildTheme(Brightness.light),
-        home: SignInScreen(auth: _NoAuth(), onSkip: () {}),
+        home: SignInScreen(auth: _NoAuth()),
       ),
     );
     await tester.pumpAndSettle();

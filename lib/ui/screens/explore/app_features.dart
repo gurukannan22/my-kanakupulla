@@ -11,6 +11,7 @@ import '../budgets/budgets_screen.dart';
 import '../capture_inbox/capture_inbox_screen.dart';
 import '../data_controls/data_controls.dart';
 import '../debts/debts_screen.dart';
+import '../backup_file/backup_file_screen.dart';
 import '../earlier_copies/earlier_copies_screen.dart';
 import '../gold_loans/gold_loans_screen.dart';
 import '../import_review/import_review.dart';
@@ -230,6 +231,14 @@ enum AppFeature {
     Icons.history_rounded,
     Color(0xff2f9e9a),
     'backup restore undo version history',
+  ),
+  backupFile(
+    FeatureGroup.settings,
+    'Backup file',
+    'Keep your own copy, or bring one back',
+    Icons.save_alt_rounded,
+    Color(0xff3d7d5a),
+    'backup restore export import file cloud sync save copy password',
   );
 
   const AppFeature(
@@ -266,6 +275,7 @@ enum AppFeature {
     paymentPopup => onDevice,
     captureInbox => onDevice || app.capturesToReview.isNotEmpty,
     earlierCopies => app.earlierCopies != null,
+    backupFile => app.transfer != null,
     goldLoans => app.workspace == 'me',
     _ => true,
   };
@@ -420,6 +430,8 @@ enum AppFeature {
         go(const DataControls());
       case earlierCopies:
         go(const EarlierCopiesScreen());
+      case backupFile:
+        go(const BackupFileScreen());
     }
   }
 }

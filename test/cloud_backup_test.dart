@@ -392,6 +392,86 @@ void main() {
     });
   });
 
+  group('while the app is open', () {
+    test('a change shows on the other device without a check', () async {
+      final (a, b) = await pair();
+      a.backup.startLive();
+      b.backup.startLive();
+      a.add('Savings');
+      await a.settle();
+      expect(b.names, contains('Savings'));
+      b.add('Wallet');
+      await b.settle();
+      expect(a.names, contains('Wallet'));
+      final uploads = cloud.uploads;
+      await a.settle();
+      expect(cloud.uploads, uploads, reason: 'nothing is sent back and forth');
+    });
+
+    test('changes made on both at once reach both', () async {
+      final (a, b) = await pair();
+      a.backup.startLive();
+      b.backup.startLive();
+      a.add('Savings');
+      b.add('Wallet');
+      await a.settle();
+      await b.settle();
+      expect(a.names, containsAll(['Savings', 'Wallet']));
+      expect(b.names, containsAll(['Savings', 'Wallet']));
+    });
+
+    test('a sign-out from the main phone takes effect at once', () async {
+      final (a, b) = await pair();
+      await a.check();
+      b.backup.startLive();
+      expect(await a.backup.signOutDevices(), isTrue);
+      await b.settle();
+      expect(b.signedOut, 1);
+      expect(a.signedOut, 0);
+      expect(cloud.listeners, isEmpty);
+    });
+
+    test('a closed app stops listening', () async {
+      final (a, b) = await pair();
+      b.backup
+        ..startLive()
+        ..stopLive();
+      a.add('Savings');
+      await a.settle();
+      expect(b.names, isNot(contains('Savings')));
+    });
+  });
+
+  group('the main phone', () {
+    test('is the first one, and only it can sign out others', () async {
+      final (a, b) = await pair();
+      await a.check();
+      expect([a.backup.isMain, b.backup.isMain], [true, false]);
+      expect(await b.backup.signOutDevices('a'), isFalse);
+      await a.check();
+      expect(a.signedOut, 0);
+    });
+
+    test('can be changed', () async {
+      final (a, b) = await pair();
+      expect(await b.backup.becomeMain(), isTrue);
+      await a.check();
+      expect([a.backup.isMain, b.backup.isMain], [false, true]);
+      cloud.offline = true;
+      expect(await a.backup.becomeMain(), isFalse);
+      cloud.offline = false;
+      await a.check();
+      expect(a.backup.isMain, isFalse);
+    });
+
+    test('passes to the next device when it signs out alone', () async {
+      final (a, b) = await pair();
+      await a.backup.leave();
+      await b.check();
+      expect(b.backup.isMain, isTrue);
+    });
+  });
+
   test('only a copy with records counts as a saved book', () {
     expect(SupabaseDbService.hasCloudBook({}), isFalse);
     expect(

@@ -8,24 +8,33 @@ import '../application/app_controller.dart';
 import '../application/book_session.dart';
 import '../application/cloud_backup.dart';
 import '../application/earlier_copies.dart';
+import 'device_book_transfer.dart';
 import 'device_copies.dart';
 import 'exact_book.dart';
 import 'local_book.dart';
 import 'local_db.dart';
+import 'platform_device_services.dart' show DeviceDetails;
 import 'supabase_db.dart';
+
+/// Names the book from before signing in was required.
+const _withoutAccount = 'offline';
 
 /// Loads the SQLite personal book, upgrading legacy secure storage when needed.
 class DeviceBookStore {
   const DeviceBookStore({
     this.openDb = LocalDatabase.open,
+    this.openWithoutAccount = LocalDatabase.openWithoutAccount,
     this.storage = const FlutterSecureStorage(),
     this.cloudClient,
     this.cloudCopy,
-    this.deviceName,
+    this.deviceDetails,
     this.onSignedOut,
   });
 
   final Future<LocalDatabase> Function(String owner) openDb;
+
+  /// Opens the book from before signing in was required, if there is one.
+  final Future<LocalDatabase?> Function() openWithoutAccount;
   final FlutterSecureStorage storage;
   final SupabaseClient? cloudClient;
 
@@ -36,7 +45,7 @@ class DeviceBookStore {
   final Future<void> Function()? onSignedOut;
 
   /// Names this phone in the list of signed-in devices.
-  final Future<String> Function()? deviceName;
+  final Future<DeviceDetails> Function()? deviceDetails;
 
   Future<OpenBook> open({required String owner, required String name}) async {
     final key = 'kanakupulla.private.v1.$owner';
@@ -44,7 +53,12 @@ class DeviceBookStore {
     try {
       db = await openDb(owner);
     } catch (_) {
-      // Secure storage remains available when SQLite cannot be opened.
+      // Secure storage remains available when SQLite cannot be opened. Without
+      // a book there, an empty one would hide the owner's records and never
+      // reach the cloud, so the owner is asked to try again.
+      if (owner != _withoutAccount && await storage.read(key: key) == null) {
+        rethrow;
+      }
     }
     if (db == null) return _openSecureBook(key, name);
     try {
@@ -57,10 +71,13 @@ class DeviceBookStore {
       var book = result.app;
       final notes = db;
 
+      DeviceBookTransfer? transfer;
       Future<CloudBackup?> backupFor(AppController app) async {
         final copies = DeviceCopies(notes, app);
         app.earlierCopies = copies;
-        if (owner == 'offline') return null;
+        final moves = transfer = DeviceBookTransfer(app, copies, storage);
+        app.transfer = moves;
+        if (owner == _withoutAccount) return null;
         final client = cloudClient;
         final copy =
             cloudCopy?.call(app) ??
@@ -70,7 +87,7 @@ class DeviceBookStore {
                     owner,
                     app,
                     client: client,
-                    deviceName: await _deviceName(),
+                    device: await _deviceDetails(),
                   ));
         if (copy == null) return null;
         return app.cloudBackup = CloudBackup(
@@ -94,7 +111,8 @@ class DeviceBookStore {
           await backup?.restoreNewPhone();
           await db.saveBook(book);
           await backup?.load();
-          return _openedDatabase(db, book, backup);
+          await _findBeforeSignIn(owner, transfer);
+          return _openedDatabase(db, book, backup, transfer);
         }
       }
       final backup = await backupFor(book);
@@ -104,7 +122,8 @@ class DeviceBookStore {
       } catch (_) {
         // The book itself is safe. Tomorrow's copy tries again.
       }
-      return _openedDatabase(db, book, backup);
+      await _findBeforeSignIn(owner, transfer);
+      return _openedDatabase(db, book, backup, transfer);
     } catch (_) {
       try {
         await db.close();
@@ -115,25 +134,66 @@ class DeviceBookStore {
     }
   }
 
-  Future<String> _deviceName() async {
+  /// Whether this phone holds records that are in no account yet.
+  Future<bool> hasRecordsWithoutAccount() async {
     try {
-      final name = (await deviceName?.call())?.trim() ?? '';
-      if (name.isNotEmpty) return name;
+      final old = await DeviceBookTransfer.readBeforeSignIn(
+        _readWithoutAccount,
+        storage,
+      );
+      old?.dispose();
+      return old != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _findBeforeSignIn(
+    String owner,
+    DeviceBookTransfer? transfer,
+  ) async {
+    if (owner == _withoutAccount) return;
+    await transfer?.findBeforeSignIn(_readWithoutAccount);
+  }
+
+  /// Reads the book kept without an account. It is only ever read.
+  Future<AppController?> _readWithoutAccount() async {
+    final db = await openWithoutAccount();
+    if (db != null) {
+      try {
+        final result = await db.loadBookWithStatus('there');
+        if (!result.wasEmpty) return result.app;
+        result.app.dispose();
+      } finally {
+        await db.close();
+      }
+    }
+    final legacy = await storage.read(
+      key: 'kanakupulla.private.v1.$_withoutAccount',
+    );
+    return legacy == null ? null : decodeBook(legacy, 'there');
+  }
+
+  Future<DeviceDetails> _deviceDetails() async {
+    try {
+      if (await deviceDetails?.call() case final found?) return found;
     } catch (_) {
       // The list still shows when this phone was last used.
     }
-    return 'Phone';
+    return (name: 'Phone', system: '', app: '');
   }
 
   OpenBook _openedDatabase(
     LocalDatabase db,
     AppController book,
     CloudBackup? backup,
+    DeviceBookTransfer? transfer,
   ) => OpenBook(
     controller: book,
     save: (app) async {
       final revision = app.durableRevision;
       await db.saveBook(app);
+      await transfer?.bookSaved(revision);
       await _saveCaptureTexts(db, app);
       if (backup != null) unawaited(backup.bookSaved(revision));
     },

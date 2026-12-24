@@ -40,7 +40,7 @@ class DevicesRow extends ConsumerWidget {
   }
 }
 
-/// Every device signed in to this account. Any of them can sign out the rest.
+/// Every device signed in to this account. The main phone can sign out the rest.
 class DevicesScreen extends ConsumerStatefulWidget implements TintedPage {
   const DevicesScreen({super.key});
 
@@ -63,7 +63,7 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
           : 'Sign out ${device.name}?',
       message: device == null
           ? 'Only this phone stays signed in. Changes made offline on the others may not reach your backup.'
-          : 'It saves its last changes to your backup, then signs out.',
+          : 'It signs out at once if it\'s online, after saving its last changes.',
       action: 'Sign out',
       destructive: false,
     );
@@ -98,6 +98,45 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       );
   }
 
+  Future<void> _becomeMain(CloudBackup backup) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _working = true);
+    var done = false;
+    try {
+      done = await backup.becomeMain();
+    } catch (_) {
+      done = false;
+    }
+    if (mounted) setState(() => _working = false);
+    messenger
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            done
+                ? 'This is now your main phone'
+                : 'Couldn\'t change it. Check your connection and try again.',
+          ),
+        ),
+      );
+  }
+
+  static String _details(BuildContext context, SignedInDevice d, bool here) => [
+    if (d.main || here)
+      [if (d.main) 'Main phone', if (here) 'This phone'].join(', '),
+    // Without the build number, such as the "(12)" of "1.0.0 (12)".
+    if (d.system.isNotEmpty || d.app.isNotEmpty)
+      [
+        if (d.system.isNotEmpty) d.system,
+        if (d.app.isNotEmpty) 'app ${d.app.split(' ').first}',
+      ].join(', '),
+    if (d.signOut)
+      'Signs out when it next connects'
+    else if (!here)
+      _lastUsed(context, d),
+    'Signed in ${fullDate(d.since)}',
+  ].join('\n');
+
   static String _lastUsed(BuildContext context, SignedInDevice d) {
     final at = d.seen, now = DateTime.now();
     final minutes = now.difference(at).inMinutes;
@@ -115,12 +154,17 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     final devices = state?.devices ?? const <SignedInDevice>[];
     final others = devices.where((d) => d.id != backup?.thisDeviceId);
     final thisId = backup?.thisDeviceId;
+    final isMain = backup?.isMain ?? false;
     return SubPage(
       title: 'Signed-in devices',
       bottom: backup != null && others.any((d) => !d.signOut)
           ? SoftButton(
-              onPressed: _working ? null : () => _signOut(backup),
-              label: 'Sign out all other devices',
+              onPressed: _working
+                  ? null
+                  : () => isMain ? _signOut(backup) : _becomeMain(backup),
+              label: isMain
+                  ? 'Sign out all other devices'
+                  : 'Make this the main phone',
             )
           : null,
       children: [
@@ -139,14 +183,10 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               icon: Icons.smartphone_rounded,
               color: d.id == thisId ? null : PageTint.quiet,
               title: d.name,
-              subtitle: d.id == thisId
-                  ? 'This phone'
-                  : d.signOut
-                  ? 'Signs out when it next connects'
-                  : _lastUsed(context, d),
+              subtitle: _details(context, d, d.id == thisId),
               trailing: d.id == thisId
                   ? Icon(Icons.check_circle_rounded, color: K.positive)
-                  : d.signOut
+                  : d.signOut || !isMain
                   ? const SizedBox.shrink()
                   : RowActions(
                       children: [
@@ -160,8 +200,10 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
                     ),
             ),
           const SizedBox(height: K.s3),
-          const Notice(
-            'Changes on one device show on the others.',
+          Notice(
+            isMain
+                ? 'All devices show the same records. If you sign out here, they sign out too.'
+                : 'All devices show the same records. The main phone can sign out the others.',
             icon: Icons.sync_rounded,
           ),
         ],

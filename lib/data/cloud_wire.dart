@@ -13,7 +13,7 @@ import 'exact_book.dart';
 /// exact copy of the book, written in the same step as the rows. A restore
 /// reads the exact copy and falls back to the rows when there is none.
 const _exactKey = 'exact_copy';
-const _exactVersion = 3;
+const exactVersion = 3;
 
 /// Adds the exact copy to [meta], inside the one column that keeps unknown
 /// keys. App versions that do not know the key drop it on their next upload,
@@ -23,7 +23,7 @@ Map<String, dynamic> withExactCopy(Map<String, dynamic> meta, String exact) => {
   'savings_planning': {
     ...meta['savings_planning'] as Map,
     _exactKey: {
-      'v': _exactVersion,
+      'v': exactVersion,
       'data': base64Encode(gzip.encode(utf8.encode(exact))),
     },
   },
@@ -49,6 +49,10 @@ Map<String, dynamic> withState(Map<String, dynamic> payload, CloudState state) {
                 'id': d.id,
                 'name': d.name,
                 'seen': d.seen.toUtc().toIso8601String(),
+                'since': d.since.toUtc().toIso8601String(),
+                if (d.system.isNotEmpty) 'system': d.system,
+                if (d.app.isNotEmpty) 'app': d.app,
+                if (d.main) 'main': true,
                 if (d.signOut) 'out': true,
               },
           ],
@@ -85,6 +89,10 @@ CloudState readState(Map<dynamic, dynamic> row) {
               seen:
                   DateTime.tryParse('${d['seen']}')?.toLocal() ??
                   DateTime.fromMillisecondsSinceEpoch(0),
+              since: DateTime.tryParse('${d['since']}')?.toLocal(),
+              system: d['system'] is String ? d['system'] as String : '',
+              app: d['app'] is String ? d['app'] as String : '',
+              main: d['main'] == true && d['out'] != true,
               signOut: d['out'] == true,
             ),
     ],
@@ -143,7 +151,7 @@ AppController? readExactCopy(Map<String, dynamic>? meta, String profileName) {
   final exact = savings is Map ? savings[_exactKey] : null;
   if (exact is! Map) return null;
   final version = exact['v'];
-  if (version is num && version > _exactVersion) throw const NewerCloudCopy();
+  if (version is num && version > exactVersion) throw const NewerCloudCopy();
   try {
     final text = utf8.decode(
       gzip.decode(base64Decode(exact['data'] as String)),

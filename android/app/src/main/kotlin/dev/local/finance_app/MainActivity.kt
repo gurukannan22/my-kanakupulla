@@ -54,6 +54,8 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(
                     if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model",
                 )
+            } else if (call.method == "system") {
+                result.success("Android ${Build.VERSION.RELEASE}")
             } else {
                 result.notImplemented()
             }
