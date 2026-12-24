@@ -1,8 +1,8 @@
 part of 'gold_loans_screen.dart';
 
 class _PayoffScreen extends ConsumerStatefulWidget implements TintedPage {
-  const _PayoffScreen(this.ids);
-  final List<String> ids;
+  const _PayoffScreen(this.id);
+  final String id;
   @override
   Color pageTint(BuildContext context) => AppFeature.goldLoans.color;
 
@@ -11,31 +11,26 @@ class _PayoffScreen extends ConsumerStatefulWidget implements TintedPage {
 }
 
 class _PayoffState extends ConsumerState<_PayoffScreen> {
-  late final selected = widget.ids.toSet();
   String amount = '', extra = '';
   bool weekly = false;
   DateTime? target;
   DateTime anchor = _today;
   final dated = <DateTime, int>{};
-  bool edited = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.ids.length == 1) {
-      final plan = ref
-          .read(bookControllerProvider)
-          .goldLoans
-          .where((l) => l.id == widget.ids.first)
-          .firstOrNull
-          ?.schedule;
-      if (plan != null) {
-        weekly = plan.weekly;
-        amount = (plan.amount / 100).toString();
-        anchor = plan.anchor;
-        dated.addAll(plan.dated);
-      }
-    }
+    final plan = ref
+        .read(bookControllerProvider)
+        .goldLoans
+        .where((l) => l.id == widget.id)
+        .firstOrNull
+        ?.schedule;
+    if (plan == null) return;
+    weekly = plan.weekly;
+    if (plan.amount > 0) amount = rupeeInput(plan.amount);
+    anchor = plan.anchor;
+    dated.addAll(plan.dated);
   }
 
   Future<void> addDated() async {
@@ -74,7 +69,6 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
     );
     if (value != null && mounted) {
       setState(() {
-        edited = true;
         dated[day] = value;
       });
     }
@@ -83,199 +77,93 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller, today = _today;
-    final loans = app.goldLoans.where((l) => widget.ids.contains(l.id));
-    final entered = parseRupees(amount, allowZero: true) ?? 0,
-        bonus = parseRupees(extra) ?? 0;
-    final cards = <Widget>[];
-    DateTime? last;
-    bool all = true;
-    var totalInterest = 0;
-    ({GoldLoan loan, int saved})? best;
-    for (final l in loans.where((l) => selected.contains(l.id))) {
-      final balance = l.balance(today), rate = l.terms.last.rateBps;
-      final saved = edited ? null : l.schedule;
-      final pay = saved?.amount ?? entered,
-          isWeekly = saved?.weekly ?? weekly,
-          dates = saved?.dated ?? dated;
-      final origin = saved?.anchor ?? anchor;
-      final base = forecastGoldLoan(
-        balance,
-        rate,
-        today,
-        pay,
-        weekly: isWeekly,
-        anchor: origin,
-        dated: dates,
-      );
-      final recent = l.recentMonthly(today);
-      final observed = recent > 0
-          ? forecastGoldLoan(balance, rate, today, recent)
-          : null;
-      final faster = bonus > 0
-          ? forecastGoldLoan(
-              balance,
-              rate,
-              today,
-              pay,
-              weekly: isWeekly,
-              anchor: origin,
-              dated: dates,
-              extra: bonus,
-            )
-          : null;
-      final needed = target == null
-          ? null
-          : targetInstalment(
-              balance,
-              rate,
-              today,
-              target!,
-              weekly: isWeekly,
-              anchor: origin,
-              dated: dates,
-            );
-      if (base == null) {
-        all = false;
-      } else {
-        totalInterest += base.interest;
-        if (last == null || base.day.isAfter(last)) last = base.day;
-        if (faster != null) {
-          final saved = base.interest - faster.interest;
-          if (saved > (best?.saved ?? 0)) best = (loan: l, saved: saved);
-        }
-      }
-      final hasEstimate = pay > 0 || dates.isNotEmpty;
-      final coversInterest =
-          pay * (isWeekly ? 52 : 12) * 10000 > balance.principal * rate;
-      cards.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: K.rowPad,
-            vertical: K.s3,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ProductBadge.pledge(l.lender, size: 32),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: AdaptivePair(
-                      primary: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(l.title, style: K.title),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Next renewal · ${fullDate(l.terms.last.renewal)}',
-                            style: K.small,
-                          ),
-                        ],
-                      ),
-                      secondary: MoneyLabel(
-                        _value(app, balance.principal + balance.interest),
-                        style: K.amount,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (hasEstimate ||
-                  recent > 0 ||
-                  (bonus > 0 && faster != null) ||
-                  target != null)
-                const SizedBox(height: K.s2),
-              if (hasEstimate)
-                Text(
-                  base != null
-                      ? 'Estimated payoff · ${fullDate(base.day)} · Interest ${_value(app, base.interest)}'
-                      : !coversInterest
-                      ? 'Payment does not cover ongoing interest.'
-                      : 'No payoff within 50 years.',
-                  style: K.bodyStrong.copyWith(
-                    color: base != null ? K.positive : K.destructive,
-                  ),
-                ),
-              if (recent > 0) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'Recent pace · ${_value(app, recent)}/month · ${observed == null ? 'No payoff within 50 years' : fullDate(observed.day)}',
-                  style: K.small,
-                ),
-              ],
-              if (bonus > 0 && faster != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'Extra payment here · ${fullDate(faster.day)}${base == null ? '' : ' · ${base.day.difference(faster.day).inDays} days earlier · ${_value(app, math.max(0, base.interest - faster.interest))} interest saved'}',
-                  style: K.body.copyWith(color: K.positive),
-                ),
-              ],
-              if (target != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  needed == null
-                      ? 'Target is before the next instalment.'
-                      : 'To finish by target · ${_value(app, needed)} ${isWeekly ? 'weekly' : 'monthly'}',
-                  style: K.bodyStrong,
-                ),
-              ],
-            ],
-          ),
-        ),
-      );
+    final loan = app.goldLoans.where((l) => l.id == widget.id).firstOrNull;
+    if (loan == null) {
+      return const SubPage(title: 'Pledge unavailable', children: []);
     }
-
-    final upcomingDated = dated.entries
-        .where((e) => e.key.isAfter(today))
-        .toList();
+    final pay = parseRupees(amount, allowZero: true) ?? 0,
+        bonus = parseRupees(extra) ?? 0;
+    final balance = loan.balance(today), rate = loan.terms.last.rateBps;
+    Payoff? forecast({int extra = 0}) => forecastGoldLoan(
+      balance,
+      rate,
+      today,
+      pay,
+      weekly: weekly,
+      anchor: anchor,
+      dated: dated,
+      extra: extra,
+    );
+    final planned = pay > 0 || dated.isNotEmpty;
+    final base = planned ? forecast() : null;
+    final faster = bonus > 0 ? forecast(extra: bonus) : null;
+    final recent = loan.recentMonthly(today);
+    final observed = recent > 0
+        ? forecastGoldLoan(balance, rate, today, recent)
+        : null;
+    final needed = target == null
+        ? null
+        : targetInstalment(
+            balance,
+            rate,
+            today,
+            target!,
+            weekly: weekly,
+            anchor: anchor,
+            dated: dated,
+          );
+    final coversInterest =
+        pay * (weekly ? 52 : 12) * 10000 > balance.principal * rate;
+    final monthlyInterest = (balance.principal * rate / 120000).round();
+    final renewal = loan.terms.last.renewal;
+    final upcomingDated =
+        dated.entries.where((e) => e.key.isAfter(today)).toList()
+          ..sort((a, b) => a.key.compareTo(b.key));
 
     void savePlan() {
-      if (app.saveGoldSchedule(
-        selected,
-        PayoffSchedule(anchor, entered, weekly, dated),
-      )) {
+      if (app.saveGoldSchedule([
+        loan.id,
+      ], PayoffSchedule(anchor, pay, weekly, dated))) {
         _message(context, 'Repayment plan saved');
       }
     }
 
     return SubPage(
-      title: 'Payoff planner',
+      title: 'Payoff plan',
+      subtitle: loan.title,
+      hero: base != null
+          ? HeaderFigure(
+              label: 'Cleared by',
+              figure: Text(fullDate(base.day), style: K.heroAmount),
+              note:
+                  'Owed ${_value(app, balance.principal + balance.interest)} · Interest to pay ${_value(app, base.interest)}',
+            )
+          : HeaderFigure(
+              label: 'Owed today',
+              figure: Text(
+                _value(app, balance.principal + balance.interest),
+                style: K.heroAmount,
+              ),
+              note: !planned
+                  ? 'Enter a payment to see when it ends.'
+                  : coversInterest
+                  ? 'Not cleared within 50 years at this pace.'
+                  : 'This payment does not cover the interest.',
+            ),
       bottom: FilledButton(
-        onPressed: selected.isNotEmpty && (entered > 0 || dated.isNotEmpty)
-            ? savePlan
-            : null,
+        onPressed: planned ? savePlan : null,
         child: const Text('Save plan'),
       ),
       children: [
-        const SectionTitle('Selected pledges'),
-        Wrap(
-          spacing: K.s2,
-          runSpacing: K.s1,
-          children: [
-            for (final l in loans)
-              FilterChip(
-                label: Text(l.title),
-                selected: selected.contains(l.id),
-                onSelected: (v) => setState(() {
-                  if (v) {
-                    selected.add(l.id);
-                  } else {
-                    selected.remove(l.id);
-                  }
-                }),
-              ),
-          ],
+        Notice(
+          'This pledge adds about ${_value(app, monthlyInterest)} of interest a month. Pay more than that to bring the loan down.',
+          icon: Icons.lightbulb_outline_rounded,
         ),
-        const SizedBox(height: K.s3),
+        const SizedBox(height: K.s2),
         const SectionTitle('Repayment plan'),
         _field(
-          'Regular payment per selected pledge',
-          (s) => setState(() {
-            edited = true;
-            amount = s;
-          }),
+          'Regular payment',
+          (s) => setState(() => amount = s),
           initial: amount,
           amount: true,
         ),
@@ -285,7 +173,6 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
             options: const ['Pay weekly', 'Pay monthly'],
             selected: weekly ? 'Pay weekly' : 'Pay monthly',
             onSelected: (v) => setState(() {
-              edited = true;
               weekly = v == 'Pay weekly';
               anchor = today;
             }),
@@ -303,10 +190,7 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
                 IconButton(
                   tooltip: 'Remove dated payment',
                   icon: const Icon(Icons.close_rounded, size: 20),
-                  onPressed: () => setState(() {
-                    edited = true;
-                    dated.remove(e.key);
-                  }),
+                  onPressed: () => setState(() => dated.remove(e.key)),
                 ),
               ],
             ),
@@ -319,11 +203,19 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
             label: const Text('Add a dated payment'),
           ),
         ),
-        const SizedBox(height: K.s2),
-        const SectionTitle('Compare scenarios'),
+        if (recent > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+            child: Text(
+              'You recently paid about ${_value(app, recent)} a month. ${observed == null ? 'That does not clear the loan within 50 years.' : 'That clears it by ${fullDate(observed.day)}.'}',
+              style: K.small,
+            ),
+          ),
+        const SizedBox(height: K.s3),
+        const SectionTitle('Finish sooner'),
         _pair(
           _field(
-            'Extra payment',
+            'Extra payment today',
             (s) => setState(() => extra = s),
             amount: true,
           ),
@@ -336,29 +228,38 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
             clearTooltip: 'Clear target date',
           ),
         ),
-        const SizedBox(height: K.s2),
-        const SectionTitle('Forecast'),
-        if (all && last != null) ...[
+        if (faster != null) ...[
           Notice(
-            'All selected pledges cleared by ${fullDate(last)} · Interest ${_value(app, totalInterest)}',
+            base == null
+                ? 'With the extra payment it is cleared by ${fullDate(faster.day)}.'
+                : 'The extra payment clears it ${base.day.difference(faster.day).inDays} days earlier and saves about ${_value(app, math.max(0, base.interest - faster.interest))} of interest.',
             tone: K.badgeGreen,
-            icon: Icons.event_available_rounded,
+            icon: Icons.trending_down_rounded,
           ),
           const SizedBox(height: K.s2),
         ],
-        if (best case final b? when selected.length > 1) ...[
+        if (target != null) ...[
           Notice(
-            'The extra payment saves the most interest on ${b.loan.title}: ${_value(app, b.saved)}. Its next renewal is ${fullDate(b.loan.terms.last.renewal)}.',
-            icon: Icons.lightbulb_outline_rounded,
+            needed == null
+                ? 'That date is before the next payment.'
+                : 'To finish by ${fullDate(target!)}, pay ${_value(app, needed)} ${weekly ? 'a week' : 'a month'}.',
+            icon: Icons.flag_outlined,
           ),
           const SizedBox(height: K.s2),
         ],
-        ...divided(cards),
-        const SizedBox(height: K.s3),
+        const SizedBox(height: K.s2),
+        MenuRow(
+          icon: AppFeature.debtPlan.icon,
+          color: AppFeature.debtPlan.color,
+          title: AppFeature.debtPlan.title,
+          subtitle: 'See this pledge together with everything you owe',
+          onTap: () => _open(context, const DebtPlanScreen()),
+        ),
+        const SizedBox(height: K.s2),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
           child: Text(
-            'Estimates assume the current rate continues, simple daily interest, and weekly or monthly payments from the plan’s start date. Recent pace uses recorded payments over up to 90 days. Renewal fees are excluded.',
+            'Estimates use simple daily interest at the current rate and leave out renewal fees. The next renewal is on ${fullDate(renewal)}.',
             style: K.small,
           ),
         ),

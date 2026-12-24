@@ -7,6 +7,7 @@ import 'package:finance_app/domain/account_credit.dart';
 import 'package:finance_app/domain/bank_details.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
+import 'package:finance_app/domain/debt_plan.dart';
 import 'package:finance_app/domain/gold_loan.dart';
 import 'package:finance_app/domain/investment_funding.dart';
 import 'package:finance_app/domain/ledger.dart';
@@ -308,6 +309,16 @@ AppController fullBook() {
       date: day,
       accountId: 'bank',
     );
+
+  app.saveDebtPlan(
+    const DebtPlan(
+      monthly: 1500000,
+      first: PayFirst.smallest,
+      rates: {'card': 4200},
+      payments: {'card': 90000},
+      included: {'card': false},
+    ),
+  );
 
   final loan = GoldLoan(
     id: 'pledge',

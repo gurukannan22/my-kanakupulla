@@ -17,6 +17,7 @@ import '../../common/adaptive_pair.dart';
 import '../../common/amount_field.dart';
 import '../../common/color_strip.dart';
 import '../../common/calendar_date_field.dart';
+import '../debt_plan/debt_plan_screen.dart';
 import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/gold_loan.dart';
@@ -281,12 +282,9 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
       bottom: loans.isEmpty
           ? null
           : SoftButton(
-              icon: Icons.timeline_rounded,
-              label: 'Payoff plans',
-              onPressed: () => _open(
-                context,
-                _PayoffScreen(selected.map((l) => l.id).toList()),
-              ),
+              icon: AppFeature.debtPlan.icon,
+              label: AppFeature.debtPlan.title,
+              onPressed: () => _open(context, const DebtPlanScreen()),
             ),
       add: mine
           ? AddAction(
@@ -501,7 +499,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
                 Expanded(
                   child: SoftButton(
                     label: 'Plan payoff',
-                    onPressed: () => _open(context, _PayoffScreen([loan.id])),
+                    onPressed: () => _open(context, _PayoffScreen(loan.id)),
                   ),
                 ),
                 const SizedBox(width: K.s2),

@@ -11,6 +11,7 @@ import '../accounts/accounts_screen.dart';
 import '../budgets/budgets_screen.dart';
 import '../capture_inbox/capture_inbox_screen.dart';
 import '../data_controls/data_controls.dart';
+import '../debt_plan/debt_plan_screen.dart';
 import '../debts/debts_screen.dart';
 import '../backup_file/backup_file_screen.dart';
 import '../earlier_copies/earlier_copies_screen.dart';
@@ -107,6 +108,15 @@ enum AppFeature {
     Icons.diamond_outlined,
     Color(0xffb07a12),
     'pledge jewellery interest renewal payoff',
+  ),
+  debtPlan(
+    FeatureGroup.owed,
+    'Debt-free plan',
+    'The fastest way to clear what you owe',
+    Icons.trending_down_rounded,
+    Color(0xff0f7a6c),
+    'payoff prepay prepayment extra emi loan card interest clear close early '
+        'snowball avalanche',
   ),
   lists(
     FeatureGroup.keep,
@@ -256,7 +266,7 @@ enum AppFeature {
     captureInbox => onDevice || app.capturesToReview.isNotEmpty,
     earlierCopies => app.earlierCopies != null,
     backupFile => app.transfer != null,
-    goldLoans => app.workspace == 'me',
+    goldLoans || debtPlan => app.workspace == 'me',
     _ => true,
   };
 
@@ -289,6 +299,7 @@ enum AppFeature {
         0 => about,
         final n => '$n active',
       },
+      debtPlan => debtPlanSummary(app, today) ?? about,
       lists => listSummary(app),
       warranties => saved(PlanType.warranty),
       receipts => saved(PlanType.receipt),
@@ -328,6 +339,7 @@ enum AppFeature {
       trackers => 'Renewals',
       bills => 'Bills',
       debts => 'With people',
+      debtPlan => 'Clear debts',
       lists => 'Shopping',
       statistics => monthYear(today),
       statementImport => 'Statement',
@@ -377,6 +389,8 @@ enum AppFeature {
         go(const DebtsScreen());
       case goldLoans:
         go(const GoldLoansScreen());
+      case debtPlan:
+        go(const DebtPlanScreen());
       case lists:
         go(const ListsScreen());
       case warranties:

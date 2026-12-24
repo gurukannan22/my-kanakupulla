@@ -148,8 +148,8 @@ class PlanHub extends ConsumerWidget {
       AppFeature.trackers,
       AppFeature.debts,
       AppFeature.goldLoans,
+      AppFeature.debtPlan,
       AppFeature.lists,
-      AppFeature.warranties,
     ];
     const groups = [FeatureGroup.plan, FeatureGroup.owed, FeatureGroup.keep];
     return TabPage(
