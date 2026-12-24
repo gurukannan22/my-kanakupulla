@@ -77,21 +77,36 @@ List<int> runningTotal(Iterable<int> values) {
 int? percentChange(int now, int before) =>
     before <= 0 ? null : ((now - before) * 100 / before).round();
 
+/// What spending or income is added up by.
+enum StatGroup {
+  category('Categories', 'categories', 'Other'),
+  label('Labels', 'labels', 'No label'),
+  payee('Paid to', 'names', 'No name');
+
+  const StatGroup(this.title, this.noun, this.none);
+  final String title, noun;
+
+  /// The name of the group for records without one.
+  final String none;
+}
+
 typedef GroupStat = ({String name, int amount, int before, int count});
 
 /// Spending or income in [now] by category, largest first, next to [before].
 /// By label, a record with two labels counts under both, and a refund without
-/// labels lowers those of its purchase.
+/// labels lowers those of its purchase. By payee, names that differ only in
+/// small words count as one and a refund lowers its purchase's payee.
 List<GroupStat> groupStats(
   Iterable<CashEntry> entries,
   StatSpan now,
   StatSpan before, {
   bool income = false,
-  bool byLabel = false,
+  StatGroup by = StatGroup.category,
 }) {
   final sums = <String, (int, int, int)>{};
+  final payees = by == StatGroup.payee ? _Payees(entries) : null;
   final labels = {
-    if (byLabel)
+    if (by == StatGroup.label)
       for (final e in entries) e.record.id: e.record.labels,
   };
   Set<String> labelsOf(LedgerTransaction t) {
@@ -104,7 +119,11 @@ List<GroupStat> groupStats(
     if (value == 0) continue;
     final current = now.contains(e.date);
     if (!current && !before.contains(e.date)) continue;
-    final names = byLabel ? labelsOf(e.record) : {e.category.trim()};
+    final names = switch (by) {
+      StatGroup.category => {e.category.trim()},
+      StatGroup.label => labelsOf(e.record),
+      StatGroup.payee => {payees!.of(e.record)},
+    };
     for (final name in names) {
       final (a, b, n) = sums[name] ?? (0, 0, 0);
       sums[name] = current ? (a + value, b, n + 1) : (a, b + value, n);
@@ -122,6 +141,75 @@ List<GroupStat> groupStats(
   ]..sort((a, b) {
     final byAmount = b.amount.compareTo(a.amount);
     return byAmount != 0 ? byAmount : a.name.compareTo(b.name);
+  });
+}
+
+/// Finds who a record was paid to. Every spelling of one name reads as its
+/// newest one.
+class _Payees {
+  _Payees(Iterable<CashEntry> entries) {
+    for (final e in entries) {
+      _titles[e.record.id] = e.record.title;
+      if (e.record.refundOf != null) continue;
+      final key = _key(e.record.title);
+      final held = _newest[key];
+      if (held == null || e.date.isAfter(held.date)) _newest[key] = e.record;
+    }
+  }
+  final _titles = <String, String>{}, _keys = <String, String>{};
+  final _newest = <String, LedgerTransaction>{};
+
+  String _key(String title) => _keys.putIfAbsent(title, () => titleKey(title));
+
+  String of(LedgerTransaction t) {
+    final title = _titles[t.refundOf] ?? t.title;
+    return (_newest[_key(title)]?.title ?? title).trim();
+  }
+}
+
+/// The spending in [span] that [groupStats] counts under [name].
+List<CashEntry> entriesOf(
+  Iterable<CashEntry> entries,
+  StatSpan span,
+  String name, {
+  bool income = false,
+  StatGroup by = StatGroup.category,
+}) {
+  final payees = by == StatGroup.payee ? _Payees(entries) : null;
+  return [
+    for (final e in entries)
+      if ((income ? e.income : e.expense) != 0 && span.contains(e.date))
+        if (switch (by) {
+          StatGroup.category => e.category.trim() == name,
+          StatGroup.label when name.isEmpty => e.record.labels.isEmpty,
+          StatGroup.label => e.record.labels.contains(name),
+          StatGroup.payee => payees!.of(e.record) == name,
+        })
+          e,
+  ];
+}
+
+/// How much more or less was spent on a category than before.
+typedef SpendingMove = ({String name, int change, int now, int before});
+
+/// The categories that moved spending the most, largest change first. One that
+/// stopped completely counts too.
+List<SpendingMove> spendingMoves(
+  Iterable<CashEntry> entries,
+  StatSpan now,
+  StatSpan before,
+) {
+  final list = entries.toList();
+  final sums = {
+    for (final g in groupStats(list, before, now)) g.name: (g.before, g.amount),
+    for (final g in groupStats(list, now, before)) g.name: (g.amount, g.before),
+  };
+  return [
+    for (final MapEntry(key: name, value: (a, b)) in sums.entries)
+      if (a != b) (name: name, change: a - b, now: a, before: b),
+  ]..sort((a, b) {
+    final bySize = b.change.abs().compareTo(a.change.abs());
+    return bySize != 0 ? bySize : a.name.compareTo(b.name);
   });
 }
 
@@ -458,10 +546,3 @@ DebtLoad debtLoad(
         : null,
   );
 }
-
-/// Groups of [balanceSheet] that hold savings meant to grow.
-const investedGroups = {'Gold', 'Deposits', 'Investments'};
-
-int investedPaise(BalanceSheet sheet) => sheet.owned
-    .where((g) => investedGroups.contains(g.label))
-    .fold(0, (sum, g) => sum + g.amount);

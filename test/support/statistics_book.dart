@@ -133,5 +133,28 @@ AppController fullStatisticsBook() {
   plan('rd-plan', 'RD instalment', 14, 500000, '', to: 'rd');
   plan('ott', 'Movies plan', 3, 64900, 'Entertainment', from: 'visa');
   plan('power', 'Electricity', -2, 180000, 'Electricity');
+
+  // A fund that gained, gold that lost, and a valuation nobody used yet.
+  account('fund', 'Index fund', 'invest', opening: 4000000);
+  account('gold', 'Digital gold', 'digital-gold', opening: 1500000);
+  account('fd', 'Fixed deposit', 'fd', opening: 5000000);
+  void valued(String id, String on, int back, int paise, {bool use = true}) {
+    final item = PlannerItem(
+      id: id,
+      workspace: 'me',
+      type: PlanType.investment,
+      title: id,
+      amount: paise,
+      date: day(back),
+      account: on,
+    );
+    app.saveItem(item);
+    if (use) app.applyValuation(app.items.firstWhere((i) => i.id == id));
+  }
+
+  valued('fund-1', 'fund', 70, 4300000);
+  valued('fund-2', 'fund', 8, 4650000);
+  valued('gold-1', 'gold', 45, 1420000);
+  valued('rd-1', 'rd', 3, 3100000, use: false);
   return app;
 }

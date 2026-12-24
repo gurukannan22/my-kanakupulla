@@ -357,7 +357,7 @@ void main() {
       cashEntries(records),
       span,
       before,
-      byLabel: true,
+      by: StatGroup.label,
     );
     expect(groups.map((g) => (g.name, g.amount)), [('Trip', 6000)]);
   });

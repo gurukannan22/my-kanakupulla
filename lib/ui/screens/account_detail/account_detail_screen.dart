@@ -4,6 +4,7 @@ import '../../common/k_progress.dart';
 import '../../../domain/planner.dart';
 import '../plan_editor/plan_editor.dart';
 import '../planner/plan_card.dart';
+import '../reports/stat_charts.dart' show ChartKey;
 import '../planner/plan_presentation.dart' show planIcons;
 import '../../common/menu_row.dart';
 import '../entry_form/entry_form_screen.dart';
@@ -29,6 +30,7 @@ import '../../../application/app_controller.dart';
 import '../../../domain/account_credit.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
+import '../../../domain/investment_worth.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/term_deposit.dart';
@@ -402,6 +404,15 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         kindLabel.trim().toLowerCase() != account.name.trim().toLowerCase();
     String hidden(String text) => app.showBalance ? text : K.masked;
 
+    InvestmentWorth worthOn(List<DateTime> days) => investmentWorths(
+      accounts: [account],
+      transactions: txs,
+      items: app.itemsFor(widget.workspaceId),
+      days: days,
+      today: now,
+    ).single;
+    final worth = investment ? worthOn([now]) : null;
+
     final catalogue =
         ref.watch(cardCatalogueProvider).value ?? CardCatalogue.empty;
     final cardBadge = AccountBadge(
@@ -559,6 +570,19 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             hidden(money(payment.amountPaise, showPaise: true)),
           ),
         ],
+      ],
+      if (worth != null && worth.used) ...[
+        DetailRow('Money put in', hidden(money(worth.invested))),
+        DetailRow(
+          worth.growth < 0 ? 'Loss' : 'Growth',
+          hidden(
+            [
+              money(worth.growth, signed: worth.growth != 0),
+              if (worth.percent case final percent? when percent != 0)
+                '(${percent.abs()}%)',
+            ].join(' '),
+          ),
+        ),
       ],
       if (product != null) ...[
         if (account.bankDetails?.investmentDescription case final description?)
@@ -730,7 +754,26 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                           points.add((transaction.date, runningBalance));
                         }
                         points.add((end, runningBalance));
-                        return _BalanceHistory(points: points);
+                        // Against the owner's own money in it, a gap is growth.
+                        final own = !investment
+                            ? null
+                            : worthOn([
+                                DateTime(
+                                  start.year,
+                                  start.month,
+                                  start.day - 1,
+                                ),
+                                for (final (date, _) in points.skip(1)) date,
+                              ]).putIn;
+                        return _BalanceHistory(
+                          points: points,
+                          putIn: own == null
+                              ? null
+                              : [
+                                  for (final (i, (date, _)) in points.indexed)
+                                    (date, own[i]),
+                                ],
+                        );
                       },
                     ),
                   const SizedBox(height: K.s2),

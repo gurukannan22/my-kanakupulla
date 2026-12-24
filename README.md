@@ -125,10 +125,13 @@ bill, refund or captured payment have no Undo.
 
 Open **More → Statistics** and pick a tab. **Spending**, **Cash flow** and
 **Report** show where money went and what was left. **Balance** and **Assets**
-show what you have, what you owe and how that moved. **Outlook** estimates your
+show what you have, what you owe and how that moved. **Investments** compares
+what each investment is worth with the money you put in, so you can see which one
+holds or earns the most. Its growth comes from the valuations you save and use.
+**Outlook** estimates your
 bank and cash balance from planned payments and usual spending. **Credit** shows
 how much of your card limit and income goes to debt. Tap a category to see its
-records.
+records, or group spending by who you paid.
 
 ### Check your backup
 

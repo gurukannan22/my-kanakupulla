@@ -161,6 +161,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      Future<void> scrollTo(Finder target) => tester.scrollUntilVisible(
+        target,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await scrollTo(find.text('Add a valuation'));
       await _tap(tester, find.text('Add a valuation'));
       expect(find.byType(PlanEditor), findsOneWidget);
 
@@ -178,10 +184,12 @@ void main() {
       );
       await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
 
-      await _tap(
-        tester,
-        find.widgetWithText(TextButton, 'Apply valuation to account'),
+      final apply = find.widgetWithText(
+        TextButton,
+        'Apply valuation to account',
       );
+      await scrollTo(apply);
+      await _tap(tester, apply);
       final fd = app.accounts.firstWhere((a) => a.id == 'fd-1');
       expect(accountBalance(fd, app.transactions), 5400000);
     },
