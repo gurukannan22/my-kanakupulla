@@ -31,7 +31,8 @@ class _DeviceSessionState extends State<DeviceSession>
   AppController? get book => session.controller;
   bool _started = false;
 
-  /// Looks for changes from other devices while the app is open.
+  /// Changes from other devices arrive as they happen while the app is open.
+  /// The timer finds any that were missed.
   Timer? _liveChecks;
   static const _liveCheckEvery = Duration(seconds: 15);
 
@@ -64,14 +65,20 @@ class _DeviceSessionState extends State<DeviceSession>
   void _startLiveChecks() {
     _liveChecks?.cancel();
     if (book?.cloudBackup == null) return;
+    book!.cloudBackup!.startLive();
     _liveChecks = Timer.periodic(_liveCheckEvery, (_) {
       unawaited(book?.cloudBackup?.sync(quiet: true));
     });
   }
 
+  void _stopLiveChecks() {
+    _liveChecks?.cancel();
+    book?.cloudBackup?.stopLive();
+  }
+
   @override
   void dispose() {
-    _liveChecks?.cancel();
+    _stopLiveChecks();
     WidgetsBinding.instance.removeObserver(this);
     session.dispose();
     super.dispose();
@@ -98,14 +105,14 @@ class _DeviceSessionState extends State<DeviceSession>
     }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      _liveChecks?.cancel();
+      _stopLiveChecks();
     }
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.inactive ||
             state == AppLifecycleState.hidden) &&
         book?.lockEnabled == true &&
         !authenticating) {
-      _liveChecks?.cancel();
+      _stopLiveChecks();
       setState(() => locked = true);
     }
   }

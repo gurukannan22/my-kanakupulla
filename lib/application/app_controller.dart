@@ -27,6 +27,7 @@ import '../domain/statement_line.dart';
 import '../domain/term_deposit.dart';
 import 'capture_queue.dart';
 import 'cloud_backup.dart';
+import 'book_transfer.dart';
 import 'earlier_copies.dart';
 import 'device_services.dart';
 import 'local_pairing.dart';
@@ -148,6 +149,12 @@ abstract class _BookState {
 
   /// Earlier copies of this book. Null when the phone cannot keep them.
   EarlierCopies? earlierCopies;
+
+  /// Backup files, and records kept before signing in was required.
+  BookTransfer? transfer;
+
+  /// What [transfer] offers has changed. The records have not.
+  void transferChanged() => _notifyListeners();
 
   /// Whether the private book is still the blank one a new phone starts with:
   /// one empty Cash account and nothing else.

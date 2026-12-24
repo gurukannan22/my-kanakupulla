@@ -1,9 +1,12 @@
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/app_updates.dart';
+import 'package:finance_app/application/auth_service.dart';
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/data/supabase_app_updates.dart';
 import 'package:finance_app/domain/app_update.dart';
 import 'package:finance_app/main.dart';
+import 'package:finance_app/ui/screens/sign_in/sign_in_app.dart';
+import 'package:finance_app/ui/screens/sign_in/sign_in_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +44,13 @@ class _FakeUpdates implements AppUpdates {
     opened.add(url);
     return opens;
   }
+}
+
+class _SignedOut implements AuthService {
+  @override
+  Stream<void> get changes => const Stream.empty();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 Future<void> _open(WidgetTester tester, AppUpdates updates) async {
@@ -154,5 +164,26 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(find.text('Update available'), findsOneWidget);
+  });
+
+  testWidgets('a signed-out phone is told about updates too', (tester) async {
+    kUseGoogleFonts = false;
+    Future<void> open(AppUpdates updates) async {
+      await tester.pumpWidget(
+        SignInApp(key: UniqueKey(), auth: _SignedOut(), updates: updates),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final updates = _FakeUpdates(_release());
+    await open(updates);
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    expect(updates.opened, [_page]);
+    expect(find.byType(SignInScreen), findsOneWidget);
+
+    await open(_FakeUpdates(_release(oldest: 106)));
+    expect(find.text('Update to keep using Kanakupulla'), findsOneWidget);
+    expect(find.byType(SignInScreen), findsNothing);
   });
 }

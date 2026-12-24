@@ -631,6 +631,47 @@ void main() {
     expect(cloud.fetches, fetches);
   });
 
+  test('records from before signing in reach the account cloud copy', () async {
+    final old = LocalDatabase.withDatabase(_InMemoryDatabase());
+    final oldBook = fullBook();
+    addTearDown(oldBook.dispose);
+    await old.saveBook(oldBook);
+    FlutterSecureStorage.setMockInitialValues({});
+    final cloud = FakeCloud();
+    final memDb = _InMemoryDatabase();
+    final store = DeviceBookStore(
+      openDb: (_) async => LocalDatabase.withDatabase(memDb),
+      openWithoutAccount: () async => old,
+      cloudCopy: (book) => FakeCloudCopy(cloud, book),
+    );
+    expect(await store.hasRecordsWithoutAccount(), isTrue);
+
+    final open = await store.open(owner: 'signed-in', name: 'Owner');
+    final app = open.controller;
+    addTearDown(app.dispose);
+    await app.transfer!.beforeSignIn!.add();
+    await open.save(app);
+    await pumpEventQueue(times: 80);
+
+    expect(sameExactBook(cloud.book!, exactBook(oldBook)), isTrue);
+    expect(await store.hasRecordsWithoutAccount(), isFalse);
+    final next = await store.open(owner: 'signed-in', name: 'Owner');
+    addTearDown(next.controller.dispose);
+    expect(next.controller.transfer!.beforeSignIn, isNull);
+    expect(sameExactBook(exactBook(next.controller), cloud.book!), isTrue);
+  });
+
+  test('an unopenable database never shows an empty account', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = DeviceBookStore(
+      openDb: (_) async => throw StateError('newer database'),
+    );
+    await expectLater(
+      store.open(owner: 'signed-in', name: 'Owner'),
+      throwsStateError,
+    );
+  });
+
   test('a new phone that restores at once keeps its sync point', () async {
     final memDb = _InMemoryDatabase();
     FlutterSecureStorage.setMockInitialValues({});

@@ -18,6 +18,9 @@ import 'reminders.dart' as reminders;
 import 'sms_review.dart';
 import 'statements.dart';
 
+/// Far more than a lifetime of records.
+const _largestBackup = 60000000;
+
 class PlatformDeviceServices implements DeviceServices {
   const PlatformDeviceServices();
 
@@ -112,6 +115,30 @@ class PlatformDeviceServices implements DeviceServices {
       bytes: utf8.encode(ledgerCsv(records)),
     );
     return uri != null;
+  }
+
+  @override
+  Future<bool> saveBackupFile({
+    required String fileName,
+    required String text,
+  }) async =>
+      await FilePicker.saveFile(
+        fileName: fileName,
+        mimeType: 'application/json',
+        bytes: utf8.encode(text),
+      ) !=
+      null;
+
+  @override
+  Future<String?> pickBackupFile() async {
+    // Any type: file managers do not agree on what a JSON file is.
+    final file = await FilePicker.pickFile();
+    if (file == null) return null;
+    if ((await file.length() ?? _largestBackup) >= _largestBackup) {
+      throw const FormatException('Not a backup file');
+    }
+    // A file that is not text is not a backup either.
+    return utf8.decode(await file.readAsBytes());
   }
 
   @override
@@ -246,8 +273,23 @@ class PlatformDeviceServices implements DeviceServices {
       reminders.syncReminders(items);
 }
 
-/// The phone's maker and model, such as "Google Pixel 8".
-Future<String> readDeviceName() async =>
-    await const MethodChannel('kanakupulla/app')
-        .invokeMethod<String>('device') ??
-    '';
+/// The phone's maker and model, its Android version and the app's version.
+typedef DeviceDetails = ({String name, String system, String app});
+
+Future<DeviceDetails> readDeviceDetails() async {
+  const channel = MethodChannel('kanakupulla/app');
+  Future<String> read(String what) async {
+    try {
+      return (await channel.invokeMethod<String>(what))?.trim() ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  final name = await read('device');
+  return (
+    name: name.isEmpty ? 'Phone' : name,
+    system: await read('system'),
+    app: await read('version'),
+  );
+}

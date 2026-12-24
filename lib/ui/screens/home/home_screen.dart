@@ -46,6 +46,7 @@ import '../../common/tx_row.dart';
 import '../../common/workspace_switch.dart';
 import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
+import '../backup_file/add_old_records.dart';
 import '../accounts/accounts_screen.dart';
 import '../add_account/add_account_screen.dart';
 import '../add_goal/add_goal_screen.dart';
@@ -178,6 +179,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           message: 'Another phone uses a newer version, so changes can\'t be shared yet.',
                           onTap: () => unawaited(backup!.backup.sync()),
                         ),
+                      if (!app.together && backup?.backup.late == true)
+                        _ActionNotice(
+                          icon: Icons.cloud_off_outlined,
+                          tone: K.noticeWarn,
+                          title: 'Not backed up yet',
+                          message: 'Your latest changes are only on this phone. Connect to the internet and tap to try again.',
+                          onTap: () => unawaited(backup!.backup.sync()),
+                        ),
+                      if (!app.together && !(app.transfer?.leftOut ?? true))
+                        if (app.transfer?.beforeSignIn case final old?)
+                          _ActionNotice(
+                            icon: Icons.phone_android_rounded,
+                            tone: K.notice,
+                            title: 'Add your earlier records',
+                            message: '${bookSize(old)} are only on this phone.',
+                            onTap: () => offerOldRecords(context, app),
+                          ),
                       if (!app.together && app.capturesToReview.isNotEmpty)
                         _ActionNotice(
                           icon: Icons.bolt_rounded,

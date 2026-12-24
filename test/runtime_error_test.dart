@@ -48,11 +48,14 @@ PlannerItem _item(PlanType type, {String? attachment, int interval = 0}) =>
     );
 
 void main() {
-  testWidgets('backend initialization failure opens the real offline shell', (
-    tester,
-  ) async {
+  testWidgets('a failed start opens the last signed-in book', (tester) async {
     kUseGoogleFonts = false;
-    FlutterSecureStorage.setMockInitialValues({});
+    final book = _book();
+    FlutterSecureStorage.setMockInitialValues({
+      'kanakupulla.last_owner': '{"id":"owner","name":"Synthetic"}',
+      'kanakupulla.private.v1.owner': encodeBook(book),
+    });
+    book.dispose();
     final widget = await openKanakupulla(
       initializeBackend: () async =>
           throw StateError('Synthetic startup failure'),
@@ -61,6 +64,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Continue with Google'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a failed start without a known book offers to try again', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    FlutterSecureStorage.setMockInitialValues({});
+    var tries = 0;
+    final widget = await openKanakupulla(
+      initializeBackend: () async {
+        tries++;
+        throw StateError('Synthetic startup failure');
+      },
+    );
+    await tester.pumpWidget(widget);
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsNothing);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(tries, 2);
+    expect(find.text('Try again'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

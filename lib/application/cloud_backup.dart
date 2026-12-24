@@ -23,18 +23,46 @@ class SignedInDevice {
     required this.id,
     required this.name,
     required this.seen,
+    DateTime? since,
+    this.system = '',
+    this.app = '',
+    this.main = false,
     this.signOut = false,
-  });
+  }) : since = since ?? seen;
 
   final String id, name;
-  final DateTime seen;
+
+  /// Its system and app version, such as "Android 16" and "1.0.0 (1)". Empty
+  /// when not known.
+  final String system, app;
+
+  /// When it signed in and when it was last used.
+  final DateTime since, seen;
+
+  /// The phone that can sign out the others. At most one device has this.
+  final bool main;
 
   /// Asked to sign out the next time it connects.
   final bool signOut;
 
-  SignedInDevice leaving() =>
-      SignedInDevice(id: id, name: name, seen: seen, signOut: true);
+  SignedInDevice leaving() => _with(main: false, signOut: true);
+  SignedInDevice asMain(bool main) => _with(main: main, signOut: signOut);
+
+  SignedInDevice _with({required bool main, required bool signOut}) =>
+      SignedInDevice(
+        id: id,
+        name: name,
+        seen: seen,
+        since: since,
+        system: system,
+        app: app,
+        main: main,
+        signOut: signOut,
+      );
 }
+
+/// What this device tells the others about itself.
+typedef ThisDevice = ({String id, String name, String system, String app});
 
 /// What the cloud copy says about itself, without its records.
 ///
@@ -101,7 +129,11 @@ class CloudUpload {
 /// empty cloud or a finished backup.
 abstract interface class CloudCopy {
   /// This device in the signed-in list, or null when that is not known.
-  ({String id, String name})? get thisDevice;
+  ThisDevice? get thisDevice;
+
+  /// Calls [changed] when any device writes the cloud copy, until the returned
+  /// function is called. It may miss changes, so timed checks go on too.
+  void Function() listen(void Function() changed);
 
   /// Null when the cloud holds no summary of a book.
   Future<CloudState?> readState();
@@ -191,15 +223,28 @@ class CloudBackup {
 
   /// Devices to sign out with the next upload.
   final _signOut = <String>{};
-  bool _leaving = false;
+  bool _leaving = false, _takeMain = false;
   Future<void>? _running;
-  bool _again = false, _disposed = false;
+  bool _again = false, _recheck = false, _disposed = false;
+  void Function()? _stopListening;
 
   BackupStatus get status => _status;
   DateTime? get savedAt => _savedAt;
+
+  /// Changes have waited on this phone for long enough to tell the owner. A
+  /// short time without internet is normal.
+  bool get late {
+    final at = _savedAt;
+    return _status == BackupStatus.failed &&
+        (at == null || now().difference(at) > const Duration(days: 1));
+  }
+
   bool get busy =>
       _status == BackupStatus.checking || _status == BackupStatus.saving;
   String? get thisDeviceId => copy.thisDevice?.id;
+
+  /// Whether this is the phone that can sign out the others.
+  bool get isMain => _devices.any((d) => d.main && d.id == thisDeviceId);
 
   /// Signed-in devices, this one first and then the latest used. One that was
   /// asked to sign out long ago stays in the cloud list but is not shown.
@@ -242,9 +287,25 @@ class CloudBackup {
     return _running = _run(quiet).whenComplete(() => _running = null);
   }
 
+  /// Takes in changes from other devices as they happen, while the app is open.
+  void startLive() {
+    if (!_disposed) _stopListening ??= copy.listen(_changedElsewhere);
+  }
+
+  void stopLive() {
+    _stopListening?.call();
+    _stopListening = null;
+  }
+
+  void _changedElsewhere() {
+    // A check already under way may have read the cloud before this change.
+    _recheck = _running != null;
+    unawaited(sync(quiet: true));
+  }
+
   Future<void> _run(bool quiet) async {
     do {
-      _again = false;
+      _again = _recheck = false;
       try {
         await _syncOnce(quiet);
       } on NewerCloudCopy {
@@ -262,8 +323,8 @@ class CloudBackup {
               : BackupStatus.failed,
         );
       }
-      quiet = false;
-    } while (_again && !_disposed);
+      quiet = !_again;
+    } while ((_again || _recheck) && !_disposed);
   }
 
   Future<void> _syncOnce(bool quiet) async {
@@ -409,7 +470,10 @@ class CloudBackup {
     await upload.send(next);
     if (_disposed) return;
     _devices = _sorted(next.devices);
-    _signOut.clear();
+    for (final d in next.devices) {
+      if (d.signOut) _signOut.remove(d.id);
+    }
+    if (isMain) _takeMain = false;
     _sent = revision;
     await _markSaved(changed: true);
   }
@@ -444,7 +508,7 @@ class CloudBackup {
     final self = thisDeviceId;
     if (listed.any((d) => d.id == self && d.signOut)) _leaving = true;
     final before = _devices;
-    _devices = _sorted(listed);
+    _devices = _sorted(_withMain(listed));
     if (!_sameDevices(before, _devices)) _notify();
   }
 
@@ -455,6 +519,9 @@ class CloudBackup {
             a[i].id == b[i].id &&
             a[i].name == b[i].name &&
             a[i].seen == b[i].seen &&
+            a[i].app == b[i].app &&
+            a[i].system == b[i].system &&
+            a[i].main == b[i].main &&
             a[i].signOut == b[i].signOut,
       );
 
@@ -467,27 +534,65 @@ class CloudBackup {
 
   /// Whether the list in the cloud must be written again.
   bool _devicesChanged(CloudState? cloud) {
-    if (_signOut.isNotEmpty || _leaving) return true;
-    final self = thisDeviceId;
+    if (_signOut.isNotEmpty || _leaving || _takeMain) return true;
+    final self = copy.thisDevice;
     if (self == null) return false;
-    final listed = cloud?.devices.where((d) => d.id == self).firstOrNull;
-    return listed == null || now().difference(listed.seen) > _checkInEvery;
+    final listed = cloud?.devices.where((d) => d.id == self.id).firstOrNull;
+    return listed == null ||
+        listed.app != self.app ||
+        listed.system != self.system ||
+        now().difference(listed.seen) > _checkInEvery;
+  }
+
+  /// The first phone signed in is the main one until another is chosen, or
+  /// when the chosen one has signed out.
+  static List<SignedInDevice> _withMain(List<SignedInDevice> all) {
+    final active = all.where((d) => !d.signOut);
+    if (active.isEmpty || active.any((d) => d.main)) return all;
+    final first = active.reduce((a, b) => b.since.isBefore(a.since) ? b : a);
+    return [for (final d in all) d.id == first.id ? d.asMain(true) : d];
   }
 
   List<SignedInDevice> _nextDevices(CloudState? cloud) {
     final self = copy.thisDevice;
     final at = now();
-    return [
+    final listed = cloud?.devices ?? const <SignedInDevice>[];
+    final before = listed.where((d) => d.id == self?.id).firstOrNull;
+    return _withMain([
       if (self != null && !_leaving)
-        SignedInDevice(id: self.id, name: self.name, seen: at),
-      for (final d in cloud?.devices ?? const <SignedInDevice>[])
-        if (d.id != self?.id) _signOut.contains(d.id) ? d.leaving() : d,
-    ];
+        SignedInDevice(
+          id: self.id,
+          name: self.name,
+          system: self.system,
+          app: self.app,
+          seen: at,
+          since: before?.since,
+          main: _takeMain || (before?.main ?? false),
+        ),
+      for (final d in listed)
+        if (d.id != self?.id)
+          _signOut.contains(d.id)
+              ? d.leaving()
+              : _takeMain
+              ? d.asMain(false)
+              : d,
+    ]);
   }
 
-  /// Signs out other devices the next time they connect. Null means all of
-  /// them. True once the request is stored in the cloud.
+  /// Makes this the phone that can sign out the others. True once stored.
+  Future<bool> becomeMain() async {
+    _takeMain = true;
+    await sync();
+    final done = !_takeMain;
+    _takeMain = false;
+    return done;
+  }
+
+  /// Signs out other devices, at once when they are open or else the next time
+  /// they connect. Null means all of them. Only the main phone can do this.
+  /// True once the request is stored in the cloud.
   Future<bool> signOutDevices([String? id]) async {
+    if (!isMain) return false;
     _signOut.addAll([
       for (final d in _devices)
         if (d.id != thisDeviceId && !d.signOut && (id == null || d.id == id))
@@ -547,6 +652,7 @@ class CloudBackup {
 
   void dispose() {
     _disposed = true;
+    stopLive();
     _listeners.clear();
   }
 }

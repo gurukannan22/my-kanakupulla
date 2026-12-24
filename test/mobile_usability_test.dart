@@ -283,12 +283,10 @@ void main() {
       expect(row, findsOneWidget);
     },
   );
-  testWidgets('offline onboarding stays actionable on a compact screen', (
-    tester,
-  ) async {
+  testWidgets('sign-in stays actionable on a compact screen', (tester) async {
     await _screen(tester, FinanceApp(controller: _fixture(), auth: FakeAuth()));
     await _capture(tester, 'onboarding-320-200');
-    await _tap(tester, find.text('Continue without an account'));
+    await _tap(tester, find.text('Continue with Google'));
     expect(find.text('Bank and cash'), findsOneWidget);
   });
 

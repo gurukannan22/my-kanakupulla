@@ -123,7 +123,8 @@ void main() {
     await tester.tap(find.text('Signed-in devices'));
     await tester.pumpAndSettle();
     expect(find.text('Tablet'), findsOneWidget);
-    expect(find.textContaining('This phone'), findsOneWidget);
+    expect(find.textContaining('Main phone, This phone'), findsOneWidget);
+    expect(find.textContaining('Android 16, app 1.0.0'), findsOneWidget);
 
     await tester.tap(find.text('Sign out').first);
     await tester.pumpAndSettle();
@@ -135,5 +136,69 @@ void main() {
     );
     expect(find.textContaining('when it next connects'), findsOneWidget);
     expect(auth.signedIn, isTrue);
+  });
+
+  /// Adds a tablet that signed in at [since] to the cloud's list.
+  Future<void> addTablet(DateTime since) async {
+    await auth.signInWithGoogle();
+    await app.cloudBackup!.bookSaved(app.durableRevision);
+    cloud.state = CloudState(
+      mark: 'other:1',
+      seen: {...cloud.state.seen, 'other': 1},
+      devices: [
+        for (final d in cloud.state.devices) d.asMain(false),
+        SignedInDevice(
+          id: 'tablet',
+          name: 'Tablet',
+          seen: DateTime.now(),
+          since: since,
+        ),
+      ],
+    );
+    await app.cloudBackup!.sync();
+  }
+
+  testWidgets('signing out on the main phone signs out the others', (
+    tester,
+  ) async {
+    await addTablet(DateTime.now().add(const Duration(minutes: 1)));
+    await show(tester);
+    await tapSignOut(tester);
+    expect(find.text('Sign out everywhere?'), findsOneWidget);
+    await tester.tap(find.text('Sign out').last);
+    await tester.pumpAndSettle();
+    expect(auth.signedIn, isFalse);
+    expect(cloud.state.devices.map((d) => (d.id, d.signOut)), [
+      ('tablet', true),
+    ]);
+  });
+
+  testWidgets('offline, the main phone says the others stay signed in', (
+    tester,
+  ) async {
+    await addTablet(DateTime.now().add(const Duration(minutes: 1)));
+    await show(tester);
+    cloud.offline = true;
+    await tapSignOut(tester);
+    await tester.tap(find.text('Sign out').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Other devices are still signed in'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(auth.signedIn, isTrue);
+  });
+
+  testWidgets('another phone must become the main one first', (tester) async {
+    await addTablet(DateTime(2026));
+    await show(tester);
+    await tester.tap(find.text('Signed-in devices'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out'), findsNothing);
+    await tester.tap(find.text('Make this the main phone'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out all other devices'), findsOneWidget);
+    expect(cloud.state.devices.where((d) => d.main).map((d) => d.id), [
+      'phone',
+    ]);
   });
 }

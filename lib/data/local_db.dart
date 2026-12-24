@@ -40,12 +40,17 @@ class LocalDatabase {
   @visibleForTesting
   LocalDatabase.withDatabase(this._db);
 
+  static Future<String> _pathFor(String owner) async => p.join(
+    await getDatabasesPath(),
+    'kanakupulla_${owner.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}.db',
+  );
+
+  /// The book kept without an account, or null when this phone has none.
+  static Future<LocalDatabase?> openWithoutAccount() async =>
+      await databaseExists(await _pathFor('offline')) ? open('offline') : null;
+
   static Future<LocalDatabase> open(String owner) async {
-    final safeOwner = owner.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final dbPath = p.join(
-      await getDatabasesPath(),
-      'kanakupulla_$safeOwner.db',
-    );
+    final dbPath = await _pathFor(owner);
     final db = await openDatabase(
       dbPath,
       version: 14,

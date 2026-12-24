@@ -199,4 +199,43 @@ void main() {
     expect(lists(app), isNotEmpty);
     expect(lists(app), lists(copy));
   });
+
+  test('device details travel with the book', () {
+    final since = DateTime(2026, 12, 2, 9), seen = DateTime(2026, 12, 24, 10);
+    final payload = withState(
+      {
+        'meta': withExactCopy({'savings_planning': <String, dynamic>{}}, '{}'),
+      },
+      CloudState(
+        mark: 'a:1',
+        devices: [
+          SignedInDevice(
+            id: 'p',
+            name: 'Pixel',
+            system: 'Android 16',
+            app: '1.0.0 (1)',
+            since: since,
+            seen: seen,
+            main: true,
+          ),
+        ],
+      ),
+    );
+    final read = stateIn(jsonDecode(jsonEncode(payload)) as Object).devices;
+    expect(read.single.system, 'Android 16');
+    expect(read.single.app, '1.0.0 (1)');
+    expect(read.single.main, isTrue);
+    expect([read.single.since, read.single.seen], [since, seen]);
+  });
+
+  test('a device listed by an older app still reads', () {
+    final read = readState({
+      'mark': 'a:1',
+      'devices': [
+        {'id': 'p', 'name': 'Pixel', 'seen': '2026-12-20T00:00:00Z'},
+      ],
+    }).devices.single;
+    expect(read.since, read.seen);
+    expect([read.system, read.app, read.main], ['', '', false]);
+  });
 }

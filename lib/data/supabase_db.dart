@@ -20,6 +20,7 @@ import 'cloud_wire.dart';
 import 'cloud_wire.dart' as wire show readState;
 import 'exact_book.dart';
 import 'in_memory_ledger.dart';
+import 'platform_device_services.dart' show DeviceDetails;
 import 'supabase_auth.dart' show sessionIdIn;
 
 /// Persists and retrieves the authenticated user's personal book in Supabase
@@ -32,13 +33,13 @@ class SupabaseDbService implements CloudCopy {
     this.owner,
     this.book, {
     this.client,
-    this.deviceName = 'Phone',
+    this.device = const (name: 'Phone', system: '', app: ''),
   });
 
   final String owner;
   final AppController book;
   final SupabaseClient? client;
-  final String deviceName;
+  final DeviceDetails device;
 
   String? _workspaceId;
 
@@ -430,9 +431,30 @@ class SupabaseDbService implements CloudCopy {
   /// The access token names the sign-in it belongs to. That ID stays the same
   /// until this phone signs out.
   @override
-  ({String id, String name})? get thisDevice {
+  ThisDevice? get thisDevice {
     final id = active ? sessionIdIn(client!.auth.currentSession) : null;
-    return id == null ? null : (id: id, name: deviceName);
+    return id == null
+        ? null
+        : (id: id, name: device.name, system: device.system, app: device.app);
+  }
+
+  /// The database sends an empty message on the owner's private channel after
+  /// each upload (`book_change_signal.sql`). It carries no records, only the
+  /// hint to look. Joining again also looks, for what was missed meanwhile.
+  @override
+  void Function() listen(void Function() changed) {
+    final db = client;
+    if (db == null || !active) return () {};
+    final channel = db.channel(
+      'book:$owner',
+      opts: const RealtimeChannelConfig(private: true),
+    );
+    channel.onBroadcast(event: 'changed', callback: (_) => changed()).subscribe(
+      (status, _) {
+        if (status == RealtimeSubscribeStatus.subscribed) changed();
+      },
+    );
+    return () => db.removeChannel(channel).ignore();
   }
 
   @override
