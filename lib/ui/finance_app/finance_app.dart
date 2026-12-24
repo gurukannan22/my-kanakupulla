@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/app_controller.dart';
+import '../../application/app_updates.dart';
 import '../../application/auth_service.dart';
 import '../../application/device_services.dart';
 import '../../application/provider_directory.dart';
 import '../../application/together_repository.dart';
 import '../common/app_language.dart';
 import '../common/app_services.dart';
+import '../common/app_update_state.dart';
 import '../common/book_scope.dart';
 import '../common/screenshot_gesture_guard.dart';
+import '../screens/app_update/update_gate.dart';
 import '../screens/sign_in/auth_gate.dart';
 import '../shell/shell.dart';
 import '../theme.dart';
@@ -23,6 +26,7 @@ class FinanceApp extends StatelessWidget {
     this.bankLogos,
     this.together,
     this.providers,
+    this.updates,
   });
 
   /// Sign-in provider. Null (as in tests) skips the sign-in screen.
@@ -36,6 +40,9 @@ class FinanceApp extends StatelessWidget {
   /// Banks, lenders and platforms people added for everyone.
   final ProviderDirectory? providers;
 
+  /// Finds newer versions of the app. Null skips the check.
+  final AppUpdates? updates;
+
   @override
   Widget build(BuildContext context) {
     final book = BookScope(
@@ -45,6 +52,7 @@ class FinanceApp extends StatelessWidget {
         bankLogoSourceProvider.overrideWithValue(bankLogos),
         togetherRepositoryProvider.overrideWithValue(together),
         providerDirectoryProvider.overrideWithValue(providers),
+        appUpdatesProvider.overrideWithValue(updates),
       ],
       child: const _FinanceView(),
     );
@@ -128,7 +136,9 @@ class _FinanceViewState extends ConsumerState<_FinanceView>
       debugShowCheckedModeBanner: false,
       theme: buildTheme(brightness),
       themeAnimationDuration: Duration.zero,
-      home: auth == null ? const Shell() : const AuthGate(child: Shell()),
+      home: UpdateGate(
+        child: auth == null ? const Shell() : const AuthGate(child: Shell()),
+      ),
     );
   }
 }

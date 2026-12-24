@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../application/app_updates.dart';
 import '../../../application/auth_service.dart';
 import '../../common/app_language.dart';
+import '../../common/app_update_state.dart';
 import '../../common/empty_state.dart';
 import '../../theme.dart';
+import '../app_update/update_gate.dart';
 import 'sign_in_screen.dart';
 
 /// The app before anyone is signed in. No book is open behind it.
@@ -11,10 +15,14 @@ class SignInApp extends StatelessWidget {
   const SignInApp({
     super.key,
     required this.auth,
+    this.updates,
     this.recordsHere,
     this.signedOutElsewhere = false,
   });
   final AuthService auth;
+
+  /// Finds newer versions of the app. Null skips the check.
+  final AppUpdates? updates;
 
   /// Whether this phone holds records from before signing in was required.
   final Future<bool>? recordsHere;
@@ -23,13 +31,18 @@ class SignInApp extends StatelessWidget {
   final bool signedOutElsewhere;
 
   @override
-  Widget build(BuildContext context) => _Frame(
-    child: FutureBuilder(
-      future: recordsHere,
-      builder: (context, found) => SignInScreen(
-        auth: auth,
-        recordsHere: found.data ?? false,
-        signedOutElsewhere: signedOutElsewhere,
+  Widget build(BuildContext context) => ProviderScope(
+    overrides: [appUpdatesProvider.overrideWithValue(updates)],
+    child: _Frame(
+      child: UpdateGate(
+        child: FutureBuilder(
+          future: recordsHere,
+          builder: (context, found) => SignInScreen(
+            auth: auth,
+            recordsHere: found.data ?? false,
+            signedOutElsewhere: signedOutElsewhere,
+          ),
+        ),
       ),
     ),
   );

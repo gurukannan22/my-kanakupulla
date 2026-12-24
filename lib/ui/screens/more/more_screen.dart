@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/account_group.dart';
 import '../../common/app_services.dart';
+import '../../common/app_update_state.dart';
 import '../../common/app_version.dart';
 import '../../common/backup_row.dart';
 import '../../common/book_scope.dart';
@@ -69,6 +70,7 @@ class MoreScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const UpdateRow(),
                   if (auth?.signedIn == true &&
                       ref.watch(cloudBackupProvider) != null) ...const [
                     BackupRow(),

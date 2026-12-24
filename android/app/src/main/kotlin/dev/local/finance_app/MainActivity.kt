@@ -1,8 +1,11 @@
 package dev.local.finance_app
 
-import android.content.pm.PackageManager
-import android.os.Build
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.core.content.pm.PackageInfoCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -36,18 +39,13 @@ class MainActivity : FlutterFragmentActivity() {
         ShareChannel.register(this, messenger)
         MethodChannel(messenger, "kanakupulla/app").setMethodCallHandler { call, result ->
             if (call.method == "version") {
-                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    packageManager.getPackageInfo(
-                        packageName,
-                        PackageManager.PackageInfoFlags.of(0),
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    packageManager.getPackageInfo(packageName, 0)
-                }
+                val info = installedPackage()
                 val name = info.versionName ?: "1.0.0"
-                val code = PackageInfoCompat.getLongVersionCode(info)
-                result.success("$name ($code)")
+                result.success("$name (${PackageInfoCompat.getLongVersionCode(info)})")
+            } else if (call.method == "versionCode") {
+                result.success(PackageInfoCompat.getLongVersionCode(installedPackage()))
+            } else if (call.method == "openUrl") {
+                result.success(openInBrowser(call.arguments as? String))
             } else if (call.method == "device") {
                 val maker = Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }
                 val model = Build.MODEL.orEmpty()
@@ -59,6 +57,28 @@ class MainActivity : FlutterFragmentActivity() {
             } else {
                 result.notImplemented()
             }
+        }
+    }
+
+    private fun installedPackage(): PackageInfo =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+
+    /** Opens the update page. Only https, so a changed link can't start another app. */
+    private fun openInBrowser(url: String?): Boolean {
+        val uri = url?.let(Uri::parse)
+        if (uri?.scheme != "https" || uri.host.isNullOrEmpty()) return false
+        return try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE),
+            )
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
         }
     }
 

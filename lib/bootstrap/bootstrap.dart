@@ -8,6 +8,7 @@ import '../data/bank_logo_cache.dart';
 import '../data/device_book_store.dart';
 import '../data/last_owner.dart';
 import '../data/platform_device_services.dart';
+import '../data/supabase_app_updates.dart';
 import '../data/supabase_auth.dart';
 import '../data/supabase_config.dart';
 import '../data/supabase_provider_directory.dart';
@@ -67,6 +68,7 @@ Future<Widget> openKanakupulla({
     },
   );
   final providers = SupabaseProviderDirectory(client);
+  final updates = SupabaseAppUpdates(client);
   String? previousUserId;
   SupabaseTogetherRepository? together;
   Future<bool>? recordsHere;
@@ -82,6 +84,7 @@ Future<Widget> openKanakupulla({
           together = null;
           return SignInApp(
             auth: auth,
+            updates: updates,
             signedOutElsewhere: signedOutElsewhere,
             recordsHere: recordsHere ??= store.hasRecordsWithoutAccount(),
           );
@@ -102,6 +105,7 @@ Future<Widget> openKanakupulla({
           builder: (controller) => FinanceApp(
             together: together,
             providers: providers,
+            updates: updates,
             controller: controller,
             services: services,
             bankLogos: logos,

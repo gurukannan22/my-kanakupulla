@@ -1,0 +1,21 @@
+name: Set up Flutter
+description: Installs Java, the Flutter version in README.md and the app's packages.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Install Flutter
+      shell: bash
+      run: |
+        git clone --quiet --depth 1 --branch 3.47.6 \
+          https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+        echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+        # The project asks Gradle for 8 GB, more than the runner has to spare.
+        mkdir -p ~/.gradle
+        echo 'org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G' >> ~/.gradle/gradle.properties
+    - name: Get packages
+      shell: bash
+      run: flutter pub get --enforce-lockfile
