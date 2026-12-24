@@ -21,6 +21,34 @@ class TogetherChanges {
   /// column stays.
   final List<({String table, WireRow key, WireRow values})> changed;
   final List<({String table, WireRow key})> removed;
+
+  Iterable<(String, String)> _under(String parent) => [
+    for (final MapEntry(key: table, value: (of, column)) in _parentOf.entries)
+      if (of == parent) (table, column),
+  ];
+
+  /// The rows of [parent] that new rows belong to and that are not new.
+  List<String> parentsNeeded(String parent) {
+    final fresh = {for (final row in added[parent] ?? const []) row['id']};
+    return {
+      for (final (table, column) in _under(parent))
+        for (final row in added[table] ?? const <WireRow>[])
+          if (!fresh.contains(row[column])) row[column] as String,
+    }.toList();
+  }
+
+  /// Leaves out new rows under a [parent] that is neither new nor in [found].
+  void keepOnlyUnder(String parent, Set<Object?> found) {
+    final kept = {
+      ...found,
+      for (final row in added[parent] ?? const []) row['id'],
+    };
+    for (final (table, column) in _under(parent)) {
+      final rows = added[table]
+        ?..removeWhere((row) => !kept.contains(row[column]));
+      if (rows != null && rows.isEmpty) added.remove(table);
+    }
+  }
 }
 
 const _parentOf = {

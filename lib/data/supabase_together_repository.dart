@@ -35,7 +35,11 @@ class SupabaseTogetherRepository
     try {
       return await op();
     } on PostgrestException catch (error) {
-      throw TogetherFailure(_friendlyMessage(error.message, error.code));
+      throw TogetherFailure(
+        _friendlyMessage(error.message, error.code),
+        // Bad data, a missing parent row or no permission for the row.
+        refused: RegExp(r'^(22|23)...$|^42501$').hasMatch(error.code ?? ''),
+      );
     } on AuthException {
       throw const TogetherFailure('Please sign in again to continue.');
     }
@@ -713,6 +717,14 @@ class SupabaseTogetherRepository
       uuidFor: (kind, id) => _uuidFor(workspaceId, kind, id),
     );
     final changes = togetherChanges(await rows(shared), await rows(snapshot));
+    // The partner can delete a list or expense while this phone adds to it.
+    // What was added to it goes, and everything else is still sent.
+    for (final table in ['lists', 'list_entries']) {
+      final parents = changes.parentsNeeded(table);
+      if (parents.isEmpty) continue;
+      final found = await db.from(table).select('id').inFilter('id', parents);
+      changes.keepOnlyUnder(table, {for (final r in found) r['id']});
+    }
     // Every step can be repeated, so a push that stopped halfway is sent again
     // in full.
     for (final MapEntry(key: table, value: added) in changes.added.entries) {

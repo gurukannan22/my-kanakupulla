@@ -86,13 +86,13 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     final app = ref.read(bookControllerProvider);
     final space = next?.workspaceId;
     if (space == null) {
-      app.setOnlineTogetherLinked(linked: false);
+      app.openTogetherSpace(null);
       app.onSyncTogetherLists = null;
       _togetherListsReady = false;
       _migrationNotice = null;
       return;
     }
-    app.setOnlineTogetherLinked(linked: true);
+    app.openTogetherSpace(space);
     app.onSyncTogetherLists = (lists, shared) =>
         gateway.pushTogetherLists(space, lists, shared: shared);
     // Changes made on this phone go first, or the fetched lists would undo
@@ -100,7 +100,8 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     for (var tries = 0; ; tries++) {
       try {
         await app.sendTogetherLists();
-      } on TogetherFailure {
+      } on TogetherFailure catch (failure) {
+        if (!failure.refused) rethrow;
         // The shared space refused a change, such as one to a list the
         // partner deleted. What is there now is right.
       }

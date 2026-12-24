@@ -387,6 +387,7 @@ abstract class _BookState {
     String? theme,
     Object? savingsPlanning,
     Object? goldLoanData,
+    Object? togetherLists,
   }) {
     showBalance = visible;
     if (theme != null) appearance = AppController.normalizeAppearance(theme);
@@ -435,7 +436,7 @@ abstract class _BookState {
     _listPayments
       ..clear()
       ..addAll(loadedListPayments);
-    _sharedLists = (this as AppController).togetherListsSnapshot;
+    (this as AppController)._loadTogetherLists(togetherLists);
     matchedImports
       ..clear()
       ..addAll(loadedMatched);
@@ -1138,6 +1139,9 @@ abstract class _BookState {
     TogetherListsSnapshot shared,
   )?
   onSyncTogetherLists;
+
+  /// The shared space the Together lists on this phone belong to.
+  String? _listSpace;
 
   /// The Together lists as last shared with the partner.
   TogetherListsSnapshot _sharedLists = const TogetherListsSnapshot();

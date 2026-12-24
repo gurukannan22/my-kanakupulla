@@ -460,7 +460,7 @@ void main() {
     });
 
     test('a change that failed is sent with the next one', () async {
-      final app = _book()..setOnlineTogetherLinked(linked: true);
+      final app = _book()..openTogetherSpace('w');
       app.replaceTogetherLists(TogetherListsSnapshot(lists: [list('l1')]));
       final sent = <(int, int)>[];
       var offline = true;
@@ -479,7 +479,7 @@ void main() {
     });
 
     test('changes are sent one after another', () async {
-      final app = _book()..setOnlineTogetherLinked(linked: true);
+      final app = _book()..openTogetherSpace('w');
       app.replaceTogetherLists(TogetherListsSnapshot(lists: [list('l1')]));
       final gate = Completer<void>();
       final sent = <(int, int)>[];
@@ -494,9 +494,48 @@ void main() {
       expect(sent, [(0, 1), (1, 2)]);
     });
 
+    test('a list the partner deleted does not hold back the others', () async {
+      ListItem under(String id, String listId) => ListItem(
+        id: id,
+        listId: listId,
+        name: 'Milk',
+        sortOrder: 0,
+        updatedAt: _day,
+      );
+      final lists = [list('l1'), list('l2')];
+      final changes = togetherChanges(
+        await rows(TogetherListsSnapshot(lists: lists)),
+        await rows(
+          TogetherListsSnapshot(
+            lists: [...lists, list('l3')],
+            items: [under('a', 'l1'), under('b', 'l2'), under('c', 'l3')],
+          ),
+        ),
+      );
+      expect(changes.parentsNeeded('lists'), ['list-l1', 'list-l2']);
+      changes.keepOnlyUnder('lists', {'list-l2'});
+      expect(changes.added['list_items']!.map((r) => r['local_id']), [
+        'b',
+        'c',
+      ]);
+    });
+
+    test('changes for one partner never go to another', () async {
+      final app = _book()..openTogetherSpace('w');
+      app.replaceTogetherLists(TogetherListsSnapshot(lists: [list('l1')]));
+      app.addShoppingItem(listId: 'l1', name: 'Milk');
+      expect(app.hasUnsentTogetherLists, isTrue);
+      var sent = 0;
+      app.onSyncTogetherLists = (now, shared) async => sent++;
+      app.openTogetherSpace('other');
+      await app.sendTogetherLists();
+      expect(sent, 0);
+      expect(app.hasUnsentTogetherLists, isFalse);
+    });
+
     test('fetched lists keep the link to this phone\'s record', () {
       final app = _book()
-        ..setOnlineTogetherLinked(linked: true)
+        ..openTogetherSpace('w')
         ..addTransaction(_spend('hotel', 40000));
       final created = app.createSplitList(
         name: 'Trip',

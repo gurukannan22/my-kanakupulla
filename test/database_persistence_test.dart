@@ -1,3 +1,5 @@
+import 'package:finance_app/data/together_lists_wire.dart';
+import 'package:finance_app/application/together_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/cloud_backup.dart';
 import 'package:finance_app/application/earlier_copies.dart';
@@ -243,6 +245,24 @@ class _InMemoryDatabase implements Database {
 class _InMemoryTransaction extends _InMemoryExecutor implements Transaction {
   _InMemoryTransaction(super.db);
 }
+
+LedgerTransaction _spend(
+  String id,
+  int paise, {
+  String? refundOf,
+  List<String> labels = const [],
+}) => LedgerTransaction(
+  id: id,
+  workspaceId: 'me',
+  title: id,
+  date: DateTime(2026, 12, 5),
+  kind: TransactionKind.expense,
+  category: 'Food',
+  accountLabel: 'HDFC Bank',
+  refundOf: refundOf,
+  labels: labels,
+  postings: [Posting('bank', -paise), Posting('expense', paise)],
+);
 
 void main() {
   setUp(() => kUseGoogleFonts = false);
@@ -906,6 +926,87 @@ void main() {
         'com.google.android.apps.nbu.paisa.user': 'cash',
       });
       expect(restored.payeeRules['saravana bhavan']!.toJson(), rule().toJson());
+    });
+
+    test('unsent Together list changes survive closing the app', () async {
+      final memDb = _InMemoryDatabase();
+      final app = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Balli')).app;
+      addTearDown(app.dispose);
+      app.openTogetherSpace('space');
+      app.onSyncTogetherLists = (_, _) async {};
+      final list = app.createSplitList(
+        name: 'Trip',
+        visibility: ListVisibility.together,
+      );
+      final me = app.membersForList(list.id).single;
+      app.addSplitEntry(
+        listId: list.id,
+        title: 'Hotel',
+        date: paidAt,
+        payerMemberId: me.id,
+        originalMinor: 40000,
+        participants: [me],
+      );
+      await app.sendTogetherLists();
+      app.onSyncTogetherLists = (_, _) async => throw StateError('offline');
+      app.addTransaction(_spend('taxi', 5000));
+      app.addSplitEntry(
+        listId: list.id,
+        title: 'Taxi',
+        date: paidAt,
+        payerMemberId: me.id,
+        originalMinor: 5000,
+        participants: [me],
+        linkedTransactionId: 'taxi',
+      );
+      await LocalDatabase.withDatabase(memDb).saveBook(app);
+      expect(exactBook(app), isNot(contains('unsent')));
+
+      final db = LocalDatabase.withDatabase(memDb);
+      final back = (await db.loadBookWithStatus('Balli')).app;
+      addTearDown(back.dispose);
+      TogetherChanges? sent;
+      Future<TogetherRows> rows(TogetherListsSnapshot lists) => togetherRows(
+        lists,
+        workspaceId: 'space',
+        owner: 'u',
+        uuidFor: (kind, id) async => '$kind-$id',
+      );
+      back.onSyncTogetherLists = (now, shared) async =>
+          sent = togetherChanges(await rows(shared), await rows(now));
+      back.openTogetherSpace('space');
+      await back.sendTogetherLists();
+      expect(sent!.added['list_entries']!.single['title'], 'Taxi');
+      expect(sent!.added.keys, ['list_entries', 'list_entry_shares']);
+      expect(sent!.removed, isEmpty);
+      expect(sent!.changed.expand((c) => c.values.keys), ['updated_at']);
+
+      await db.saveBook(back);
+      final after = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Balli')).app;
+      addTearDown(after.dispose);
+      expect(after.hasUnsentTogetherLists, isFalse);
+
+      // Changed after opening the app, before Together is opened.
+      final taxi = after.transactions.firstWhere((x) => x.id == 'taxi');
+      after.revise(taxi, taxi.revised(amount: 6000));
+      expect(after.hasUnsentTogetherLists, isTrue);
+      await LocalDatabase.withDatabase(memDb).saveBook(after);
+      final last = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Balli')).app;
+      addTearDown(last.dispose);
+      last.onSyncTogetherLists = (now, shared) async =>
+          sent = togetherChanges(await rows(shared), await rows(now));
+      last.openTogetherSpace('space');
+      await last.sendTogetherLists();
+      final resized = sent!.changed.singleWhere(
+        (c) => c.table == 'list_entries',
+      );
+      expect(resized.values['amount_paise'], 6000);
     });
 
     test('only the capture slice is written when a capture changes', () async {

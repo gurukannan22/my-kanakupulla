@@ -252,6 +252,51 @@ mixin _ListsWorkflow on _BookState {
     _notifyDurable();
   }
 
+  /// Connects the Together lists to the shared space [space], or to none.
+  /// Changes meant for another space are never sent to this one.
+  void openTogetherSpace(String? space) {
+    if (_listSpace != space) {
+      _listSpace = space;
+      _sharedLists = togetherListsSnapshot;
+      _listEditsSent = _listEdits;
+      _notifyDurable();
+    }
+    setOnlineTogetherLinked(linked: space != null);
+  }
+
+  /// Whether changes to Together lists still wait to be sent.
+  bool get hasUnsentTogetherLists =>
+      _listEditsSent < _listEdits && _listSpace != null;
+
+  /// What the phone's own database keeps about sharing: the space the lists
+  /// belong to, as they can be changed before Together is opened, and while
+  /// changes wait to be sent the lists as last shared, which the lists on the
+  /// phone are compared with. Never part of a cloud copy or a backup file.
+  Map<String, dynamic>? get togetherListsState => _listSpace == null
+      ? null
+      : {
+          'space': _listSpace,
+          if (hasUnsentTogetherLists) 'shared': _sharedLists.toJson(),
+        };
+
+  void _loadTogetherLists(Object? raw) {
+    _listEdits = _listEditsSent = 0;
+    _listSpace = null;
+    _sharedLists = togetherListsSnapshot;
+    if (raw is! Map || raw['space'] is! String) return;
+    _listSpace = raw['space'] as String;
+    if (raw['shared'] case final Map shared) {
+      try {
+        _sharedLists = TogetherListsSnapshot.fromJson(
+          Map<String, dynamic>.from(shared),
+        );
+        _listEdits = 1;
+      } catch (_) {
+        // Without it nothing is known to be unsent.
+      }
+    }
+  }
+
   /// Goes up with every change to a Together list on this phone.
   int get togetherListEdits => _listEdits;
 
@@ -268,6 +313,7 @@ mixin _ListsWorkflow on _BookState {
       await send(now, _sharedLists);
       _sharedLists = now;
       _listEditsSent = edits;
+      _notifyDurable();
     }
   }
 

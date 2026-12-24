@@ -3,7 +3,10 @@ import '../domain/lists.dart';
 import '../domain/shared_finances.dart';
 
 class TogetherFailure implements Exception {
-  const TogetherFailure(this.message);
+  const TogetherFailure(this.message, {this.refused = false});
+
+  /// The shared space will never take this change, so trying again is no use.
+  final bool refused;
   final String message;
 
   @override
@@ -116,6 +119,32 @@ class TogetherListsSnapshot {
   final List<ListEntryItem> entryItems;
   final List<ListEntryShare> entryShares;
   final List<ListPayment> payments;
+
+  Map<String, dynamic> toJson() => {
+    'lists': [for (final l in lists) l.toJson()],
+    'items': [for (final i in items) i.toJson()],
+    'members': [for (final m in members) m.toJson()],
+    'entries': [for (final e in entries) e.toJson()],
+    'entryItems': [for (final i in entryItems) i.toJson()],
+    'entryShares': [for (final s in entryShares) s.toJson()],
+    'payments': [for (final p in payments) p.toJson()],
+  };
+
+  factory TogetherListsSnapshot.fromJson(Map<String, dynamic> j) {
+    List<T> rows<T>(String key, T Function(Map<String, dynamic>) read) => [
+      for (final row in j[key] as List? ?? const [])
+        read(Map<String, dynamic>.from(row as Map)),
+    ];
+    return TogetherListsSnapshot(
+      lists: rows('lists', AppList.fromJson),
+      items: rows('items', ListItem.fromJson),
+      members: rows('members', ListMember.fromJson),
+      entries: rows('entries', ListEntry.fromJson),
+      entryItems: rows('entryItems', ListEntryItem.fromJson),
+      entryShares: rows('entryShares', ListEntryShare.fromJson),
+      payments: rows('payments', ListPayment.fromJson),
+    );
+  }
 }
 
 abstract interface class TogetherListsGateway {

@@ -403,6 +403,7 @@ class LocalDatabase {
         for (final t in tagRows) ?RecordTag.fromJson(t),
     ]);
     app.hydrateFromDb(
+      togetherLists: _decodeSavingsPlanning(meta['together_lists']),
       goldLoanData: _decodeSavingsPlanning(meta['gold_loans']),
       savingsPlanning: _decodeSavingsPlanning(meta['savings_planning']),
       visible: meta['visible'] != 'false',
@@ -627,6 +628,8 @@ class LocalDatabase {
         'key': 'capture_app_accounts',
         'value': jsonEncode(app.captureQueue.appLinkedAccounts),
       },
+      if (app.togetherListsState case final state?)
+        {'key': 'together_lists', 'value': jsonEncode(state)},
       {
         'key': 'debt_repayments_migrated_v1',
         'value': app.debtRepaymentsMigratedV1.toString(),
