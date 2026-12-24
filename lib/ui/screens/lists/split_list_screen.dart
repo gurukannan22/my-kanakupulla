@@ -18,6 +18,7 @@ import '../../common/calendar_date_field.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
+import '../../common/keyboard_motion.dart';
 import '../../common/empty_state.dart';
 import '../../common/k_badge.dart';
 import '../../common/money_label.dart';
@@ -2283,12 +2284,8 @@ class _RecordSplitPaymentSheetState extends State<_RecordSplitPaymentSheet> {
     if (!accounts.any((a) => a.id == _accountId)) _accountId = '';
 
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: K.s5,
-          right: K.s5,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + K.s5,
-        ),
+      child: KeyboardPadding(
+        padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
         child: SingleChildScrollView(
           child: Form(
             key: _formKey,
@@ -2504,12 +2501,8 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
     final existing = widget.existing;
     final canToggleKitty = existing == null || !existing.isMe;
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: K.s5,
-          right: K.s5,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + K.s5,
-        ),
+      child: KeyboardPadding(
+        padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
         child: SingleChildScrollView(
           child: Form(
             key: _formKey,
