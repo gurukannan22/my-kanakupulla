@@ -69,6 +69,7 @@ Future<void> openEntryForm(
   String? captureId,
   String? accountId,
   String? toAccountId,
+  int? amountPaise,
 }) {
   // A confirmation from the previous screen must not cover the keypad.
   ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
@@ -82,6 +83,7 @@ Future<void> openEntryForm(
         captureId: captureId,
         accountId: accountId,
         toAccountId: toAccountId,
+        amountPaise: amountPaise,
       ),
     ),
   );
@@ -98,6 +100,7 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
     this.captureId,
     this.accountId,
     this.toAccountId,
+    this.amountPaise,
   }) : record = null,
        copy = false;
 
@@ -110,7 +113,8 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
        template = null,
        captureId = null,
        accountId = null,
-       toAccountId = null;
+       toAccountId = null,
+       amountPaise = null;
 
   final LedgerTransaction? record;
   final bool copy;
@@ -118,6 +122,9 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
 
   /// The accounts the form starts with.
   final String? accountId, toAccountId;
+
+  /// The amount a new record starts with.
+  final int? amountPaise;
 
   /// Quick log mode: a detected payment prefills the form and saving
   /// records it against the capture in the private book.
@@ -268,6 +275,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     if (widget.captureId case final id?) {
       final draft = ref.read(bookControllerProvider).captureDraft(id);
       if (draft != null) _applyCapture(draft);
+    }
+    if (widget.amountPaise case final paise? when paise > 0) {
+      _calculator.setAmount(paise);
     }
     _asOpened = _typed;
   }

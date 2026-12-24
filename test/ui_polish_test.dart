@@ -809,7 +809,7 @@ void main() {
       expect(find.text('₹1,180'), findsOneWidget);
       expect(find.text('₹5,000'), findsOneWidget);
       expect(find.text('Est. ₹2,400'), findsOneWidget);
-      expect(find.textContaining('Overdue ·'), findsOneWidget);
+      expect(find.text('2 days late'), findsOneWidget);
       expect(find.text('Due today'), findsOneWidget);
 
       final billRight = tester.getTopRight(find.text('₹1,180')).dx;

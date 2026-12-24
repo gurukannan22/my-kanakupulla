@@ -51,15 +51,11 @@ class _CreditCardsGrid extends ConsumerWidget {
 
 /// Short due note for a card with dues: shown only inside the next week.
 /// A due date long past is treated as stale (not rolled forward) and hidden.
-String? _cardDueLabel(DateTime? due, int owed) {
-  if (due == null || owed <= 0) return null;
+String? _cardDueLabel(CardDue? due) {
+  if (due == null || due.amount <= 0) return null;
   final now = DateTime.now();
-  final days = DateTime(
-    due.year,
-    due.month,
-    due.day,
-  ).difference(DateTime(now.year, now.month, now.day)).inDays;
-  if (days < -30) return null;
+  final today = DateTime(now.year, now.month, now.day);
+  final days = due.date.difference(today).inDays;
   if (days < 0) return 'Overdue';
   if (days == 0) return 'Due today';
   if (days > 7) return null;
@@ -78,6 +74,10 @@ class _AccountTileGrid extends ConsumerWidget {
     final catalogue =
         ref.watch(cardCatalogueProvider).value ?? CardCatalogue.empty;
     final transactions = app.transactions;
+    final dues = {
+      if (creditCards)
+        for (final due in app.cardDuesOn(DateTime.now())) due.card.id: due,
+    };
     final workspaceId = app.workspace;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -114,6 +114,7 @@ class _AccountTileGrid extends ConsumerWidget {
                 showBalance: app.showBalance,
                 transactions: transactions,
                 utilisation: meters[position],
+                due: dues[account.id],
                 meterSpace: meterSpace,
                 width: tileWidth,
                 height: tileHeight,
@@ -152,6 +153,7 @@ class _AccountTileGrid extends ConsumerWidget {
     required bool showBalance,
     required List<LedgerTransaction> transactions,
     required double? utilisation,
+    required CardDue? due,
     required bool meterSpace,
     required double width,
     required double height,
@@ -194,10 +196,7 @@ class _AccountTileGrid extends ConsumerWidget {
         ? CardArtwork(cardArt!, width: 42, radius: 5, fallback: fallbackBadge)
         : fallbackBadge;
     final rawBalance = accountBalance(account, transactions);
-    final owed = rawBalance < 0 ? -rawBalance : 0;
-    final due = creditCards
-        ? _cardDueLabel(account.cardDetails?.paymentDue, owed)
-        : null;
+    final dueLabel = creditCards ? _cardDueLabel(due) : null;
     return _AccountTile(
       width: width,
       height: height,
@@ -210,7 +209,7 @@ class _AccountTileGrid extends ConsumerWidget {
       balance: showBalance ? money(rawBalance) : K.masked,
       utilisation: utilisation,
       meterSpace: meterSpace,
-      due: due,
+      due: dueLabel,
       position: position,
       onTap: onTap,
     );

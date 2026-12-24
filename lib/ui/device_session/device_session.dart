@@ -6,7 +6,7 @@ import '../common/app_language.dart';
 import '../../application/app_controller.dart';
 import '../../application/book_session.dart';
 import '../../application/device_services.dart';
-import '../../domain/gold_loan.dart';
+import '../../application/dues.dart';
 import '../common/brand.dart';
 import '../theme.dart';
 
@@ -55,6 +55,7 @@ class _DeviceSessionState extends State<DeviceSession>
       if (!locked) {
         unawaited(scanIfEnabled());
         unawaited(_openShortcut());
+        unawaited(_openReminder());
         unawaited(drainCaptures());
         book!.recordDueBills(DateTime.now());
         syncReminders();
@@ -108,6 +109,7 @@ class _DeviceSessionState extends State<DeviceSession>
       syncReminders();
       unawaited(scanIfEnabled());
       unawaited(_openShortcut());
+      unawaited(_openReminder());
       unawaited(drainCaptures());
       unawaited(book?.cloudBackup?.sync(quiet: true));
       _startLiveChecks();
@@ -115,7 +117,11 @@ class _DeviceSessionState extends State<DeviceSession>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _stopLiveChecks();
-      if (state == AppLifecycleState.paused) unawaited(_sendCaptureHints());
+      if (state == AppLifecycleState.paused) {
+        unawaited(_sendCaptureHints());
+        // A payment recorded just now must not be reminded about.
+        syncReminders();
+      }
     }
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.inactive ||
@@ -142,6 +148,7 @@ class _DeviceSessionState extends State<DeviceSession>
         syncReminders();
         unawaited(scanIfEnabled());
         unawaited(_openShortcut());
+        unawaited(_openReminder());
         unawaited(drainCaptures());
         unawaited(book?.cloudBackup?.sync(quiet: true));
         _startLiveChecks();
@@ -161,13 +168,9 @@ class _DeviceSessionState extends State<DeviceSession>
   void syncReminders() {
     final current = book;
     if (current == null) return;
-    final today = DateTime.now();
-    widget.services.syncReminders([
-      ...current.items,
-      for (final loan in current.goldLoans)
-        if (loan.balance(today) case final b when b.principal + b.interest > 0)
-          renewalReminder(loan),
-    ]).ignore();
+    widget.services
+        .syncReminders(current.reminderItems(DateTime.now()))
+        .ignore();
   }
 
   Future<void> scanIfEnabled() async {
@@ -204,6 +207,20 @@ class _DeviceSessionState extends State<DeviceSession>
       final shortcut = await widget.services.takeShortcut();
       if (shortcut != null && identical(book, current)) {
         current.requestShortcut(shortcut);
+      }
+    } catch (_) {
+      /* The app still opens as usual. */
+    }
+  }
+
+  /// Opens the payment whose reminder was tapped, once the app is unlocked.
+  Future<void> _openReminder() async {
+    final current = book;
+    if (locked || current == null) return;
+    try {
+      final reminder = await widget.services.takeOpenedReminder();
+      if (reminder != null && identical(book, current)) {
+        current.requestReminder(reminder);
       }
     } catch (_) {
       /* The app still opens as usual. */

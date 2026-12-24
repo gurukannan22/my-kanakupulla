@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../dues/dues_screen.dart' show remindAboutCard;
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
 import '../../../domain/gold_investment.dart';
@@ -193,9 +194,10 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
     final paise = _heldPaise == null && funding != null
         ? funding.amountPaise * funding.paidCount
         : optionalRupees(_balance.text)!;
+    final id = newFormId('a');
     final saved = app.addAccount(
       LedgerAccount(
-        id: newFormId('a'),
+        id: id,
         name: name,
         kind: _owed ? AccountKind.liability : AccountKind.asset,
         ownerId: 'me',
@@ -231,6 +233,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       );
       return;
     }
+    if (_type == 'card' && _card.due != null) remindAboutCard(ref, id);
     Navigator.pop(context);
     messenger.showSnackBar(SnackBar(content: Text('$name added.')));
   }

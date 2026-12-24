@@ -8,6 +8,9 @@ import '../planner/payment_shortfall.dart';
 import '../gold_loans/gold_loans_screen.dart';
 import '../../../application/app_controller.dart';
 import '../../../application/cloud_backup.dart';
+import '../../../application/dues.dart';
+import '../../../domain/dues.dart';
+import '../dues/dues_screen.dart';
 import '../../../domain/account_credit.dart' show paymentNetworkKey;
 import '../../../domain/budget.dart';
 import '../../../domain/debt.dart';
@@ -414,7 +417,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         onMore: () => _push(const ReportsScreen(tab: StatTab.assets)),
         child: const NetWorthCard(),
       ),
-      'Upcoming planned payments' when upcomingBills(app).isNotEmpty =>
+      'Upcoming planned payments' when comingDues(app, limit: 1).isNotEmpty =>
         const _UpcomingBillsCard(),
       'Monthly summary' => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

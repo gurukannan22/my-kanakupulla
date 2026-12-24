@@ -299,6 +299,10 @@ class PlatformDeviceServices implements DeviceServices {
   Future<bool> scheduleReminder(PlannerItem item) => reminders.remind(item);
 
   @override
+  Future<OpenedReminder?> takeOpenedReminder() =>
+      reminders.takeOpenedReminder();
+
+  @override
   Future<void> cancelReminder(PlannerItem item) =>
       reminders.cancelReminder(item);
 

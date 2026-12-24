@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../explore/app_features.dart';
+import '../planner/plan_card.dart' show reminderChoices;
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
@@ -31,15 +32,6 @@ const _cadences = {
   'Every year': (12, 0),
   'Other days': (0, -1),
   'One time': (0, 0),
-};
-
-const _reminders = {
-  'No reminder': null,
-  'On the day': 0,
-  '1 day before': 1,
-  '3 days before': 3,
-  '7 days before': 7,
-  '30 days before': 30,
 };
 
 /// Adds or edits one tracked subscription, recharge, refill or renewal.
@@ -476,9 +468,10 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
           labelText: _refill ? 'Remind me to buy' : 'Remind me',
           searchable: false,
           options: [
-            for (final MapEntry(key: label, value: days) in _reminders.entries)
+            for (final MapEntry(key: label, value: days)
+                in reminderChoices.entries)
               SheetSelectOption(value: days ?? -1, label: label),
-            if (!_reminders.containsValue(_remind))
+            if (!reminderChoices.containsValue(_remind))
               SheetSelectOption(value: _remind!, label: '$_remind days before'),
           ],
           onChanged: (v) => setState(() {

@@ -233,6 +233,22 @@ abstract class _BookState {
     return shortcut;
   }
 
+  /// The payment reminder waiting to open its page. The shell takes it with
+  /// [takeReminderRequest].
+  OpenedReminder? get reminderRequest => _reminderRequest;
+  OpenedReminder? _reminderRequest;
+
+  void requestReminder(OpenedReminder reminder) {
+    _reminderRequest = reminder;
+    _notifyListeners();
+  }
+
+  OpenedReminder? takeReminderRequest() {
+    final reminder = _reminderRequest;
+    _reminderRequest = null;
+    return reminder;
+  }
+
   /// Drops raw texts that storage has kept (or could not keep).
   void clearCaptureTexts(int count) =>
       _captureTexts.removeRange(0, count.clamp(0, _captureTexts.length));
@@ -297,6 +313,9 @@ abstract class _BookState {
   }
 
   final Map<String, GoldLoan> _goldLoans = {};
+
+  /// Pledges are private, so Together shows none.
+  List<GoldLoan> get ownGoldLoans => List.unmodifiable(_goldLoans.values);
   List<GoldLoan> get goldLoans =>
       workspace == 'me' ? List.unmodifiable(_goldLoans.values) : const [];
   List<Map<String, dynamic>> get personalGoldLoanData => [

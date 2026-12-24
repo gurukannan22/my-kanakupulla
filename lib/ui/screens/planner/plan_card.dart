@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
+import '../../../application/device_services.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
@@ -220,7 +221,6 @@ class PlanCard extends ConsumerWidget {
     }
 
     final canRemind =
-        !(item.isTracked && item.payment.remindDays != null) &&
         !itemClosed &&
         due != null &&
         [
@@ -364,33 +364,14 @@ class PlanCard extends ConsumerWidget {
                   ),
                 if (canRepay)
                   TextButton(
-                    onPressed: () => _recordRepayment(context, app, item),
+                    onPressed: () => recordPlanRepayment(context, app, item),
                     child: const Text('Record repayment'),
                   ),
                 if (canRecordPlan) RecordPlannedPaymentButton(item: item),
                 if (canRemind)
                   TextButton(
-                    onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      try {
-                        final ok =
-                            (await device?.scheduleReminder(item)) ?? false;
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              ok ? 'Reminder set for around 9 am.' : 'Choose a future date and allow notifications.',
-                            ),
-                          ),
-                        );
-                      } catch (_) {
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text('Could not schedule this reminder.'),
-                          ),
-                        );
-                      }
-                    },
-                    child: const Text('Remind me'),
+                    onPressed: () => _setReminder(context, app, device, item),
+                    child: Text(remindLabel(item)),
                   ),
               ],
             ),
@@ -398,139 +379,220 @@ class PlanCard extends ConsumerWidget {
       ],
     );
   }
+}
 
-  Future<void> _recordRepayment(
-    BuildContext context,
-    AppController app,
-    PlannerItem item,
-  ) async {
-    final type = item.type;
-    final card = type == PlanType.card;
-    final List<LedgerAccount> liabilities = app.repaymentDestinations(type);
-    final cardId = item.repaymentCardId;
-    final boundCard = liabilities.where((a) => a.id == cardId).firstOrNull;
-    if (cardId != null && boundCard == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Restore the original credit card in Accounts before recording another repayment.',
-          ),
-        ),
-      );
-      return;
-    }
-    final List<LedgerAccount> assets = app.activeAccounts
-        .where((a) => a.kind == AccountKind.asset)
-        .toList();
-    if (liabilities.isEmpty || assets.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            card
-                ? 'Add a credit card and a payment account in Accounts first.'
-                : 'Add a liability and payment account in Accounts first.',
-          ),
-        ),
-      );
-      return;
-    }
-    String? from = !card || assets.length == 1 ? assets.first.id : null;
-    // Legacy statements remain unbound until the first confirmed repayment.
-    // Never guess from list order.
-    String? to = card ? boundCard?.id : liabilities.first.id;
-    final ok = await showSnappyDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (_, update) => AlertDialog(
-          scrollable: true,
-          title: const Text('Record repayment'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (card) ...[
-                const Text(
-                  'This creates a new transfer. If the payment is already in Records, don’t record it again.',
-                ),
-                const SizedBox(height: 12),
-              ],
-              SheetSelectField<String>(
-                value: from,
-                labelText: 'Pay from',
-                options: [
-                  for (final a in assets)
-                    SheetSelectOption(
-                      value: a.id,
-                      label: a.name,
-                      searchText: a.bankDetails?.bankName,
-                      child: AccountLabel(a, maxLines: 2),
-                    ),
-                ],
-                onChanged: (v) => update(() => from = v),
-              ),
-              const SizedBox(height: 12),
-              if (boundCard != null)
-                AccountLabel(boundCard, label: 'Credit card: ${boundCard.name}')
-              else
-                SheetSelectField<String>(
-                  value: to,
-                  labelText: card ? 'Credit card' : 'Credit to',
-                  options: [
-                    for (final a in liabilities)
-                      SheetSelectOption(
-                        value: a.id,
-                        label: a.name,
-                        searchText:
-                            a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
-                        child: AccountLabel(a, maxLines: 2),
-                      ),
-                  ],
-                  onChanged: (v) => update(() => to = v),
-                ),
-            ],
-          ),
-          actions: [
-            DialogActions(
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: from == null || to == null
-                      ? null
-                      : () => Navigator.pop(ctx, true),
-                  child: const Text('Continue'),
-                ),
-              ],
-            ),
-          ],
+/// Records money paid towards a loan or a saved card statement.
+Future<void> recordPlanRepayment(
+  BuildContext context,
+  AppController app,
+  PlannerItem item,
+) async {
+  final type = item.type;
+  final card = type == PlanType.card;
+  final List<LedgerAccount> liabilities = app.repaymentDestinations(type);
+  final cardId = item.repaymentCardId;
+  final boundCard = liabilities.where((a) => a.id == cardId).firstOrNull;
+  if (cardId != null && boundCard == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Restore the original credit card in Accounts before recording another repayment.',
         ),
       ),
     );
-    final source = from, destination = to;
-    if (ok != true ||
-        !context.mounted ||
-        source == null ||
-        destination == null) {
-      return;
-    }
-    final p = await amountDialog(
-      context,
-      'Payment amount',
-      maximum: item.amount + (type == PlanType.loan ? item.basis : 0),
-    );
-    if (p != null && context.mounted) {
-      final recorded = app.repay(item, p, source, destination);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            recorded ? 'Repayment recorded' : 'No repayment was recorded. Check the statement and payment accounts.',
-          ),
-        ),
-      );
-    }
+    return;
   }
+  final List<LedgerAccount> assets = app.activeAccounts
+      .where((a) => a.kind == AccountKind.asset)
+      .toList();
+  if (liabilities.isEmpty || assets.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          card
+              ? 'Add a credit card and a payment account in Accounts first.'
+              : 'Add a liability and payment account in Accounts first.',
+        ),
+      ),
+    );
+    return;
+  }
+  String? from = !card || assets.length == 1 ? assets.first.id : null;
+  // Legacy statements remain unbound until the first confirmed repayment.
+  // Never guess from list order.
+  String? to = card ? boundCard?.id : liabilities.first.id;
+  final ok = await showSnappyDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (_, update) => AlertDialog(
+        scrollable: true,
+        title: const Text('Record repayment'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (card) ...[
+              const Text(
+                'This creates a new transfer. If the payment is already in Records, don’t record it again.',
+              ),
+              const SizedBox(height: 12),
+            ],
+            SheetSelectField<String>(
+              value: from,
+              labelText: 'Pay from',
+              options: [
+                for (final a in assets)
+                  SheetSelectOption(
+                    value: a.id,
+                    label: a.name,
+                    searchText: a.bankDetails?.bankName,
+                    child: AccountLabel(a, maxLines: 2),
+                  ),
+              ],
+              onChanged: (v) => update(() => from = v),
+            ),
+            const SizedBox(height: 12),
+            if (boundCard != null)
+              AccountLabel(boundCard, label: 'Credit card: ${boundCard.name}')
+            else
+              SheetSelectField<String>(
+                value: to,
+                labelText: card ? 'Credit card' : 'Credit to',
+                options: [
+                  for (final a in liabilities)
+                    SheetSelectOption(
+                      value: a.id,
+                      label: a.name,
+                      searchText:
+                          a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                      child: AccountLabel(a, maxLines: 2),
+                    ),
+                ],
+                onChanged: (v) => update(() => to = v),
+              ),
+          ],
+        ),
+        actions: [
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: from == null || to == null
+                    ? null
+                    : () => Navigator.pop(ctx, true),
+                child: const Text('Continue'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+  final source = from, destination = to;
+  if (ok != true || !context.mounted || source == null || destination == null) {
+    return;
+  }
+  final p = await amountDialog(
+    context,
+    'Payment amount',
+    maximum: item.amount + (type == PlanType.loan ? item.basis : 0),
+  );
+  if (p != null && context.mounted) {
+    final recorded = app.repay(item, p, source, destination);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          recorded ? 'Repayment recorded' : 'No repayment was recorded. Check the statement and payment accounts.',
+        ),
+      ),
+    );
+  }
+}
+
+/// How far ahead a payment can remind.
+const reminderChoices = {
+  'No reminder': null,
+  'On the day': 0,
+  '1 day before': 1,
+  '3 days before': 3,
+  '7 days before': 7,
+  '30 days before': 30,
+};
+
+String reminderLabel(int? days) =>
+    reminderChoices.entries.where((e) => e.value == days).firstOrNull?.key ??
+    '$days days before';
+
+String remindLabel(PlannerItem item) => item.payment.remindDays == null
+    ? 'Remind me'
+    : 'Reminder: ${reminderLabel(item.payment.remindDays).toLowerCase()}';
+
+/// Saves when to remind, so every coming date gets a reminder and not only
+/// the next one.
+Future<void> _setReminder(
+  BuildContext context,
+  AppController app,
+  DeviceServices? device,
+  PlannerItem item,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final now = item.payment.remindDays;
+  final chosen = await showModalBottomSheet<(int?,)>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    sheetAnimationStyle: sheetStyleOf(context),
+    builder: (sheet) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final MapEntry(key: label, value: days)
+                in reminderChoices.entries)
+              if (days != null || now != null)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: K.s5),
+                  title: Text(label),
+                  trailing: days == now
+                      ? const Icon(Icons.check_rounded)
+                      : null,
+                  onTap: () => Navigator.pop(sheet, (days,)),
+                ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (chosen == null) return;
+  final days = chosen.$1;
+  final updated = PlannerItem.fromJson({
+    ...item.toJson(),
+    'payment': {...item.payment.toJson(), 'remind': days},
+  });
+  app.saveItem(updated);
+  var set = false;
+  try {
+    await device?.cancelReminder(item);
+    if (days != null) set = await device?.scheduleReminder(updated) ?? false;
+  } catch (_) {
+    /* Reported below. */
+  }
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        days == null
+            ? 'Reminder off.'
+            : set
+            ? item.repeats
+                  ? 'Reminder set for every due date, around 9 am.'
+                  : 'Reminder set for around 9 am.'
+            : 'Saved. Allow notifications to get this reminder.',
+      ),
+    ),
+  );
 }
 
 class _ResponsiveHeaderPair extends StatelessWidget {

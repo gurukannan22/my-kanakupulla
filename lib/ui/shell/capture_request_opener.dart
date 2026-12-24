@@ -5,6 +5,7 @@ import '../../application/device_services.dart';
 import '../../domain/lists.dart';
 import '../common/book_scope.dart';
 import '../common/push_page.dart';
+import '../screens/dues/dues_screen.dart';
 import '../screens/entry_form/entry_form_screen.dart';
 import '../screens/lists/lists_screen.dart';
 
@@ -40,6 +41,9 @@ class _CaptureRequestOpenerState extends ConsumerState<CaptureRequestOpener> {
       if (id != null) {
         openEntryForm(context, EntryKind.expense, captureId: id);
       }
+      if (app.takeReminderRequest() case final reminder?) {
+        openReminder(context, app, reminder);
+      }
       switch (app.takeShortcutRequest()) {
         case AppShortcut.expense:
           openEntryForm(context, EntryKind.expense);
@@ -67,6 +71,12 @@ class _CaptureRequestOpenerState extends ConsumerState<CaptureRequestOpener> {
       bookStateProvider.select((book) => book.controller.shortcutRequest),
       (_, shortcut) {
         if (shortcut != null) _schedule();
+      },
+    );
+    ref.listen(
+      bookStateProvider.select((book) => book.controller.reminderRequest),
+      (_, reminder) {
+        if (reminder != null) _schedule();
       },
     );
     return widget.child;

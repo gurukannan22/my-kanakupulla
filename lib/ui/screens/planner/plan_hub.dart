@@ -9,12 +9,12 @@ import '../../common/book_scope.dart';
 import '../../common/full_date.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart';
+import '../dues/dues_screen.dart';
 import 'upcoming_bill.dart';
 import '../../shell/tab_page.dart';
 import '../explore/app_features.dart';
 import '../explore/feature_tile.dart';
 import '../goals/goals_screen.dart';
-import 'planner_screen.dart';
 import '../../common/reveal.dart';
 import '../../common/section_title.dart';
 import '../../common/workspace_switch.dart';
@@ -125,39 +125,22 @@ String? savedSummary(AppController app, PlanType type) {
   return count == 0 ? null : '$count saved';
 }
 
-/// The next few dated payments and renewals, soonest first.
-List<PlannerItem> comingUp(AppController app, {int limit = 3}) {
-  final items =
-      app.items
-          .where(
-            (i) =>
-                i.type == PlanType.bill &&
-                !i.done &&
-                !i.payment.dateUnknown &&
-                i.date != null &&
-                !app.planPastMaturity(i),
-          )
-          .toList()
-        ..sort((a, b) => a.date!.compareTo(b.date!));
-  return items.take(limit).toList();
-}
-
 class PlanHub extends ConsumerWidget {
   const PlanHub({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    final next = comingUp(app);
+    final next = comingDues(app, limit: 3);
     const first = [
+      AppFeature.dues,
+      AppFeature.bills,
       AppFeature.budgets,
       AppFeature.goals,
-      AppFeature.bills,
       AppFeature.trackers,
       AppFeature.debts,
       AppFeature.goldLoans,
       AppFeature.lists,
-      AppFeature.warranties,
     ];
     const groups = [FeatureGroup.plan, FeatureGroup.owed, FeatureGroup.keep];
     return TabPage(
@@ -173,10 +156,9 @@ class PlanHub extends ConsumerWidget {
               SectionTitle(
                 'Coming up',
                 action: 'See all',
-                onAction: () =>
-                    pushPage(context, const PlannerScreen(PlanType.bill)),
+                onAction: () => pushPage(context, const DuesScreen()),
               ),
-              for (final item in next) UpcomingBill(item),
+              for (final due in next) DueRow(due),
               const SizedBox(height: K.s5),
             ],
             FeatureRows(

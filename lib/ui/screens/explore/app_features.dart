@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../application/app_controller.dart';
+import '../../../application/dues.dart';
+import '../../../domain/dues.dart';
 import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
 import '../../common/appearance_picker.dart';
@@ -12,6 +14,7 @@ import '../budgets/budgets_screen.dart';
 import '../capture_inbox/capture_inbox_screen.dart';
 import '../data_controls/data_controls.dart';
 import '../debts/debts_screen.dart';
+import '../dues/dues_screen.dart';
 import '../backup_file/backup_file_screen.dart';
 import '../earlier_copies/earlier_copies_screen.dart';
 import '../gold_loans/gold_loans_screen.dart';
@@ -73,6 +76,15 @@ enum AppFeature {
     Icons.flag_outlined,
     Color(0xffc8456f),
     'save saving target trip gold purchase',
+  ),
+  dues(
+    FeatureGroup.plan,
+    'Dues',
+    'Cards, EMIs and bills by date',
+    Icons.event_available_outlined,
+    Color(0xffb5533c),
+    'credit card due date bill emi rent pay late overdue reminder statement '
+        'renewal upcoming',
   ),
   bills(
     FeatureGroup.plan,
@@ -271,6 +283,13 @@ enum AppFeature {
       },
       budgets => budgetSummary(app, today),
       goals => goalSummary(app),
+      dues => switch (_late(app, today, everything: true)) {
+        0 => switch (app.duesWithin(30, now: today).firstOrNull) {
+          null => about,
+          final next => 'Next: ${dueInWords(next.date, today).toLowerCase()}',
+        },
+        final n => '$n late',
+      },
       bills => switch (_late(app, today)) {
         0 => billSummary(app),
         final n => '$n overdue',
@@ -326,6 +345,7 @@ enum AppFeature {
       },
       goals => 'Save up',
       trackers => 'Renewals',
+      dues => 'By date',
       bills => 'Bills',
       debts => 'With people',
       lists => 'Shopping',
@@ -336,17 +356,27 @@ enum AppFeature {
   }
 
   /// Planned payments past their date. Tracked plans count in [trackers].
-  static int _late(AppController app, DateTime today) => app.items
-      .where(
-        (i) =>
-            i.type == PlanType.bill &&
-            !i.isTracked &&
-            !i.done &&
-            !app.planPastMaturity(i) &&
-            i.date != null &&
-            DateUtils.dateOnly(i.date!).isBefore(today),
-      )
-      .length;
+  /// With [everything], cards, tracked plans and renewals count too.
+  static int _late(
+    AppController app,
+    DateTime today, {
+    bool everything = false,
+  }) => everything
+      ? app
+            .duesWithin(0, now: today, repeats: false)
+            .where((d) => d.date.isBefore(DateUtils.dateOnly(today)))
+            .length
+      : app.items
+            .where(
+              (i) =>
+                  i.type == PlanType.bill &&
+                  !i.isTracked &&
+                  !i.done &&
+                  !app.planPastMaturity(i) &&
+                  i.date != null &&
+                  DateUtils.dateOnly(i.date!).isBefore(today),
+            )
+            .length;
 
   /// True when something there is late, over or waiting, so its tile stands out.
   bool needsYou(AppController app, DateTime today) => switch (this) {
@@ -355,6 +385,7 @@ enum AppFeature {
     trackers => trackersWaiting(app, today) > 0,
     budgets => budgetsOver(app, today) > 0,
     bills => _late(app, today) > 0,
+    dues => _late(app, today, everything: true) > 0,
     _ => false,
   };
 
@@ -369,6 +400,8 @@ enum AppFeature {
         go(const BudgetsScreen());
       case goals:
         openGoals(context);
+      case dues:
+        go(const DuesScreen());
       case bills:
         go(const PlannerScreen(PlanType.bill));
       case trackers:

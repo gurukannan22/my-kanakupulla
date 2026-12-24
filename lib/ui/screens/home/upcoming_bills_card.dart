@@ -10,7 +10,7 @@ class _UpcomingBillsCard extends ConsumerWidget {
       title: homeSectionTitles['Upcoming planned payments']!,
       onMore: () {
         HapticFeedback.selectionClick();
-        pushPage(context, const PlannerScreen(PlanType.bill));
+        pushPage(context, const DuesScreen());
       },
       padChild: false,
       child: Column(
@@ -20,7 +20,7 @@ class _UpcomingBillsCard extends ConsumerWidget {
               padding: const EdgeInsets.only(bottom: K.s2),
               child: PaymentShortfallCard(warning),
             ),
-          for (final b in upcomingBills(app).take(4)) UpcomingBill(b),
+          for (final due in comingDues(app)) DueRow(due),
         ],
       ),
     );

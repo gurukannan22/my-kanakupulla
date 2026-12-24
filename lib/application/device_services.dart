@@ -88,6 +88,10 @@ class ImportUnavailable implements Exception {
 /// `AppShortcuts.kt`.
 enum AppShortcut { expense, income, transfer, shopping }
 
+/// A payment reminder that was tapped: which payment, the date it is about and
+/// whether Paid was pressed.
+typedef OpenedReminder = ({String id, DateTime on, bool pay});
+
 abstract interface class DeviceServices {
   Future<bool> authenticate(String reason);
   Future<List<StatementLine>> readSms({required bool askPermission});
@@ -122,6 +126,9 @@ abstract interface class DeviceServices {
 
   /// Puts back the reminders of [items] without asking for permission.
   Future<void> syncReminders(List<PlannerItem> items);
+
+  /// The payment reminder that opened the app, once.
+  Future<OpenedReminder?> takeOpenedReminder();
 
   /// Takes the payment messages that arrived while the app was closed.
   /// Returns an empty list when capture is unavailable.
