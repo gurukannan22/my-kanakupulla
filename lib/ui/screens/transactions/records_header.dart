@@ -148,9 +148,15 @@ class RecordsHeader extends StatelessWidget {
                       ),
                       _Figure(
                         'Received',
-                        Text(
-                          hidden ? K.masked : money(totals.received),
-                          style: K.h2.copyWith(color: K.onTint),
+                        // Up to the baseline of the larger figure.
+                        Padding(
+                          padding: EdgeInsets.only(
+                            bottom: MediaQuery.textScalerOf(context).scale(3),
+                          ),
+                          child: Text(
+                            hidden ? K.masked : money(totals.received),
+                            style: K.h2.copyWith(color: K.onTint),
+                          ),
                         ),
                         end: true,
                       ),

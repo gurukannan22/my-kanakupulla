@@ -9,6 +9,7 @@ import 'k_progress.dart';
 import 'page_tint.dart';
 import 'press_scale.dart';
 import 'row_inset.dart';
+import 'adaptive_pair.dart';
 
 /// One budget: what it covers, how much is left and a meter.
 class BudgetLine extends StatelessWidget {
@@ -28,6 +29,7 @@ class BudgetLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final limit = budget.limitPaise;
     final over = spent > limit;
+    final large = AdaptivePair.isLarge(context);
     final percent = (spent * 100 / limit).round();
     final color = deepTint(AppFeature.budgets.color);
     final row = Padding(
@@ -48,42 +50,44 @@ class BudgetLine extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(budget.title, style: K.title),
-                    Text(
-                      hidden
-                          ? 'Amounts hidden'
-                          : '${money(spent)} of ${money(limit)}',
-                      style: K.small,
-                    ),
-                    if (budget.oneTime)
-                      Text(budgetRange(budget), style: K.small),
-                  ],
-                ),
-              ),
-              if (!hidden) ...[
-                const SizedBox(width: K.s2),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 170),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                child: AdaptivePair(
+                  primary: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text(budget.title, style: K.title),
                       Text(
-                        over
-                            ? 'Over by ${money(spent - limit)}'
-                            : '${money(limit - spent)} left',
-                        textAlign: TextAlign.end,
-                        style: K.bodyStrong.copyWith(
-                          color: over ? K.destructive : K.text,
-                        ),
+                        hidden
+                            ? 'Amounts hidden'
+                            : '${money(spent)} of ${money(limit)}',
+                        style: K.small,
                       ),
-                      Text('$percent%', style: K.small),
+                      if (budget.oneTime)
+                        Text(budgetRange(budget), style: K.small),
                     ],
                   ),
+                  secondary: hidden
+                      ? const SizedBox.shrink()
+                      : Column(
+                          crossAxisAlignment: large
+                              ? CrossAxisAlignment.start
+                              : CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              over
+                                  ? 'Over by ${money(spent - limit)}'
+                                  : '${money(limit - spent)} left',
+                              textAlign: large
+                                  ? TextAlign.start
+                                  : TextAlign.end,
+                              style: K.bodyStrong.copyWith(
+                                color: over ? K.destructive : K.text,
+                              ),
+                            ),
+                            Text('$percent%', style: K.small),
+                          ],
+                        ),
                 ),
-              ],
+              ),
             ],
           ),
           if (!hidden) ...[

@@ -19,12 +19,24 @@ class AdaptivePair extends StatelessWidget {
   /// Two halves aligned at the top, such as form fields.
   final bool top;
 
+  /// Whether text is large enough that pairs stack.
+  static bool isLarge(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(14) > 19;
+
+  /// For a text button as [secondary]: its label ends where amounts end, or
+  /// starts where they start once stacked.
+  static ButtonStyle buttonStyle(BuildContext context) => TextButton.styleFrom(
+    padding: EdgeInsets.zero,
+    minimumSize: const Size(48, 48),
+    alignment: isLarge(context)
+        ? AlignmentDirectional.centerStart
+        : AlignmentDirectional.centerEnd,
+  );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final stack =
-          constraints.maxWidth < 210 ||
-          MediaQuery.textScalerOf(context).scale(14) > 19;
+      final stack = constraints.maxWidth < 210 || isLarge(context);
       if (stack) {
         return Column(
           crossAxisAlignment: even || top

@@ -117,6 +117,10 @@ class _PickerSearchFieldState extends State<PickerSearchField> {
         counterText: widget.maxLength == null ? null : '',
         hintText: widget.hintText,
         labelText: widget.labelText,
+        // Without a label above it, the text belongs in the middle.
+        contentPadding: widget.labelText == null
+            ? const EdgeInsets.symmetric(vertical: 15)
+            : null,
         prefixIcon: const Icon(Icons.search),
         suffixIcon: _controller.text.isEmpty
             ? null

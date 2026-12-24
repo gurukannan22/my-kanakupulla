@@ -12,6 +12,7 @@ import 'record_presentation.dart';
 import 'press_scale.dart';
 import 'row_inset.dart';
 import 'page_tint.dart';
+import 'tick_mark.dart';
 
 /// A record row: category circle, name, account and category, and labels on
 /// the left; the signed amount and the balance after it on the
@@ -148,12 +149,7 @@ class TxRow extends ConsumerWidget {
                 if (picked case final on?)
                   Padding(
                     padding: const EdgeInsets.only(right: K.s3),
-                    child: Icon(
-                      on
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_off_rounded,
-                      color: on ? context.tintInk : K.muted,
-                    ),
+                    child: TickMark(ticked: on, color: context.tintInk),
                   ),
                 SizedBox(
                   width: 42,

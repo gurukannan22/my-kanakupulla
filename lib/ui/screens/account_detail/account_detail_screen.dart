@@ -686,9 +686,9 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                 else ...[
                   const SectionTitle('Balance history'),
                   if (!app.showBalance)
-                    Text(
-                      'Balances are hidden.',
-                      style: K.small.copyWith(color: K.muted),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+                      child: Text('Balances are hidden.', style: K.small),
                     )
                   else if (shown.isNotEmpty)
                     Builder(

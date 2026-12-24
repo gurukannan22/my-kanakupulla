@@ -380,6 +380,7 @@ ThemeData buildTheme([
       contentPadding: const EdgeInsets.symmetric(horizontal: K.rowPad),
     ),
     switchTheme: SwitchThemeData(
+      padding: EdgeInsets.zero,
       thumbColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected) ? Colors.white : K.muted,
       ),

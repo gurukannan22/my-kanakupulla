@@ -300,17 +300,18 @@ class FindField extends StatelessWidget {
         onTap: () => pushPage(context, const FindScreen(typing: true)),
         child: Container(
           constraints: const BoxConstraints(minHeight: AddAction.size),
-          padding: const EdgeInsets.symmetric(horizontal: K.s4),
+          // In line with the icon and text of a real [ThumbSearch].
+          padding: const EdgeInsets.symmetric(horizontal: K.s3),
           child: Row(
             children: [
-              Icon(Icons.search_rounded, color: K.text, size: 23),
+              Icon(Icons.search_rounded, color: K.muted),
               const SizedBox(width: K.s3),
               Expanded(
                 child: Text(
                   'Find any feature',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: K.bodyStrong.copyWith(
+                  style: K.title.copyWith(
                     fontWeight: FontWeight.w400,
                     color: K.muted,
                   ),

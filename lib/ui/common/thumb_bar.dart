@@ -4,6 +4,7 @@ import 'notice.dart';
 import '../theme.dart';
 import 'add_action.dart';
 import 'page_tint.dart';
+import 'pop_in.dart';
 
 /// The bottom of a page, where a thumb rests: the page's own tools on the
 /// left and what it adds across the rest. Goes in
@@ -88,10 +89,12 @@ class SaveBar extends StatelessWidget {
               children: [
                 Semantics(
                   liveRegion: true,
-                  child: Notice(
-                    error,
-                    tone: K.badgeRed,
-                    icon: Icons.error_outline_rounded,
+                  child: LiftIn(
+                    child: Notice(
+                      error,
+                      tone: K.badgeRed,
+                      icon: Icons.error_outline_rounded,
+                    ),
                   ),
                 ),
                 const SizedBox(height: K.s2),

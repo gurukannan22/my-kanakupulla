@@ -152,7 +152,14 @@ class ColorTile extends StatelessWidget {
               ],
             ),
             const SizedBox(height: K.s4),
-            Text(title, style: K.title.copyWith(color: K.onTint)),
+            // One long word shrinks a little instead of breaking.
+            if (title.contains(' '))
+              Text(title, style: K.title.copyWith(color: K.onTint))
+            else
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(title, style: K.title.copyWith(color: K.onTint)),
+              ),
             Text(
               status,
               maxLines: 2,

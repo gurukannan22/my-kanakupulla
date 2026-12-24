@@ -67,10 +67,14 @@ class EditRow extends StatelessWidget {
                 ],
                 if (leading != null) ...[const SizedBox(width: K.s2), leading!],
                 const SizedBox(width: K.s1),
-                Icon(
-                  Icons.expand_more_rounded,
-                  size: 20,
-                  color: onTap == null ? Colors.transparent : K.muted,
+                // Out by the icon's own margin, so the arrow ends on the edge.
+                Transform.translate(
+                  offset: const Offset(5, 0),
+                  child: Icon(
+                    Icons.expand_more_rounded,
+                    size: 20,
+                    color: onTap == null ? Colors.transparent : K.muted,
+                  ),
                 ),
               ],
             ),

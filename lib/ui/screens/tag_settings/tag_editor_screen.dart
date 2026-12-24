@@ -19,6 +19,8 @@ import '../../common/record_label_chip.dart';
 import '../../common/tag_looks.dart';
 import '../../theme.dart';
 import '../../common/page_tint.dart';
+import '../../common/pop_in.dart';
+import '../../common/control_animation.dart';
 
 String recordCount(int count) => count == 1 ? '1 record' : '$count records';
 
@@ -255,7 +257,7 @@ class _TagEditorScreenState extends ConsumerState<TagEditorScreen> {
     required bool auto,
     required VoidCallback onAuto,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: K.s1),
+    padding: const EdgeInsets.fromLTRB(K.rowPad, 0, 0, K.s1),
     child: Row(
       children: [
         Expanded(
@@ -357,7 +359,8 @@ class _Swatch extends StatelessWidget {
         HapticFeedback.selectionClick();
         onTap();
       },
-      child: Container(
+      child: AnimatedContainer(
+        duration: snapDurationOf(context),
         width: 50,
         height: 50,
         padding: const EdgeInsets.all(3),
@@ -370,9 +373,14 @@ class _Swatch extends StatelessWidget {
         ),
         child: CircleAvatar(
           backgroundColor: solidTone(color.tone),
-          child: selected
-              ? const Icon(Icons.check_rounded, size: 20, color: Colors.white)
-              : null,
+          child: PopIn(
+            shown: selected,
+            child: const Icon(
+              Icons.check_rounded,
+              size: 20,
+              color: Colors.white,
+            ),
+          ),
         ),
       ),
     ),
@@ -403,7 +411,8 @@ class _IconChoice extends StatelessWidget {
           HapticFeedback.selectionClick();
           onTap();
         },
-        child: Ink(
+        child: AnimatedContainer(
+          duration: snapDurationOf(context),
           width: 48,
           height: 48,
           decoration: BoxDecoration(

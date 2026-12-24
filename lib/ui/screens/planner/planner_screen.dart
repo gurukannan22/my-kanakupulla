@@ -395,7 +395,6 @@ class PlannerScreen extends ConsumerWidget implements TintedPage {
                 ],
               ),
             ),
-          const SegmentGap(),
         ],
       );
     }
@@ -633,11 +632,11 @@ class PlannerScreen extends ConsumerWidget implements TintedPage {
                   style: K.body,
                 ),
               ),
-            for (final item in upcoming) buildCard(item),
+            ...divided([for (final item in upcoming) buildCard(item)]),
             if (completed.isNotEmpty) ...[
               const SizedBox(height: K.s3),
               SectionTitle('Completed', note: '${completed.length} closed'),
-              for (final item in completed) buildCard(item),
+              ...divided([for (final item in completed) buildCard(item)]),
             ],
           ] else ...[
             if (type != PlanType.investment)
@@ -647,7 +646,7 @@ class PlannerScreen extends ConsumerWidget implements TintedPage {
                     : 'Saved',
                 note: '${items.length} saved',
               ),
-            for (final item in items) buildCard(item),
+            ...divided([for (final item in items) buildCard(item)]),
           ],
           if (type == PlanType.investment && investmentAccounts.isEmpty) ...[
             const SizedBox(height: 12),

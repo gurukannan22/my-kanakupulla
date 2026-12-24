@@ -793,6 +793,9 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                     : type == PlanType.receipt
                     ? 'Review receipt text'
                     : 'Notes',
+                // On a tall field the label starts at the top, with the text.
+                alignLabelWithHint:
+                    type != PlanType.rule && !(payment && !transfer),
                 suffixIcon: type == PlanType.rule || (payment && !transfer)
                     ? CategoryPickButton(
                         controller: note,

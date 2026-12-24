@@ -164,7 +164,7 @@ class PledgeStrip extends StatelessWidget {
       amount: _value(app, balance.principal + balance.interest),
       onTap: () => _open(context, GoldPledgeScreen(loan.id)),
       foot: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, K.s2, 0),
+        padding: const EdgeInsets.fromLTRB(14, 0, K.s4, 0),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -188,6 +188,7 @@ class PledgeStrip extends StatelessWidget {
               ],
             ),
             TextButton(
+              style: AdaptivePair.buttonStyle(context),
               onPressed: () => _open(context, _PaymentForm(loan.id)),
               child: const Text('Record payment'),
             ),

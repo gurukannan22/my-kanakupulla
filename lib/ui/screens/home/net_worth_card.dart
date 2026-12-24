@@ -72,6 +72,7 @@ class NetWorthCard extends ConsumerWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               child: SnappySwitcher(
+                alignment: Alignment.centerLeft,
                 child: hidden
                     ? Text(
                         '₹ ••••••',
