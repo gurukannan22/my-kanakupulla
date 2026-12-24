@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../domain/account_credit.dart';
@@ -258,6 +259,14 @@ abstract class _BookState {
       final capture = outcome.capture;
       if (capture == null) continue;
       changed++;
+      // The bank's message can bring the reference after the payment was
+      // saved. A statement row with it is then known too.
+      if ((capture.upiRef, capture.transactionId) case (
+        final ref?,
+        final record?,
+      )) {
+        matchedImports.putIfAbsent('upi-ref:$ref', () => record);
+      }
       _captureTexts.add((captureId: capture.id, message: message));
       if (message.key.isNotEmpty) {
         _captureByPromptKey.remove(message.key);
@@ -426,6 +435,7 @@ abstract class _BookState {
     _listPayments
       ..clear()
       ..addAll(loadedListPayments);
+    _sharedLists = (this as AppController).togetherListsSnapshot;
     matchedImports
       ..clear()
       ..addAll(loadedMatched);
@@ -683,6 +693,19 @@ abstract class _BookState {
         );
       }
     }
+    final lists = this as AppController;
+    final resized =
+        replacement != null && replacement.amountPaise != old.amountPaise
+        ? lists._splitEntryPaidWith(old)
+        : null;
+    final settled =
+        replacement != null && replacement.amountPaise != old.amountPaise
+        ? lists._splitPaymentRecordedBy(old)
+        : null;
+    final listId = resized?.listId ?? settled?.listId;
+    if (listId != null && (lists.listById(listId)?.isLocked ?? false)) {
+      throw StateError('Unlock its split list first to change the amount.');
+    }
     audit(
       old.workspaceId,
       replacement == null ? 'Deleted' : 'Before edit',
@@ -704,6 +727,8 @@ abstract class _BookState {
     _repo.removeTransaction(old.workspaceId, old.id);
     if (replacement != null) _repo.addTransaction(replacement);
     if (revisedDebt != null) _debts[debtIndex] = revisedDebt;
+    if (resized != null) lists._resizeSplitEntry(resized, replacement!);
+    if (settled != null) lists._resizeSplitPayment(settled, replacement!);
     _notifyDurable();
   }
 
@@ -1108,7 +1133,16 @@ abstract class _BookState {
 
   CoupleLink get link => pairing.link;
   bool _onlineTogetherLinked = false;
-  Future<void> Function(TogetherListsSnapshot snapshot)? onSyncTogetherLists;
+  Future<void> Function(
+    TogetherListsSnapshot snapshot,
+    TogetherListsSnapshot shared,
+  )?
+  onSyncTogetherLists;
+
+  /// The Together lists as last shared with the partner.
+  TogetherListsSnapshot _sharedLists = const TogetherListsSnapshot();
+  int _listEdits = 0, _listEditsSent = 0;
+  Future<void>? _sendingLists;
 
   void setOnlineTogetherLinked({required bool linked}) {
     if (_onlineTogetherLinked == linked) return;

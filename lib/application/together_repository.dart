@@ -120,8 +120,12 @@ class TogetherListsSnapshot {
 
 abstract interface class TogetherListsGateway {
   Future<TogetherListsSnapshot> fetchTogetherLists(String workspaceId);
+
+  /// Sends what differs between [snapshot] and [shared], the lists as this
+  /// phone last had them in common with the partner.
   Future<void> pushTogetherLists(
     String workspaceId,
-    TogetherListsSnapshot snapshot,
-  );
+    TogetherListsSnapshot snapshot, {
+    required TogetherListsSnapshot shared,
+  });
 }

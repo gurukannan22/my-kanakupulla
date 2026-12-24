@@ -98,8 +98,9 @@ class _FakeTogetherListsRepo
   @override
   Future<void> pushTogetherLists(
     String workspaceId,
-    TogetherListsSnapshot snapshot,
-  ) async {
+    TogetherListsSnapshot snapshot, {
+    required TogetherListsSnapshot shared,
+  }) async {
     pushCalls++;
     remoteLists = snapshot;
   }

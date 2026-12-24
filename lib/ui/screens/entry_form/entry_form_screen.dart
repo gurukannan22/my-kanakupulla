@@ -564,6 +564,17 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final debtId = target != null && target.startsWith('debt:')
         ? target.substring(5)
         : null;
+    if (debtId != null) {
+      final debt = app.debts.where((d) => d.id == debtId).firstOrNull;
+      if (debt == null || !app.canRepay(debt, paise)) {
+        return _snack(
+          debt == null || debt.isClosed
+              ? 'This debt is closed. Choose another.'
+              : 'Only ${money(debt.remainingPaise)} is left on this debt. '
+                    'Record the rest separately.',
+        );
+      }
+    }
     final category =
         debtId != null &&
             _effectiveCategory == defaultCategoryFor(TransactionKind.repayment)
