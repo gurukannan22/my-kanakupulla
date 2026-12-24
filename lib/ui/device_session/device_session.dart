@@ -79,6 +79,12 @@ class _DeviceSessionState extends State<DeviceSession>
   @override
   void dispose() {
     _stopLiveChecks();
+    // Another owner may sign in next; leave no payee names behind.
+    widget.services.setCaptureHints((
+      payees: const [],
+      words: const {},
+      top: const [],
+    )).ignore();
     WidgetsBinding.instance.removeObserver(this);
     session.dispose();
     super.dispose();
@@ -106,6 +112,7 @@ class _DeviceSessionState extends State<DeviceSession>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _stopLiveChecks();
+      if (state == AppLifecycleState.paused) unawaited(_sendCaptureHints());
     }
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.inactive ||
@@ -167,6 +174,17 @@ class _DeviceSessionState extends State<DeviceSession>
 
   bool _draining = false;
 
+  /// Lets the payment pop-up suggest a category while the app is closed.
+  Future<void> _sendCaptureHints() async {
+    final current = book;
+    if (current == null) return;
+    try {
+      await widget.services.setCaptureHints(current.captureHints());
+    } catch (_) {
+      /* The prompt still works without a suggestion. */
+    }
+  }
+
   /// Moves payment messages kept by the Android receivers into the capture
   /// queue. Waits while the app is locked so nothing is read before unlock.
   Future<void> drainCaptures() async {
@@ -175,11 +193,14 @@ class _DeviceSessionState extends State<DeviceSession>
     _draining = true;
     try {
       final messages = await widget.services.drainCapturedMessages();
+      final choices = await widget.services.takeCaptureChoices();
       final opened = await widget.services.takeOpenedCapture();
       if (!identical(book, current)) return;
       if (messages.isNotEmpty) current.ingestCapturedMessages(messages);
+      if (choices.isNotEmpty) current.applyCaptureChoices(choices);
       if (opened != null) current.requestCaptureFromPrompt(opened);
       current.autoSaveCaptures();
+      await _sendCaptureHints();
     } catch (_) {
       /* The prompt is a convenience; manual entry remains available. */
     } finally {

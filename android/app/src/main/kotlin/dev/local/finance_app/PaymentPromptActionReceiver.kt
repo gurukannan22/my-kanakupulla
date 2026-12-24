@@ -4,11 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/** "Later" on a payment prompt: hides it and keeps the payment for the inbox. */
+/** The buttons on a payment prompt: a category, Undo and Later. */
 class PaymentPromptActionReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != PaymentPrompt.ACTION_LATER) return
-        val id = intent.getIntExtra(PaymentPrompt.EXTRA_NOTIFICATION, 0)
-        if (id != 0) PaymentPrompt.cancel(context, id)
-    }
+    override fun onReceive(context: Context, intent: Intent) =
+        PaymentPrompt.onAction(context, intent)
 }

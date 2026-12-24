@@ -472,6 +472,13 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     if (seenSms || app.hasImportedRecord(tx.id)) {
       return _LineRow(line, category: tx.category, note: 'Already imported');
     }
+    if (!sms && app.recordedFromAlert(line, selected) != null) {
+      return _LineRow(
+        line,
+        category: tx.category,
+        note: 'Already saved from a payment alert',
+      );
+    }
     final corrections = sms
         ? const <LedgerTransaction>[]
         : app.statementCorrectionCandidates(line, selected);

@@ -198,15 +198,10 @@ AccountMatch matchAccount(
   AccountMatch found(String id, AccountMatchConfidence confidence) =>
       AccountMatch(id, confidence, transferToAccountId: transferTo);
 
-  if (capture.viaUpiLite) {
-    final lite = usable.where((a) => a.name.toLowerCase().contains('upi lite'));
-    final byBank = lite.where(
-      (a) =>
-          capture.bankCode != null &&
-          accountIdentity(a).bank == capture.bankCode,
-    );
-    final pick = byBank.isNotEmpty ? byBank.first : lite.firstOrNull;
-    if (pick != null) return found(pick.id, AccountMatchConfidence.likely);
+  // A top-up leaves the bank account, so only a payment comes from UPI Lite.
+  if (capture.viaUpiLite && capture.direction != CaptureDirection.liteTopup) {
+    final lite = upiLiteAccount(capture, usable);
+    if (lite != null) return found(lite.id, AccountMatchConfidence.likely);
   }
 
   final suffix = capture.accountSuffix;
@@ -259,6 +254,22 @@ AccountMatch matchAccount(
     shortlist: sameBank,
     transferToAccountId: transferTo,
   );
+}
+
+/// The owner's UPI Lite wallet, the one at the capture's bank first.
+LedgerAccount? upiLiteAccount(
+  PaymentCapture capture,
+  Iterable<LedgerAccount> accounts,
+) {
+  final lite = accounts.where((a) => a.name.toLowerCase().contains('upi lite'));
+  return lite
+          .where(
+            (a) =>
+                capture.bankCode != null &&
+                accountIdentity(a).bank == capture.bankCode,
+          )
+          .firstOrNull ??
+      lite.firstOrNull;
 }
 
 String? _ownAccountFor(String? vpa, List<LedgerAccount> accounts) {
@@ -347,3 +358,66 @@ bool suggestShared(
   Map<String, PayeeRule> rules = const {},
 }) =>
     ruleFor(capture, rules)?.shared ?? account?.visibility == Visibility.shared;
+
+/// Known payees with their category, best guess first, merchant words with
+/// theirs, and the categories used most. Android keeps these to name a category on a pop-up
+/// without starting the app.
+typedef CaptureHints = ({
+  List<({String payee, String category})> payees,
+  Map<String, String> words,
+  List<String> top,
+});
+
+const _hintPayees = 300;
+
+/// The same order as [suggestCategory]: pinned rules, the last category used
+/// for a payee, other rules, then merchant words.
+CaptureHints buildCaptureHints(
+  Iterable<LedgerTransaction> history,
+  Iterable<PayeeRule> rules,
+) {
+  final expenses =
+      history
+          .where(
+            (t) =>
+                t.kind == TransactionKind.expense &&
+                t.category.trim().isNotEmpty &&
+                t.refundOf == null,
+          )
+          .toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+  final counts = <String, int>{};
+  for (final t in expenses) {
+    if (t.category == 'Other') continue;
+    counts[t.category] = (counts[t.category] ?? 0) + 1;
+  }
+  final top = counts.keys.toList()
+    ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+
+  final byPayee = <String, String>{};
+  void add(String? key, String category) {
+    if (key == null || key.length < 3 || category.trim().isEmpty) return;
+    if (byPayee.length < _hintPayees) byPayee.putIfAbsent(key, () => category);
+  }
+
+  final recent = rules.toList()
+    ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  for (final r in recent.where((r) => r.pinned)) {
+    add(r.payeeKey, r.category);
+  }
+  for (final t in expenses) {
+    if (t.category != 'Other' && t.title != t.category) {
+      add(payeeKey(name: t.title), t.category);
+    }
+  }
+  for (final r in recent) {
+    add(r.payeeKey, r.category);
+  }
+  return (
+    payees: [
+      for (final e in byPayee.entries) (payee: e.key, category: e.value),
+    ],
+    words: merchantCategories,
+    top: top.take(3).toList(),
+  );
+}

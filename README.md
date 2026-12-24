@@ -161,6 +161,12 @@ After you sign in, Home offers to add them to your account.
 
 Open **More > Categories & labels** to add your own categories and labels and choose their icon and colour. A new name also changes the records, budgets and plans that used the old one. Ready-made categories keep their name, but you can recolour or hide them. **Edit** in the category picker opens the same page.
 
+### The payment pop-up
+
+Turn on **More > Payment pop-up**. After a UPI payment a notification asks what it was for. For a payee you have saved before, tap the category on it; the record is saved when you next open the app. **Add details** opens the form for a note, and **Later** keeps the payment in **More > Payments to save**. **Show over other apps** also puts a small card with your categories on top of the payment app. **Send a test pop-up** shows a sample.
+
+If you installed the app from a downloaded file and Android says **Restricted setting**, open App info for Kanakupulla, tap ⋮ and choose **Allow restricted settings**.
+
 ### Payments your bank does not text about
 
 Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app shows a payment mail from a listed bank, the payment appears in **More > Payments to save** and on Home. Pick a category and tap **Save**, or save all ready ones together. **Save small payments for me** saves familiar payees up to your limit and lists each one with Undo. Your mail app's notifications must be on and show the message preview.

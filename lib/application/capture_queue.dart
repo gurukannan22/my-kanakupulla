@@ -110,9 +110,7 @@ class CaptureQueue {
   /// UPI Lite top-ups waiting to be recorded as a transfer.
   List<PaymentCapture> get pendingTopups => [
     for (final c in captures)
-      if (c.status == CaptureStatus.pending &&
-          c.direction == CaptureDirection.liteTopup)
-        c,
+      if (c.isPendingTopup) c,
   ];
 
   void skip(String id) =>

@@ -132,6 +132,55 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
     await device.setMailCaptureEnabled(on);
   });
 
+  /// Android blocks this access for apps installed from a downloaded file.
+  static const _restricted = (
+    Icons.lock_open_rounded,
+    'If Android says Restricted setting, open App info for Kanakupulla, tap ⋮ and choose Allow restricted settings.',
+  );
+
+  Future<void> _setOverApps(bool on) => _run((device) async {
+    if (on) {
+      final agreed = await _disclose(
+        title: 'Show over other apps',
+        points: const [
+          (
+            Icons.picture_in_picture_alt_rounded,
+            'Shows a small card with categories on top of the payment app, for 30 seconds.',
+          ),
+          (
+            Icons.shield_rounded,
+            'It shows only after a payment message arrives, never on a locked phone.',
+          ),
+          (
+            Icons.info_rounded,
+            'Some payment apps hide the card or ask you to turn it off. The notification still shows.',
+          ),
+          _restricted,
+        ],
+        action: 'Turn on',
+      );
+      if (!agreed) return;
+    }
+    await device.setCaptureOverApps(on);
+    if (on && !(await device.captureAccess()).overAppsAllowed) {
+      await device.openOverlayAccess();
+    }
+  });
+
+  Future<void> _sendTest() => _run((device) async {
+    final sent = await device.sendTestPrompt();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          sent
+              ? 'Coming in 5 seconds. Open another app to see it there.'
+              : 'Allow pop-up notifications first.',
+        ),
+      ),
+    );
+  });
+
   Future<void> _setAutoSave(bool on) async {
     final app = ref.read(bookControllerProvider);
     if (on) {
@@ -195,6 +244,7 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
           'Only alerts from listed payment and bank apps are read; others are ignored at once.',
         ),
         (Icons.settings_rounded, 'On the next screen, turn on Kanakupulla.'),
+        _restricted,
       ],
       action: 'Open settings',
     );
@@ -327,6 +377,16 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
               onChanged: _busy ? null : _setMail,
             ),
             SwitchListTile(
+              title: const Text('Show over other apps'),
+              subtitle: Text(
+                access.overApps && !access.overAppsAllowed
+                    ? 'Allow it in the check below to use this'
+                    : 'A small card on top of the payment app',
+              ),
+              value: access.overApps,
+              onChanged: _busy ? null : _setOverApps,
+            ),
+            SwitchListTile(
               title: const Text('Save small payments for me'),
               subtitle: const Text('Only payees you use often'),
               value: limit != null,
@@ -369,6 +429,17 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
             action: 'Allow',
             onFix: _busy ? null : _allowPrompts,
           ),
+          if (access.enabled && access.overApps)
+            _Check(
+              icon: Icons.picture_in_picture_alt_rounded,
+              title: 'Display over other apps',
+              subtitle: 'Show the card on top of the payment app',
+              ok: access.overAppsAllowed,
+              action: 'Allow',
+              onFix: _busy
+                  ? null
+                  : () => _run((device) => device.openOverlayAccess()),
+            ),
           _Check(
             icon: Icons.battery_full_rounded,
             title: 'Battery',
@@ -389,6 +460,14 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
                   ? 'Turn on'
                   : 'Open',
               onFix: _busy ? null : _openAutostart,
+            ),
+          if (access.enabled)
+            MenuRow(
+              icon: Icons.send_rounded,
+              color: context.tint,
+              title: 'Send a test pop-up',
+              subtitle: 'A sample that adds nothing to your records',
+              onTap: _busy ? null : _sendTest,
             ),
         ],
       ],
