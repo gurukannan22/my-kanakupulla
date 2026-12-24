@@ -7,7 +7,6 @@ import 'package:finance_app/ui/common/record_label_chip.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/ui/common/segmented.dart';
 import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
-import 'package:finance_app/ui/screens/record_editor/record_editor.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Split, Visibility;
 import 'package:flutter_test/flutter_test.dart';
@@ -103,6 +102,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(RecordLabelChip, 'Work'), findsOneWidget);
 
+      await _tap(tester, find.text('Status'));
       await _tap(tester, find.text('Uncleared'));
 
       await tester.tap(find.byTooltip('Save record'));
@@ -155,7 +155,7 @@ void main() {
       );
       app.addTransaction(target);
 
-      await _mount(tester, app, RecordEditor(target));
+      await _mount(tester, app, EntryFormScreen.saved(target));
 
       expect(find.text('Details'), findsOneWidget);
       await tester.scrollUntilVisible(
@@ -245,7 +245,10 @@ void main() {
       await tester.pumpWidget(
         BookScope(
           controller: app,
-          child: MaterialApp(theme: buildTheme(), home: RecordEditor(sharedTx)),
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: EntryFormScreen.saved(sharedTx),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -292,7 +295,7 @@ void main() {
         size: const Size(320, 640),
         textScale: 2.0,
       );
-      await tester.tap(find.byTooltip('More record details'));
+      await _tap(tester, find.byTooltip('More record details'));
       await tester.pumpAndSettle();
       for (var i = 0; i < 10; i++) {
         await tester.drag(_vertical.last, const Offset(0, -250));

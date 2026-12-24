@@ -54,8 +54,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Amount'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).last, '250');
-    await tester.tap(find.text('Change amount'));
+    for (final key in ['2', '5', '0']) {
+      await tester.tap(find.text(key));
+    }
     await tester.pumpAndSettle();
     final save = find.byTooltip('Save record');
     final revision = app.durableRevision;

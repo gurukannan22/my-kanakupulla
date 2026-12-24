@@ -6,7 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/page_tint.dart';
 import '../../common/sub_page.dart';
-import '../../common/adaptive_pair.dart';
+import '../../common/amount_dialog.dart';
+import '../../common/chosen_account.dart';
+import '../../common/confirm_removal.dart';
+import '../../common/edit_row.dart';
+import '../../common/header_block.dart';
+import '../../common/k_card.dart';
+import '../../common/segment_gap.dart';
+import '../../common/undo_snack.dart';
 import '../../common/section_title.dart';
 import '../../common/category_circle.dart';
 import '../../../application/app_controller.dart';
@@ -17,6 +24,7 @@ import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
 import '../../../domain/quick_fill.dart';
+import '../../../domain/record_form.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/app_services.dart';
@@ -24,15 +32,20 @@ import '../../common/book_scope.dart';
 import '../../common/category_picker.dart';
 import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
-import '../../common/glass_press.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/notice.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
+import 'calculator_keys.dart';
+import 'choice_card.dart';
+import 'record_header.dart';
+import 'record_reuse.dart';
 import 'transaction_template_picker.dart';
 import '../../common/press_scale.dart';
 import '../../common/thumb_bar.dart';
+
+final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 
 enum EntryKind { expense, income, transfer, repayment, shared }
 
@@ -71,7 +84,10 @@ Future<void> openEntryForm(
   );
 }
 
-class EntryFormScreen extends ConsumerStatefulWidget {
+/// The one screen for a record, new or saved. It has two pages that share
+/// their fields and checks: the amount with its keypad, and every detail. A new
+/// record starts at the amount, a saved one at its details.
+class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
   const EntryFormScreen({
     super.key,
     required this.entry,
@@ -79,7 +95,22 @@ class EntryFormScreen extends ConsumerStatefulWidget {
     this.captureId,
     this.accountId,
     this.toAccountId,
-  });
+  }) : record = null,
+       copy = false;
+
+  /// Opens [record] to view and change it, or with [copy] to add it again.
+  const EntryFormScreen.saved(
+    LedgerTransaction this.record, {
+    super.key,
+    this.copy = false,
+  }) : entry = EntryKind.expense,
+       template = null,
+       captureId = null,
+       accountId = null,
+       toAccountId = null;
+
+  final LedgerTransaction? record;
+  final bool copy;
   final PlannerItem? template;
 
   /// The accounts the form starts with.
@@ -89,6 +120,13 @@ class EntryFormScreen extends ConsumerStatefulWidget {
   /// records it against the capture in the private book.
   final String? captureId;
   final EntryKind entry;
+
+  @override
+  Color pageTint(BuildContext context) => switch (record) {
+    final record? => recordTint(context, record),
+    null => PageTint.read(context) ?? PageTint.slate,
+  };
+
   @override
   ConsumerState<EntryFormScreen> createState() => _EntryFormScreenState();
 }
@@ -99,7 +137,17 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
 
   final _title = TextEditingController();
   final _calculator = AmountCalculator();
-  bool _details = false;
+
+  /// The record this opened with. [_saved] is null while it is being copied.
+  late final _record = widget.record;
+  late final _saved = widget.copy ? null : _record;
+
+  /// Which page shows. Leaving the page it opened with can be undone by Back.
+  late final bool _startsWithDetails = _record != null;
+  late bool _details = _startsWithDetails;
+
+  /// A saved amount is only replaced once a key was pressed.
+  bool _amountTouched = false;
   ForeignAmount? _foreignAmount;
   late EntryKind _entry = widget.entry;
   List<String> _labels = [];
@@ -118,14 +166,62 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   /// Hidden in quick log, where the amount is already known.
   late bool _keypad = widget.captureId == null;
 
-  bool _isShared(AppController app) =>
-      _capture == null &&
-      _entry != EntryKind.repayment &&
-      (_entry == EntryKind.shared ||
-          (app.together && _entry != EntryKind.transfer));
+  /// Counted in rupees and paise with one other side, so it can change.
+  bool get _canEditAmount => switch (_saved) {
+    final t? =>
+      t.postings.length == 2 &&
+          t.balanceAdjustmentPaise == null &&
+          t.refundOf == null,
+    null => true,
+  };
 
-  List<LedgerAccount> _accounts(AppController app, bool shared) =>
-      app.activeAccountsFor(shared ? 'together' : 'me');
+  bool get _canEditAccounts =>
+      _canEditAmount && !_debtRepaymentId.hasMatch(_saved?.id ?? '');
+
+  bool get _kindChanged => _record != null && _transactionKind != _record.kind;
+
+  int? get _paise => switch (_record) {
+    final t? when !_canEditAmount || !_amountTouched => t.amountPaise,
+    _ => _calculator.amountPaise,
+  };
+
+  /// The book the record is in.
+  String _space(AppController app) =>
+      _record?.workspaceId ?? (_isShared(app) ? 'together' : 'me');
+
+  bool _isShared(AppController app) => _record != null
+      ? _record.visibility == Visibility.shared
+      : _capture == null &&
+            _entry != EntryKind.repayment &&
+            (_entry == EntryKind.shared ||
+                (app.together && _entry != EntryKind.transfer));
+
+  /// The accounts that can be chosen.
+  List<LedgerAccount> _accounts(AppController app) =>
+      app.activeAccountsFor(_space(app));
+
+  /// The chosen accounts. A new record starts with the first ones; a saved
+  /// record never gets one the owner did not choose.
+  ({String? from, String? to}) _chosen(AppController app) {
+    if (_record != null) return (from: _from, to: _to);
+    final list = _accounts(app);
+    final from = _pick(_from, list);
+    return (from: from, to: _pick(_to, list, not: from));
+  }
+
+  /// Finds an account by id, also an archived one that the record uses.
+  LedgerAccount? _accountById(AppController app, String? id) => app.ledger
+      .accountsFor(_space(app))
+      .where((a) => a.id == id && a.isFinancialAccount)
+      .firstOrNull;
+
+  /// Money lent, borrowed or paid back moves one account only.
+  bool _isOneSided(AppController app) =>
+      _transactionKind == TransactionKind.transfer &&
+      _saved != null &&
+      !_kindChanged &&
+      _saved.balanceAdjustmentPaise == null &&
+      (_accountById(app, _from) == null) != (_accountById(app, _to) == null);
 
   /// Picks a valid account id, defaulting to the first of the list.
   String? _pick(String? chosen, List<LedgerAccount> list, {String? not}) {
@@ -139,10 +235,56 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   @override
   void initState() {
     super.initState();
+    if (_record case final record?) _applyRecord(record);
+    _openedWith = (from: _from, to: _to);
     if (widget.template case final template?) _applyTemplate(template);
     if (widget.captureId case final id?) {
       final draft = ref.read(bookControllerProvider).captureDraft(id);
       if (draft != null) _applyCapture(draft);
+    }
+  }
+
+  void _applyRecord(LedgerTransaction t) {
+    _entry = switch (t.kind) {
+      TransactionKind.income => EntryKind.income,
+      TransactionKind.transfer => EntryKind.transfer,
+      TransactionKind.repayment => EntryKind.repayment,
+      TransactionKind.expense => EntryKind.expense,
+    };
+    _title.text = t.title;
+    _category = t.category;
+    _categoryChosen = t.category.trim().isNotEmpty;
+    _calculator.setAmount(t.amountPaise);
+    _date = (widget.copy ? DateTime.now() : t.date).toLocal();
+    _labels = [...t.labels];
+    _foreignAmount = t.foreignAmount;
+    _paidByMe = t.split?.paidByMe ?? true;
+    // Opening a detected record to edit it confirms it.
+    _status = t.status == RecordStatus.needsReview
+        ? RecordStatus.verified
+        : t.status;
+    final ids = t.postings.map((p) => p.accountId);
+    if (t.postings.length == 2 && t.balanceAdjustmentPaise == null) {
+      if (t.kind == TransactionKind.transfer) {
+        _from = t.postings.firstWhere((p) => p.amountPaise < 0).accountId;
+        _to = t.postings.firstWhere((p) => p.amountPaise > 0).accountId;
+      } else {
+        final counter = switch (t.kind) {
+          TransactionKind.income => 'income',
+          TransactionKind.repayment => 'equity',
+          _ => 'expense',
+        };
+        _from = ids.where((id) => id != counter).firstOrNull;
+      }
+    } else {
+      final app = ref.read(bookControllerProvider);
+      bool own(String id) => _accountById(app, id) != null;
+      _from = ids.where(own).firstOrNull;
+      _to = t.postings
+          .where((p) => p.amountPaise > 0)
+          .map((p) => p.accountId)
+          .where(own)
+          .firstOrNull;
     }
   }
 
@@ -212,6 +354,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   };
 
   String get _heading => switch (_capture) {
+    _ when widget.copy => 'Duplicate record',
+    _ when _record != null => 'Record detail',
     final c? when c.refundOf != null && _entry == EntryKind.expense =>
       'Refund from ${c.payee}',
     final c? when _entry == EntryKind.repayment => 'Repayment from ${c.payee}',
@@ -228,17 +372,79 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     EntryKind.shared => 'New shared expense',
   };
 
-  String get _defaultCategory => switch (_transactionKind) {
-    TransactionKind.income => 'Income',
-    TransactionKind.transfer => 'Transfer',
-    TransactionKind.repayment => 'Repayment',
-    TransactionKind.expense => 'Other',
-  };
+  bool get _foreignAllowed =>
+      _canEditAmount &&
+      _transactionKind != TransactionKind.transfer &&
+      !_isShared(ref.read(bookControllerProvider));
 
   String get _effectiveCategory {
-    if (_transactionKind == TransactionKind.transfer) return 'Transfer';
+    final kind = _transactionKind;
+    if (kind == TransactionKind.transfer && (_record == null || _kindChanged)) {
+      return 'Transfer';
+    }
     final trimmed = _category.trim();
-    return trimmed.isEmpty ? _defaultCategory : trimmed;
+    return trimmed.isEmpty ? defaultCategoryFor(kind) : trimmed;
+  }
+
+  /// What the record is called when the note is left empty.
+  String get _effectiveTitle {
+    final note = _title.text.trim();
+    if (note.isNotEmpty) return note;
+    final kind = _transactionKind;
+    if (kind != TransactionKind.transfer) {
+      if (_capture case final capture?) return capture.payee;
+      if (_category.trim().isNotEmpty) return _category.trim();
+    }
+    return _saved?.balanceAdjustmentPaise != null
+        ? _saved!.title
+        : kindLabel(kind);
+  }
+
+  /// A plain record of the owner's can become another type. One that a debt,
+  /// list, refund or Together share counts on keeps its type.
+  bool _canChangeKind(AppController app) {
+    final t = _saved;
+    if (t == null) return true;
+    bool own(Posting p) => _accountById(app, p.accountId) != null;
+    return _canEditAccounts &&
+        t.workspaceId == 'me' &&
+        t.visibility != Visibility.shared &&
+        t.split == null &&
+        t.settlesDebtId == null &&
+        t.settlesListPaymentId == null &&
+        t.linkedListId == null &&
+        app.debtRepaidBy(t) == null &&
+        app.debtMadeWith(t) == null &&
+        (t.kind != TransactionKind.expense ||
+            app.refundable(t) == t.amountPaise) &&
+        (t.kind == TransactionKind.transfer
+            ? t.postings.every(own)
+            : t.postings.any(own));
+  }
+
+  /// The types this record can have, in the order of the tabs.
+  Map<EntryKind, String> _kinds(AppController app) {
+    if (_record != null) {
+      if (!_canChangeKind(app)) return {_entry: kindLabel(_transactionKind)};
+      return {
+        EntryKind.expense: 'Expense',
+        EntryKind.income: 'Income',
+        if (_entry == EntryKind.transfer || _accounts(app).length > 1)
+          EntryKind.transfer: 'Transfer',
+        EntryKind.repayment: 'Repayment',
+      };
+    }
+    return {
+      if (!app.together || _entry != EntryKind.shared)
+        EntryKind.expense: 'Expense',
+      EntryKind.income: 'Income',
+      if (!app.together) EntryKind.transfer: 'Transfer',
+      if (!app.together || _entry == EntryKind.repayment)
+        EntryKind.repayment: 'Repayment',
+      if (_entry == EntryKind.shared ||
+          (app.linked && !app.together && _capture == null))
+        EntryKind.shared: 'Shared',
+    };
   }
 
   void _switchKind(EntryKind next) {
@@ -246,162 +452,290 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     HapticFeedback.selectionClick();
     final app = ref.read(bookControllerProvider);
     final wasShared = _isShared(app);
+    final old = _transactionKind;
     setState(() {
       _entry = next;
-      _category = '';
-      _categoryChosen = false;
-      _foreignAmount = null;
+      final kind = _transactionKind;
+      // A ready-made category from the other side, such as Groceries on
+      // income, is dropped. The owner's own categories stay.
+      final group = categoryInfo(_category)?.group;
+      final otherSide =
+          group != null &&
+          (kind == TransactionKind.repayment ||
+              (group == CategoryGroup.income) !=
+                  (kind == TransactionKind.income));
+      if (!_categoryChosen ||
+          otherSide ||
+          kind == TransactionKind.transfer ||
+          _category.trim() == defaultCategoryFor(old) ||
+          _category.trim() == 'Debt repayment') {
+        _category = '';
+        _categoryChosen = false;
+      }
+      if (kind == TransactionKind.transfer || _isShared(app)) {
+        _foreignAmount = null;
+      }
       if (next != EntryKind.repayment) _repaymentTarget = null;
       if (_isShared(app) != wasShared) _from = _to = null;
+      if (_record != null) _moveAccounts(old, kind);
     });
   }
 
-  void _save() {
+  /// Keeps the account the money left or reached when the type changes.
+  void _moveAccounts(TransactionKind old, TransactionKind next) {
+    const comesIn = {TransactionKind.income, TransactionKind.repayment};
+    if (old == TransactionKind.transfer) {
+      if (comesIn.contains(next)) _from = _to;
+      _to = null;
+    } else if (next == TransactionKind.transfer && comesIn.contains(old)) {
+      _to = _from;
+      _from = null;
+    }
+  }
+
+  void _snack(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+
+  /// Works out the amount, or shows the keypad and what is wrong with it.
+  bool _finishAmount() {
+    if (!_canEditAmount || (_record != null && !_amountTouched)) return true;
     var resolved = false;
     setState(() => resolved = _calculator.finish());
-    final paise = _calculator.amountPaise;
-    if (!resolved || paise == null) {
-      _toggleDetails(false);
+    if (resolved && _calculator.amountPaise != null) return true;
+    _toggleDetails(false);
+    setState(() {
       _keypad = true;
-      if (resolved) {
-        setState(() => _calculator.error = 'Enter an amount greater than zero');
-      }
-      return;
-    }
+      if (resolved) _calculator.error = 'Enter an amount greater than zero';
+    });
+    return false;
+  }
+
+  void _save() {
+    if (!_finishAmount()) return;
     final app = ref.read(bookControllerProvider);
+    final paise = _paise!;
     final shared = _isShared(app);
     final kind = _transactionKind;
-    final list = _accounts(app, shared);
-    if ((_from != null && !list.any((a) => a.id == _from)) ||
-        (kind == TransactionKind.transfer &&
-            _to != null &&
-            !list.any((a) => a.id == _to))) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Select an active account before saving.'),
-        ),
-      );
-      return;
-    }
-    final account = _pick(_from, list);
-    if (account == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Create an account first.')));
-      return;
-    }
-    final to = _pick(_to, list, not: account);
-    if (kind == TransactionKind.transfer && to == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Need at least two accounts for a transfer.'),
-        ),
-      );
-      return;
-    }
-    String name(String? id) => list.firstWhere((a) => a.id == id).name;
+    final transfer = kind == TransactionKind.transfer;
+    final saved = _saved;
+    final chosen = _chosen(app);
+    // An account that was archived meanwhile is named, not swapped silently.
+    final from = _from ?? chosen.from;
+    final to = !transfer
+        ? null
+        : _to == null || (_record == null && _to == from)
+        ? chosen.to
+        : _to;
+
     final capture = _capture;
     final refundOf = kind == TransactionKind.expense ? capture?.refundOf : null;
-    final target = kind == TransactionKind.repayment && !shared
+    List<Posting>? postings;
+    String? accountLabel;
+    if (saved == null || _kindChanged || _accountsChanged) {
+      final problem = recordAccountProblem(
+        kind: kind,
+        from: from,
+        to: to,
+        usable: {
+          for (final a in _accounts(app)) a.id,
+          if (saved != null)
+            for (final p in saved.postings) p.accountId,
+        },
+      );
+      if (problem != null) return _snack(problem);
+      postings = recordPostings(
+        kind,
+        paise,
+        from: from!,
+        to: to,
+        refund: refundOf != null,
+      );
+      accountLabel = [
+        _accountById(app, from)?.name,
+        if (transfer) _accountById(app, to)?.name,
+      ].nonNulls.join(' → ');
+    }
+
+    final target =
+        kind == TransactionKind.repayment && !shared && _canLinkRepayment(app)
         ? _repaymentTarget
         : null;
-    final debtTargetId = target != null && target.startsWith('debt:')
+    final debtId = target != null && target.startsWith('debt:')
         ? target.substring(5)
         : null;
-    final splitParts = target != null && target.startsWith('split:')
-        ? target.substring(6).split(':')
-        : null;
-    final postings = switch (kind) {
-      TransactionKind.income => [
-        Posting(account, paise),
-        Posting('income', -paise),
-      ],
-      TransactionKind.repayment => [
-        Posting(account, paise),
-        Posting('equity', -paise),
-      ],
-      TransactionKind.transfer => [
-        Posting(account, -paise),
-        Posting(to!, paise),
-      ],
-      TransactionKind.expense when refundOf != null => [
-        Posting(account, paise),
-        Posting('expense', -paise),
-      ],
-      TransactionKind.expense => [
-        Posting(account, -paise),
-        Posting('expense', paise),
-      ],
-    };
-    final record = LedgerTransaction(
-      id: 'u${DateTime.now().microsecondsSinceEpoch}',
-      workspaceId: shared ? 'together' : 'me',
-      refundOf: refundOf,
-      title: _title.text.trim().isNotEmpty
-          ? _title.text.trim()
-          : capture != null && kind != TransactionKind.transfer
-          ? capture.payee
-          : _category.trim().isNotEmpty && kind != TransactionKind.transfer
-          ? _category.trim()
-          : kindLabel(kind),
-      date: _date,
-      kind: kind,
-      labels: _labels,
-      foreignAmount: !shared && _entry != EntryKind.transfer
-          ? _foreignAmount
-          : null,
-      category: debtTargetId != null && _category.trim().isEmpty
-          ? 'Debt repayment'
-          : _effectiveCategory,
-      accountLabel: switch (kind) {
-        TransactionKind.transfer => '${name(account)} → ${name(to)}',
-        _ => name(account),
-      },
-      status: _status,
-      visibility: shared ? Visibility.shared : Visibility.private,
-      split: shared && kind == TransactionKind.expense
-          ? Split(paidByMe: _paidByMe)
-          : null,
-      settlesDebtId: debtTargetId,
-      postings: postings,
-    );
-    if (capture == null) {
+    final category =
+        debtId != null &&
+            _effectiveCategory == defaultCategoryFor(TransactionKind.repayment)
+        ? 'Debt repayment'
+        : _effectiveCategory;
+    final foreign = transfer || (shared && saved == null)
+        ? null
+        : _foreignAmount;
+
+    final LedgerTransaction record;
+    if (saved == null) {
+      record = LedgerTransaction(
+        id: 'u${DateTime.now().microsecondsSinceEpoch}',
+        workspaceId: _space(app),
+        refundOf: refundOf,
+        title: _effectiveTitle,
+        date: _date,
+        kind: kind,
+        labels: _labels,
+        foreignAmount: foreign,
+        category: category,
+        accountLabel: accountLabel!,
+        status: _status,
+        visibility: shared ? Visibility.shared : Visibility.private,
+        split: shared && kind == TransactionKind.expense
+            ? Split(paidByMe: _paidByMe)
+            : null,
+        settlesDebtId: debtId,
+        postings: postings!,
+      );
+    } else {
+      final split = saved.split;
+      record = saved.revised(
+        title: _effectiveTitle,
+        category: category,
+        accountLabel: accountLabel,
+        labels: _labels,
+        kind: kind,
+        amount: _canEditAmount ? paise : null,
+        date: _date,
+        status: _status,
+        postings: postings,
+        split: split != null && saved.refundOf == null
+            ? Split(
+                paidByMe: _paidByMe,
+                myShareBps: split.myShareBps,
+                mySharePaise: split.mySharePaise,
+              )
+            : null,
+        foreignAmount: foreign,
+        clearForeignAmount: foreign == null,
+        settlesDebtId: debtId,
+      );
+    }
+
+    if (saved != null) {
+      try {
+        app.revise(saved, record);
+      } on StateError catch (e) {
+        return _snack(e.message);
+      }
+    } else if (capture == null) {
       app.addTransaction(record);
     } else if (!app.recordCapture(capture.captureId, record, always: _always)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This payment is already recorded.')),
-      );
+      _snack('This payment is already recorded.');
       Navigator.pop(context);
       return;
     }
-    if (debtTargetId != null) {
-      app.applyDebtRepaymentProgress(debtTargetId, paise, date: _date);
-    } else if (splitParts != null && splitParts.length == 2) {
-      final listId = splitParts[0];
-      final fromMemberId = splitParts[1];
-      final meMember = app
-          .membersForList(listId)
-          .where((m) => m.isMe)
-          .firstOrNull;
-      if (meMember != null) {
-        app.recordSplitPayment(
-          listId: listId,
-          fromMemberId: fromMemberId,
-          toMemberId: meMember.id,
-          amountPaise: paise,
-          date: _date,
-          note: record.title,
-          matchTransaction: record,
-        );
-      }
-    }
+    if (target != null) _linkRepayment(app, target, record);
+
     HapticFeedback.mediumImpact();
     FocusManager.instance.primaryFocus?.unfocus();
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    messenger.showSnackBar(
-      SnackBar(content: Text(shared ? 'Saved to Together.' : 'Record saved')),
+    if (saved == null) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(shared ? 'Saved to Together.' : 'Record saved')),
+      );
+    }
+  }
+
+  /// The accounts a saved record came with.
+  late final ({String? from, String? to}) _openedWith;
+  bool get _accountsChanged =>
+      _canEditAccounts && (from: _from, to: _to) != _openedWith;
+
+  /// Counts [record] towards the debt or split list it pays back.
+  void _linkRepayment(
+    AppController app,
+    String target,
+    LedgerTransaction record,
+  ) {
+    final parts = target.split(':');
+    if (parts.first == 'debt') {
+      app.applyDebtRepaymentProgress(
+        target.substring(5),
+        record.amountPaise,
+        date: _date,
+      );
+    } else if (parts.length == 3) {
+      final me = app.membersForList(parts[1]).where((m) => m.isMe).firstOrNull;
+      if (me == null) return;
+      app.recordSplitPayment(
+        listId: parts[1],
+        fromMemberId: parts[2],
+        toMemberId: me.id,
+        amountPaise: record.amountPaise,
+        date: _date,
+        note: record.title,
+        matchTransaction: record,
+      );
+    }
+  }
+
+  /// A saved repayment that already pays something back keeps that link.
+  bool _canLinkRepayment(AppController app) {
+    final t = _saved;
+    return t == null ||
+        (t.workspaceId == 'me' &&
+            t.visibility == Visibility.private &&
+            _canEditAccounts &&
+            t.settlesDebtId == null &&
+            t.settlesListPaymentId == null &&
+            app.debtRepaidBy(t) == null &&
+            app.debtMadeWith(t) == null &&
+            !app.linkedPersonalTransactionIds.contains(t.id));
+  }
+
+  Future<void> _delete(AppController app, LedgerTransaction t) async {
+    final repays = app.debtRepaidBy(t);
+    final confirmed = await confirmRemoval(
+      _page,
+      title: 'Delete this record?',
+      message: repays != null
+          ? 'The debt with ${repays.person} goes back up by ${app.showBalance ? money(t.amountPaise) : 'this amount'}.'
+          : app.debtMadeWith(t) != null
+          ? 'The debt made with it stays in Debts.'
+          : t.settlesListPaymentId != null || t.linkedListId != null
+          ? 'What you added in the list stays there.'
+          : null,
     );
+    if (!confirmed || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final undo = app.deleteRecord(t);
+      if (undo != null) showUndo(messenger, 'Record deleted', undo);
+    } on StateError catch (e) {
+      _snack(e.message);
+      return;
+    }
+    Navigator.pop(context);
+  }
+
+  void _saveTemplate(AppController app, LedgerTransaction t) {
+    final paid = t.postings.firstWhere((p) => p.amountPaise < 0);
+    try {
+      app.saveItem(
+        PlannerItem(
+          id: 'template-${DateTime.now().microsecondsSinceEpoch}',
+          workspace: app.workspace,
+          type: PlanType.template,
+          title: t.title,
+          amount: -paid.amountPaise,
+          note: t.category,
+          account: paid.accountId,
+        ),
+      );
+    } on StateError catch (e) {
+      _snack(e.message);
+      return;
+    }
+    _snack('Template saved. Tap + to use it.');
   }
 
   Future<void> _editCurrency() async {
@@ -417,15 +751,23 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
 
   void _toggleDetails(bool show) {
     if (_details == show) return;
+    if (show) _calculator.finish();
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _details = show);
   }
 
   /// The page takes the colour of the account the money leaves or lands in.
-  Color _pageColor(AppController app, bool shared) {
-    if (shared) return PageTint.together;
-    final list = _accounts(app, shared);
-    final i = list.indexWhere((a) => a.id == _pick(_from, list));
+  Color _pageColor(AppController app) {
+    if (_isShared(app)) return PageTint.together;
+    final list = _record == null
+        ? _accounts(app)
+        : [
+            for (final a in app.ledger.accountsFor(_space(app)))
+              if (a.isFinancialAccount) a,
+          ];
+    final chosen = _chosen(app);
+    var i = list.indexWhere((a) => a.id == chosen.from);
+    if (i < 0) i = list.indexWhere((a) => a.id == chosen.to);
     return i < 0 ? PageTint.slate : accountTileColor(list[i], i);
   }
 
@@ -521,21 +863,21 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
 
   Future<void> _chooseAccount(
     AppController app,
-    bool shared,
     String title, {
     bool destination = false,
   }) async {
-    final list = _accounts(app, shared);
-    final from = _pick(_from, list);
-    final transfer = _entry == EntryKind.transfer;
+    final list = _accounts(app);
+    final chosen = _chosen(app);
+    final pair =
+        _transactionKind == TransactionKind.transfer && !_isOneSided(app);
     final id = await showTransactionAccountSheet(
       _page,
       accounts: list,
-      transactions: app.ledger.transactionsFor(shared ? 'together' : 'me'),
+      transactions: app.ledger.transactionsFor(_space(app)),
       showBalance: app.showBalance,
       title: title,
-      selectedId: destination ? _pick(_to, list, not: from) : from,
-      excludeId: destination ? from : null,
+      selectedId: destination ? chosen.to : chosen.from,
+      excludeId: destination && pair ? chosen.from : null,
     );
     if (id == null || !mounted) return;
     setState(() {
@@ -544,7 +886,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         return;
       }
       _from = id;
-      if (transfer && _to == id) _to = _pick(null, list, not: id);
+      if (pair && _to == id) _to = _pick(null, list, not: id);
     });
   }
 
@@ -582,17 +924,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   ];
 
   Widget _tabs(AppController app) {
-    final options = {
-      if (!app.together || _entry != EntryKind.shared)
-        EntryKind.expense: 'Expense',
-      EntryKind.income: 'Income',
-      if (!app.together) EntryKind.transfer: 'Transfer',
-      if (!app.together || _entry == EntryKind.repayment)
-        EntryKind.repayment: 'Repayment',
-      if (_entry == EntryKind.shared ||
-          (app.linked && !app.together && _capture == null))
-        EntryKind.shared: 'Shared',
-    };
+    final options = _kinds(app);
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -658,7 +990,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     );
   }
 
-  Widget _amount() {
+  /// The amount. [onTap] asks for it where there is no keypad.
+  Widget _amount({VoidCallback? onTap}) {
     final raw = _calculator.input;
     final parts = raw.split('.');
     final amount = raw.isEmpty
@@ -701,16 +1034,16 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
             textAlign: TextAlign.center,
             style: note,
           ),
-        if (!_keypad) Text('Tap to change the amount', style: note),
+        if (onTap != null) Text('Tap to change the amount', style: note),
       ],
     );
-    return _keypad
+    return onTap == null
         ? figure
         : Semantics(
             button: true,
             child: PressInk(
               borderRadius: BorderRadius.circular(K.rSm),
-              onTap: () => setState(() => _keypad = true),
+              onTap: onTap,
               child: figure,
             ),
           );
@@ -718,72 +1051,103 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
 
   /// The two or three choices every record needs, in one card.
   Widget _choices(AppController app, bool shared) {
-    final list = _accounts(app, shared);
-    final workspaceTx = app.ledger.transactionsFor(shared ? 'together' : 'me');
-    final from = _pick(_from, list);
-    final fromAccount = list.where((a) => a.id == from).firstOrNull;
-    final to = _pick(_to, list, not: from);
-    final toAccount = list.where((a) => a.id == to).firstOrNull;
+    final chosen = _chosen(app);
+    final fromAccount = _accountById(app, chosen.from);
+    final toAccount = _accountById(app, chosen.to);
     Widget account(String label, LedgerAccount? account, {bool to = false}) =>
-        _ChoiceRow(
+        ChoiceRow(
           leading: account == null
-              ? const _ChoiceIcon(Icons.account_balance_outlined)
+              ? const ChoiceIcon(Icons.account_balance_outlined)
               : AccountBadge(account, size: 40, radius: K.s3),
           label: label,
           value: account?.name ?? 'Choose',
-          trailing: account == null
-              ? null
-              : app.showBalance
-              ? money(accountBalance(account, workspaceTx))
-              : K.masked,
-          onTap: () => _chooseAccount(app, shared, label, destination: to),
+          trailing: account == null ? null : _balanceText(app, account),
+          onTap: _canEditAccounts
+              ? () => _chooseAccount(app, label, destination: to)
+              : null,
         );
+    if (_isOneSided(app)) {
+      return ChoiceCard([
+        account('Account', fromAccount ?? toAccount, to: fromAccount == null),
+      ]);
+    }
     if (_entry == EntryKind.transfer) {
-      return list.length < 2
+      return _record == null && _accounts(app).length < 2
           ? const Notice(
               'Add a second account to move money between accounts.',
               icon: Icons.swap_horiz_rounded,
             )
-          : _ChoiceCard([
+          : ChoiceCard([
               account('From account', fromAccount),
               account('To account', toAccount, to: true),
             ]);
     }
-    final category = _ChoiceRow(
+    final category = ChoiceRow(
       leading: _category.trim().isEmpty
-          ? const _ChoiceIcon(Icons.category_outlined)
+          ? const ChoiceIcon(Icons.category_outlined)
           : CategoryCircle(_category, size: 40),
       label: 'Category',
       value: _category.trim().isEmpty ? 'Choose' : _category,
       onTap: () => _chooseCategory(app),
     );
-    if (_entry == EntryKind.repayment) {
+    if (_entry == EntryKind.repayment && _canLinkRepayment(app)) {
       final targets = _repaymentTargets(app);
       if (targets.length > 1) {
-        return _ChoiceCard([
+        return ChoiceCard([
           _targetRow(app, targets),
           account('Account', fromAccount),
         ]);
       }
     }
     if (_transactionKind != TransactionKind.expense) {
-      return _ChoiceCard([category, account('Account', fromAccount)]);
+      return ChoiceCard([category, account('Account', fromAccount)]);
     }
-    final paise = _calculator.amountPaise;
-    return _ChoiceCard([
-      if (shared)
-        _ChoiceRow(
-          leading: const _ChoiceIcon(Icons.person_outline_rounded),
+    final paise = _paise;
+    return ChoiceCard([
+      if (shared && (_record == null || _record.split != null))
+        ChoiceRow(
+          leading: const ChoiceIcon(Icons.person_outline_rounded),
           label: 'Paid by',
           value: _paidByMe ? 'You' : app.link.partnerName ?? 'Partner',
           trailing: paise == null
               ? 'Split 50 / 50'
-              : 'Your share ${money((paise * 5000 + 5000) ~/ 10000)}',
+              : 'Your share ${money(_share(app, paise))}',
           onTap: () => _choosePaidBy(app),
         ),
       account('Account', fromAccount),
       category,
     ]);
+  }
+
+  String _balanceText(AppController app, LedgerAccount account) =>
+      app.showBalance
+      ? money(accountBalance(account, app.ledger.transactionsFor(_space(app))))
+      : K.masked;
+
+  /// The owner's part of a shared expense of [paise].
+  int _share(AppController app, int paise) {
+    final t = _saved;
+    if (t != null && t.amountPaise == paise) {
+      return (expenseShares(app.ledger.transactionsFor(t.workspaceId))[t] ??
+              t.spendingPaise)
+          .abs();
+    }
+    return (paise * (t?.split?.myShareBps ?? 5000) + 5000) ~/ 10000;
+  }
+
+  /// Asks for the amount in a dialog where the screen has no room for keys.
+  Future<void> _typeAmount() async {
+    final paise = await amountDialog(
+      _page,
+      'Amount',
+      initial: _paise,
+      action: 'Change amount',
+    );
+    if (paise == null || !mounted) return;
+    setState(() {
+      _calculator.setAmount(paise);
+      _amountTouched = true;
+    });
   }
 
   Widget _targetRow(
@@ -796,8 +1160,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final debt = app.debts
         .where((d) => 'debt:${d.id}' == chosen?.value)
         .firstOrNull;
-    return _ChoiceRow(
-      leading: const _ChoiceIcon(Icons.handshake_outlined),
+    return ChoiceRow(
+      leading: const ChoiceIcon(Icons.handshake_outlined),
       label: 'From debt or split',
       value: debt?.person ?? chosen?.label ?? 'Not linked',
       trailing: debt == null ? null : '${money(debt.remainingPaise)} left',
@@ -819,6 +1183,38 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     setState(
       () => _repaymentTarget = picked.value.isEmpty ? null : picked.value,
     );
+  }
+
+  Future<void> _chooseKind(AppController app) async {
+    final options = [
+      for (final MapEntry(:key, :value) in _kinds(app).entries)
+        SheetSelectOption(value: key, label: value),
+    ];
+    final picked = await showOptionsSheet<EntryKind>(
+      _page,
+      title: 'Type',
+      options: options,
+      selected: options.where((o) => o.value == _entry).firstOrNull,
+    );
+    if (picked != null && mounted) _switchKind(picked.value);
+  }
+
+  Future<void> _chooseStatus() async {
+    final options = [
+      for (final s in const [
+        RecordStatus.verified,
+        RecordStatus.provisional,
+        RecordStatus.needsReview,
+      ])
+        SheetSelectOption(value: s, label: recordStatusLabel(s)),
+    ];
+    final picked = await showOptionsSheet<RecordStatus>(
+      _page,
+      title: 'Status',
+      options: options,
+      selected: options.where((o) => o.value == _status).firstOrNull,
+    );
+    if (picked != null && mounted) setState(() => _status = picked.value);
   }
 
   Future<void> _choosePaidBy(AppController app) async {
@@ -853,14 +1249,20 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _amount(),
+                  _amount(
+                    onTap: !_keypad
+                        ? () => setState(() => _keypad = true)
+                        : keypad == 0
+                        ? _typeAmount
+                        : null,
+                  ),
                   const SizedBox(height: K.s4),
                   _choices(app, shared),
                   const SizedBox(height: K.s3),
                   Row(
                     children: [
                       for (final (i, chip) in [
-                        _QuickChip(
+                        QuickChip(
                           icon: Icons.calendar_today_outlined,
                           label: today
                               ? 'Today'
@@ -868,7 +1270,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                           tooltip: 'Change date',
                           onTap: _pickDate,
                         ),
-                        _QuickChip(
+                        QuickChip(
                           icon: Icons.edit_note_rounded,
                           label: _title.text.trim().isEmpty
                               ? 'Note'
@@ -876,7 +1278,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                           tooltip: 'Add a note',
                           onTap: () => _openNote(),
                         ),
-                        _QuickChip(
+                        QuickChip(
                           icon: Icons.label_outline_rounded,
                           label: switch (_labels.length) {
                             0 => 'Label',
@@ -890,7 +1292,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                               ? () => _addLabel(app)
                               : () => _toggleDetails(true),
                         ),
-                        _QuickChip(
+                        QuickChip(
                           icon: Icons.tune_rounded,
                           label: 'More',
                           tooltip: 'More record details',
@@ -909,7 +1311,17 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
           if (!_keypad)
             _sheet(_quickLog(app))
           else if (keypad > 0)
-            _sheet(SizedBox(height: keypad, child: _keys())),
+            _sheet(
+              SizedBox(
+                height: keypad,
+                child: CalculatorKeys(
+                  onPress: (key) => setState(() {
+                    _amountTouched = true;
+                    _calculator.press(key);
+                  }),
+                ),
+              ),
+            ),
         ],
       );
     },
@@ -975,202 +1387,378 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     );
   }
 
-  Widget _keys() => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Expanded(
-        flex: 9,
-        child: Column(
+  /// What else can be done with a saved record.
+  List<(String, IconData, VoidCallback)> _actions(
+    AppController app,
+    LedgerTransaction t,
+  ) => [
+    if (t.status == RecordStatus.needsReview)
+      (
+        'Confirm record',
+        Icons.check_circle_outline_rounded,
+        () {
+          app.revise(t, t.revised(status: RecordStatus.verified));
+          Navigator.pop(context);
+        },
+      ),
+    if ((t.workspaceId == 'me' || app.linked) &&
+        _transactionKind == TransactionKind.expense &&
+        t.refundOf == null &&
+        app.refundable(t) > 0)
+      (
+        'Record refund',
+        Icons.replay_rounded,
+        () async {
+          final p = await amountDialog(
+            _page,
+            'Refund received',
+            maximum: app.refundable(t),
+          );
+          if (p != null && mounted) {
+            app.refund(t, p);
+            Navigator.pop(context);
+          }
+        },
+      ),
+    if (canSaveAsTemplate(t, app))
+      (
+        'Save as template',
+        Icons.bookmark_add_outlined,
+        () => _saveTemplate(app, t),
+      ),
+    if (canCloneRecord(t, app))
+      (
+        'Duplicate record',
+        Icons.copy_rounded,
+        () {
+          Navigator.of(context).pushReplacement(
+            SnappyPageRoute<void>(
+              builder: (_) => EntryFormScreen.saved(t, copy: true),
+            ),
+          );
+        },
+      ),
+  ];
+
+  Widget _repaymentQuestion(
+    AppController app,
+    LedgerTransaction t,
+    Debt debt,
+  ) => KCard(
+    color: K.notice.bg,
+    borderColor: K.notice.fg.withValues(alpha: .25),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Is this a repayment for ${debt.person}?', style: K.title),
+        const SizedBox(height: 4),
+        Text(
+          debt.isClosed
+              ? 'Matched by name on your debt history. Repayments do not count as income.'
+              : '${money(debt.remainingPaise)} still open · Repayments update your net worth without counting as income.',
+          style: K.small.copyWith(color: K.muted),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
           children: [
-            for (final row in const [
-              ['1', '2', '3'],
-              ['4', '5', '6'],
-              ['7', '8', '9'],
-              ['.', '0', '⌫'],
-            ])
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [for (final key in row) Expanded(child: _key(key))],
-                ),
+            FilledButton(
+              onPressed: () {
+                app.resolveTransactionAsDebtRepayment(t, debt);
+                Navigator.pop(context);
+              },
+              child: Text('Mark as repayment (${debt.person})'),
+            ),
+            OutlinedButton(
+              onPressed: () {
+                app.revise(t, t.revised(status: RecordStatus.verified));
+                Navigator.pop(context);
+              },
+              child: Text(
+                t.kind == TransactionKind.income
+                    ? 'Keep as Income'
+                    : 'Keep as Transfer',
               ),
+            ),
           ],
         ),
-      ),
-      const SizedBox(width: K.s1),
-      Expanded(
-        flex: 2,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: K.soft,
-            borderRadius: BorderRadius.circular(K.rSm),
-          ),
-          child: Column(
-            children: [
-              for (final key in const ['÷', '×', '−', '+', '='])
-                Expanded(child: _key(key)),
-            ],
-          ),
-        ),
-      ),
-    ],
+      ],
+    ),
   );
 
-  Widget _key(String key) {
-    final label = switch (key) {
-      '⌫' => 'Delete digit',
-      '=' => 'Calculate',
-      _ => key,
-    };
-    void press([String? value]) {
-      HapticFeedback.selectionClick();
-      setState(() => _calculator.press(value ?? key));
-    }
-
-    final clear = key == '⌫';
-    final digit = '0123456789.'.contains(key);
-    return Semantics(
-      button: true,
-      label: label,
-      hint: clear ? 'Long press to clear' : null,
-      onTap: press,
-      onLongPress: clear ? () => press('AC') : null,
-      excludeSemantics: true,
-      child: GlassPress(
-        onTap: press,
-        onLongPress: clear ? () => press('AC') : null,
-        child: Center(
-          child: clear
-              ? Icon(Icons.backspace_outlined, color: K.text, size: 22)
-              : Text(
-                  key,
-                  textScaler: MediaQuery.textScalerOf(context)
-                      .clamp(maxScaleFactor: 1.4),
-                  style: TextStyle(
-                    color: digit ? K.text : K.muted,
-                    fontSize: digit ? 26 : 22,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+  Widget _header(AppController app) {
+    final t = _saved;
+    final kind = _transactionKind;
+    final adjustment = t?.balanceAdjustmentPaise;
+    final refund = t?.refundOf != null || _capture?.refundOf != null;
+    final transfer = kind == TransactionKind.transfer;
+    final oneSided = _isOneSided(app);
+    final chosen = _chosen(app);
+    final from = _accountById(app, chosen.from)?.name;
+    final to = _accountById(app, chosen.to)?.name;
+    final paise = _paise ?? 0;
+    return RecordHeader(
+      category: _effectiveCategory,
+      icon: adjustment != null
+          ? Icons.tune_rounded
+          : transfer
+          ? Icons.swap_horiz_rounded
+          : null,
+      heading: adjustment != null
+          ? 'Balance adjustment'
+          : t?.refundOf != null
+          ? 'Refund'
+          : transfer && !oneSided
+          ? 'Transfer'
+          : _effectiveTitle,
+      route: !transfer
+          ? null
+          : adjustment != null || oneSided
+          ? from ?? to ?? t!.accountLabel
+          : '${from ?? 'Choose'} → ${to ?? 'Choose'}',
+      amount: switch (kind) {
+        _ when adjustment != null => money(
+          adjustment,
+          signed: true,
+          showPaise: true,
         ),
-      ),
+        _ when refund => money(paise, signed: true),
+        TransactionKind.income ||
+        TransactionKind.repayment => money(paise, signed: true),
+        TransactionKind.expense => money(-paise),
+        TransactionKind.transfer => money(paise),
+      },
+      arrow: adjustment != null || transfer
+          ? null
+          : kind == TransactionKind.expense && !refund
+          ? Icons.south_east_rounded
+          : Icons.north_west_rounded,
+      foreign: _foreignAllowed ? _foreignAmount?.display : null,
+      onTap: _canEditAmount ? () => _toggleDetails(false) : null,
     );
   }
 
-  Widget _detailsPanel(AppController app, bool shared) {
+  /// The debt or split list a repayment pays back.
+  Widget? _targetDetail(AppController app) {
+    if (_transactionKind != TransactionKind.repayment || _isShared(app)) {
+      return null;
+    }
+    const label = 'From debt or split';
+    if (_canLinkRepayment(app)) {
+      final targets = _repaymentTargets(app);
+      if (targets.length < 2) return null;
+      final chosen = targets
+          .where((o) => o.value == _repaymentTarget)
+          .firstOrNull;
+      return EditRow(
+        label,
+        chosen?.label ?? 'Not linked',
+        onTap: () => _chooseTarget(targets, chosen),
+      );
+    }
+    final t = _saved!;
+    final linked =
+        app.debtRepaidBy(t)?.person ??
+        (t.linkedListId == null ? null : app.listById(t.linkedListId!)?.name);
+    return linked == null ? null : EditRow(label, linked);
+  }
+
+  /// Every field of the record, in the same order for a new and a saved one.
+  List<Widget> _rows(AppController app) {
+    final t = _saved;
     final kind = _transactionKind;
     final transfer = kind == TransactionKind.transfer;
-    final targets = kind == TransactionKind.repayment && !shared
-        ? _repaymentTargets(app)
-        : const <SheetSelectOption<String>>[];
-    final time = MaterialLocalizations.of(context)
-        .formatTimeOfDay(TimeOfDay.fromDateTime(_date));
-    const gap = SizedBox(height: K.s3);
-    return ColoredBox(
-      color: K.canvas,
-      child: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(K.pad, K.pad, K.pad, 28),
+    final adjustment = t?.balanceAdjustmentPaise != null;
+    final chosen = _chosen(app);
+    final from = _accountById(app, chosen.from);
+    final to = _accountById(app, chosen.to);
+    Widget account(String label, LedgerAccount? account, {bool to = false}) =>
+        EditRow(
+          label,
+          account?.name ??
+              (t == null || _kindChanged ? 'Choose' : t.accountLabel),
+          note: account == null ? null : _balanceText(app, account),
+          leading: account == null
+              ? null
+              : AccountBadge(account, size: 26, cornerMarker: false),
+          onTap: _canEditAccounts && _accounts(app).isNotEmpty
+              ? () => _chooseAccount(app, label, destination: to)
+              : null,
+        );
+    final out =
+        kind == TransactionKind.expense &&
+        t?.refundOf == null &&
+        _capture?.refundOf == null;
+    return [
+      if (adjustment)
+        const EditRow('Category', 'Not income or spending')
+      else if (!transfer)
+        EditRow(
+          'Category',
+          _effectiveCategory,
+          onTap: () => _chooseCategory(app),
+        ),
+      if (_isOneSided(app))
+        account(
+          from != null ? 'Paid from' : 'Received in',
+          from ?? to,
+          to: from == null,
+        )
+      else if (transfer && !adjustment) ...[
+        account('From account', from),
+        account('To account', to, to: true),
+      ] else
+        account(
+          adjustment
+              ? 'Account'
+              : out
+              ? 'Paid from'
+              : 'Received in',
+          from,
+        ),
+      ?_targetDetail(app),
+      EditRow(
+        'Amount',
+        money(_paise ?? 0),
+        onTap: _canEditAmount ? () => _toggleDetails(false) : null,
+      ),
+      if (_foreignAllowed || _foreignAmount != null)
+        EditRow(
+          'Currency',
+          _foreignAmount?.display ?? 'INR',
+          onTap: _foreignAllowed ? _editCurrency : null,
+        ),
+      EditRow('Date', recordDateLabel(_date), onTap: _pickDate),
+      EditRow(
+        'Time',
+        MaterialLocalizations.of(context)
+            .formatTimeOfDay(TimeOfDay.fromDateTime(_date)),
+        onTap: _pickTime,
+      ),
+      EditRow('Status', recordStatusLabel(_status), onTap: _chooseStatus),
+      if (!adjustment)
+        EditRow(
+          'Type',
+          _kinds(app)[_entry] ?? kindLabel(kind),
+          onTap: _kinds(app).length > 1 ? () => _chooseKind(app) : null,
+        ),
+    ];
+  }
+
+  Widget _detailsPanel(AppController app, bool shared) {
+    final t = _saved;
+    final split = _record?.split;
+    final hasSplit = _record == null
+        ? shared && _transactionKind == TransactionKind.expense
+        : split != null;
+    final paise = _paise;
+    final repays = t != null && t.status == RecordStatus.needsReview
+        ? app.lentDebtCandidatesForTransaction(t).firstOrNull
+        : null;
+    final actions = t == null
+        ? const <(String, IconData, VoidCallback)>[]
+        : _actions(app, t);
+    return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.only(bottom: 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            controller: _title,
-            focusNode: _noteFocus,
-            onChanged: (_) => _suggestCategory(),
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              labelText: 'Note',
-              hintText: 'Add a note (optional)',
-              suffixIcon: transfer
-                  ? null
-                  : ContactPickerIconButton(
-                      onPressed: () async {
-                        final picked = await pickContactName(
-                          _page,
-                          ref.read(deviceServicesProvider),
-                        );
-                        if (picked != null && mounted) {
-                          _title.text = picked;
-                          _suggestCategory();
-                        }
-                      },
+          HeaderBlock(child: _header(app)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: K.pad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (repays != null) ...[
+                  const SizedBox(height: 14),
+                  _repaymentQuestion(app, t!, repays),
+                ],
+                const SizedBox(height: K.s2),
+                const SectionTitle('Details'),
+                ...divided(_rows(app)),
+                const SizedBox(height: K.s3),
+                const SectionTitle('More details'),
+                TextField(
+                  controller: _title,
+                  focusNode: _noteFocus,
+                  onChanged: (_) => _suggestCategory(),
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    labelText: 'Note',
+                    hintText: 'Add a note (optional)',
+                    suffixIcon:
+                        _transactionKind == TransactionKind.transfer ||
+                            t?.balanceAdjustmentPaise != null
+                        ? null
+                        : ContactPickerIconButton(
+                            onPressed: () async {
+                              final picked = await pickContactName(
+                                _page,
+                                ref.read(deviceServicesProvider),
+                              );
+                              if (picked != null && mounted) {
+                                _title.text = picked;
+                                _suggestCategory();
+                              }
+                            },
+                          ),
+                  ),
+                ),
+                const SizedBox(height: K.s2),
+                TransactionLabelsField(
+                  labels: _labels,
+                  onRemove: (label) => setState(
+                    () => _labels = [
+                      for (final item in _labels)
+                        if (item != label) item,
+                    ],
+                  ),
+                  onAdd: () => _addLabel(app),
+                  suggestions: labelSuggestions(
+                    app.transactions,
+                    tags: app.tags,
+                    category: _category,
+                    chosen: _labels,
+                    limit: 3,
+                  ),
+                  onSuggestion: (label) =>
+                      setState(() => _labels = [..._labels, label]),
+                ),
+                if (shared || hasSplit) ...[
+                  const SizedBox(height: K.s3),
+                  const SectionTitle('Together'),
+                  TransactionTogetherCard(
+                    partnerName: app.link.partnerName ?? 'Partner',
+                    showSplitDetails: hasSplit,
+                    paidByMe: _paidByMe,
+                    onPaidByChanged: hasSplit && t?.refundOf == null
+                        ? (v) => setState(() => _paidByMe = v)
+                        : null,
+                    shareBps: split?.myShareBps ?? 5000,
+                    yourSharePaise: hasSplit && paise != null
+                        ? _share(app, paise)
+                        : null,
+                  ),
+                ],
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: K.s3),
+                  const SectionTitle('Actions'),
+                  for (final (label, icon, onTap) in actions)
+                    ListTile(
+                      leading: Icon(icon, color: K.text),
+                      title: Text(label),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: K.muted,
+                      ),
+                      onTap: onTap,
                     ),
-            ),
-          ),
-          gap,
-          AdaptivePair(
-            top: true,
-            primary: TransactionPickerRow(
-              label: 'Date',
-              value: recordDateLabel(_date),
-              trailingIcon: Icons.calendar_today_outlined,
-              onTap: _pickDate,
-            ),
-            secondary: TransactionPickerRow(
-              label: 'Time',
-              value: time,
-              trailingIcon: Icons.schedule_rounded,
-              onTap: _pickTime,
-            ),
-          ),
-          if (!shared && !transfer) ...[
-            gap,
-            TransactionPickerRow(
-              label: 'Currency',
-              value: _foreignAmount?.display ?? 'INR',
-              onTap: _editCurrency,
-            ),
-          ],
-          if (targets.length > 1) ...[
-            gap,
-            SheetSelectField<String>(
-              value: targets.any((o) => o.value == _repaymentTarget)
-                  ? _repaymentTarget
-                  : '',
-              labelText: 'Link to debt or split (optional)',
-              options: targets,
-              onChanged: (v) => setState(
-                () => _repaymentTarget = v == null || v.isEmpty ? null : v,
-              ),
-            ),
-            gap,
-            TransactionPickerRow(
-              label: 'Category',
-              value: _effectiveCategory,
-              onTap: () => _chooseCategory(app),
-            ),
-          ],
-          gap,
-          TransactionLabelsField(
-            labels: _labels,
-            onRemove: (label) => setState(
-              () => _labels = [
-                for (final item in _labels)
-                  if (item != label) item,
+                ],
               ],
             ),
-            onAdd: () => _addLabel(app),
-            suggestions: labelSuggestions(
-              app.transactions,
-              tags: app.tags,
-              category: _category,
-              chosen: _labels,
-              limit: 3,
-            ),
-            onSuggestion: (label) =>
-                setState(() => _labels = [..._labels, label]),
           ),
-          gap,
-          TransactionStatusField(
-            value: _status,
-            onChanged: (next) => setState(() => _status = next),
-          ),
-          if (!shared && !transfer) ...[
-            const SizedBox(height: K.s4),
-            const Notice(
-              'Foreign currency? Choose it above, then use the calculator '
-              'for the INR amount charged.',
-            ),
-          ],
         ],
       ),
     );
@@ -1180,35 +1768,47 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
     final shared = _isShared(app);
-    final heading = Semantics(header: true, child: Text(_heading));
+    final away = _details != _startsWithDetails;
     return PopScope(
-      canPop: !_details,
+      canPop: _details == _startsWithDetails,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _details) _toggleDetails(false);
+        if (!didPop) _toggleDetails(_startsWithDetails);
       },
       child: PageTint.scope(
-        color: _pageColor(app, shared),
+        color: _pageColor(app),
         child: Builder(
           builder: (context) {
             _page = context;
             return Scaffold(
-              backgroundColor: _details ? K.canvas : context.tint,
+              backgroundColor: _details ? null : context.tint,
               appBar: AppBar(
-                title: _details
-                    ? const PageTitle('More details')
-                    : _capture != null
-                    ? heading
+                title: _record != null && !_details
+                    ? const PageTitle('Amount')
+                    : _details || _capture != null
+                    ? PageTitle(_heading)
                     : Semantics(header: true, label: _heading),
                 leading: IconButton(
-                  tooltip: _details ? 'Back to calculator' : 'Close',
+                  tooltip: !away
+                      ? 'Close'
+                      : _details
+                      ? 'Back to calculator'
+                      : 'Back to details',
                   icon: Icon(
-                    _details ? Icons.arrow_back_rounded : Icons.close_rounded,
+                    away ? Icons.arrow_back_rounded : Icons.close_rounded,
                   ),
-                  onPressed: () =>
-                      _details ? _toggleDetails(false) : Navigator.pop(context),
+                  onPressed: () => away
+                      ? _toggleDetails(_startsWithDetails)
+                      : Navigator.pop(context),
                 ),
                 actions: [
-                  if (!_details && _capture == null)
+                  // Out of thumb reach, so it is never tapped by mistake.
+                  if (_saved case final saved? when _details)
+                    IconButton(
+                      tooltip: 'Delete record',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: () => _delete(app, saved),
+                    ),
+                  if (!_details && _capture == null && _record == null)
                     // Large text leaves no room for the word beside a title.
                     if (MediaQuery.textScalerOf(context).scale(16) > 22)
                       IconButton(
@@ -1227,7 +1827,13 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                 ],
               ),
               bottomNavigationBar: SaveBar(
-                label: shared ? 'Save to Together' : 'Save record',
+                label: _saved != null
+                    ? 'Save changes'
+                    : _record != null
+                    ? 'Save copy'
+                    : shared
+                    ? 'Save to Together'
+                    : 'Save record',
                 tooltip: 'Save record',
                 onSave: _save,
                 color: _details ? null : K.surface,
@@ -1256,182 +1862,4 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       ),
     );
   }
-}
-
-/// White card on the page colour. With two rows an arrow joins them.
-class _ChoiceCard extends StatelessWidget {
-  const _ChoiceCard(this.rows);
-  final List<Widget> rows;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: K.surface,
-    borderRadius: BorderRadius.circular(K.rMd),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        for (final (i, row) in rows.indexed) ...[
-          if (i > 0)
-            SizedBox(
-              height: 1,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.center,
-                children: [
-                  Positioned.fill(
-                    left: 66,
-                    child: ColoredBox(color: K.divider),
-                  ),
-                  if (rows.length == 2)
-                    Positioned(
-                      top: -15,
-                      child: CircleAvatar(
-                        radius: 16,
-                        backgroundColor: context.tint,
-                        child: const Icon(
-                          Icons.arrow_downward_rounded,
-                          size: 18,
-                          color: K.onTint,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          row,
-        ],
-      ],
-    ),
-  );
-}
-
-class _ChoiceIcon extends StatelessWidget {
-  const _ChoiceIcon(this.icon);
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => CircleAvatar(
-    radius: 20,
-    backgroundColor: context.tint,
-    child: Icon(icon, color: K.onTint, size: 21),
-  );
-}
-
-class _ChoiceRow extends StatelessWidget {
-  const _ChoiceRow({
-    required this.leading,
-    required this.label,
-    required this.value,
-    required this.onTap,
-    this.trailing,
-  });
-  final Widget leading;
-  final String label, value;
-  final String? trailing;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final large = MediaQuery.textScalerOf(context).scale(14) > 19;
-    final note = trailing == null
-        ? null
-        : Text(
-            trailing!,
-            style: K.small.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          );
-    return Semantics(
-      button: true,
-      child: PressInk(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 11, K.s3, 11),
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: K.s3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: K.label),
-                    Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: K.title,
-                    ),
-                    if (large) ?note,
-                  ],
-                ),
-              ),
-              if (!large && note != null) ...[
-                const SizedBox(width: K.s2),
-                note,
-              ],
-              const SizedBox(width: K.s1),
-              Icon(Icons.expand_more_rounded, color: K.text, size: 22),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A small choice on the page colour, above the keypad.
-class _QuickChip extends StatelessWidget {
-  const _QuickChip({
-    required this.icon,
-    required this.label,
-    required this.tooltip,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label, tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: tooltip,
-    child: Semantics(
-      button: true,
-      child: Material(
-        color: K.onTintFill,
-        borderRadius: BorderRadius.circular(K.s3),
-        clipBehavior: Clip.antiAlias,
-        child: PressInk(
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            alignment: Alignment.center,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 18, color: K.onTint),
-                  const SizedBox(width: 6),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 74),
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: K.label.copyWith(
-                        color: K.onTint,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }

@@ -11,7 +11,7 @@ import 'package:finance_app/ui/screens/budget_editor/budget_editor.dart';
 import 'package:finance_app/ui/screens/debts/debts_screen.dart';
 import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
 import 'package:finance_app/ui/screens/planner/plan_presentation.dart';
-import 'package:finance_app/ui/screens/record_editor/record_editor.dart';
+import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -198,7 +198,7 @@ void main() {
       postings: const [Posting('cash', -2500), Posting('expense', 2500)],
     );
     app.addTransaction(record);
-    await _page(tester, app, RecordEditor(record));
+    await _page(tester, app, EntryFormScreen.saved(record));
     final calendarButton = find.text('31 Dec 1899');
     await tester.ensureVisible(calendarButton);
     await tester.pump();

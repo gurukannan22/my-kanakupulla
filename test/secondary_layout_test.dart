@@ -30,7 +30,7 @@ import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
 import 'package:finance_app/ui/screens/planner/plan_hub.dart';
 import 'package:finance_app/ui/screens/planner/planner_screen.dart';
 import 'package:finance_app/ui/screens/reports/reports_screen.dart';
-import 'package:finance_app/ui/screens/record_editor/record_editor.dart';
+import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
 import 'package:finance_app/ui/screens/transactions/transactions_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -198,7 +198,7 @@ final _surfaces = <String, Widget Function()>{
       ),
     ),
   ),
-  'Record editor': () => RecordEditor(_record),
+  'Record editor': () => EntryFormScreen.saved(_record),
   for (final type in PlanType.values)
     'Planner ${type.name}': () => PlannerScreen(type),
   for (final type in PlanType.values)
