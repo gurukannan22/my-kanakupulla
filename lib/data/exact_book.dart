@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import '../application/app_controller.dart';
 import '../application/cloud_backup.dart';
-import '../domain/payment_capture.dart';
 import 'book_merge.dart';
 import 'local_book.dart';
 
@@ -62,15 +61,23 @@ CloudMerge mergeExactBooks({
 }
 
 /// Shows [restored] in the open [book] and disposes it. Found payments and
-/// payee rules stay on the phone, never in a copy.
+/// payee rules stay on the phone, never in a copy. Saved, skipped and dismissed
+/// payments are kept too, or a second message about one would offer it again.
 void showBook(AppController book, AppController restored) {
   final queue = book.captureQueue;
   final rules = book.payeeRules.values.toList();
   book.restorePersonal(restored);
   restored.dispose();
   final accounts = {for (final a in book.ledger.accountsFor('me')) a.id};
+  final records = {for (final t in book.ledger.transactionsFor('me')) t.id};
+  // A payment whose record is not in this book waits to be saved again.
+  for (final c in queue.captures) {
+    if (c.transactionId case final id? when !records.contains(id)) {
+      queue.onTransactionDeleted(id);
+    }
+  }
   book.loadCaptures(
-    captures: queue.captures.where((c) => c.status == CaptureStatus.pending),
+    captures: queue.captures,
     appLinkedAccounts: {
       for (final e in queue.appLinkedAccounts.entries)
         if (accounts.contains(e.value)) e.key: e.value,

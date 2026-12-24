@@ -301,12 +301,32 @@ mixin _DebtWorkflow on _BookState {
     _notifyDurable();
   }
 
-  /// Open or matching `DebtKind.lent` rows that could explain an inflow of
-  /// [amountPaise] (with optional [title] person hint).
+  /// Whether [debt] is open with at least [amountPaise] left to pay. A record
+  /// that pays more could not be taken back out of the debt later.
+  bool canRepay(Debt debt, int amountPaise) =>
+      !debt.isClosed && amountPaise <= debt.remainingPaise;
+
+  /// The part of a debt marked as repaid that no record accounts for.
+  int _repaidWithoutRecord(Debt debt) => _repo
+      .transactionsFor(debt.workspaceId)
+      .where((t) => (t.settlesDebtId ?? _repaymentDebtId(t)) == debt.id)
+      .fold(debt.repaidPaise, (left, t) => left - t.amountPaise);
+
+  /// Open `DebtKind.lent` rows that an inflow of [amountPaise] could pay back
+  /// (with optional [title] person hint).
   List<Debt> lentDebtCandidatesForInflow(
     int amountPaise, {
     String? title,
     String space = 'me',
+  }) => [
+    for (final debt in _lentDebtsLike(amountPaise, title: title, space: space))
+      if (canRepay(debt, amountPaise)) debt,
+  ];
+
+  List<Debt> _lentDebtsLike(
+    int amountPaise, {
+    String? title,
+    required String space,
   }) {
     if (amountPaise <= 0) return const [];
     final lowerTitle = (title ?? '').trim().toLowerCase();
@@ -340,11 +360,17 @@ mixin _DebtWorkflow on _BookState {
             tx.id.startsWith('debt-repay-'))) {
       return const [];
     }
-    return lentDebtCandidatesForInflow(
-      tx.amountPaise,
-      title: tx.title,
-      space: tx.workspaceId,
-    );
+    return [
+      for (final debt in _lentDebtsLike(
+        tx.amountPaise,
+        title: tx.title,
+        space: tx.workspaceId,
+      ))
+        // A closed debt can already count this record.
+        if (canRepay(debt, tx.amountPaise) ||
+            debt.isClosed && _repaidWithoutRecord(debt) >= tx.amountPaise)
+          debt,
+    ];
   }
 
   /// Migration 3 (idempotent): converts deterministic `debt-repay-<debtId>-*`
@@ -417,6 +443,10 @@ mixin _DebtWorkflow on _BookState {
             tx.kind != TransactionKind.transfer)) {
       return false;
     }
+    final shouldAdvanceDebt =
+        !debt.isClosed &&
+        (updateDebtProgress ?? (tx.kind == TransactionKind.income));
+    if (shouldAdvanceDebt && !canRepay(debt, tx.amountPaise)) return false;
     final assetPosting = tx.postings
         .where((p) => p.accountId != 'income' && p.accountId != 'equity')
         .firstOrNull;
@@ -431,24 +461,15 @@ mixin _DebtWorkflow on _BookState {
         Posting('equity', -tx.amountPaise),
       ],
     );
-    final shouldAdvanceDebt =
-        updateDebtProgress ?? (tx.kind == TransactionKind.income);
-    if (shouldAdvanceDebt && !debt.isClosed) {
-      final idx = _debts.indexWhere(
-        (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
-      );
-      if (idx >= 0) {
-        final applied = tx.amountPaise.clamp(0, debt.remainingPaise);
-        final nextRepaid = debt.repaidPaise + applied;
-        final done = nextRepaid >= debt.amountPaise;
-        _debts[idx] = debt.copyWith(
-          repaidPaise: nextRepaid,
-          status: done ? DebtStatus.repaid : DebtStatus.active,
-          closedDate: done ? tx.date : null,
-        );
-      }
-    }
     revise(tx, replacement);
+    if (shouldAdvanceDebt) {
+      applyDebtRepaymentProgress(
+        debt.id,
+        tx.amountPaise,
+        space: debt.workspaceId,
+        date: tx.date,
+      );
+    }
     return true;
   }
 
@@ -462,11 +483,9 @@ mixin _DebtWorkflow on _BookState {
     final idx = _debts.indexWhere(
       (d) => d.id == debtId && d.workspaceId == space,
     );
-    if (idx < 0 || _debts[idx].isClosed) return false;
+    if (idx < 0 || !canRepay(_debts[idx], amountPaise)) return false;
     final debt = _debts[idx];
-    final applied = amountPaise.clamp(0, debt.remainingPaise);
-    if (applied <= 0) return false;
-    final nextRepaid = debt.repaidPaise + applied;
+    final nextRepaid = debt.repaidPaise + amountPaise;
     final done = nextRepaid >= debt.amountPaise;
     _debts[idx] = debt.copyWith(
       repaidPaise: nextRepaid,

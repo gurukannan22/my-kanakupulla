@@ -47,7 +47,13 @@ class CaptureQueue {
       return (result: IngestResult.ignored, capture: null);
     }
     PaymentCapture? ambiguousWith;
-    for (final existing in captures) {
+    final known = captures;
+    for (final existing in [
+      // The same reference decides before a similar amount and time.
+      for (final c in known)
+        if (message.upiRef != null && c.upiRef == message.upiRef) c,
+      ...known,
+    ]) {
       if (existing.status == CaptureStatus.notPayment) continue;
       switch (relationTo(existing, message)) {
         case CaptureRelation.same:

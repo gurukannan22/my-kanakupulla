@@ -292,4 +292,27 @@ void main() {
       bookFingerprint({...merged, 'debtRepaymentsMigratedV1': true}),
     );
   });
+
+  test('paying back borrowed money on both phones counts both payments', () {
+    Map<String, dynamic> debt(int repaid) => {
+      'id': 'loan-1',
+      'space': 'me',
+      'kind': 'borrowed',
+      'person': 'Asha',
+      'amount': 5000,
+      'repaid': repaid,
+      'date': '2026-12-01T00:00:00.000',
+      'dueDate': null,
+      'closedDate': null,
+      'note': '',
+      'accountId': null,
+      'status': 'active',
+    };
+    rows(base, 'debts').add(debt(0));
+    rows(mine, 'debts').add(debt(1000));
+    rows(theirs, 'debts').add(debt(1000));
+    rows(mine, 'entries').add(payment('debt-repay-loan-1-111'));
+    rows(theirs, 'entries').add(payment('debt-repay-loan-1-222'));
+    expect(row(merge().book, 'debts', 'loan-1')['repaid'], 2000);
+  });
 }

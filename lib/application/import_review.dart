@@ -214,12 +214,16 @@ mixin _ImportReview on _BookState {
     if (line.signed <= 0 ||
         debt.kind != DebtKind.lent ||
         debt.workspaceId != 'me' ||
+        !(this as AppController).canRepay(debt, line.signed) ||
         account.visibility != Visibility.private ||
         !_repo.accountsFor('me').any((a) => a.id == account.id)) {
       return false;
     }
     final base = line.entry('me', account, source);
-    if (hasImportedRecord(base.id)) return false;
+    if (hasImportedRecord(base.id) ||
+        recordedFromAlert(line, account) != null) {
+      return false;
+    }
     final record = base.revised(
       kind: TransactionKind.repayment,
       category: 'Debt repayment',
@@ -230,21 +234,13 @@ mixin _ImportReview on _BookState {
       ],
     );
     _rememberStatementEvidence(line, record.id, record.id);
-    final idx = _debts.indexWhere(
-      (d) => d.id == debt.id && d.workspaceId == 'me',
-    );
-    if (idx >= 0 && !debt.isClosed) {
-      final applied = line.signed.clamp(0, debt.remainingPaise);
-      final nextRepaid = debt.repaidPaise + applied;
-      final done = nextRepaid >= debt.amountPaise;
-      _debts[idx] = debt.copyWith(
-        repaidPaise: nextRepaid,
-        status: done ? DebtStatus.repaid : DebtStatus.active,
-        closedDate: done ? record.date : null,
-      );
-    }
+    _closeWaitingCapture(line, record.id);
     addTransaction(record);
-    return true;
+    return (this as AppController).applyDebtRepaymentProgress(
+      debt.id,
+      line.signed,
+      date: record.date,
+    );
   }
 
   /// Imports a positive credit statement line as a `Repayment` settled against
@@ -267,8 +263,12 @@ mixin _ImportReview on _BookState {
       return false;
     }
     final base = line.entry('me', account, source);
-    if (hasImportedRecord(base.id)) return false;
+    if (hasImportedRecord(base.id) ||
+        recordedFromAlert(line, account) != null) {
+      return false;
+    }
     _rememberStatementEvidence(line, base.id, base.id);
+    _closeWaitingCapture(line, base.id);
     final record = base.revised(
       kind: TransactionKind.repayment,
       category: 'Repayment',

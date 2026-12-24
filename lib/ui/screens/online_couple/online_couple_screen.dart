@@ -86,16 +86,31 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     final app = ref.read(bookControllerProvider);
     final space = next?.workspaceId;
     if (space == null) {
-      app.setOnlineTogetherLinked(linked: false);
+      app.openTogetherSpace(null);
       app.onSyncTogetherLists = null;
       _togetherListsReady = false;
       _migrationNotice = null;
       return;
     }
-    app.setOnlineTogetherLinked(linked: true);
-    app.onSyncTogetherLists = (snap) => gateway.pushTogetherLists(space, snap);
-    final remoteLists = await gateway.fetchTogetherLists(space);
-    app.replaceTogetherLists(remoteLists);
+    app.openTogetherSpace(space);
+    app.onSyncTogetherLists = (lists, shared) =>
+        gateway.pushTogetherLists(space, lists, shared: shared);
+    // Changes made on this phone go first, or the fetched lists would undo
+    // them. A list changed while fetching is sent and fetched again.
+    for (var tries = 0; ; tries++) {
+      try {
+        await app.sendTogetherLists();
+      } on TogetherFailure catch (failure) {
+        if (!failure.refused) rethrow;
+        // The shared space refused a change, such as one to a list the
+        // partner deleted. What is there now is right.
+      }
+      final edits = app.togetherListEdits;
+      final remoteLists = await gateway.fetchTogetherLists(space);
+      if (edits != app.togetherListEdits && tries < 3) continue;
+      app.replaceTogetherLists(remoteLists);
+      break;
+    }
     if (next!.expenses.isNotEmpty || next.repayments.isNotEmpty) {
       final result = app.migrateLegacyTogetherSplits(
         myUserId: next.memberId,
@@ -107,7 +122,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         expectedLegacyBalancePaise: next.balancePaise,
       );
       if (result.migrated) {
-        await gateway.pushTogetherLists(space, app.togetherListsSnapshot);
+        await app.sendTogetherLists();
         _togetherListsReady = true;
         _migrationNotice = null;
       } else {

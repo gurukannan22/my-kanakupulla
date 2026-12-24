@@ -8,6 +8,7 @@ import '../domain/couple_link.dart';
 import '../domain/list_split_engine.dart';
 import '../domain/lists.dart';
 import '../domain/shared_finances.dart';
+import 'together_lists_wire.dart';
 
 class SupabaseTogetherRepository
     implements TogetherRepository, TogetherListsGateway {
@@ -34,7 +35,11 @@ class SupabaseTogetherRepository
     try {
       return await op();
     } on PostgrestException catch (error) {
-      throw TogetherFailure(_friendlyMessage(error.message, error.code));
+      throw TogetherFailure(
+        _friendlyMessage(error.message, error.code),
+        // Bad data, a missing parent row or no permission for the row.
+        refused: RegExp(r'^(22|23)...$|^42501$').hasMatch(error.code ?? ''),
+      );
     } on AuthException {
       throw const TogetherFailure('Please sign in again to continue.');
     }
@@ -701,215 +706,42 @@ class SupabaseTogetherRepository
   @override
   Future<void> pushTogetherLists(
     String workspaceId,
-    TogetherListsSnapshot snapshot,
-  ) => _guard(() async {
+    TogetherListsSnapshot snapshot, {
+    required TogetherListsSnapshot shared,
+  }) => _guard(() async {
     final db = _db;
-    final listRows = <Map<String, dynamic>>[];
-    final keptListUuids = <String>[];
-    for (final l in snapshot.lists) {
-      final uuid = await _uuidFor(workspaceId, 'list', l.id);
-      keptListUuids.add(uuid);
-      listRows.add({
-        'id': uuid,
-        'workspace_id': workspaceId,
-        'local_id': l.id,
-        'name': l.name,
-        'type': l.type.name,
-        'visibility': 'together',
-        'currency': l.currency,
-        'status': l.status.name,
-        'locked_at': l.lockedAt?.toUtc().toIso8601String(),
-        'bill_total_paise': l.billTotalPaise,
-        'linked_transaction_ids': l.linkedTransactionIds,
-        'migrated_from': l.migratedFrom,
-        'created_at': l.createdAt.toUtc().toIso8601String(),
-        'updated_at': l.updatedAt.toUtc().toIso8601String(),
-      });
+    Future<TogetherRows> rows(TogetherListsSnapshot lists) => togetherRows(
+      lists,
+      workspaceId: workspaceId,
+      owner: _owner,
+      uuidFor: (kind, id) => _uuidFor(workspaceId, kind, id),
+    );
+    final changes = togetherChanges(await rows(shared), await rows(snapshot));
+    // The partner can delete a list or expense while this phone adds to it.
+    // What was added to it goes, and everything else is still sent.
+    for (final table in ['lists', 'list_entries']) {
+      final parents = changes.parentsNeeded(table);
+      if (parents.isEmpty) continue;
+      final found = await db.from(table).select('id').inFilter('id', parents);
+      changes.keepOnlyUnder(table, {for (final r in found) r['id']});
     }
-
-    final existingLists = await db
-        .from('lists')
-        .select('id')
-        .eq('workspace_id', workspaceId)
-        .eq('visibility', 'together');
-    for (final row in existingLists) {
-      final existingId = row['id'] as String;
-      if (!keptListUuids.contains(existingId)) {
-        await db.from('lists').delete().eq('id', existingId);
-      }
-    }
-    if (listRows.isEmpty) return;
-    await db.from('lists').upsert(listRows, onConflict: 'id');
-
-    final itemRows = <Map<String, dynamic>>[
-      for (final i in snapshot.items)
-        {
-          'id': await _uuidFor(workspaceId, 'listitem', i.id),
-          'list_id': await _uuidFor(workspaceId, 'list', i.listId),
-          'local_id': i.id,
-          'name': i.name,
-          'quantity_milli': i.quantityMilli,
-          'unit': i.unit,
-          'estimated_paise': i.estimatedPaise,
-          'actual_paise': i.actualPaise,
-          'state': i.state.name,
-          'carried_from_list_id': i.carriedFromListId == null
-              ? null
-              : await _uuidFor(workspaceId, 'list', i.carriedFromListId!),
-          'sort_order': i.sortOrder,
-          'updated_at': i.updatedAt.toUtc().toIso8601String(),
-        },
-    ];
-    final memberRows = <Map<String, dynamic>>[
-      for (final m in snapshot.members)
-        {
-          'id': await _uuidFor(workspaceId, 'listmember', m.id),
-          'list_id': await _uuidFor(workspaceId, 'list', m.listId),
-          'local_id': m.id,
-          'name': m.name,
-          'upi_id': m.upiId,
-          'user_id': m.userId ?? (m.isMe ? _owner : null),
-          'is_me': m.isMe,
-          'is_kitty': m.isKitty,
-          'couple_unit_id': m.coupleUnitId,
-          'joined_at': m.joinedAt.toUtc().toIso8601String(),
-          'left_at': m.leftAt?.toUtc().toIso8601String(),
-          'sort_order': m.sortOrder,
-          'archived': m.archived,
-        },
-    ];
-    final entryRows = <Map<String, dynamic>>[
-      for (final e in snapshot.entries)
-        {
-          'id': await _uuidFor(workspaceId, 'listentry', e.id),
-          'list_id': await _uuidFor(workspaceId, 'list', e.listId),
-          'local_id': e.id,
-          'title': e.title,
-          'occurred_on': e.date.toIso8601String().split('T').first,
-          'category': e.category,
-          'note': e.note,
-          'kind': e.kind.name,
-          'refund_of_entry_id': e.refundOfEntryId == null
-              ? null
-              : await _uuidFor(workspaceId, 'listentry', e.refundOfEntryId!),
-          'payer_member_id': e.payerMemberId == null
-              ? null
-              : await _uuidFor(workspaceId, 'listmember', e.payerMemberId!),
-          'original_minor': e.originalMinor,
-          'currency_code': e.currencyCode,
-          'rate_to_inr_micros': e.rateToInrMicros,
-          'amount_paise': e.amountPaise,
-          'split_mode': e.splitMode.name,
-          'tax_paise': e.taxPaise,
-          'tip_paise': e.tipPaise,
-          'discount_paise': e.discountPaise,
-          'occurrence_key': e.occurrenceKey,
-          'updated_at': e.updatedAt.toUtc().toIso8601String(),
-        },
-    ];
-    final paymentRows = <Map<String, dynamic>>[
-      for (final p in snapshot.payments)
-        {
-          'id': await _uuidFor(workspaceId, 'listpayment', p.id),
-          'list_id': await _uuidFor(workspaceId, 'list', p.listId),
-          'local_id': p.id,
-          'from_member_id': await _uuidFor(
-            workspaceId,
-            'listmember',
-            p.fromMemberId,
-          ),
-          'to_member_id': await _uuidFor(
-            workspaceId,
-            'listmember',
-            p.toMemberId,
-          ),
-          'amount_paise': p.amountPaise,
-          'occurred_on': p.date.toIso8601String().split('T').first,
-          'note': p.note,
-          'updated_at': p.updatedAt.toUtc().toIso8601String(),
-        },
-    ];
-
-    if (itemRows.isNotEmpty) {
-      await db.from('list_items').upsert(itemRows, onConflict: 'id');
-    }
-    if (memberRows.isNotEmpty) {
-      await db.from('list_members').upsert(memberRows, onConflict: 'id');
-    }
-    if (entryRows.isNotEmpty) {
-      await db.from('list_entries').upsert(entryRows, onConflict: 'id');
-    }
-    if (paymentRows.isNotEmpty) {
-      await db.from('list_payments').upsert(paymentRows, onConflict: 'id');
-    }
-
-    // Prune deleted child rows in kept lists so deletions sync across devices.
-    final keptItemIds = {for (final r in itemRows) r['id'] as String};
-    final existingItems = await db
-        .from('list_items')
-        .select('id')
-        .inFilter('list_id', keptListUuids);
-    for (final r in existingItems) {
-      final id = r['id'] as String;
-      if (!keptItemIds.contains(id)) {
-        await db.from('list_items').delete().eq('id', id);
-      }
-    }
-    final keptPaymentIds = {for (final r in paymentRows) r['id'] as String};
-    final existingPayments = await db
-        .from('list_payments')
-        .select('id')
-        .inFilter('list_id', keptListUuids);
-    for (final r in existingPayments) {
-      final id = r['id'] as String;
-      if (!keptPaymentIds.contains(id)) {
-        await db.from('list_payments').delete().eq('id', id);
-      }
-    }
-    final keptEntryIds = {for (final r in entryRows) r['id'] as String};
-    final existingEntries = await db
-        .from('list_entries')
-        .select('id')
-        .inFilter('list_id', keptListUuids);
-    for (final r in existingEntries) {
-      final id = r['id'] as String;
-      if (!keptEntryIds.contains(id)) {
-        await db.from('list_entries').delete().eq('id', id);
-      }
-    }
-
-    final entryItemRows = <Map<String, dynamic>>[
-      for (final ei in snapshot.entryItems)
-        {
-          'id': await _uuidFor(workspaceId, 'listentryitem', ei.id),
-          'entry_id': await _uuidFor(workspaceId, 'listentry', ei.entryId),
-          'local_id': ei.id,
-          'name': ei.name,
-          'amount_paise': ei.amountPaise,
-          'participant_member_ids': [
-            for (final mid in ei.participantMemberIds)
-              await _uuidFor(workspaceId, 'listmember', mid),
-          ],
-          'sort_order': ei.sortOrder,
-        },
-    ];
-    final entryShareRows = <Map<String, dynamic>>[
-      for (final es in snapshot.entryShares)
-        {
-          'entry_id': await _uuidFor(workspaceId, 'listentry', es.entryId),
-          'member_id': await _uuidFor(workspaceId, 'listmember', es.memberId),
-          'share_paise': es.sharePaise,
-          'input_value': es.inputValue,
-          'included': es.included,
-        },
-    ];
-    if (entryItemRows.isNotEmpty) {
-      await db.from('list_entry_items').upsert(entryItemRows, onConflict: 'id');
-    }
-    if (entryShareRows.isNotEmpty) {
+    // Every step can be repeated, so a push that stopped halfway is sent again
+    // in full.
+    for (final MapEntry(key: table, value: added) in changes.added.entries) {
       await db
-          .from('list_entry_shares')
-          .upsert(entryShareRows, onConflict: 'entry_id,member_id');
+          .from(table)
+          .upsert(
+            added,
+            onConflict: table == 'list_entry_shares'
+                ? 'entry_id,member_id'
+                : 'id',
+          );
+    }
+    for (final (:table, :key, :values) in changes.changed) {
+      await db.from(table).update(values).match(Map<String, Object>.from(key));
+    }
+    for (final (:table, :key) in changes.removed) {
+      await db.from(table).delete().match(Map<String, Object>.from(key));
     }
   });
 }
