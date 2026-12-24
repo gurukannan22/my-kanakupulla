@@ -133,6 +133,56 @@ mixin _ImportReview on _BookState {
     );
   }
 
+  static final _upiRef = RegExp(r'(?<!\d)\d{12}(?!\d)');
+
+  Iterable<String> _upiRefs(StatementLine line) =>
+      _upiRef.allMatches(line.description).map((m) => m[0]!);
+
+  /// The record a payment alert already made for this statement row: the same
+  /// UPI reference, account and signed amount. Null when there is none, so a
+  /// refund that repeats the reference is still offered.
+  LedgerTransaction? recordedFromAlert(
+    StatementLine line,
+    LedgerAccount account,
+  ) {
+    final ids = {
+      for (final ref in _upiRefs(line)) ?matchedImports['upi-ref:$ref'],
+    };
+    if (ids.isEmpty) return null;
+    return _repo
+        .transactionsFor('me')
+        .where(
+          (t) =>
+              ids.contains(t.id) &&
+              t.postings.any(
+                (p) =>
+                    p.accountId == account.id && p.amountPaise == line.signed,
+              ),
+        )
+        .firstOrNull;
+  }
+
+  /// A payment still waiting to be saved needs no saving once its statement
+  /// row has a record.
+  void _closeWaitingCapture(StatementLine line, String recordId) {
+    final refs = _upiRefs(line).toSet();
+    if (refs.isEmpty) return;
+    for (final c in captureQueue.captures) {
+      if (!refs.contains(c.upiRef) ||
+          !(c.status == CaptureStatus.pending ||
+              c.status == CaptureStatus.skipped) ||
+          c.direction.isOutcomeUnknown ||
+          c.direction.isInflow != line.signed > 0 ||
+          c.amountPaise != line.signed.abs()) {
+        continue;
+      }
+      matchedImports['capture:${c.id}'] = recordId;
+      matchedImports.putIfAbsent('upi-ref:${c.upiRef}', () => recordId);
+      captureQueue.record(c.id, recordId);
+      return;
+    }
+  }
+
   bool addStatementLine(
     StatementLine line,
     LedgerAccount account,
@@ -143,8 +193,12 @@ mixin _ImportReview on _BookState {
       return false;
     }
     final record = line.entry('me', account, source);
-    if (hasImportedRecord(record.id)) return false;
+    if (hasImportedRecord(record.id) ||
+        recordedFromAlert(line, account) != null) {
+      return false;
+    }
     _rememberStatementEvidence(line, record.id, record.id);
+    _closeWaitingCapture(line, record.id);
     addTransaction(record);
     return true;
   }
@@ -365,6 +419,7 @@ mixin _ImportReview on _BookState {
         _rememberSmsDelivery(line, record.id);
       } else {
         _rememberStatementEvidence(line, key, record.id);
+        _closeWaitingCapture(line, record.id);
       }
     }
     audit('me', 'Matched $source', record);

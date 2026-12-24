@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../domain/ledger.dart';
 import '../domain/list_pdf_model.dart';
 import '../domain/money_message.dart';
+import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/statement_line.dart';
 
@@ -37,6 +38,8 @@ enum AutostartState {
 /// Whether payment capture is on and which device access it has: bank SMS
 /// ([sms]), payment-app alerts ([notifications]), the pop-up itself
 /// ([prompts]), freedom from battery limits ([battery]) and [autostart].
+/// [overApps] is the owner's choice to show a card over other apps, and
+/// [overAppsAllowed] whether Android lets the app do so.
 typedef CaptureAccess = ({
   bool enabled,
   bool mail,
@@ -45,6 +48,8 @@ typedef CaptureAccess = ({
   bool prompts,
   bool battery,
   AutostartState autostart,
+  bool overApps,
+  bool overAppsAllowed,
 });
 
 const noCaptureAccess = (
@@ -55,6 +60,8 @@ const noCaptureAccess = (
   prompts: false,
   battery: false,
   autostart: AutostartState.none,
+  overApps: false,
+  overAppsAllowed: false,
 );
 
 class ImportUnavailable implements Exception {
@@ -97,7 +104,23 @@ abstract interface class DeviceServices {
 
   /// The key of the payment prompt whose Add details opened the app, once.
   Future<String?> takeOpenedCapture();
+
+  /// Categories picked on payment prompts since the last call, by prompt key.
+  Future<Map<String, String>> takeCaptureChoices();
+
+  /// Gives the prompt what it needs to suggest a category. Android keeps it
+  /// only while capture is on.
+  Future<void> setCaptureHints(CaptureHints hints);
   Future<CaptureAccess> captureAccess();
+
+  /// Also shows a small card over other apps after a payment.
+  Future<void> setCaptureOverApps(bool enabled);
+
+  /// Opens Android's "Display over other apps" setting.
+  Future<bool> openOverlayAccess();
+
+  /// Shows a sample prompt in five seconds. It never adds a payment.
+  Future<bool> sendTestPrompt();
   Future<void> setCaptureEnabled(bool enabled);
 
   /// Also reads bank payment mail from the mail app's notifications.

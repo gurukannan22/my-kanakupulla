@@ -13,7 +13,43 @@ mixin _CaptureWorkflow on _BookState {
   }
 
   /// Payments waiting for the owner, newest first.
-  List<PaymentCapture> get capturesToReview => captureQueue.inbox;
+  /// UPI Lite top-ups wait here too, as transfers.
+  List<PaymentCapture> get capturesToReview =>
+      [...captureQueue.inbox, ...captureQueue.pendingTopups]
+        ..sort((a, b) => b.txnTime.compareTo(a.txnTime));
+
+  /// Saves the payments whose category was picked on the pop-up, by prompt
+  /// key. One that still needs an account, or that is not a plain expense,
+  /// stays in the list with the picked category. Returns the saved records.
+  List<String> applyCaptureChoices(Map<String, String> categoryByKey) {
+    final saved = <String>[];
+    for (final MapEntry(:key, value: category) in categoryByKey.entries) {
+      final id = _captureByPromptKey[key];
+      final capture = id == null ? null : captureQueue[id];
+      if (capture == null ||
+          capture.status != CaptureStatus.pending ||
+          category.trim().isEmpty) {
+        continue;
+      }
+      _pickedCategories[capture.id] = category.trim();
+      final draft = captureDraft(capture.id);
+      if (draft == null ||
+          draft.kind != TransactionKind.expense ||
+          draft.refundOf != null ||
+          capture.possibleDuplicateOf != null) {
+        continue;
+      }
+      if (saveCapture(capture.id) case final record?) saved.add(record);
+    }
+    if (categoryByKey.isNotEmpty) _notifyListeners();
+    return saved;
+  }
+
+  /// What the pop-up needs to suggest a category while the app is closed:
+  /// known payees with their category, the best guess first, and the
+  /// categories used most. It never holds amounts or accounts.
+  CaptureHints captureHints() =>
+      buildCaptureHints(_repo.transactionsFor('me'), payeeRules.values);
 
   /// Payments saved without asking in the last two weeks, newest first.
   List<PaymentCapture> autoSavedCaptures(DateTime now) => [

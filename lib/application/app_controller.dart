@@ -220,6 +220,9 @@ abstract class _BookState {
   void clearCaptureTexts(int count) =>
       _captureTexts.removeRange(0, count.clamp(0, _captureTexts.length));
 
+  /// Categories picked on a payment pop-up, until the payment is saved.
+  final Map<String, String> _pickedCategories = {};
+
   /// Learned category and account per payee, keyed by [payeeKey].
   final Map<String, PayeeRule> payeeRules = {};
 
@@ -1205,7 +1208,9 @@ abstract class _BookState {
   CaptureDraft? captureDraft(String id) {
     final capture = captureQueue[id];
     final amount = capture?.amountPaise;
-    if (capture == null || !capture.isPromptable || amount == null) {
+    if (capture == null ||
+        !(capture.isPromptable || capture.isPendingTopup) ||
+        amount == null) {
       return null;
     }
     final match = matchAccount(
@@ -1216,7 +1221,9 @@ abstract class _BookState {
     );
     final history = _repo.transactionsFor('me');
     final suggestion = suggestCategory(capture, history, rules: payeeRules);
+    final picked = _pickedCategories[id];
     final rule = ruleFor(capture, payeeRules);
+    final topUp = capture.isPendingTopup;
     final refundTarget = capture.direction.isInflow
         ? captureQueue.refundTargetFor(id)
         : null;
@@ -1239,7 +1246,8 @@ abstract class _BookState {
       _ when original != null => TransactionKind.expense,
       _ when hasRepaymentMatch => TransactionKind.repayment,
       final d when d.isInflow => TransactionKind.income,
-      _ when match.transferToAccountId != null => TransactionKind.transfer,
+      _ when topUp || match.transferToAccountId != null =>
+        TransactionKind.transfer,
       _ => TransactionKind.expense,
     };
     final category = switch (kind) {
@@ -1247,7 +1255,7 @@ abstract class _BookState {
       TransactionKind.repayment => 'Repayment',
       _ when original != null => original.category,
       TransactionKind.income => '',
-      TransactionKind.expense => suggestion.category ?? '',
+      TransactionKind.expense => picked ?? suggestion.category ?? '',
     };
     return (
       captureId: id,
@@ -1257,11 +1265,13 @@ abstract class _BookState {
       date: capture.txnTime,
       category: category,
       categories: kind == TransactionKind.expense && original == null
-          ? [?suggestion.category, ...suggestion.mostUsed]
+          ? {?picked, ?suggestion.category, ...suggestion.mostUsed}.toList()
           : const <String>[],
       accountId: match.accountId,
       toAccountId: kind == TransactionKind.transfer
-          ? match.transferToAccountId
+          ? topUp
+                ? upiLiteAccount(capture, activeAccountsFor('me'))?.id
+                : match.transferToAccountId
           : null,
       refundOf: original?.id,
       always: rule?.preselectAlways ?? false,
@@ -1293,6 +1303,7 @@ abstract class _BookState {
       matchedImports.putIfAbsent('upi-ref:$ref', () => t.id);
     }
     captureQueue.record(id, t.id, accountId: accountId);
+    _pickedCategories.remove(id);
     if (t.kind != TransactionKind.transfer &&
         t.kind != TransactionKind.repayment &&
         t.refundOf == null &&

@@ -18,11 +18,18 @@ internal object PaymentPromptText {
         """\b(otp|one[- ]time password|verification code|request(?:ed|s)? (?:money|rs|inr|₹)|cashback offer|will be debited|due on)\b""",
         RegexOption.IGNORE_CASE,
     )
+    // Money moved into UPI Lite is a transfer, not spending.
+    private val liteTopUp = Regex(
+        """\b(top[ -]?up|topped up|added|loaded|load money|add money)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val lite = Regex("""\bupi[ -]?lite\b""", RegexOption.IGNORE_CASE)
     private val credit = Regex("""\b(credited|received)\b""", RegexOption.IGNORE_CASE)
 
     /** The paid amount in paise, or null when no prompt should show. */
     fun debitPaise(text: String): Long? {
         if (skip.containsMatchIn(text)) return null
+        if (lite.containsMatchIn(text) && liteTopUp.containsMatchIn(text)) return null
         val debitAt = debit.find(text)?.range?.first ?: return null
         // "Credited ... from a/c debited" style texts read as credits first.
         val creditAt = credit.find(text)?.range?.first

@@ -18,6 +18,7 @@ class _Phone {
   bool mail = false;
   bool enabled = false, sms = false, alerts = false, prompts = false;
   bool battery = false, grantSms = true;
+  bool overApps = false, overAppsAllowed = false;
 
   /// The phone's Autostart switch: absent (null), on, off or unknown.
   String? autostart;
@@ -35,6 +36,8 @@ class _Phone {
           'battery': battery,
           'autostart': ?autostart,
           'mail': mail,
+          'overApps': overApps,
+          'overAppsAllowed': overAppsAllowed,
         };
       case 'setEnabled':
         enabled = call.arguments == true;
@@ -42,6 +45,13 @@ class _Phone {
       case 'setMailEnabled':
         mail = call.arguments == true;
         return null;
+      case 'setOverApps':
+        overApps = call.arguments == true;
+        return null;
+      case 'sendTest':
+        return prompts;
+      case 'openOverlayAccess':
+        return true;
       case 'requestSms':
         return sms = grantSms;
       case 'requestPrompts':
@@ -150,6 +160,52 @@ void main() {
     await tester.tap(find.text('Turn on').last);
     await tester.pumpAndSettle();
     expect(find.text('Up to ₹500'), findsOne);
+  });
+
+  testWidgets('the card over other apps is explained, then allowed', (
+    tester,
+  ) async {
+    final phone = await _open(
+      tester,
+      _Phone()
+        ..enabled = true
+        ..sms = true
+        ..prompts = true,
+    );
+    expect(find.text('Display over other apps'), findsNothing);
+    await tester.tap(find.text('Show over other apps'));
+    await tester.pumpAndSettle();
+    expect(phone.overApps, isFalse);
+    await tester.tap(find.text('Turn on').last);
+    await tester.pumpAndSettle();
+    expect(phone.overApps, isTrue);
+    expect(phone.calls, contains('openOverlayAccess'));
+    expect(find.text('Display over other apps'), findsOne);
+    expect(find.text('Allow it in the check below to use this'), findsOne);
+
+    phone.overAppsAllowed = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('A small card on top of the payment app'), findsOne);
+  });
+
+  testWidgets('a test pop-up says when it comes', (tester) async {
+    final phone = await _open(
+      tester,
+      _Phone()
+        ..enabled = true
+        ..sms = true
+        ..prompts = true,
+    );
+    await tester.scrollUntilVisible(find.text('Send a test pop-up'), 100);
+    await tester.tap(find.text('Send a test pop-up'));
+    await tester.pumpAndSettle();
+    expect(phone.calls, contains('sendTest'));
+    expect(
+      find.text('Coming in 5 seconds. Open another app to see it there.'),
+      findsOne,
+    );
   });
 
   testWidgets('says what is missing and asks before each permission', (

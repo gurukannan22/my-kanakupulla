@@ -61,13 +61,14 @@ void main() {
         contains('android.permission.BIND_NOTIFICATION_LISTENER_SERVICE'),
       );
       expect(manifest, isNot(contains('USE_FULL_SCREEN_INTENT')));
+      expect(manifest, contains('android.permission.SYSTEM_ALERT_WINDOW'));
       expect(
         RegExp(
           r'android:name="\.PaymentPromptActionReceiver"\s+'
           r'android:exported="false"',
         ).hasMatch(manifest),
         isTrue,
-        reason: 'only the prompt itself may send Later',
+        reason: 'only the prompt itself may answer for the owner',
       );
     });
   });
