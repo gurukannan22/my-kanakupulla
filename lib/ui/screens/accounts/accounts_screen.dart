@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../common/color_strip.dart';
+import '../../common/section_title.dart';
+import '../../common/add_action.dart';
 import '../../common/push_page.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,19 +15,19 @@ import '../../common/bank_logo.dart';
 import '../../common/book_scope.dart';
 import '../../common/card_brand.dart';
 import '../../common/card_catalogue_picker.dart';
-import '../../common/eyebrow.dart';
-import '../../common/ledger_icons.dart';
-import '../../common/menu_group.dart';
-import '../../common/menu_row.dart';
-import '../../common/money_label.dart';
+import '../../common/empty_state.dart';
 import '../../common/notice.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
 import '../add_account/add_account_screen.dart';
+import '../../common/page_tint.dart';
 
-class AccountsScreen extends ConsumerWidget {
+class AccountsScreen extends ConsumerWidget implements TintedPage {
   const AccountsScreen({super.key});
+
+  @override
+  Color pageTint(BuildContext context) => PageTint.slate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -98,84 +101,61 @@ class AccountsScreen extends ConsumerWidget {
     ];
     return SubPage(
       title: 'Accounts',
+      add: AddAction(
+        label: 'Account',
+        onPressed: () => openAddAccount(context),
+      ),
       children: [
+        if (workspaces.every((w) => w.$2.isEmpty))
+          const EmptyState(
+            title: 'No accounts yet',
+            message: 'Add a bank account, card, cash or loan to start.',
+            icon: Icons.account_balance_outlined,
+          ),
         for (final (workspaceId, accounts, tx) in workspaces)
           for (final (label, selected, owed) in sections(accounts))
             if (selected.isNotEmpty) ...[
-              MenuGroup(
-                title: label,
-                header: _SectionHeading(
-                  workspaceId == 'me' ? label : 'Together · $label',
-                  total: () {
-                    final sum = selected.fold<int>(
-                      0,
-                      (total, a) => total + accountBalance(a, tx),
-                    );
-                    final shown = app.showBalance
-                        ? money(owed ? -sum : sum)
-                        : K.masked;
-                    return owed ? 'Owed $shown' : shown;
-                  }(),
-                ),
-                children: [
-                  for (final a in selected)
-                    Builder(
-                      builder: (context) {
-                        final badge = AccountBadge(
-                          a,
-                          size: 34,
-                          radius: K.rSm,
-                          color: accountTileColor(a, accounts.indexOf(a)),
-                        );
-                        final cardArt = isCard(a)
-                            ? catalogue.match(
-                                name: a.name,
-                                bank: bankNameForAccount(a),
-                                coBrand: a.cardDetails?.coBrand,
-                                catalogueCard: a.cardDetails?.catalogueCard,
-                              )
-                            : null;
-                        return MenuRow(
-                          icon: ledgerAccountIcon(a),
-                          leading: cardArt?.artworkUrl != null
-                              ? CardArtwork(
-                                  cardArt!,
-                                  width: 46,
-                                  radius: K.rXs,
-                                  fallback: badge,
-                                )
-                              : badge,
-                          title: a.name,
-                          subtitle:
-                              a.investmentProduct?.label ??
-                              a.termDepositType?.label ??
-                              a.goldInvestmentType?.label ??
-                              cardMetaSubtitle(a.cardDetails, compact: true),
-                          onTap: () => pushPage(
-                            context,
-                            AccountDetailScreen(
-                              accountId: a.id,
-                              workspaceId: workspaceId,
-                            ),
-                          ),
-                          value: MoneyLabel(
-                            app.showBalance
-                                ? money(accountBalance(a, tx))
-                                : K.masked,
-                          ),
-                        );
-                      },
-                    ),
-                ],
+              SectionTitle(
+                workspaceId == 'me' ? label : 'Together · $label',
+                note: () {
+                  final sum = selected.fold<int>(
+                    0,
+                    (total, a) => total + accountBalance(a, tx),
+                  );
+                  final shown = app.showBalance
+                      ? money(owed ? -sum : sum)
+                      : K.masked;
+                  return owed ? 'Owed $shown' : shown;
+                }(),
               ),
-              const SizedBox(height: K.s5),
+              for (final a in selected)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _AccountRow(
+                    a,
+                    color: homeAccountTileColor(a, accounts.indexOf(a)),
+                    balance: app.showBalance
+                        ? money(accountBalance(a, tx))
+                        : K.masked,
+                    card: isCard(a)
+                        ? catalogue.match(
+                            name: a.name,
+                            bank: bankNameForAccount(a),
+                            coBrand: a.cardDetails?.coBrand,
+                            catalogueCard: a.cardDetails?.catalogueCard,
+                          )
+                        : null,
+                    onTap: () => pushPage(
+                      context,
+                      AccountDetailScreen(
+                        accountId: a.id,
+                        workspaceId: workspaceId,
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: K.s3),
             ],
-        OutlinedButton.icon(
-          onPressed: () => openAddAccount(context),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Add account'),
-        ),
-        const SizedBox(height: 14),
         const Notice(
           'Balances come from what you enter. No bank is connected.',
           icon: Icons.link_off_rounded,
@@ -185,31 +165,43 @@ class AccountsScreen extends ConsumerWidget {
   }
 }
 
-/// Section title with the section's total at the right end.
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading(this.title, {required this.total});
-  final String title;
-  final String total;
+/// One account on its own colour, with its balance at the right end.
+class _AccountRow extends StatelessWidget {
+  const _AccountRow(
+    this.account, {
+    required this.color,
+    required this.balance,
+    required this.onTap,
+    this.card,
+  });
+  final LedgerAccount account;
+  final Color color;
+  final String balance;
+  final CatalogueCard? card;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: K.s1, right: K.s1, bottom: 9),
-    // Wraps the total under the title at large text instead of squeezing.
-    child: Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: K.s2,
-      runSpacing: K.s1,
-      children: [
-        Eyebrow(title),
-        Text(
-          total,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: K.muted,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final badge = AccountBadge(
+      account,
+      size: 38,
+      radius: 11,
+      color: Color.lerp(color, Colors.white, .22),
+    );
+    final subtitle =
+        account.investmentProduct?.label ??
+        account.termDepositType?.label ??
+        account.goldInvestmentType?.label ??
+        cardMetaSubtitle(account.cardDetails, compact: true);
+    return ColorStrip(
+      color: color,
+      leading: card?.artworkUrl != null
+          ? CardArtwork(card!, width: 50, radius: K.rXs, fallback: badge)
+          : badge,
+      title: account.name,
+      subtitle: subtitle,
+      amount: balance,
+      onTap: onTap,
+    );
+  }
 }

@@ -2,7 +2,6 @@ import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
-import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/theme.dart';
@@ -61,7 +60,7 @@ void main() {
     tester,
   ) async {
     await _start(tester);
-    expect(find.text('Budgets & Goals'), findsWidgets);
+    expect(find.text('Bank and cash'), findsOneWidget);
     expect(_workspaceSwitch, findsNothing);
     await _tab(tester, 'Records');
     expect(_workspaceSwitch, findsNothing);
@@ -75,7 +74,7 @@ void main() {
       await tester.tap(find.byTooltip('Add record'));
       await tester.pumpAndSettle();
       expect(find.text('Transfer'), findsOneWidget);
-      expect(find.text('Templates'), findsOneWidget);
+      expect(find.text('Add something new'), findsOneWidget);
       await _tapText(tester, 'Expense');
       expect(find.bySemanticsLabel('New expense'), findsOneWidget);
       await tester.tap(find.byTooltip('Save record'));
@@ -90,10 +89,10 @@ void main() {
       await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
       await _tab(tester, 'Records');
-      expect(find.text('"Tea"'), findsOneWidget);
-      expect(find.text('−₹42.50'), findsOneWidget);
+      expect(find.text('Tea'), findsOneWidget);
+      expect(find.text('₹42.50'), findsOneWidget);
 
-      await _tapText(tester, '"Tea"');
+      await _tapText(tester, 'Tea');
       expect(find.text('Record detail'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Note'),
@@ -101,9 +100,9 @@ void main() {
       );
       await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
-      expect(find.text('"Tea and toast"'), findsOneWidget);
+      expect(find.text('Tea and toast'), findsOneWidget);
 
-      await _tapText(tester, '"Tea and toast"');
+      await _tapText(tester, 'Tea and toast');
       await tester.tap(find.byTooltip('Delete record'));
       await tester.pumpAndSettle();
       await _tapText(tester, 'Cancel');
@@ -111,7 +110,7 @@ void main() {
       await tester.tap(find.byTooltip('Delete record'));
       await tester.pumpAndSettle();
       await _tapText(tester, 'Delete');
-      expect(find.text('"Tea and toast"'), findsNothing);
+      expect(find.text('Tea and toast'), findsNothing);
     },
   );
 
@@ -162,8 +161,9 @@ void main() {
       await tester.tap(find.byTooltip('Add record'));
       await tester.pumpAndSettle();
       await _tapText(tester, 'Expense');
-      await tester.tap(find.byTooltip('Choose currency'));
+      await tester.tap(find.byTooltip('More record details'));
       await tester.pumpAndSettle();
+      await _tapText(tester, 'Currency');
       await tester.tap(find.byType(SheetSelectField<String>));
       await tester.pumpAndSettle();
       await _tapText(tester, 'USD');
@@ -175,6 +175,8 @@ void main() {
       await _tapText(tester, 'USD 2.50');
       await _tapText(tester, 'Cancel');
       expect(find.text('USD 2.50'), findsOneWidget);
+      await tester.tap(find.byTooltip('Back to calculator'));
+      await tester.pumpAndSettle();
       for (final key in ['2', '1', '0']) {
         await _tapText(tester, key);
       }
@@ -190,12 +192,11 @@ void main() {
     await tester.tap(find.byTooltip('Add record'));
     await tester.pumpAndSettle();
     expect(find.text('More add options'), findsNothing);
-    await tester.tap(find.text('Add account').hitTestable().last);
+    await tester.tap(find.text('Account').hitTestable().last);
     await tester.pumpAndSettle();
-    expect(find.text('Add an account.'), findsOneWidget);
-    await tester.tap(find.byType(AccountTypeField));
+    expect(find.text('New account'), findsOneWidget);
+    await tester.tap(find.text('Cash').last);
     await tester.pumpAndSettle();
-    await _tapText(tester, 'Cash');
     await tester.enterText(find.byType(TextFormField).at(0), 'Wallet');
     await tester.enterText(find.byType(TextFormField).at(1), '1,000');
     await tester.tap(find.text('Add account').last);
@@ -210,7 +211,7 @@ void main() {
     for (final key in ['2', '5', '0']) {
       await _tapText(tester, key);
     }
-    await tester.tap(find.text('SALARY ACCOUNT'));
+    await tester.tap(find.text('Salary account').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Wallet').last);
     await tester.pumpAndSettle();
@@ -224,7 +225,7 @@ void main() {
     expect(find.text('Wallet'), findsOneWidget);
     // The row and its Cash section total.
     expect(find.text('₹750'), findsNWidgets(2));
-    expect(find.text('Add account'), findsOneWidget);
+    expect(find.byTooltip('Add account'), findsOneWidget);
   });
 
   testWidgets('create a goal from the Goals tab', (tester) async {
@@ -290,7 +291,7 @@ void main() {
   testWidgets('statement import opens the actual review flow', (tester) async {
     await _start(tester);
     await _tab(tester, 'More');
-    await _tapText(tester, 'Import bank statement');
+    await _tapText(tester, 'Import statement');
     expect(find.text('Review a statement'), findsOneWidget);
     expect(find.text('₹2,399'), findsNothing);
   });

@@ -36,6 +36,7 @@ Widget _screen(AppController app, Future<_Preview?> Function() load) =>
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
+  await tester.pump();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }

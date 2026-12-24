@@ -101,11 +101,12 @@ flowchart TD
 
 ### Add records and accounts
 
-Tap **+** on Home or Records to choose an expense, income, transfer, template,
-account or goal. **Add again** lists what you add often; tap one to open it filled
-in. To keep an entry for later, choose **Save as template** while editing a
-record. Shared expenses appear after pairing. On Goals, **+** opens
-goal creation directly. When adding a bank account, choose **Add optional bank
+Tap **+** at the bottom right of any tab to choose an expense, income, transfer or
+refund, or to start something new such as an account, budget, goal or list. It
+stays in place while you scroll. **Add again** lists what you add often; tap one
+to open it filled in. To keep an entry for later, choose **Save as template**
+while editing a record. Shared expenses appear after pairing. Inside a feature,
+the button in the same place adds that thing, such as **Budget** or **Goal**. When adding a bank account, choose **Add optional bank
 details** to enter the account number, IFSC or other identifiers.
 
 Choose **Investment** for deposits, gold, mutual funds, ELSS, shares, ETFs,
@@ -147,6 +148,10 @@ go back to it. The book you had is kept too, so you can undo it.
 
 **Sign out** is at the bottom of **More** and leaves your records on the phone.
 
+### Your own categories and labels
+
+Open **More > Categories & labels** to add your own categories and labels and choose their icon and colour. A new name also changes the records, budgets and plans that used the old one. Ready-made categories keep their name, but you can recolour or hide them. **Edit** in the category picker opens the same page.
+
 ### Payments your bank does not text about
 
 Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app shows a payment mail from a listed bank, the payment appears in **More > Payments to save** and on Home. Pick a category and tap **Save**, or save all ready ones together. **Save small payments for me** saves familiar payees up to your limit and lists each one with Undo. Your mail app's notifications must be on and show the message preview.
@@ -155,7 +160,9 @@ Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app
 
 Open **Plan → Subscriptions and refills** to track OTT and app subscriptions,
 memberships, mobile and DTH recharges, documents that expire, medicines and
-daily supplies. Choose a known service or type a name. If you do not know the
+daily supplies. Choose a known service by its logo or type a name; a website or
+logo link of your own is optional. The four tiles filter the page by kind, and
+**Next 30 days** shows what is coming up. If you do not know the
 renewal date, leave it empty; the app suggests one from your records when it
 finds the last payment, and lists the item under **Needs attention** until you
 add it. Medicines and supplies count down from what is left and the daily use,
@@ -249,6 +256,19 @@ and rollovers need manual reconciliation.
   Saved progress and investment links stay on the goal. A reached goal reopens
   if you raise its target above its saved progress.
 
+### Look at one account
+
+Tap an account at the top of **Home** or **Records**. The page takes that
+account's colour and shows only its balance and records. Tap **All** to see
+everything again. In **Records**, use the arrows to change the month, or tap its
+name for another period. Filters, including the record type, open from the search bar.
+
+### Find a feature
+
+Tap **Find any feature** at the bottom of **Home**, **Plan** or **More**, or **All features** on Home, to list everything
+the app can do. Search with everyday words such as "EMI" or "Netflix". Plan and
+More show the same features as tiles with what is due or saved in each.
+
 ### Use lists
 
 Open **Lists** from Home or Plan. **New list** starts with the active type and
@@ -284,7 +304,7 @@ account with recorded activity or other links to keep its history. The default C
 ### Correct an account balance
 
 Open an everyday account from **Home** or **More → Accounts** and tap **Adjust**
-next to the balance. The amount field starts blank. Enter the correct current
+under the balance. The amount field starts blank. Enter the correct current
 balance and review the preview.
 
 - **Record balance adjustment** adds a dated entry for the difference without

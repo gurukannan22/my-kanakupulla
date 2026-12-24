@@ -1,9 +1,5 @@
 part of 'home_screen.dart';
 
-bool _isCreditCardAccount(LedgerAccount a) =>
-    a.kind == AccountKind.liability &&
-    (a.icon == 'card' || a.cardDetails != null);
-
 class _WalletAccountsGrid extends ConsumerWidget {
   const _WalletAccountsGrid();
 
@@ -16,15 +12,20 @@ class _WalletAccountsGrid extends ConsumerWidget {
         .where((entry) {
           final (_, account) = entry;
           return !app.isInvestmentHolding(account) &&
-              !_isCreditCardAccount(account) &&
-              !_isLoanAccount(account);
+              !isCreditCardAccount(account) &&
+              !isLoanAccount(account);
         })
         .toList();
-    return _AccountTileGrid(
-      accounts: accounts,
-      showAddAccount: true,
-      creditCards: false,
-    );
+    if (accounts.isEmpty) {
+      return MenuRow(
+        icon: Icons.add_rounded,
+        tone: K.blue,
+        title: 'Add account',
+        subtitle: 'A place your money lives, or money you owe.',
+        onTap: () => openAddAccount(context, initialType: 'bank'),
+      );
+    }
+    return _AccountTileGrid(accounts: accounts, creditCards: false);
   }
 }
 
@@ -40,15 +41,11 @@ class _CreditCardsGrid extends ConsumerWidget {
         .where((entry) {
           final (_, account) = entry;
           return !app.isInvestmentHolding(account) &&
-              _isCreditCardAccount(account);
+              isCreditCardAccount(account);
         })
         .toList();
     if (cards.isEmpty) return const SizedBox.shrink();
-    return _AccountTileGrid(
-      accounts: cards,
-      showAddAccount: false,
-      creditCards: true,
-    );
+    return _AccountTileGrid(accounts: cards, creditCards: true);
   }
 }
 
@@ -70,14 +67,9 @@ String? _cardDueLabel(DateTime? due, int owed) {
 }
 
 class _AccountTileGrid extends ConsumerWidget {
-  const _AccountTileGrid({
-    required this.accounts,
-    required this.showAddAccount,
-    required this.creditCards,
-  });
+  const _AccountTileGrid({required this.accounts, required this.creditCards});
 
   final List<(int, LedgerAccount)> accounts;
-  final bool showAddAccount;
   final bool creditCards;
 
   @override
@@ -95,8 +87,8 @@ class _AccountTileGrid extends ConsumerWidget {
         final tileWidth =
             (constraints.maxWidth - gap * (columns - 1)) / columns;
         final baseHeight = creditCards
-            ? (columns == 1 ? 74.0 : (tileWidth * .48).clamp(74.0, 90.0))
-            : (columns == 1 ? 66.0 : (tileWidth * .44).clamp(68.0, 84.0));
+            ? (columns == 1 ? 88.0 : (tileWidth * .48).clamp(84.0, 96.0))
+            : (columns == 1 ? 76.0 : (tileWidth * .44).clamp(76.0, 88.0));
         final tileHeight = baseHeight * scale.clamp(1.0, 1.6);
         return Wrap(
           spacing: gap,
@@ -122,18 +114,16 @@ class _AccountTileGrid extends ConsumerWidget {
                   ),
                 ),
               ),
-            if (showAddAccount)
-              // Fills the gap beside an odd tile, or takes a slim row of its own.
+            // Fills the gap beside an odd tile. Adding is also in the heading.
+            if (accounts.length % columns != 0)
               _AccountTile(
-                width: accounts.length % columns == 0
-                    ? constraints.maxWidth
-                    : tileWidth,
-                height: accounts.length % columns == 0
-                    ? 52 * scale.clamp(1.0, 1.6)
-                    : tileHeight,
-                label: 'Add account',
+                width: tileWidth,
+                height: tileHeight,
+                label: creditCards ? 'Add card' : 'Add account',
                 position: accounts.length,
-                onTap: () => openAddAccount(context),
+                onTap: () => creditCards
+                    ? openAddAccount(context, initialType: 'card')
+                    : openAddAccount(context),
               ),
           ],
         );
@@ -178,7 +168,7 @@ class _AccountTileGrid extends ConsumerWidget {
         : bank != null
         ? _TileLogoFrame(child: BankLogo(bank, size: 24, radius: 6))
         : _TileIconBadge(icon);
-    final cardArt = _isCreditCardAccount(account)
+    final cardArt = isCreditCardAccount(account)
         ? catalogue.match(
             name: account.name,
             bank: bank,

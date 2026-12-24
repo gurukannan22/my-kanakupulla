@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/category_circle.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/planner.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
 import '../../common/empty_state.dart';
-import '../../common/icon_square.dart';
-import '../../common/ledger_icons.dart';
 import '../../common/money_label.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart';
@@ -54,21 +53,11 @@ Future<PlannerItem?> chooseTransactionTemplate(
       top: false,
       child: ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(K.s2, 0, K.s2, K.s5),
+        padding: const EdgeInsets.fromLTRB(K.pad, 0, K.pad, K.s4),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(K.s4, 0, K.s2, K.s2),
-            child: Row(
-              children: [
-                Expanded(child: Text('Use a template', style: K.h2)),
-                if (templates.isNotEmpty)
-                  TextButton.icon(
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('New'),
-                    onPressed: () => create(sheet),
-                  ),
-              ],
-            ),
+            padding: const EdgeInsets.fromLTRB(K.rowPad, 0, K.rowPad, K.s2),
+            child: Text('Use a template', style: K.h2),
           ),
           if (templates.isEmpty)
             EmptyState(
@@ -82,11 +71,7 @@ Future<PlannerItem?> chooseTransactionTemplate(
             ),
           for (final template in templates)
             ListTile(
-              leading: IconSquare(
-                categoryIcon(template.note),
-                tone: categoryTone(template.note),
-                size: 40,
-              ),
+              leading: CategoryCircle(template.note),
               title: Text(
                 template.title,
                 maxLines: 1,
@@ -102,6 +87,15 @@ Future<PlannerItem?> chooseTransactionTemplate(
               ),
               trailing: MoneyLabel(money(template.amount), style: K.amount),
               onTap: () => Navigator.pop(sheet, template),
+            ),
+          if (templates.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: K.s3),
+              child: FilledButton.icon(
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: const Text('New'),
+                onPressed: () => create(sheet),
+              ),
             ),
         ],
       ),

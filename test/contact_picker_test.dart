@@ -102,6 +102,9 @@ void main() {
   testWidgets(
     'ListsScreen and SplitListScreen search and select contacts (single & multi)',
     (tester) async {
+      tester.view.physicalSize = const Size(400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final app = _book();
       addTearDown(app.dispose);
       final services = _FakeContactDeviceServices([
@@ -156,7 +159,7 @@ void main() {
       // Members tab -> Add from contacts (multi-select, marks already-added).
       await tester.tap(find.textContaining('Members'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Add from contacts'));
+      await tester.tap(find.text('Add from contacts'));
       await tester.pumpAndSettle();
       expect(find.text('Added'), findsNWidgets(2));
 
@@ -176,7 +179,7 @@ void main() {
       expect(find.text('Divya S'), findsOneWidget);
 
       // Single-select contact search inside Add member sheet (plus custom query).
-      await tester.tap(find.widgetWithText(FilledButton, 'Add member'));
+      await tester.tap(find.byTooltip('Add member'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Choose from contacts'));
       await tester.pumpAndSettle();
@@ -193,7 +196,7 @@ void main() {
       expect(find.text('Karthik Raja'), findsOneWidget);
 
       // Permission denied shows snackbar fallback.
-      await tester.tap(find.widgetWithText(FilledButton, 'Add member'));
+      await tester.tap(find.byTooltip('Add member'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Choose from contacts'));
       await tester.pumpAndSettle();
@@ -233,22 +236,17 @@ void main() {
 
       // EntryFormScreen searches and picks Meera Nair as payee/payer.
       await tester.pumpWidget(
-        _wrap(
-          app,
-          const EntryFormScreen(entry: EntryKind.repayment),
-          services,
-        ),
+        _wrap(app, const EntryFormScreen(entry: EntryKind.repayment), services),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('MORE DETAILS'));
+      await tester.ensureVisible(find.byTooltip('More record details'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More record details'));
       await tester.pumpAndSettle();
 
       final contactBtn = find.byTooltip('Choose from contacts');
-      await tester.scrollUntilVisible(
-        contactBtn,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(contactBtn);
+      await tester.pumpAndSettle();
       await tester.tap(contactBtn);
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -277,11 +275,8 @@ void main() {
       await tester.pumpWidget(_wrap(app, RecordEditor(tx), services));
       await tester.pumpAndSettle();
       final editContactBtn = find.byTooltip('Choose from contacts');
-      await tester.scrollUntilVisible(
-        editContactBtn,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(editContactBtn);
+      await tester.pumpAndSettle();
       await tester.tap(editContactBtn);
       await tester.pumpAndSettle();
       await tester.enterText(

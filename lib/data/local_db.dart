@@ -20,7 +20,9 @@ import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/planned_payment.dart';
+import '../domain/record_tags.dart';
 import 'in_memory_ledger.dart';
+import 'tracked_tables.dart';
 
 /// Normalized on-device SQLite database for a user's personal book.
 ///
@@ -46,7 +48,7 @@ class LocalDatabase {
     );
     final db = await openDatabase(
       dbPath,
-      version: 13,
+      version: 14,
       onUpgrade: (db, oldVersion, _) async {
         if (oldVersion < 2) {
           await db.execute('ALTER TABLE accounts ADD COLUMN card_details TEXT');
@@ -97,6 +99,10 @@ class LocalDatabase {
         if (oldVersion < 11) await _createListTablesV11(db);
         if (oldVersion < 12) await _upgradeToV12(db);
         if (oldVersion < 13) await _createSyncTables(db);
+        if (oldVersion < 14) {
+          await createTrackedTables(db);
+          await moveTrackedPlans(db, _plannerItem);
+        }
       },
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
@@ -174,6 +180,7 @@ class LocalDatabase {
         await _createListTablesV11(db);
         await _createListTablesV12(db);
         await _createSyncTables(db);
+        await createTrackedTables(db);
       },
     );
     return LocalDatabase._(db);
@@ -198,6 +205,7 @@ class LocalDatabase {
     late final List<Map<String, Object?>> goalRows;
     late final List<Map<String, Object?>> budgetRows;
     late final List<Map<String, Object?>> itemRows;
+    late final List<Map<String, Object?>> trackedRows;
     late final List<Map<String, Object?>> debtRows;
     late final List<Map<String, Object?>> matchedRows;
     late final List<Map<String, Object?>> auditRows;
@@ -220,6 +228,7 @@ class LocalDatabase {
         goalRows = const [];
         budgetRows = const [];
         itemRows = const [];
+        trackedRows = const [];
         debtRows = const [];
         matchedRows = const [];
         auditRows = const [];
@@ -239,6 +248,10 @@ class LocalDatabase {
       goalRows = await txn.query('goals');
       budgetRows = await txn.query('budgets');
       itemRows = await txn.query('planner_items');
+      trackedRows = [
+        ...await txn.query(subscriptionsTable),
+        ...await txn.query(refillsTable),
+      ];
       debtRows = await txn.query('debts');
       matchedRows = await txn.query('matched_imports');
       auditRows = await txn.query('audit_history', orderBy: 'id ASC');
@@ -379,6 +392,11 @@ class LocalDatabase {
       );
     }
 
+    final tagRows = _decodeSavingsPlanning(meta['tags']);
+    app.tags = RecordTags([
+      if (tagRows is List)
+        for (final t in tagRows) ?RecordTag.fromJson(t),
+    ]);
     app.hydrateFromDb(
       goldLoanData: _decodeSavingsPlanning(meta['gold_loans']),
       savingsPlanning: _decodeSavingsPlanning(meta['savings_planning']),
@@ -406,31 +424,7 @@ class LocalDatabase {
             endDate: parseBudgetRange(b['start_date'], b['end_date']).$2,
           ),
       ],
-      loadedItems: [
-        for (final i in itemRows)
-          PlannerItem(
-            id: i['id'] as String,
-            workspace: 'me',
-            type: PlanType.values.byName(i['type'] as String),
-            title: i['title'] as String,
-            amount: (i['amount'] as num).toInt(),
-            date: DateTime.tryParse((i['date'] ?? '') as String),
-            note: i['note'] as String,
-            account: i['account'] as String,
-            destinationAccount: i['destination_account'] as String,
-            payment: PlannedPayment.fromJson(
-              _decodeSavingsPlanning(i['payment_details'] as String?),
-            ),
-            interval: (i['interval'] as num).toInt(),
-            anchorDay: (i['anchor_day'] as num).toInt(),
-            done: (i['done'] as num).toInt() == 1,
-            autoPost: (i['auto_post'] as num).toInt() == 1,
-            basis: (i['basis'] as num).toInt(),
-            attachment: i['attachment'] as String?,
-            recordId: i['record_id'] as String?,
-            cycleStart: DateTime.tryParse((i['cycle_start'] ?? '') as String),
-          ),
-      ],
+      loadedItems: _plansInOrder(itemRows, trackedRows),
       loadedDebts: [
         for (final d in debtRows)
           Debt(
@@ -621,6 +615,10 @@ class LocalDatabase {
       },
       {'key': 'home_order', 'value': jsonEncode(app.homeOrder)},
       {
+        'key': 'tags',
+        'value': jsonEncode([for (final t in app.tags.all) t.toJson()]),
+      },
+      {
         'key': 'capture_app_accounts',
         'value': jsonEncode(app.captureQueue.appLinkedAccounts),
       },
@@ -720,28 +718,40 @@ class LocalDatabase {
 
     final itemRows = <Map<String, Object?>>[
       for (final i in app.itemsFor('me'))
-        {
-          'id': i.id,
-          'type': i.type.name,
-          'title': i.title,
-          'amount': i.amount,
-          'date': i.date?.toIso8601String(),
-          'note': i.note,
-          'account': i.account,
-          'destination_account': i.destinationAccount,
-          'payment_details': i.payment.isDefault
-              ? null
-              : jsonEncode(i.payment.toJson()),
-          'interval': i.interval,
-          'anchor_day': i.anchorDay,
-          'done': i.done ? 1 : 0,
-          'auto_post': i.autoPost ? 1 : 0,
-          'basis': i.basis,
-          'attachment': i.attachment,
-          'record_id': i.recordId,
-          'cycle_start': i.cycleStart?.toIso8601String(),
-        },
+        if (trackedTableOf(i) == null)
+          {
+            'id': i.id,
+            'type': i.type.name,
+            'title': i.title,
+            'amount': i.amount,
+            'date': i.date?.toIso8601String(),
+            'note': i.note,
+            'account': i.account,
+            'destination_account': i.destinationAccount,
+            'payment_details': i.payment.isDefault
+                ? null
+                : jsonEncode(i.payment.toJson()),
+            'interval': i.interval,
+            'anchor_day': i.anchorDay,
+            'done': i.done ? 1 : 0,
+            'auto_post': i.autoPost ? 1 : 0,
+            'basis': i.basis,
+            'attachment': i.attachment,
+            'record_id': i.recordId,
+            'cycle_start': i.cycleStart?.toIso8601String(),
+          },
     ];
+
+    final subscriptionRows = <Map<String, Object?>>[];
+    final refillRows = <Map<String, Object?>>[];
+    for (final (position, i) in app.itemsFor('me').indexed) {
+      switch (trackedTableOf(i)) {
+        case subscriptionsTable:
+          subscriptionRows.add(trackedRow(i, position));
+        case refillsTable:
+          refillRows.add(trackedRow(i, position));
+      }
+    }
 
     final debtRows = <Map<String, Object?>>[
       for (final d in app.debtsFor('me'))
@@ -921,6 +931,11 @@ class LocalDatabase {
       'goals': (digest: jsonEncode(goalRows), rows: goalRows),
       'budgets': (digest: jsonEncode(budgetRows), rows: budgetRows),
       'planner_items': (digest: jsonEncode(itemRows), rows: itemRows),
+      subscriptionsTable: (
+        digest: jsonEncode(subscriptionRows),
+        rows: subscriptionRows,
+      ),
+      refillsTable: (digest: jsonEncode(refillRows), rows: refillRows),
       'debts': (digest: jsonEncode(debtRows), rows: debtRows),
       'matched_imports': (digest: jsonEncode(matchedRows), rows: matchedRows),
       'audit_history': (digest: jsonEncode(auditRows), rows: auditRows),
@@ -963,6 +978,8 @@ class LocalDatabase {
       'goals',
       'budgets',
       'planner_items',
+      subscriptionsTable,
+      refillsTable,
       'debts',
       'matched_imports',
       'audit_history',
@@ -1184,6 +1201,45 @@ Future<void> _createListTablesV11(DatabaseExecutor db) async {
   await db.execute(
     'CREATE INDEX IF NOT EXISTS list_items_list_idx ON list_items(list_id)',
   );
+}
+
+PlannerItem _plannerItem(Map<String, Object?> i) => PlannerItem(
+  id: i['id'] as String,
+  workspace: 'me',
+  type: PlanType.values.byName(i['type'] as String),
+  title: i['title'] as String,
+  amount: (i['amount'] as num).toInt(),
+  date: DateTime.tryParse((i['date'] ?? '') as String),
+  note: i['note'] as String,
+  account: i['account'] as String,
+  destinationAccount: i['destination_account'] as String,
+  payment: PlannedPayment.fromJson(
+    _decodeSavingsPlanning(i['payment_details'] as String?),
+  ),
+  interval: (i['interval'] as num).toInt(),
+  anchorDay: (i['anchor_day'] as num).toInt(),
+  done: (i['done'] as num).toInt() == 1,
+  autoPost: (i['auto_post'] as num).toInt() == 1,
+  basis: (i['basis'] as num).toInt(),
+  attachment: i['attachment'] as String?,
+  recordId: i['record_id'] as String?,
+  cycleStart: DateTime.tryParse((i['cycle_start'] ?? '') as String),
+);
+
+/// Every plan in the order it was saved. Tracked plans know their place; the
+/// others fill the gaps.
+List<PlannerItem> _plansInOrder(
+  List<Map<String, Object?>> planRows,
+  List<Map<String, Object?>> trackedRows,
+) {
+  final items = [for (final row in planRows) _plannerItem(row)];
+  final tracked = [...trackedRows]
+    ..sort((a, b) => (a['position'] as num).compareTo(b['position'] as num));
+  for (final row in tracked) {
+    final place = (row['position'] as num).toInt().clamp(0, items.length);
+    items.insert(place, trackedItem(row));
+  }
+  return items;
 }
 
 /// Sync notes and earlier copies. They belong to this device only.

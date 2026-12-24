@@ -69,10 +69,7 @@ void main() {
           category: 'Salary',
           accountLabel: 'HDFC Bank',
           status: RecordStatus.verified,
-          postings: const [
-            Posting('bank', 500000),
-            Posting('income', -500000),
-          ],
+          postings: const [Posting('bank', 500000), Posting('income', -500000)],
         ),
       );
       app.addTransaction(
@@ -85,10 +82,7 @@ void main() {
           category: 'Repayment',
           accountLabel: 'HDFC Bank',
           status: RecordStatus.verified,
-          postings: const [
-            Posting('bank', 200000),
-            Posting('equity', -200000),
-          ],
+          postings: const [Posting('bank', 200000), Posting('equity', -200000)],
         ),
       );
       // Personal expense of ₹4,000 where Leo's exact share is ₹1,234.56 (123456 paise).
@@ -101,17 +95,21 @@ void main() {
         category: 'Dining out',
         accountLabel: 'HDFC Bank',
         status: RecordStatus.verified,
-        split: const Split(paidByMe: true, myShareBps: 3086, mySharePaise: 123456),
-        postings: const [
-          Posting('bank', -400000),
-          Posting('expense', 400000),
-        ],
+        split: const Split(
+          paidByMe: true,
+          myShareBps: 3086,
+          mySharePaise: 123456,
+        ),
+        postings: const [Posting('bank', -400000), Posting('expense', 400000)],
       );
       app.addTransaction(sharedExp);
 
       final summary = summarize(app.transactions, day);
       expect(summary.incomePaise, 500000); // Repayment excluded!
-      expect(summary.expensePaise, 123456); // Exact mySharePaise, not 400000 or bps!
+      expect(
+        summary.expensePaise,
+        123456,
+      ); // Exact mySharePaise, not 400000 or bps!
 
       final bank = app.accounts.firstWhere((a) => a.id == 'bank');
       // 10,000 + 5,000 + 2,000 - 4,000 = 13,000 (1,300,000 paise)
@@ -132,66 +130,69 @@ void main() {
       expect(summarize(app.transactions, day).expensePaise, 123456 - 30864);
     });
 
-    testWidgets('SpendingCard and ReportsScreen count exact share and exclude Repayment', (tester) async {
-      final app = _book();
-      addTearDown(app.dispose);
-      final day = DateTime.now();
+    testWidgets(
+      'SpendingCard and ReportsScreen count exact share and exclude Repayment',
+      (tester) async {
+        final app = _book();
+        addTearDown(app.dispose);
+        final day = DateTime.now();
 
-      app.addTransaction(
-        LedgerTransaction(
-          id: 'rep-ui',
-          workspaceId: 'me',
-          title: 'Repaid by Maya',
-          date: day,
-          kind: TransactionKind.repayment,
-          category: 'Repayment',
-          accountLabel: 'HDFC Bank',
-          status: RecordStatus.verified,
-          postings: const [
-            Posting('bank', 300000),
-            Posting('equity', -300000),
-          ],
-        ),
-      );
-      app.addTransaction(
-        LedgerTransaction(
-          id: 'exp-ui',
-          workspaceId: 'me',
-          title: 'Cab',
-          date: day,
-          kind: TransactionKind.expense,
-          category: 'Travel',
-          accountLabel: 'HDFC Bank',
-          status: RecordStatus.verified,
-          split: const Split(paidByMe: true, mySharePaise: 15000),
-          postings: const [
-            Posting('bank', -45000),
-            Posting('expense', 45000),
-          ],
-        ),
-      );
+        app.addTransaction(
+          LedgerTransaction(
+            id: 'rep-ui',
+            workspaceId: 'me',
+            title: 'Repaid by Maya',
+            date: day,
+            kind: TransactionKind.repayment,
+            category: 'Repayment',
+            accountLabel: 'HDFC Bank',
+            status: RecordStatus.verified,
+            postings: const [
+              Posting('bank', 300000),
+              Posting('equity', -300000),
+            ],
+          ),
+        );
+        app.addTransaction(
+          LedgerTransaction(
+            id: 'exp-ui',
+            workspaceId: 'me',
+            title: 'Cab',
+            date: day,
+            kind: TransactionKind.expense,
+            category: 'Travel',
+            accountLabel: 'HDFC Bank',
+            status: RecordStatus.verified,
+            split: const Split(paidByMe: true, mySharePaise: 15000),
+            postings: const [
+              Posting('bank', -45000),
+              Posting('expense', 45000),
+            ],
+          ),
+        );
 
-      await tester.pumpWidget(
-        BookScope(
-          controller: app,
-          child: MaterialApp(
-            theme: buildTheme(),
-            home: const Scaffold(
-              body: Column(
-                children: [
-                  SpendingCard(),
-                  Expanded(child: ReportsScreen()),
-                ],
+        await tester.pumpWidget(
+          BookScope(
+            controller: app,
+            child: MaterialApp(
+              theme: buildTheme(),
+              home: const Scaffold(
+                body: Column(
+                  children: [
+                    SpendingCard(),
+                    Expanded(child: ReportsScreen()),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('₹150'), findsWidgets);
-      expect(find.text('₹3,000'), findsNothing);
-    });
+        expect(find.text('₹150'), findsWidgets);
+        expect(find.text('₹3,000'), findsNothing);
+      },
+    );
   });
 
   group('Debts Migration 3, Import & KANA-19 capture suggestions', () {
@@ -222,9 +223,13 @@ void main() {
       app.repayDebt(lent, 40000, accountId: 'bank');
       app.repayDebt(borrowed, 20000, accountId: 'bank');
 
-      final lentTx = app.transactions.firstWhere((t) => t.settlesDebtId == 'd-lent');
+      final lentTx = app.transactions.firstWhere(
+        (t) => t.settlesDebtId == 'd-lent',
+      );
       expect(lentTx.kind, TransactionKind.repayment);
-      final borTx = app.transactions.firstWhere((t) => t.id.startsWith('debt-repay-d-bor-'));
+      final borTx = app.transactions.firstWhere(
+        (t) => t.id.startsWith('debt-repay-d-bor-'),
+      );
       expect(borTx.kind, TransactionKind.transfer);
 
       // Legacy migration fixtures:
@@ -292,7 +297,9 @@ void main() {
       );
       expect(ambiguous.status, RecordStatus.needsReview);
 
-      final flaggedInc = legApp.transactions.firstWhere((t) => t.id == 'inc-arun');
+      final flaggedInc = legApp.transactions.firstWhere(
+        (t) => t.id == 'inc-arun',
+      );
       expect(flaggedInc.status, RecordStatus.needsReview);
       expect(legApp.debtRepaymentMigrationNotice?.converted, 1);
       expect(legApp.debtRepaymentMigrationNotice?.needsReview, 2);
@@ -302,10 +309,15 @@ void main() {
         legApp.resolveTransactionAsDebtRepayment(flaggedInc, lent),
         isTrue,
       );
-      final resolved = legApp.transactions.firstWhere((t) => t.id == 'inc-arun');
+      final resolved = legApp.transactions.firstWhere(
+        (t) => t.id == 'inc-arun',
+      );
       expect(resolved.kind, TransactionKind.repayment);
       expect(resolved.settlesDebtId, 'd-lent');
-      expect(legApp.debts.firstWhere((d) => d.id == 'd-lent').repaidPaise, 15000);
+      expect(
+        legApp.debts.firstWhere((d) => d.id == 'd-lent').repaidPaise,
+        15000,
+      );
     });
 
     test('statement import and KANA-19 capture suggest Repayment for open Split/Debt inflows', () {

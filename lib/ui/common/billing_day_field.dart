@@ -18,7 +18,6 @@ class BillingDayField extends StatelessWidget {
   Widget build(BuildContext context) => PickerField(
     label: 'Billing cycle day',
     value: value == null ? 'Choose day' : 'Day $value each month',
-    helperText: 'The day your statement is issued.',
     onClear: value == null ? null : () => onSelected(null),
     onOpen: () async {
       final day = await showSnappyDialog<int>(

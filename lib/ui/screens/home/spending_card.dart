@@ -1,27 +1,30 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
-import '../../common/adaptive_pair.dart';
 import '../../common/book_scope.dart';
+import '../../common/category_circle.dart';
 import '../../common/control_animation.dart';
 import '../../common/empty_state.dart';
-import '../../common/k_card.dart';
+import '../../common/ledger_icons.dart';
 import '../../common/money_label.dart';
+import '../../common/row_inset.dart';
 import '../../theme.dart';
 
+/// Where this month's money went: one bar split by category, then a row for
+/// each.
 class SpendingCard extends ConsumerWidget {
-  const SpendingCard({super.key, this.framed = true});
+  const SpendingCard({super.key, this.most});
 
-  /// False when a parent card already supplies the frame.
-  final bool framed;
+  /// Rows to show; every category when null.
+  final int? most;
+
+  /// Slices beyond this share the last one, so each stays wide enough to see.
+  static const _slices = 8;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    final reduced = MediaQuery.disableAnimationsOf(context);
     final transactions = app.transactions;
     final shares = expenseShares(transactions);
     final categories = expenseCategories(transactions);
@@ -37,25 +40,16 @@ class SpendingCard extends ConsumerWidget {
         ifAbsent: () => (shares[t] ?? 0),
       );
     }
-    final net = byCategory.values.fold<int>(0, (sum, amount) => sum + amount);
-    final entries = byCategory.entries.where((e) => e.value > 0).toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final sliceTotal = entries.fold<int>(0, (sum, e) => sum + e.value);
     if (byCategory.isEmpty) {
       return const EmptyState(
         title: 'Nothing spent yet',
         message: 'Expenses you add this month will show up here.',
       );
     }
-    final topEntries = entries.length <= 5
-        ? entries
-        : [
-            ...entries.take(4),
-            MapEntry(
-              'Other categories',
-              entries.skip(4).fold<int>(0, (s, e) => s + e.value),
-            ),
-          ];
+    final net = byCategory.values.fold<int>(0, (sum, amount) => sum + amount);
+    final entries = byCategory.entries.where((e) => e.value > 0).toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final total = entries.fold<int>(0, (sum, e) => sum + e.value);
     final prevMonth = DateTime(app.month.year, app.month.month - 1);
     final prevTotal = transactions
         .where(
@@ -65,259 +59,151 @@ class SpendingCard extends ConsumerWidget {
               t.date.month == prevMonth.month,
         )
         .fold<int>(0, (sum, t) => sum + (shares[t] ?? 0));
-    final deltaPct = !app.showBalance || prevTotal <= 0
+    final change = !app.showBalance || prevTotal <= 0
         ? null
         : ((net - prevTotal) * 100 / prevTotal).round();
-    const palette = [
-      Color(0xff3b6c54),
-      Color(0xff557a9a),
-      Color(0xffa67648),
-      Color(0xff80668f),
-      Color(0xff82934f),
-    ];
-    final colors = palette.take(topEntries.length).toList();
-    final fractions = [
-      for (final entry in topEntries) entry.value / sliceTotal,
-    ];
+    final rows = most == null ? entries : entries.take(most!).toList();
+    final inset = RowInset.of(context);
+    Widget padded(Widget child) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: child,
+    );
 
-    final legend = LayoutBuilder(
-      builder: (context, box) {
-        // Amounts need room; drop them on narrow or large-text layouts.
-        final withAmounts =
-            app.showBalance &&
-            box.maxWidth >= 200 * MediaQuery.textScalerOf(context).scale(1);
-        return Column(
-          children: [
-            for (final (i, entry) in topEntries.indexed)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: colors[i],
-                          borderRadius: BorderRadius.circular(K.rBar),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        entry.key.isEmpty ? 'Other' : entry.key,
-                        style: K.label.copyWith(color: K.text),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    if (withAmounts)
-                      Flexible(
-                        flex: 2,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
-                          child: MoneyLabel(
-                            money(entry.value),
-                            style: K.label.copyWith(
-                              color: K.text,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 38),
-                      child: Text(
-                        '${(entry.value * 100 / sliceTotal).round()}%',
-                        textAlign: TextAlign.end,
-                        style: K.small.copyWith(
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
-    );
-    final chart = ExcludeSemantics(
-      child: RepaintBoundary(
-        child: SizedBox.square(
-          dimension: 104,
-          child: reduced
-              ? CustomPaint(
-                  painter: _DonutPainter(fractions, colors, 1),
-                  child: const SizedBox.expand(),
-                )
-              : TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 280),
-                  curve: kEnterCurve,
-                  builder: (_, progress, _) => CustomPaint(
-                    painter: _DonutPainter(fractions, colors, progress),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-        ),
-      ),
-    );
-    final content = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AdaptivePair(
-          primary: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Net spending', style: K.label),
-              const SizedBox(height: 2),
-              SnappySwitcher(
-                child: MoneyLabel(
-                  app.showBalance ? money(net, showPaise: true) : K.masked,
-                  key: ValueKey((app.showBalance, net)),
-                  style: K.h2,
-                ),
+        padded(
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SnappySwitcher(
+              child: MoneyLabel(
+                [
+                  '${app.showBalance ? money(net) : K.masked} this month',
+                  if (change != null)
+                    '${change > 0
+                        ? '+'
+                        : change < 0
+                        ? '−'
+                        : ''}${change.abs()}% vs last month',
+                ].join(' · '),
+                key: ValueKey((app.showBalance, net)),
+                style: K.small,
               ),
-            ],
+            ),
           ),
-          secondary: deltaPct == null
-              ? const SizedBox.shrink()
-              : DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: deltaPct > 0
-                        ? K.badgeRed.bg
-                        : deltaPct < 0
-                        ? K.badgeGreen.bg
-                        : K.soft,
-                    borderRadius: BorderRadius.circular(K.rSm),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    child: Text(
-                      '${deltaPct > 0
-                          ? '+'
-                          : deltaPct < 0
-                          ? '−'
-                          : ''}'
-                      '${deltaPct.abs()}% vs prior month',
-                      style: K.small.copyWith(
-                        color: deltaPct > 0
-                            ? K.badgeRed.fg
-                            : deltaPct < 0
-                            ? K.badgeGreen.fg
-                            : K.muted,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
         ),
-        const SizedBox(height: 12),
-        if (topEntries.isEmpty)
-          Text(
-            net < 0
-                ? 'Refunds exceeded spending this month.'
-                : 'No net spending to chart this month.',
-            style: K.small,
+        const SizedBox(height: K.s3),
+        if (entries.isEmpty)
+          padded(
+            Text(
+              net < 0
+                  ? 'Refunds exceeded spending this month.'
+                  : 'No net spending to chart this month.',
+              style: K.small,
+            ),
           )
         else ...[
-          LayoutBuilder(
-            builder: (context, limits) {
-              if (limits.maxWidth < 250 ||
-                  MediaQuery.textScalerOf(context).scale(14) > 19) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(child: chart),
-                    const SizedBox(height: 10),
-                    legend,
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  chart,
-                  const SizedBox(width: K.s5),
-                  Expanded(child: legend),
-                ],
-              );
-            },
-          ),
-          if (net != sliceTotal) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Refunds reduce the total. Only categories with net spending are charted.',
-              style: K.small,
+          padded(_SplitBar(entries, total: total, slices: _slices)),
+          const SizedBox(height: K.s2),
+          for (final e in rows)
+            _CategoryLine(
+              e.key,
+              amount: app.showBalance ? money(e.value) : null,
+              percent: (e.value * 100 / total).round(),
+            ),
+          if (net != total) ...[
+            const SizedBox(height: K.s2),
+            padded(
+              Text(
+                'Refunds reduce the total. Only categories with net spending are shown.',
+                style: K.small,
+              ),
             ),
           ],
         ],
       ],
     );
-    return framed ? KCard(child: content) : content;
   }
 }
 
-class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.fractions, this.colors, this.progress);
-  final List<double> fractions;
-  final List<Color> colors;
-  final double progress;
+class _SplitBar extends StatelessWidget {
+  const _SplitBar(this.entries, {required this.total, required this.slices});
+  final List<MapEntry<String, int>> entries;
+  final int total, slices;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    const stroke = 14.0;
-    final rect = Rect.fromLTWH(
-      stroke / 2,
-      stroke / 2,
-      size.width - stroke,
-      size.height - stroke,
+  Widget build(BuildContext context) {
+    final shown = entries.take(slices).toList();
+    final rest = entries.skip(slices).fold<int>(0, (s, e) => s + e.value);
+    final parts = [
+      for (final e in shown) (solidTone(categoryTone(e.key)), e.value),
+      if (rest > 0) (K.muted, rest),
+    ];
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 16,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, (color, value)) in parts.indexed) ...[
+              if (i > 0) const SizedBox(width: 3),
+              Expanded(
+                // A sliver at least two hundredths wide.
+                flex: (value * 1000 ~/ total).clamp(20, 1000),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(K.rXs),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
-    canvas.drawArc(
-      rect,
-      0,
-      2 * math.pi,
-      false,
-      Paint()
-        ..color = K.track.withValues(alpha: .45)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke,
-    );
-    var start = -math.pi / 2;
-    const gap = .04;
-    final scale = progress.clamp(0.0, 1.0);
-    for (var i = 0; i < fractions.length; i++) {
-      final sweep = fractions[i] * 2 * math.pi * scale;
-      final drawSweep = math.max(0.0, sweep - gap);
-      if (drawSweep > 0) {
-        canvas.drawArc(
-          rect,
-          start + gap / 2,
-          drawSweep,
-          false,
-          Paint()
-            ..color = colors[i]
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = stroke
-            ..strokeCap = StrokeCap.butt,
-        );
-      }
-      start += sweep;
-    }
   }
+}
+
+class _CategoryLine extends StatelessWidget {
+  const _CategoryLine(this.category, {this.amount, required this.percent});
+  final String category;
+
+  /// Null while amounts are hidden.
+  final String? amount;
+  final int percent;
 
   @override
-  bool shouldRepaint(_DonutPainter old) =>
-      old.progress != progress ||
-      old.fractions.toString() != fractions.toString();
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: RowInset.of(context),
+        vertical: K.s2,
+      ),
+      child: Row(
+        children: [
+          CategoryCircle(category),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(category.isEmpty ? 'Other' : category, style: K.title),
+          ),
+          const SizedBox(width: K.s3),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (amount != null)
+                Text(
+                  amount!,
+                  style: K.amount.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              Text('$percent%', style: K.small),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }

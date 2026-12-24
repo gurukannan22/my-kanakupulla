@@ -1,6 +1,7 @@
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/data/platform_device_services.dart';
+import 'package:finance_app/ui/common/menu_row.dart';
 import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/screens/payment_popup/payment_popup_screen.dart';
@@ -218,14 +219,9 @@ void main() {
     await tester.scrollUntilVisible(find.text('Autostart'), 100);
     final row = find.ancestor(
       of: find.text('Autostart'),
-      matching: find.byType(ListTile),
+      matching: find.byType(MenuRow),
     );
-    await tester.tap(
-      find.descendant(
-        of: row,
-        matching: find.widgetWithText(TextButton, 'Turn on'),
-      ),
-    );
+    await tester.tap(find.descendant(of: row, matching: find.text('Turn on')));
     await tester.pumpAndSettle();
     expect(phone.calls, contains('openAutostartSettings'));
 

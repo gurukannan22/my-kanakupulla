@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
-import 'page_heading.dart';
 import 'control_animation.dart';
+import 'header_block.dart';
+import 'sub_page.dart';
+import 'thumb_bar.dart';
+import 'dialog_actions.dart';
 
 bool validateVisibleFields(GlobalKey<FormState> key) {
   final invalid = key.currentState!.validateGranularly();
@@ -23,13 +26,17 @@ Future<bool> confirmDiscard(BuildContext context) async =>
       builder: (dialog) => AlertDialog(
         title: const Text('Discard changes?'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Discard changes'),
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Keep editing'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Discard changes'),
+              ),
+            ],
           ),
         ],
       ),
@@ -40,7 +47,6 @@ class FormPage extends StatelessWidget {
   const FormPage({
     super.key,
     required this.formKey,
-    required this.eyebrow,
     required this.title,
     required this.subtitle,
     required this.saveLabel,
@@ -48,11 +54,23 @@ class FormPage extends StatelessWidget {
     required this.children,
     this.hasEdits = false,
     this.onChanged,
+    this.actions,
+    this.hero,
+    this.error = '',
   });
+
+  /// What stopped the last save, shown right above the save button.
+  final String error;
+
+  /// A choice at the top, on the coloured header.
+  final Widget? hero;
+
+  /// Delete, out of thumb reach.
+  final List<Widget>? actions;
   final GlobalKey<FormState> formKey;
   final String title, saveLabel;
-  final String? eyebrow, subtitle;
-  final VoidCallback onSave;
+  final String? subtitle;
+  final VoidCallback? onSave;
   final bool hasEdits;
   final VoidCallback? onChanged;
 
@@ -68,8 +86,8 @@ class FormPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: K.canvas,
-      surfaceTintColor: Colors.transparent,
+      title: PageTitle(title),
+      actions: actions,
       leading: IconButton(
         tooltip: 'Close',
         icon: const Icon(Icons.close_rounded),
@@ -90,17 +108,21 @@ class FormPage extends StatelessWidget {
           Expanded(
             child: SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              padding: const EdgeInsets.only(bottom: 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  PageHeading(
-                    eyebrow: eyebrow,
-                    title: title,
-                    subtitle: subtitle,
+                  if (subtitle != null || hero != null)
+                    HeaderBlock(
+                      child: hero ?? Text(subtitle!, style: K.headerNote),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(K.pad, 18, K.pad, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
                   ),
-                  const SizedBox(height: 22),
-                  ...children,
                 ],
               ),
             ),
@@ -110,20 +132,10 @@ class FormPage extends StatelessWidget {
     ),
     // The save bar lives in the bottom slot so floating snackbars rise above
     // it instead of covering it; the keyboard inset keeps it reachable.
-    bottomNavigationBar: Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Divider(height: 1),
-          SafeArea(
-            top: false,
-            minimum: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-            child: FilledButton(onPressed: onSave, child: Text(saveLabel)),
-          ),
-        ],
-      ),
+    bottomNavigationBar: SaveBar(
+      label: saveLabel,
+      onSave: onSave,
+      error: error,
     ),
   );
 }

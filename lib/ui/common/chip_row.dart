@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'page_tint.dart';
 import 'press_scale.dart';
 
-/// Horizontal Liquid Glass capsule filter chips.
+/// Filter chips in one row that scrolls sideways.
 class ChipRow extends StatelessWidget {
   const ChipRow({
     super.key,
@@ -42,23 +43,8 @@ class ChipRow extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 15),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: o == selected
-                        ? K.pick(const Color(0xff3a3a3a), K.navy)
-                        : K.soft,
+                    color: o == selected ? context.tint : K.soft,
                     borderRadius: BorderRadius.circular(K.rPill),
-                    border: Border.all(
-                      color: o == selected ? K.button : K.border,
-                      width: 1,
-                    ),
-                    boxShadow: o == selected
-                        ? const [
-                            BoxShadow(
-                              color: Color(0x1013281d),
-                              blurRadius: 8,
-                              offset: Offset(0, 2),
-                            ),
-                          ]
-                        : null,
                   ),
                   child: Text(
                     o,
@@ -67,7 +53,7 @@ class ChipRow extends StatelessWidget {
                       fontWeight: o == selected
                           ? FontWeight.w600
                           : FontWeight.w500,
-                      color: o == selected ? K.text : K.muted,
+                      color: o == selected ? K.onTint : K.text,
                     ),
                   ),
                 ),

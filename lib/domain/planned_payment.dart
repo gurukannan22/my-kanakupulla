@@ -1,4 +1,5 @@
 import 'supply_stock.dart';
+import 'tracked_services.dart';
 
 enum PaymentPreset {
   custom('Custom payment'),
@@ -63,6 +64,8 @@ class PlannedPayment {
     this.remindDays,
     this.dateUnknown = false,
     this.stock,
+    this.service,
+    this.logoUrl,
   });
 
   final PaymentPreset preset;
@@ -85,6 +88,13 @@ class PlannedPayment {
   /// Quantity on hand for something that is used up, such as medicine.
   final SupplyStock? stock;
 
+  /// The brand picked from the catalogue, by [TrackedService.key]. It keeps
+  /// the logo when the owner renames the plan.
+  final String? service;
+
+  /// A website or image link the owner gave for the logo.
+  final String? logoUrl;
+
   bool get hasPlanConfirmationTerms =>
       preset != PaymentPreset.custom ||
       everyDays > 0 ||
@@ -98,6 +108,8 @@ class PlannedPayment {
       remindDays == null &&
       !dateUnknown &&
       stock == null &&
+      service == null &&
+      logoUrl == null &&
       (linkedListId == null || linkedListId!.isEmpty);
 
   PlannedPayment copyWith({
@@ -115,6 +127,8 @@ class PlannedPayment {
     remindDays: remindDays,
     dateUnknown: dateUnknown ?? this.dateUnknown,
     stock: stock ?? this.stock,
+    service: service,
+    logoUrl: logoUrl,
   );
 
   PlannedPayment afterPayment() => copyWith(
@@ -135,12 +149,15 @@ class PlannedPayment {
     'remind': ?remindDays,
     if (dateUnknown) 'noDate': true,
     if (stock != null) 'stock': stock!.toJson(),
+    'service': ?service,
+    'logo': ?logoUrl,
   };
 
   static PlannedPayment fromJson(Object? value) {
     if (value is! Map) return const PlannedPayment();
     final days = value['days'], left = value['left'], ends = value['ends'];
     final listId = value['linkedListId'], remind = value['remind'];
+    final service = value['service'], logo = value['logo'];
     return PlannedPayment(
       preset:
           PaymentPreset.values
@@ -156,6 +173,10 @@ class PlannedPayment {
       remindDays: remind is int && remind >= 0 && remind <= 90 ? remind : null,
       dateUnknown: value['noDate'] == true,
       stock: SupplyStock.fromJson(value['stock']),
+      service: service is String && service.isNotEmpty && service.length <= 40
+          ? service
+          : null,
+      logoUrl: logo is String ? parseLogoLink(logo) : null,
     );
   }
 }

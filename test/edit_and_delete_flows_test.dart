@@ -145,11 +145,7 @@ void main() {
       tester,
     ) async {
       final app = _book()..addGoal(_goal);
-      await _open(
-        tester,
-        app,
-        GoalDetailScreen(id: _goal.id, workspace: 'me', tone: K.sage),
-      );
+      await _open(tester, app, GoalDetailScreen(id: _goal.id, workspace: 'me'));
       await tester.tap(find.byTooltip('Delete goal'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Your money does not move'), findsOneWidget);
@@ -285,7 +281,7 @@ void main() {
         find.widgetWithText(TextField, 'Asha').first,
         'Meena',
       );
-      await tester.tap(find.byIcon(Icons.check));
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();
       expect(app.debts.single.person, 'Meena');
       expect(app.transactions.single.title, 'Lent to Meena');

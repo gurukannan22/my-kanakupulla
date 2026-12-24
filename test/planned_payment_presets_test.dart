@@ -5,9 +5,9 @@ import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
-import 'package:finance_app/ui/common/menu_row.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/ui/screens/plan_editor/plan_editor.dart';
+import 'package:finance_app/ui/screens/explore/app_features.dart';
 import 'package:finance_app/ui/screens/planner/plan_hub.dart';
 import 'package:finance_app/ui/screens/planner/planner_screen.dart';
 import 'package:finance_app/ui/theme.dart';
@@ -400,10 +400,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('GRT Jewellers'));
     await tester.pumpAndSettle();
-    final scheme = find.widgetWithText(
-      SheetSelectField<String>,
-      'Scheme',
-    );
+    final scheme = find.widgetWithText(SheetSelectField<String>, 'Scheme');
     await tester.ensureVisible(scheme);
     await tester.tap(scheme);
     await tester.pumpAndSettle();
@@ -551,9 +548,9 @@ void main() {
       expect(find.text('2 upcoming'), findsOneWidget);
       expect(find.text('₹1,500'), findsOneWidget);
       expect(find.text('1 payment to confirm the amount for'), findsOneWidget);
-      expect(find.text('UPCOMING'), findsOneWidget);
-      expect(find.text('COMPLETED'), findsOneWidget);
-      expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('Upcoming'), findsOneWidget);
+      // The section and the payment's own status.
+      expect(find.text('Completed', skipOffstage: false), findsNWidgets(2));
       expect(find.textContaining('Overdue ·'), findsOneWidget);
       expect(find.text('Est. ₹500'), findsOneWidget);
       expect(find.textContaining('Cash → Jeweller account'), findsOneWidget);
@@ -567,7 +564,7 @@ void main() {
     },
   );
 
-  testWidgets('PlanHub rows use distinct category icon colors', (tester) async {
+  testWidgets('PlanHub shows every planning feature as a tile', (tester) async {
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
     await tester.pumpWidget(
@@ -581,10 +578,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final rows = tester.widgetList<MenuRow>(find.byType(MenuRow)).toList();
-    expect(rows, hasLength(10));
-    final colors = rows.map((row) => row.color).toList();
-    expect(colors.every((color) => color != null), isTrue);
-    expect(colors.toSet(), hasLength(10));
+    for (final group in [
+      FeatureGroup.plan,
+      FeatureGroup.owed,
+      FeatureGroup.keep,
+    ]) {
+      final features = AppFeature.values.where((f) => f.group == group);
+      for (final feature in features) {
+        await tester.scrollUntilVisible(
+          find.text(feature.shortTitle),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+      }
+      // Side by side, so no two may look alike.
+      expect(features.map((f) => f.color).toSet(), hasLength(features.length));
+    }
   });
 }

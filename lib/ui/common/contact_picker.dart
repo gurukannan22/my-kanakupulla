@@ -3,6 +3,8 @@ import 'dart:collection';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'page_tint.dart';
+import 'person_circle.dart';
 import '../../application/device_services.dart';
 import '../theme.dart';
 import 'control_animation.dart';
@@ -126,17 +128,6 @@ bool _matchesContact(DeviceContact contact, String query) {
   final queryDigits = trimmed.replaceAll(RegExp(r'\D'), '');
   return queryDigits.isNotEmpty &&
       phone.replaceAll(RegExp(r'\D'), '').contains(queryDigits);
-}
-
-String _contactInitials(String name) {
-  final parts = name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((p) => p.isNotEmpty)
-      .toList();
-  if (parts.isEmpty) return '?';
-  if (parts.length == 1) return parts.first[0].toUpperCase();
-  return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
 }
 
 class _ContactPickerSheet extends StatefulWidget {
@@ -273,7 +264,7 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
                 if (showCustomTile && index == matches.length) {
                   return ListTile(
                     leading: CircleAvatar(
-                      radius: 18,
+                      radius: 20,
                       backgroundColor: K.soft,
                       foregroundColor: K.text,
                       child: const Icon(
@@ -296,18 +287,15 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
                 final selected = _selected.containsKey(_selectionKey(contact));
                 return ListTile(
                   enabled: !alreadyAdded,
-                  leading: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: selected ? K.text : K.soft,
-                    foregroundColor: selected ? K.surface : K.text,
-                    child: Text(
-                      _contactInitials(contact.name),
-                      style: K.small.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: selected ? K.surface : K.text,
-                      ),
-                    ),
-                  ),
+                  leading: selected
+                      ? CircleAvatar(
+                          backgroundColor: context.tint,
+                          child: const Icon(
+                            Icons.check_rounded,
+                            color: K.onTint,
+                          ),
+                        )
+                      : PersonCircle(contact.name),
                   title: Text(
                     contact.name,
                     maxLines: 1,

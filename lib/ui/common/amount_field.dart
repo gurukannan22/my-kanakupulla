@@ -17,6 +17,10 @@ String? groupAmountText(String raw) {
   return '$head$fraction';
 }
 
+/// Paise as text for an amount field, without needless zeros.
+String rupeeInput(int paise) =>
+    paise % 100 == 0 ? '${paise ~/ 100}' : (paise / 100).toStringAsFixed(2);
+
 final _editableAmount = RegExp(r'^\d{0,9}(?:\.\d{0,2})?$');
 
 /// Groups a typed rupee amount as you type, keeping the cursor after the same

@@ -168,10 +168,14 @@ void main() {
       await tester.scrollUntilVisible(
         chip,
         120,
-        scrollable: find.descendant(of: chips, matching: find.byType(Scrollable)),
+        scrollable: find.descendant(
+          of: chips,
+          matching: find.byType(Scrollable),
+        ),
       );
       await tap(tester, chip);
     }
+
     await selectChip('Digital lenders');
     expect(find.text('HDFC Bank'), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'kanaka');

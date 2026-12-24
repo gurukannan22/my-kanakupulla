@@ -65,35 +65,34 @@ void main() {
         await tester.tap(find.text(key).last);
       }
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('More record details'));
+
+      // Switching to Transfer swaps the choices under the amount.
+      await tester.tap(find.text('Transfer'));
       await tester.pumpAndSettle();
-
-      expect(find.text('DETAILS'), findsOneWidget);
-      expect(find.text('MORE DETAILS'), findsOneWidget);
-      expect(find.text('Category'), findsOneWidget);
-      expect(find.text('Account'), findsOneWidget);
-      expect(find.text('Amount (₹)'), findsOneWidget);
-      expect(find.text('Currency'), findsOneWidget);
-      expect(find.text('Date'), findsOneWidget);
-      expect(find.text('Time'), findsOneWidget);
-      expect(find.text('Note'), findsOneWidget);
-      expect(find.text('Labels'), findsOneWidget);
-      expect(find.text('Status'), findsOneWidget);
-      expect(find.text('Separate labels with commas'), findsNothing);
-
-      // Switching to Transfer inside More details updates fields consistently.
-      await _tap(tester, find.text('Transfer'));
       expect(find.text('From account'), findsOneWidget);
       expect(find.text('To account'), findsOneWidget);
       expect(find.text('Category'), findsNothing);
-      expect(find.text('Currency'), findsNothing);
 
-      // Switch back to Expense and fill out fields.
-      await _tap(tester, find.text('Expense'));
-      await _tap(tester, find.text('Other'));
-      await tester.enterText(find.byType(TextField).last, 'Dining out');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.tap(find.text('Expense'));
       await tester.pumpAndSettle();
+      expect(find.text('Account'), findsOneWidget);
+      await _tap(tester, find.text('Category'));
+      await _tap(tester, find.text('Dining out').last);
+
+      await tester.tap(find.byTooltip('More record details'));
+      await tester.pumpAndSettle();
+      for (final field in [
+        'More details',
+        'Currency',
+        'Date',
+        'Time',
+        'Note',
+        'Labels',
+        'Status',
+      ]) {
+        expect(find.text(field), findsOneWidget, reason: field);
+      }
+      expect(find.text('Separate labels with commas'), findsNothing);
 
       await tester.enterText(find.byType(TextField).first, 'Lunch');
       await tester.pumpAndSettle();
@@ -104,9 +103,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(RecordLabelChip, 'Work'), findsOneWidget);
 
-      await _tap(tester, find.byType(SheetSelectField<RecordStatus>));
-      await tester.tap(find.text('Uncleared').last);
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Uncleared'));
 
       await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
@@ -160,14 +157,14 @@ void main() {
 
       await _mount(tester, app, RecordEditor(target));
 
-      expect(find.text('DETAILS'), findsOneWidget);
+      expect(find.text('Details'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Duplicate record'),
         150,
         scrollable: _vertical.last,
       );
-      expect(find.text('MORE DETAILS'), findsOneWidget);
-      expect(find.text('ACTIONS'), findsOneWidget);
+      expect(find.text('More details'), findsOneWidget);
+      expect(find.text('Actions'), findsOneWidget);
       expect(find.text('Duplicate record'), findsOneWidget);
 
       // Reassign account via shared bottom sheet.
@@ -231,31 +228,11 @@ void main() {
         await tester.tap(find.text(key).last);
       }
       await tester.pumpAndSettle();
+      expect(find.text('Your share ₹200'), findsOneWidget);
+      await _tap(tester, find.text('Paid by'));
+      await _tap(tester, find.text('Partner').last);
       await tester.tap(find.byTooltip('More record details'));
       await tester.pumpAndSettle();
-
-      await tester.scrollUntilVisible(
-        find.text('₹200'),
-        150,
-        scrollable: _vertical.last,
-      );
-      expect(find.text('TOGETHER'), findsOneWidget);
-      expect(find.text('Shared with Partner'), findsOneWidget);
-      expect(find.text('50 / 50'), findsOneWidget);
-      expect(find.text('₹200'), findsOneWidget);
-
-      await _tap(
-        tester,
-        find.descendant(
-          of: find.byType(Segmented<bool>),
-          matching: find.text('Partner'),
-        ),
-      );
-      await tester.scrollUntilVisible(
-        find.byType(TextField).first,
-        -150,
-        scrollable: _vertical.last,
-      );
       await tester.enterText(find.byType(TextField).first, 'Shared dinner');
       await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
@@ -278,8 +255,8 @@ void main() {
         150,
         scrollable: _vertical.last,
       );
-      expect(find.text('TOGETHER'), findsOneWidget);
-      expect(find.text('Shared with Partner'), findsOneWidget);
+      expect(find.text('Together'), findsOneWidget);
+      expect(find.text('Shared with'), findsOneWidget);
       expect(find.text('50 / 50'), findsOneWidget);
       expect(find.text('₹200'), findsOneWidget);
 
@@ -342,22 +319,17 @@ void main() {
         const EntryFormScreen(entry: EntryKind.expense),
       );
 
-      expect(find.text('New expense'), findsWidgets);
-      expect(find.text(first.name.toUpperCase()), findsOneWidget);
+      expect(find.text(first.name), findsOneWidget);
       expect(find.text(firstBalance), findsOneWidget);
 
-      await tester.tap(find.text(first.name.toUpperCase()));
+      await tester.tap(find.text(first.name));
       await tester.pumpAndSettle();
       expect(find.text(firstBalance), findsWidgets);
       expect(find.text(secondBalance), findsOneWidget);
 
       await tester.tap(find.text(second.name).last);
       await tester.pumpAndSettle();
-      expect(find.text(second.name.toUpperCase()), findsOneWidget);
-      expect(find.text(secondBalance), findsOneWidget);
-
-      await tester.tap(find.byTooltip('More record details'));
-      await tester.pumpAndSettle();
+      expect(find.text(second.name), findsOneWidget);
       expect(find.text(secondBalance), findsOneWidget);
 
       app.toggleBalance();

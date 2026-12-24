@@ -9,30 +9,23 @@ class _CreditUsage extends StatelessWidget {
   Widget build(BuildContext context) {
     final usage = owed / limit;
     final percent = '${(usage * 100).toStringAsFixed(1)}%';
-    return KCard(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: K.s1),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Credit limit usage', style: K.h3),
-          const SizedBox(height: 6),
-          Text(
-            '${money(owed, showPaise: true)} used of ${money(limit, showPaise: true)}',
-            style: K.body,
+          SectionTitle(
+            'Credit limit usage',
+            note: owed > limit ? '$percent used · Over limit' : '$percent used',
           ),
-          const SizedBox(height: 12),
-          LinearProgressIndicator(
-            value: usage.clamp(0.0, 1.0),
-            minHeight: 10,
-            borderRadius: BorderRadius.circular(K.rSm),
-            backgroundColor: K.sage.bg,
-            color: owed > limit ? K.destructive : K.navActive,
-            semanticsLabel: 'Credit limit used',
-            semanticsValue: percent,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            owed > limit ? '$percent used · Over limit' : '$percent used',
-            style: K.label,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+            child: KProgress(
+              usage.clamp(0.0, 1.0),
+              fill: owed > limit ? K.destructive : null,
+              label: 'Credit limit used',
+              valueLabel: percent,
+            ),
           ),
         ],
       ),

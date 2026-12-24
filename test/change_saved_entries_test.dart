@@ -94,7 +94,8 @@ void main() {
     testWidgets('an expense saved by mistake becomes income', (tester) async {
       final app = _book()..addTransaction(_lunch());
       await _open(tester, app, RecordEditor(app.transactions.single));
-      await _tap(tester, find.text('Income'));
+      await _tap(tester, find.text('Type'));
+      await _tap(tester, find.text('Income').last);
       await _tap(tester, find.text('Save changes'));
       final saved = app.transactions.single;
       expect(saved.id, 'lunch');
@@ -106,7 +107,8 @@ void main() {
     testWidgets('a transfer needs its second account', (tester) async {
       final app = _book()..addTransaction(_lunch());
       await _open(tester, app, RecordEditor(app.transactions.single));
-      await _tap(tester, find.text('Transfer'));
+      await _tap(tester, find.text('Type'));
+      await _tap(tester, find.text('Transfer').last);
       await _tap(tester, find.text('Save changes'));
       expect(find.text('Choose both accounts for a transfer.'), findsOneWidget);
       expect(app.transactions.single.kind, TransactionKind.expense);
@@ -122,7 +124,8 @@ void main() {
           ).revised(kind: TransactionKind.transfer),
         );
       await _open(tester, app, RecordEditor(app.transactions.single));
-      await _tap(tester, find.text('Expense'));
+      await _tap(tester, find.text('Type'));
+      await _tap(tester, find.text('Expense').last);
       await _tap(tester, find.text('Save changes'));
       expect(app.transactions.single.kind, TransactionKind.expense);
       expect(_balance(app, 'bank'), -20000);
@@ -138,7 +141,8 @@ void main() {
           ),
         );
       await _open(tester, app, RecordEditor(app.transactions.single));
-      await _tap(tester, find.text('Expense'));
+      await _tap(tester, find.text('Type'));
+      expect(find.text('Expense'), findsNothing);
       await _tap(tester, find.text('Save changes'));
       expect(app.transactions.single.kind, TransactionKind.repayment);
       expect(_balance(app, 'bank'), 20000);
@@ -155,7 +159,7 @@ void main() {
     );
     final app = _book()..saveBudget(budget);
     await _open(tester, app, const BudgetEditor(existing: budget));
-    await _tap(tester, find.text('Delete budget'));
+    await _tap(tester, find.byTooltip('Delete budget'));
     expect(app.budgets, hasLength(1));
     await _tap(tester, find.text('Delete'));
     expect(app.budgets, isEmpty);

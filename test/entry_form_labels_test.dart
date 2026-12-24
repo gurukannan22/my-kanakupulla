@@ -29,7 +29,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      for (final label in ['INCOME', 'EXPENSE', 'TRANSFER', 'REPAYMENT']) {
+      for (final label in ['Income', 'Expense', 'Transfer', 'Repayment']) {
         final text = find.text(label);
         expect(text, findsOneWidget);
         // The test font is wider than the real one, so check that the label

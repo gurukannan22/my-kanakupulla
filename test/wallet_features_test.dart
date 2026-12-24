@@ -191,7 +191,7 @@ void main() {
     expect(find.text('Track what you lent and borrowed'), findsOneWidget);
     await tester.tap(find.text('Closed'));
     await tester.pumpAndSettle();
-    expect(find.text('VANAROSA OWES ME'), findsOneWidget);
+    expect(find.text('Vanarosa owes me'), findsOneWidget);
     expect(find.text('Repaid'), findsOneWidget);
   });
 
@@ -233,16 +233,13 @@ void main() {
     );
     await tester.tap(find.text('Closed'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('VANAROSA OWES ME'));
+    await tester.tap(find.text('Vanarosa owes me'));
     await tester.pumpAndSettle();
 
     expect(find.text('Debt Records'), findsOneWidget);
-    expect(find.text('Total:'), findsOneWidget);
-    expect(find.text('Vanarosa → Me : Lent - Vanarosa'), findsOneWidget);
-    expect(find.text('Me → Vanarosa : Lent - Vanarosa'), findsOneWidget);
+    expect(find.text('Vanarosa → Me'), findsOneWidget);
+    expect(find.text('Me → Vanarosa'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
     expect(find.text('Delete debt'), findsOneWidget);
     await tester.tap(find.text('Move to active debts'));
     await tester.pumpAndSettle();

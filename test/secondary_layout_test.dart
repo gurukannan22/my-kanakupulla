@@ -17,6 +17,7 @@ import 'package:finance_app/ui/screens/budgets/budgets_screen.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/screens/add_goal/add_goal_screen.dart';
 import 'package:finance_app/ui/screens/data_controls/data_controls.dart';
+import 'package:finance_app/ui/screens/debt_form/debt_form_page.dart';
 import 'package:finance_app/ui/screens/debts/debts_screen.dart';
 import 'package:finance_app/ui/screens/gold_loans/gold_loans_screen.dart';
 import 'package:finance_app/ui/screens/goals/goals_screen.dart';
@@ -408,9 +409,7 @@ void main() {
       tester,
     ) async {
       await _mount(tester, const DebtsScreen(), size, scale);
-      await tester.tap(find.byType(FloatingActionButton));
-      await tester.pumpAndSettle();
-      await _tapVisible(tester, find.text('I Lent'));
+      await tester.tap(find.byTooltip('Add a debt'));
       await tester.pumpAndSettle();
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('flutter_contacts'),
@@ -426,13 +425,13 @@ void main() {
       await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 246);
       await tester.pumpAndSettle();
-      await _tapVisible(tester, find.text('Due date'));
+      await _tapVisible(tester, find.text('Choose date'));
       await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       await _tapVisible(tester, find.byTooltip('Close'));
-      expect(find.text('I Lent'), findsNothing);
+      expect(find.byType(DebtFormPage), findsNothing);
     });
 
     testWidgets('$name transaction details and refund entry', (tester) async {
@@ -462,7 +461,7 @@ void main() {
       await tester.pumpAndSettle();
       await _tapVisible(tester, find.text('Expense'));
       await tester.pumpAndSettle();
-      await _tapVisible(tester, find.text('CHOOSE'));
+      await _tapVisible(tester, find.text('Category'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'Groceries');
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
@@ -470,7 +469,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('GROCERIES'), findsOneWidget);
+      expect(find.text('Groceries'), findsOneWidget);
     });
 
     testWidgets('$name transfer form and keyboard', (tester) async {

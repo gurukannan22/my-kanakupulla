@@ -55,16 +55,16 @@ void main() {
         records: 12,
       ),
     ]);
-    await tester.tap(find.textContaining('12 records'));
+    await tester.tap(find.text('Go back'));
     await tester.pumpAndSettle();
     expect(find.text('Go back to this copy?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(copies.broughtBack, isNull);
 
-    await tester.tap(find.textContaining('12 records'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Go back'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go back').last);
     await tester.pumpAndSettle();
     expect(copies.broughtBack, 7);
   });

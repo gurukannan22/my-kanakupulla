@@ -134,18 +134,17 @@ void main() {
         );
         await tester.pumpAndSettle();
         Future<void> open() async {
-          await tap(tester, find.byTooltip('More options'));
           await tap(tester, find.text('Record repayment'));
         }
 
         final checkbox = find.widgetWithText(
-          CheckboxListTile,
+          SwitchListTile,
           'Update account balance',
         );
         final account = find.byType(SheetSelectField<String>);
         final submit = find.text('Record');
         await open();
-        expect(tester.widget<CheckboxListTile>(checkbox).value, bound);
+        expect(tester.widget<SwitchListTile>(checkbox).value, bound);
 
         if (!bound) {
           expect(account, findsNothing);

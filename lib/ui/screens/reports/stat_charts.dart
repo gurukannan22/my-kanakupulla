@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../common/page_tint.dart';
+import '../../common/header_block.dart';
 import '../../../domain/statistics.dart';
 import '../../common/control_animation.dart';
 import '../../theme.dart';
@@ -15,7 +17,7 @@ abstract final class ChartColors {
 
   /// Three parts of one whole, always in this order.
   static Color get first =>
-      K.pick(const Color(0xff257de0), const Color(0xff338ced));
+      K.pick(const Color(0xff6a4fb0), const Color(0xff9d86e0));
   static Color get second =>
       K.pick(const Color(0xff00a888), const Color(0xff1e8a6a));
   static Color get third => moneyOut;
@@ -90,6 +92,21 @@ class StatChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (:low, :high) = _axis;
+    // On the coloured top everything is drawn in white.
+    final header = OnHeader.of(context);
+    final quiet = header ? K.small.copyWith(color: K.onTintMuted) : K.small;
+    final series = header
+        ? [
+            for (final s in this.series)
+              StatSeries(
+                s.name,
+                K.onTint,
+                s.values,
+                dashed: s.dashed,
+                below: s.below,
+              ),
+          ]
+        : this.series;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final last = slots.length - 1;
     final at = selected;
@@ -104,7 +121,7 @@ class StatChart extends StatelessWidget {
           ),
           const SizedBox(height: K.s3),
         ],
-        ExcludeSemantics(child: Text(shortRupees(high), style: K.small)),
+        ExcludeSemantics(child: Text(shortRupees(high), style: quiet)),
         const SizedBox(height: K.s1),
         SizedBox(
           height: height,
@@ -154,11 +171,11 @@ class StatChart extends StatelessWidget {
                           selected: at,
                           progress: progress,
                           bars: bars,
-                          grid: K.divider,
-                          base: K.border,
-                          mark: K.navy,
-                          guide: K.outline,
-                          surface: K.surface,
+                          grid: header ? K.onTintFill : K.divider,
+                          base: header ? K.onTintFill : K.border,
+                          mark: header ? K.onTintFill : K.soft,
+                          guide: header ? K.onTintMuted : K.outline,
+                          surface: header ? context.tint : K.canvas,
                         ),
                       ),
                     ),
@@ -173,22 +190,29 @@ class StatChart extends StatelessWidget {
           ExcludeSemantics(
             child: Text(
               shortRupees(series.any((s) => s.below) ? -low : low),
-              style: K.small,
+              style: quiet,
             ),
           ),
           const SizedBox(height: K.s1),
         ],
-        ExcludeSemantics(child: _labels()),
+        ExcludeSemantics(child: _labels(quiet, header)),
       ],
     );
   }
 
-  Widget _labels() {
+  Widget _labels(TextStyle quiet, bool header) {
     if (eachLabel || slots.length <= 7) {
       return Row(
         children: [
           for (final (i, s) in slots.indexed)
-            Expanded(child: _SlotLabel(s, selected: i == selected)),
+            Expanded(
+              child: _SlotLabel(
+                s,
+                selected: i == selected,
+                style: quiet,
+                strong: header ? K.onTint : K.text,
+              ),
+            ),
         ],
       );
     }
@@ -199,7 +223,7 @@ class StatChart extends StatelessWidget {
           Flexible(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(slots[i].short, style: K.small),
+              child: Text(slots[i].short, style: quiet),
             ),
           ),
       ],
@@ -208,7 +232,14 @@ class StatChart extends StatelessWidget {
 }
 
 class _SlotLabel extends StatelessWidget {
-  const _SlotLabel(this.slot, {required this.selected});
+  const _SlotLabel(
+    this.slot, {
+    required this.selected,
+    required this.style,
+    required this.strong,
+  });
+  final TextStyle style;
+  final Color strong;
   final StatSlot slot;
   final bool selected;
 
@@ -222,8 +253,8 @@ class _SlotLabel extends StatelessWidget {
         child: Text(
           narrow ? slot.tiny ?? slot.short : slot.short,
           style: selected
-              ? K.small.copyWith(color: K.text, fontWeight: FontWeight.w700)
-              : K.small,
+              ? style.copyWith(color: strong, fontWeight: FontWeight.w700)
+              : style,
         ),
       );
     },
@@ -285,10 +316,11 @@ class _ChartPainter extends CustomPainter {
 
   void _paintBars(Canvas canvas, double slot, double Function(num) y) {
     const gap = 2.0;
+    final widest = slots <= 8 ? 30.0 : 14.0;
     // Facing bars share a column; others stand side by side.
     final facing = series.any((s) => s.below);
     final across = facing ? 1 : series.length;
-    final width = ((slot - 3 - gap * (across - 1)) / across).clamp(2.0, 14.0);
+    final width = ((slot - 3 - gap * (across - 1)) / across).clamp(2.0, widest);
     final group = width * across + gap * (across - 1);
     for (final (at, s) in series.indexed) {
       final n = facing ? 0 : at;
@@ -341,12 +373,23 @@ class _ChartPainter extends CustomPainter {
       final paint = Paint()
         ..color = s.color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
+        ..strokeWidth = 2.5
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round;
       final path = Path()..moveTo(point(s, 0).dx, point(s, 0).dy);
       for (var i = 1; i < s.values.length; i++) {
         path.lineTo(point(s, i).dx, point(s, i).dy);
+      }
+      if (s == series.first && !s.dashed) {
+        final end = point(s, s.values.length - 1);
+        final floor = low < 0 && high > 0 ? y(0) : size.height;
+        canvas.drawPath(
+          Path.from(path)
+            ..lineTo(end.dx, floor)
+            ..lineTo(point(s, 0).dx, floor)
+            ..close(),
+          Paint()..color = s.color.withValues(alpha: .16),
+        );
       }
       if (s.dashed) {
         for (final metric in path.computeMetrics()) {
@@ -478,11 +521,11 @@ class StatStrip extends StatelessWidget {
     final total = shown.fold(0, (sum, p) => sum + p.amount);
     return ExcludeSemantics(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(K.rXs),
+        borderRadius: BorderRadius.circular(6),
         child: SizedBox(
-          height: 16,
+          height: 22,
           child: Row(
-            spacing: 2,
+            spacing: 3,
             children: [
               for (final p in shown)
                 Expanded(

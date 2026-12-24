@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../explore/app_features.dart';
+import '../../common/goal_card.dart';
+import '../goal_detail/goal_detail_screen.dart';
+import '../../common/page_tint.dart';
+import '../../common/push_page.dart';
+import '../../common/menu_row.dart';
+import '../../common/section_title.dart';
 import '../../common/control_animation.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,7 +14,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../common/book_scope.dart';
-import '../../common/k_card.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
 import '../planner/investment_goal_link.dart';
@@ -29,6 +35,7 @@ class InvestmentPaymentsCard extends ConsumerWidget {
         .firstOrNull;
     void edit([PlannerItem? item]) => Navigator.of(context).push<void>(
       SnappyPageRoute(
+        tint: PageTint.read(context),
         builder: (_) => PlanEditor(
           PlanType.bill,
           existing: item,
@@ -37,45 +44,51 @@ class InvestmentPaymentsCard extends ConsumerWidget {
       ),
     );
 
-    return KCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            funded ? 'Goal funding' : 'Planned payments',
-            style: K.bodyStrong,
-          ),
-          if (planned.isEmpty && !funded)
-            TextButton.icon(
-              onPressed: () => edit(),
-              icon: const Icon(Icons.add),
-              label: const Text('Plan an investment payment'),
-            ),
-          if (linkedGoal != null)
-            Text('Linked to ${linkedGoal.title}')
-          else
-            OutlinedButton.icon(
-              onPressed: () =>
-                  linkInvestmentGoal(context, ref, investment: account),
-              icon: const Icon(Icons.link),
-              label: const Text('Link to goal'),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!funded) ...[
+          const SectionTitle('Planned payments'),
           for (final plan in planned)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(plan.title),
-              subtitle: Text(
-                [
-                  if (plan.date case final date?) 'Due ${fullDate(date)}',
-                  if (app.linkedGoalForPlan(plan) case final goal?)
-                    'Goal: ${goal.title}',
-                ].join(' · '),
-              ),
-              trailing: const Icon(Icons.chevron_right),
+            MenuRow(
+              icon: Icons.event_note_rounded,
+              color: AppFeature.bills.color,
+              title: plan.title,
+              subtitle: [
+                if (plan.date case final date?) 'Due ${fullDate(date)}',
+                if (app.linkedGoalForPlan(plan) case final goal?)
+                  'Goal: ${goal.title}',
+              ].join(' · '),
+              value: app.showBalance ? Text(money(plan.amount)) : null,
               onTap: () => edit(plan),
             ),
+          if (planned.isEmpty)
+            MenuRow(
+              icon: Icons.event_note_rounded,
+              color: AppFeature.bills.color,
+              title: 'Plan an investment payment',
+              onTap: () => edit(),
+            ),
         ],
-      ),
+        const SectionTitle('Goal funding'),
+        if (linkedGoal != null)
+          MenuRow(
+            icon: Icons.flag_rounded,
+            color: goalColor(app.allGoals, linkedGoal),
+            title: linkedGoal.title,
+            subtitle: 'Linked to goal',
+            onTap: () => pushPage(
+              context,
+              GoalDetailScreen(id: linkedGoal.id, workspace: 'me'),
+            ),
+          )
+        else
+          MenuRow(
+            icon: Icons.link_rounded,
+            title: 'Link to goal',
+            onTap: () => linkInvestmentGoal(context, ref, investment: account),
+          ),
+      ],
     );
   }
 }

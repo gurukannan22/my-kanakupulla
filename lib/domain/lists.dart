@@ -113,9 +113,10 @@ class AppList {
     final billRaw = (j['billTotalPaise'] as num?)?.toInt();
     return AppList(
       id: (j['id'] ?? '').toString(),
-      workspaceId: (j['workspace'] ??
-              (visibility == ListVisibility.together ? 'together' : 'me'))
-          .toString(),
+      workspaceId:
+          (j['workspace'] ??
+                  (visibility == ListVisibility.together ? 'together' : 'me'))
+              .toString(),
       name: (j['name'] ?? '').toString(),
       type: ListType.values.firstWhere(
         (t) => t.name == j['type'],
@@ -199,7 +200,10 @@ class ListItem {
     final whole = milli ~/ 1000;
     final frac = milli % 1000;
     if (frac == 0) return '$whole';
-    final trimmed = frac.toString().padLeft(3, '0').replaceFirst(RegExp(r'0+$'), '');
+    final trimmed = frac
+        .toString()
+        .padLeft(3, '0')
+        .replaceFirst(RegExp(r'0+$'), '');
     return '$whole.$trimmed';
   }
 
@@ -262,7 +266,8 @@ class ListItem {
       carriedFromListId: j['carriedFromListId'] as String?,
       sortOrder: (j['sortOrder'] as num?)?.toInt() ?? 0,
       updatedAt:
-          DateTime.tryParse((j['updatedAt'] ?? '').toString()) ?? DateTime.now(),
+          DateTime.tryParse((j['updatedAt'] ?? '').toString()) ??
+          DateTime.now(),
     );
   }
 }

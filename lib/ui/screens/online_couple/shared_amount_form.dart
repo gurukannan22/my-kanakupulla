@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../debt_form/amount_calculator_dialog.dart';
+import '../../common/segment_gap.dart';
+import '../../common/detail_row.dart';
+import '../../common/pill_choices.dart';
+import '../../common/dialog_actions.dart';
 import '../../../domain/money.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
@@ -49,13 +54,18 @@ Future<SharedAmount?> showSharedAmountForm(
   var name = edit?.name ?? '';
   var amount = edit == null ? '' : editableRupees(edit.paise);
   var paidByMe = true, share = 50;
-  return showSnappyDialog<SharedAmount>(
+  final amountText = TextEditingController(text: amount);
+  return showModalBottomSheet<SharedAmount>(
     context: context,
-    builder: (dialog) => StatefulBuilder(
+    sheetAnimationStyle: sheetStyleOf(context),
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (sheet) => StatefulBuilder(
       builder: (context, set) {
         void save() {
           if (!form.currentState!.validate()) return;
-          Navigator.pop(dialog, (
+          Navigator.pop(sheet, (
             name: name.trim(),
             paise: parseRupees(amount)!,
             paidByMe: paidByMe,
@@ -63,116 +73,194 @@ Future<SharedAmount?> showSharedAmountForm(
           ));
         }
 
-        return AlertDialog(
-          scrollable: true,
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: 20,
+        final full = parseRupees(amount) ?? 0;
+        final mine = (full * share + 50) ~/ 100;
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
-          title: Text(
-            edit == null ? entry.title : 'Edit ${entry.title.toLowerCase()}',
-          ),
-          content: Form(
-            key: form,
+          child: SafeArea(
+            top: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
               children: [
-                TextFormField(
-                  initialValue: name,
-                  decoration: const InputDecoration(labelText: 'Name'),
-                  textCapitalization: TextCapitalization.sentences,
-                  textInputAction: TextInputAction.next,
-                  maxLength: 80,
-                  onChanged: (value) => name = value,
-                  validator: (value) =>
-                      (value ?? '').trim().isEmpty ? 'Enter a name' : null,
-                ),
-                AmountField(
-                  initialValue: amount,
-                  labelText: entry.amountLabel,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => save(),
-                  onChanged: (value) => amount = value,
-                  validator: (value) {
-                    final paise = parseRupees(value ?? '');
-                    if (paise == null) return 'Enter a positive amount';
-                    if (edit != null && paise < edit.minPaise) {
-                      return '${money(edit.minPaise)} is already saved';
-                    }
-                    return null;
-                  },
-                ),
-                if (entry == SharedEntry.expense) ...[
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(paidByMe ? 'Paid by you' : 'Paid by partner'),
-                    value: paidByMe,
-                    onChanged: (value) => set(() => paidByMe = value),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    K.pad + K.rowPad,
+                    0,
+                    K.s2,
+                    K.s2,
                   ),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+                  child: Row(
                     children: [
-                      for (final preset in const [
-                        (50, '50 / 50'),
-                        (100, '100% yours'),
-                        (0, '100% partner'),
-                      ])
-                        ChoiceChip(
-                          label: Text(preset.$2),
-                          selected: share == preset.$1,
-                          onSelected: (_) => set(() => share = preset.$1),
+                      Expanded(
+                        child: Text(
+                          edit == null
+                              ? entry.title
+                              : 'Edit ${entry.title.toLowerCase()}',
+                          style: K.h2,
+                        ),
+                      ),
+                      if (edit != null)
+                        IconButton(
+                          tooltip: 'Delete',
+                          onPressed: () {
+                            Navigator.pop(sheet);
+                            edit.onDelete();
+                          },
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            color: K.destructive,
+                          ),
                         ),
                     ],
                   ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: K.pad),
+                    child: Form(
+                      key: form,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: K.rowPad,
+                            ),
+                            child: Text(entry.helper, style: K.small),
+                          ),
+                          const SizedBox(height: K.s3),
+                          TextFormField(
+                            initialValue: name,
+                            decoration: const InputDecoration(
+                              labelText: 'Name',
+                              counterText: '',
+                            ),
+                            textCapitalization: TextCapitalization.sentences,
+                            textInputAction: TextInputAction.next,
+                            maxLength: 80,
+                            onChanged: (value) => name = value,
+                            validator: (value) => (value ?? '').trim().isEmpty
+                                ? 'Enter a name'
+                                : null,
+                          ),
+                          const SizedBox(height: K.s2),
+                          Stack(
+                            children: [
+                              AmountField(
+                                controller: amountText,
+                                labelText: entry.amountLabel,
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) => save(),
+                                onChanged: (value) => set(() => amount = value),
+                                validator: (value) {
+                                  final paise = parseRupees(value ?? '');
+                                  if (paise == null) {
+                                    return 'Enter a positive amount';
+                                  }
+                                  if (edit != null && paise < edit.minPaise) {
+                                    return '${money(edit.minPaise)} is already saved';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              PositionedDirectional(
+                                end: K.s1,
+                                top: K.s1,
+                                child: IconButton(
+                                  tooltip: 'Calculator',
+                                  icon: Icon(
+                                    Icons.calculate_outlined,
+                                    color: K.muted,
+                                  ),
+                                  onPressed: () async {
+                                    final value = await showAmountCalculator(
+                                      context,
+                                      full,
+                                    );
+                                    if (value == null || !context.mounted) {
+                                      return;
+                                    }
+                                    set(
+                                      () => amountText.text = amount = value > 0
+                                          ? rupeeInput(value)
+                                          : '',
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (entry == SharedEntry.expense) ...[
+                            const SizedBox(height: K.s2),
+                            PillChoices(
+                              options: const ['Paid by you', 'Paid by partner'],
+                              selected: paidByMe
+                                  ? 'Paid by you'
+                                  : 'Paid by partner',
+                              onSelected: (value) =>
+                                  set(() => paidByMe = value == 'Paid by you'),
+                            ),
+                            PillChoices(
+                              options: [..._splits.keys],
+                              selected:
+                                  _splits.entries
+                                      .where((s) => s.value == share)
+                                      .map((s) => s.key)
+                                      .firstOrNull ??
+                                  '',
+                              onSelected: (value) =>
+                                  set(() => share = _splits[value]!),
+                            ),
+                            Slider(
+                              max: 100,
+                              divisions: 100,
+                              value: share.toDouble(),
+                              label: '$share% yours',
+                              semanticFormatterCallback: (value) =>
+                                  '${value.round()}% yours',
+                              onChanged: (value) =>
+                                  set(() => share = value.round()),
+                            ),
+                            ...divided([
+                              DetailRow('Your share $share%', money(mine)),
+                              DetailRow(
+                                'Partner ${100 - share}%',
+                                money(full - mine),
+                              ),
+                            ]),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(K.pad, K.s4, K.pad, K.s3),
+                  child: DialogActions(
                     children: [
-                      Flexible(child: Text('Your share $share%')),
-                      Flexible(
+                      TextButton(
+                        onPressed: () => Navigator.pop(sheet),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        onPressed: save,
                         child: Text(
-                          'Partner ${100 - share}%',
-                          style: K.small,
-                          textAlign: TextAlign.end,
+                          edit == null ? entry.action : 'Save changes',
                         ),
                       ),
                     ],
                   ),
-                  Slider(
-                    max: 100,
-                    divisions: 100,
-                    value: share.toDouble(),
-                    semanticFormatterCallback: (value) => '${value.round()}%',
-                    onChanged: (value) => set(() => share = value.round()),
-                  ),
-                ],
-                Text(entry.helper, style: K.small),
+                ),
               ],
             ),
           ),
-          actions: [
-            if (edit != null)
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: K.destructive),
-                onPressed: () {
-                  Navigator.pop(dialog);
-                  edit.onDelete();
-                },
-                child: const Text('Delete'),
-              ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: save,
-              child: Text(edit == null ? entry.action : 'Save changes'),
-            ),
-          ],
         );
       },
     ),
   );
 }
+
+const _splits = {'50 / 50': 50, '100% yours': 100, '100% partner': 0};

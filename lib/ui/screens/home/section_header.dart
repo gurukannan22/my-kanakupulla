@@ -3,46 +3,100 @@ part of 'home_screen.dart';
 /// One heading style for every Home section: title, optional money summary
 /// that cross-fades when it changes, and an optional trailing action.
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.title, {this.summary, this.action});
+  const _SectionHeader(
+    this.title, {
+    this.summary,
+    this.action,
+    this.tooltip,
+    this.onAction,
+  });
   final String title;
   final String? summary;
-  final Widget? action;
+
+  /// The word on the right, such as "See all", and what it does in full.
+  final String? action, tooltip;
+  final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 2, bottom: K.s3),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 40),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(title, style: K.h2.copyWith(fontSize: 18)),
-                ),
-                if (summary case final text?) ...[
-                  const SizedBox(height: 2),
-                  SnappySwitcher(
-                    child: MoneyLabel(
-                      text,
-                      key: ValueKey(text),
-                      style: K.small.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+  Widget build(BuildContext context) {
+    // Large text keeps an arrow only, so the title keeps its room.
+    final compact = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final name = tooltip ?? action;
+    return Padding(
+      padding: const EdgeInsets.only(left: K.rowPad, bottom: K.s1),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(header: true, child: Text(title, style: K.h3)),
+                  if (summary case final text?) ...[
+                    const SizedBox(height: 1),
+                    SnappySwitcher(
+                      child: MoneyLabel(
+                        text,
+                        key: ValueKey(text),
+                        style: K.small,
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          ?action,
-        ],
+            if (onAction != null && compact)
+              IconButton(
+                tooltip: name,
+                onPressed: onAction,
+                icon: Icon(Icons.chevron_right_rounded, color: context.tintInk),
+              )
+            else if (onAction != null)
+              Semantics(
+                button: true,
+                label: name,
+                excludeSemantics: true,
+                onTap: onAction,
+                child: Tooltip(
+                  message: name!,
+                  excludeFromSemantics: true,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: onAction,
+                    child: Text(action!),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// A band across the page, then the section. Home's sections sit straight on
+/// the page instead of in cards.
+class _HomeSection extends StatelessWidget {
+  const _HomeSection({required this.child, this.band = true});
+  final Widget child;
+  final bool band;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (band) const SectionBand(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(K.pad, 10, K.pad, K.s4),
+          child: child,
+        ),
+      ],
     ),
   );
 }

@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../explore/app_features.dart';
+import '../../common/notice.dart';
+import '../../common/row_actions.dart';
+import '../../common/section_title.dart';
+import '../../common/soft_button.dart';
+import '../../common/page_tint.dart';
 import '../../../application/cloud_backup.dart';
 import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/empty_state.dart';
 import '../../common/full_date.dart';
-import '../../common/k_card.dart';
 import '../../common/menu_row.dart';
 import '../../common/push_page.dart';
 import '../../common/sub_page.dart';
@@ -23,7 +28,7 @@ class DevicesRow extends ConsumerWidget {
     final active = devices.where((d) => !d.signOut).length;
     return MenuRow(
       icon: Icons.devices_rounded,
-      tone: K.blue,
+      color: AppFeature.dataControls.color,
       title: 'Signed-in devices',
       subtitle: switch (active) {
         0 => 'See where your account is open',
@@ -36,8 +41,11 @@ class DevicesRow extends ConsumerWidget {
 }
 
 /// Every device signed in to this account. Any of them can sign out the rest.
-class DevicesScreen extends ConsumerStatefulWidget {
+class DevicesScreen extends ConsumerStatefulWidget implements TintedPage {
   const DevicesScreen({super.key});
+
+  @override
+  Color pageTint(BuildContext context) => AppFeature.dataControls.color;
 
   @override
   ConsumerState<DevicesScreen> createState() => _DevicesScreenState();
@@ -57,6 +65,7 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
           ? 'Only this phone stays signed in. Changes made offline on the others may not reach your backup.'
           : 'It saves its last changes to your backup, then signs out.',
       action: 'Sign out',
+      destructive: false,
     );
     if (!sure || !mounted) return;
     final auth = ref.read(authServiceProvider);
@@ -105,9 +114,15 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     final backup = state?.backup;
     final devices = state?.devices ?? const <SignedInDevice>[];
     final others = devices.where((d) => d.id != backup?.thisDeviceId);
+    final thisId = backup?.thisDeviceId;
     return SubPage(
       title: 'Signed-in devices',
-      subtitle: 'Changes on one device show on the others.',
+      bottom: backup != null && others.any((d) => !d.signOut)
+          ? SoftButton(
+              onPressed: _working ? null : () => _signOut(backup),
+              label: 'Sign out all other devices',
+            )
+          : null,
       children: [
         if (backup == null || devices.isEmpty)
           const EmptyState(
@@ -116,42 +131,39 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
             message: 'They show here after your next backup.',
           )
         else ...[
-          KCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (final (i, d) in devices.indexed) ...[
-                  if (i > 0) const Divider(height: 1, indent: 63),
-                  MenuRow(
-                    icon: Icons.smartphone_rounded,
-                    tone: d.id == backup.thisDeviceId ? K.sage : K.blue,
-                    title: d.name,
-                    subtitle: d.id == backup.thisDeviceId
-                        ? 'This phone'
-                        : d.signOut
-                        ? 'Signs out when it next connects'
-                        : _lastUsed(context, d),
-                    trailing: d.id == backup.thisDeviceId || d.signOut
-                        ? const SizedBox.shrink()
-                        : TextButton(
-                            onPressed: _working
-                                ? null
-                                : () => _signOut(backup, d),
-                            child: const Text('Sign out'),
-                          ),
-                  ),
-                ],
-              ],
-            ),
+          SectionTitle(
+            devices.length == 1 ? '1 device' : '${devices.length} devices',
           ),
-          if (others.any((d) => !d.signOut)) ...[
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _working ? null : () => _signOut(backup),
-              icon: const Icon(Icons.logout_rounded),
-              label: const Text('Sign out all other devices'),
+          for (final d in devices)
+            MenuRow(
+              icon: Icons.smartphone_rounded,
+              color: d.id == thisId ? null : PageTint.quiet,
+              title: d.name,
+              subtitle: d.id == thisId
+                  ? 'This phone'
+                  : d.signOut
+                  ? 'Signs out when it next connects'
+                  : _lastUsed(context, d),
+              trailing: d.id == thisId
+                  ? Icon(Icons.check_circle_rounded, color: K.positive)
+                  : d.signOut
+                  ? const SizedBox.shrink()
+                  : RowActions(
+                      children: [
+                        TextButton(
+                          onPressed: _working
+                              ? null
+                              : () => _signOut(backup, d),
+                          child: const Text('Sign out'),
+                        ),
+                      ],
+                    ),
             ),
-          ],
+          const SizedBox(height: K.s3),
+          const Notice(
+            'Changes on one device show on the others.',
+            icon: Icons.sync_rounded,
+          ),
         ],
       ],
     );

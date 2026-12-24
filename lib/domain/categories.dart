@@ -275,6 +275,24 @@ const systemCategories = <String>{
   'card repayment',
 };
 
+/// Names other flows write themselves, such as a loan payment. Renaming one
+/// would only last until the next such record.
+const _flowCategories = <String>{
+  'debt',
+  'adjustment',
+  'valuation adjustment',
+  'loan fees',
+  'jewellery',
+  'deposit payout',
+  'shared',
+};
+
+/// Whether the app writes [name] itself, so the owner cannot take or change it.
+bool isAppCategory(String name) {
+  final key = name.trim().toLowerCase();
+  return systemCategories.contains(key) || _flowCategories.contains(key);
+}
+
 final Map<String, CategoryInfo> _byName = {
   for (final c in categoryCatalogue) c.name.toLowerCase(): c,
 };
@@ -360,8 +378,9 @@ bool categoryMatches(String name, String query) {
 String? categoryForTitle(
   String title,
   TransactionKind kind,
-  Iterable<LedgerTransaction> history,
-) {
+  Iterable<LedgerTransaction> history, {
+  bool Function(String name)? skip,
+}) {
   final text = title.trim().toLowerCase();
   if (text.length < 3) return null;
   LedgerTransaction? last;
@@ -374,12 +393,17 @@ String? categoryForTitle(
       last = t;
     }
   }
-  if (last != null) return last.category.trim();
+  bool allowed(String name) => !(skip?.call(name) ?? false);
+  if (last != null && allowed(last.category)) return last.category.trim();
   for (final c in categoriesFor(kind)) {
+    if (!allowed(c.name)) continue;
     if (_hasWord(text, c.name.toLowerCase()) ||
         c.keywords.any((w) => _hasWord(text, w))) {
       return c.name;
     }
   }
-  return kind == TransactionKind.expense ? merchantCategory(title) : null;
+  final merchant = kind == TransactionKind.expense
+      ? merchantCategory(title)
+      : null;
+  return merchant != null && allowed(merchant) ? merchant : null;
 }

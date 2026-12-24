@@ -12,6 +12,7 @@ import '../domain/money.dart';
 import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
+import '../domain/record_tags.dart';
 import 'in_memory_ledger.dart';
 
 Map<String, dynamic> encodeEntry(LedgerTransaction t) => {
@@ -61,6 +62,7 @@ String encodeBook(AppController app) {
     'lock': app.lockEnabled,
     'hidden': app.hiddenSections.toList(),
     'home_order': app.homeOrder,
+    'tags': [for (final t in app.tags.all) t.toJson()],
     if (app.debtRepaymentsMigratedV1) 'debtRepaymentsMigratedV1': true,
     if (app.debtRepaymentMigrationNotice case final n?)
       'debtMigrationNotice': {
@@ -190,6 +192,9 @@ AppController decodeBook(String? raw, String name) {
   app.lockEnabled = j['lock'] ?? false;
   app.hiddenSections = Set<String>.from(j['hidden'] ?? []);
   app.homeOrder = List<String>.unmodifiable(j['home_order'] ?? const []);
+  app.tags = RecordTags([
+    for (final t in (j['tags'] as List? ?? const [])) ?RecordTag.fromJson(t),
+  ]);
   app.debtRepaymentsMigratedV1 = j['debtRepaymentsMigratedV1'] == true;
   app.debtRepaymentMigrationNotice = _decodeDebtNotice(
     j['debtMigrationNotice'],

@@ -250,7 +250,12 @@ class _BankLogoState extends ConsumerState<BankLogo> {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: bankColor(widget.bank), borderRadius: r),
+      // The thin edge keeps it apart from a row in the bank's own colour.
+      decoration: BoxDecoration(
+        color: bankColor(widget.bank),
+        borderRadius: r,
+        border: Border.all(color: Colors.white.withValues(alpha: .5)),
+      ),
       child: Semantics(
         label: widget.bank,
         excludeSemantics: true,

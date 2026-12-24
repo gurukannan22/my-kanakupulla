@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../application/app_controller.dart';
 import '../../domain/ledger.dart';
+import 'tag_looks.dart';
 
 final bookControllerProvider = Provider<AppController>(
   (ref) => throw StateError('No book is open'),
@@ -69,12 +70,15 @@ class BookScope extends StatelessWidget {
   final List<Override> overrides;
 
   @override
-  Widget build(BuildContext context) => ProviderScope(
-    key: ObjectKey(controller),
-    overrides: [
-      bookControllerProvider.overrideWithValue(controller),
-      ...overrides,
-    ],
-    child: child,
-  );
+  Widget build(BuildContext context) {
+    showTagsOf(controller);
+    return ProviderScope(
+      key: ObjectKey(controller),
+      overrides: [
+        bookControllerProvider.overrideWithValue(controller),
+        ...overrides,
+      ],
+      child: child,
+    );
+  }
 }

@@ -143,7 +143,7 @@ void main() {
   testWidgets('choosing an account counts only its records', (tester) async {
     await _open(tester, size: const Size(360, 2000));
     expect(find.text('Rent'), findsWidgets);
-    await tester.tap(find.text('All accounts'));
+    await tester.tap(find.widgetWithText(TextButton, 'All'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Shopping card'));
     await tester.tap(find.text('Done'));

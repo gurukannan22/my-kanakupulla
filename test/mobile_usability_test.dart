@@ -86,7 +86,7 @@ Future<void> _reveal(
   Finder f, {
   bool scrollBack = false,
 }) async {
-  for (var i = 0; i < 24; i++) {
+  for (var i = 0; i < 48; i++) {
     if (f.hitTestable().evaluate().isNotEmpty) return;
     await t.drag(_vertical, Offset(0, scrollBack ? 145 : -145));
     await t.pumpAndSettle();
@@ -184,32 +184,28 @@ void main() {
     await tester.pumpAndSettle();
     await _capture(tester, 'home-accounts-320-200');
     await _tap(tester, find.text('Long synthetic household savings account'));
-    expect(find.text('Account Detail'), findsOneWidget);
+    expect(find.text('Current balance'), findsOneWidget);
     expect(find.text('₹22.22'), findsOneWidget);
     await _capture(tester, 'account-detail-320-200');
   });
 
-  testWidgets('Home tabs, Records shortcut and card controls are reachable', (
-    tester,
-  ) async {
-    final app = _fixture();
-    await _screen(tester, FinanceApp(controller: app), scale: 1);
-    await _capture(tester, 'home-dashboard-320-100');
-    await _tap(tester, find.text('Budgets & Goals'));
-    expect(find.text('Budgets'), findsWidgets);
-    await _tap(tester, find.text('Accounts'));
-    await _tap(tester, find.text('Customise Home'));
-    final cardSwitch = find.widgetWithText(
-      SwitchListTile,
-      'Last records overview',
-    );
-    await _tap(tester, cardSwitch);
-    expect(app.hiddenSections, contains('Recent transactions'));
-    await _tap(tester, find.text('Done'));
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Records'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Records'), findsOneWidget);
-  });
+  testWidgets(
+    'Home shortcuts, Records shortcut and card controls are reachable',
+    (tester) async {
+      final app = _fixture();
+      await _screen(tester, FinanceApp(controller: app), scale: 1);
+      await _capture(tester, 'home-dashboard-320-100');
+      expect(find.text('Budgets'), findsWidgets);
+      await _tap(tester, find.text('Customise Home'));
+      final cardSwitch = find.widgetWithText(SwitchListTile, 'Recent records');
+      await _tap(tester, cardSwitch);
+      expect(app.hiddenSections, contains('Recent transactions'));
+      await _tap(tester, find.text('Done'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Records'));
+      await tester.pumpAndSettle();
+      expect(find.text('Search records'), findsOneWidget);
+    },
+  );
 
   testWidgets('balance adjustment is actionable with keyboard and large text', (
     tester,
@@ -293,7 +289,7 @@ void main() {
     await _screen(tester, FinanceApp(controller: _fixture(), auth: FakeAuth()));
     await _capture(tester, 'onboarding-320-200');
     await _tap(tester, find.text('Continue without an account'));
-    expect(find.text('Budgets & Goals'), findsWidgets);
+    expect(find.text('Bank and cash'), findsOneWidget);
   });
 
   testWidgets('Together availability is readable at large text', (

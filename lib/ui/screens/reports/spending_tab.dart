@@ -59,83 +59,83 @@ class _SpendingCardState extends State<_SpendingCard> {
             monthlySeries(s.transactions, s.today, count: 6),
             s.today,
           );
-    return _StatCard('Spending', 'Where does my money go?', [
-      _Headline(
-        'Spent · $when',
-        s.amount(total),
-        note: !s.shown || _at != null
-            ? null
-            : s.change(total, s.before.expense),
-      ),
-      if (s.shown && s.now.expenseCount > 0) ...[
-        StatChart(
-          slots: s.slots,
-          bars: true,
-          eachLabel: s.range.byMonth,
-          series: [
-            StatSeries('Spent', ChartColors.moneyOut, [
-              for (final f in flowsIn(s.entries, spans)) f.expense,
-            ]),
-          ],
-          selected: _at,
-          onSelected: (i) => setState(() => _at = i),
-        ),
-        const SizedBox(height: K.s2),
-        Text(
-          _at == null
-              ? 'Tap a bar to see only that time.'
-              : 'Tap it again to see the whole period.',
-          style: K.small,
-        ),
-      ],
-      if (usual != null && s.shown) ...[
-        const SizedBox(height: K.s2),
-        Text(
-          'You usually spend about ${money(_wholeRupees(usual))} a month.',
-          style: K.small,
-        ),
-      ],
-      const SizedBox(height: K.s4),
-      Segmented<bool>(
-        options: const {false: 'Categories', true: 'Labels'},
-        value: _labels,
-        onChanged: (v) => setState(() => _labels = v),
-      ),
-      const SizedBox(height: K.s2),
-      if (groups.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: K.s3),
-          child: Text('Nothing spent in this time.', style: K.body),
-        )
-      else
-        _Rows(key: ValueKey((_labels, _at)), [
-          for (final g in groups)
-            _Row(
-              onTap: () => pushPage(
-                context,
-                CategoryRecordsScreen(
-                  category: g.name,
-                  span: span,
-                  when: when,
-                  accounts: s.chosen,
-                  byLabel: _labels,
+    final unit = s.shown && s.now.expenseCount > 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Hero(
+          'Spent · $when',
+          s.amount(total),
+          note: !s.shown || _at != null
+              ? null
+              : s.change(total, s.before.expense),
+          chart: !unit
+              ? null
+              : StatChart(
+                  slots: s.slots,
+                  bars: true,
+                  height: 112,
+                  eachLabel: s.range.byMonth,
+                  series: [
+                    StatSeries('Spent', K.onTint, [
+                      for (final f in flowsIn(s.entries, spans)) f.expense,
+                    ]),
+                  ],
+                  selected: _at,
+                  onSelected: (i) => setState(() => _at = i),
                 ),
-              ),
-              leading: IconSquare(
-                _labels ? Icons.label_outline_rounded : categoryIcon(g.name),
-                tone: categoryTone(_labels ? '' : g.name),
-                size: 36,
-              ),
-              child: _AmountBar(
-                label: _nameOf(g.name, byLabel: _labels),
-                amount: s.amount(g.amount),
-                part: s.part(g.amount, largest),
-                color: ChartColors.moneyOut,
-                note: s.shown ? _note(s, g, total) : null,
-              ),
+        ),
+        _StatCard('Spending', 'Where does my money go?', [
+          if (unit)
+            Text(
+              [
+                _at == null
+                    ? 'Tap a bar to see only that time.'
+                    : 'Tap it again to see the whole period.',
+                if (usual != null)
+                  'You usually spend about ${money(_wholeRupees(usual))} a month.',
+              ].join(' '),
+              style: K.small,
             ),
-        ], _labels ? 'labels' : 'categories'),
-    ]);
+          const SizedBox(height: K.s3),
+          Segmented<bool>(
+            options: const {false: 'Categories', true: 'Labels'},
+            value: _labels,
+            onChanged: (v) => setState(() => _labels = v),
+          ),
+          const SizedBox(height: K.s2),
+          if (groups.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: K.s3),
+              child: Text('Nothing spent in this time.', style: K.body),
+            )
+          else
+            _Rows(key: ValueKey((_labels, _at)), [
+              for (final g in groups)
+                _Row(
+                  onTap: () => pushPage(
+                    context,
+                    CategoryRecordsScreen(
+                      category: g.name,
+                      span: span,
+                      when: when,
+                      accounts: s.chosen,
+                      byLabel: _labels,
+                    ),
+                  ),
+                  leading: _GroupCircle(g.name, byLabel: _labels),
+                  child: _AmountBar(
+                    label: _nameOf(g.name, byLabel: _labels),
+                    amount: s.amount(g.amount),
+                    part: s.part(g.amount, largest),
+                    color: _groupColor(g.name, byLabel: _labels),
+                    note: s.shown ? _note(s, g, total) : null,
+                  ),
+                ),
+            ], _labels ? 'labels' : 'categories'),
+        ]),
+      ],
+    );
   }
 
   String _note(_Stats s, GroupStat g, int total) {
@@ -173,9 +173,9 @@ class _NeedCard extends StatelessWidget {
     if (total == 0) return const SizedBox.shrink();
     Color color(SpendingNeed? need) => switch (need) {
       SpendingNeed.must => ChartColors.first,
-      SpendingNeed.need => ChartColors.second,
-      SpendingNeed.want => ChartColors.third,
-      null => K.faint,
+      SpendingNeed.need => ChartColors.first.withValues(alpha: .6),
+      SpendingNeed.want => ChartColors.first.withValues(alpha: .3),
+      null => K.track,
     };
     const order = [...SpendingNeed.values, null];
     return _StatCard('Must, need or want', 'How much of it could I cut?', [

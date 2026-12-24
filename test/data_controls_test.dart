@@ -57,6 +57,8 @@ void main() {
     );
     await tester.tap(find.text('Transaction history'));
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Original SMS: ₹640.50'), findsOneWidget);
     expect(find.textContaining('Posted statement: ₹620.25'), findsOneWidget);
     expect(

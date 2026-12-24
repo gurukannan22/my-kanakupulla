@@ -33,6 +33,15 @@ int recordSignedPaise(LedgerTransaction t) {
   };
 }
 
+/// ↘ for money out, ↖ for money in, both ways for a transfer.
+IconData? recordArrow(LedgerTransaction t) {
+  if (t.balanceAdjustmentPaise != null) return null;
+  if (t.kind == TransactionKind.transfer) return Icons.swap_horiz_rounded;
+  final signed = recordSignedPaise(t);
+  if (signed > 0) return Icons.north_west_rounded;
+  return signed < 0 ? Icons.south_east_rounded : null;
+}
+
 /// The record's heading: its category, or what kind of record it is.
 String recordHeading(LedgerTransaction t) {
   if (t.balanceAdjustmentPaise != null) return 'Balance adjustment';
@@ -54,16 +63,14 @@ String recordRoute(LedgerTransaction t, Map<String, String> names) {
   return t.accountLabel;
 }
 
-/// Green for credited amounts (income, refunds, positive adjustments),
-/// red for debited amounts (expenses, negative adjustments), and blue for
-/// transfers.
+/// Green for money in (income, refunds, positive adjustments), blue for
+/// transfers and plain for money out.
 Color recordAmountColor(LedgerTransaction t) {
   if (t.kind == TransactionKind.transfer && t.balanceAdjustmentPaise == null) {
     return K.transfer;
   }
   final signed = recordSignedPaise(t);
   if (signed > 0) return K.positive;
-  if (signed < 0) return K.destructive;
   return K.text;
 }
 

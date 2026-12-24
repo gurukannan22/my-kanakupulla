@@ -4,6 +4,7 @@ import '../../domain/money.dart' show parseRupees;
 import '../theme.dart';
 import 'amount_field.dart';
 import 'control_animation.dart';
+import 'dialog_actions.dart';
 
 Future<int?> amountDialog(
   BuildContext context,
@@ -12,6 +13,7 @@ Future<int?> amountDialog(
   int? initial,
   String label = 'Amount (₹)',
   bool allowZero = false,
+  String action = 'Record',
 }) {
   if (maximum != null && maximum <= 0 && !allowZero) {
     return Future.value(null);
@@ -53,11 +55,15 @@ Future<int?> amountDialog(
             errorText: error.isEmpty ? null : error,
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+            DialogActions(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(onPressed: submit, child: Text(action)),
+              ],
             ),
-            FilledButton(onPressed: submit, child: const Text('Record')),
           ],
         );
       },

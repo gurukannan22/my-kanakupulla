@@ -45,7 +45,8 @@ void main() {
                   home: Scaffold(
                     body: Builder(
                       builder: (context) => TextButton(
-                        onPressed: () => showBankPicker(context, product: 'loan'),
+                        onPressed: () =>
+                            showBankPicker(context, product: 'loan'),
                         child: const Text('open'),
                       ),
                     ),
@@ -373,7 +374,9 @@ void main() {
 
       final listTop = tester.getTopLeft(find.text('Cash')).dy;
       final chipsTop = tester
-          .getTopLeft(find.byKey(const ValueKey('transaction-account-sections')))
+          .getTopLeft(
+            find.byKey(const ValueKey('transaction-account-sections')),
+          )
           .dy;
       final searchTop = tester
           .getTopLeft(find.byKey(const ValueKey('transaction-account-search')))

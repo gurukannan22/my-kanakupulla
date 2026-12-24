@@ -7,30 +7,55 @@ import '../../../domain/planner.dart';
 import '../../../domain/quick_fill.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
-import '../../common/glass_press.dart';
-import '../../common/icon_square.dart';
-import '../../common/k_card.dart';
 import '../../common/ledger_icons.dart';
+import '../../common/press_scale.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart';
 import '../add_account/add_account_screen.dart';
 import '../add_goal/add_goal_screen.dart';
 import '../entry_form/entry_form_screen.dart';
 import '../entry_form/transaction_template_picker.dart';
-import '../planner/planner_screen.dart';
+import '../budget_editor/budget_editor.dart';
+import '../debts/debts_screen.dart';
+import '../explore/app_features.dart';
+import '../explore/feature_tile.dart';
+import '../import_review/import_review.dart';
+import '../lists/lists_screen.dart';
+import '../plan_editor/plan_editor.dart';
+import '../trackers/tracker_picker.dart';
+import '../../common/page_tint.dart';
 
-/// "Make a little update": choose what to record, then fill in a short form.
-Future<void> showAddSheet(BuildContext context) => showModalBottomSheet<void>(
+/// Everything that can be added, from one button: a record, a usual expense,
+/// or something new to plan and keep. [planFirst] leads with the new things.
+/// [sharedNearby] says where it is saved, as the Together tab adds on its page.
+Future<void> showAddSheet(
+  BuildContext context, {
+  bool planFirst = false,
+  bool sharedNearby = false,
+  String? accountId,
+}) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
   sheetAnimationStyle: sheetStyleOf(context),
-  builder: (_) => const _AddSheet(),
+  builder: (_) => _AddSheet(
+    planFirst: planFirst,
+    sharedNearby: sharedNearby,
+    accountId: accountId,
+  ),
 );
 
 class _AddSheet extends ConsumerWidget {
-  const _AddSheet();
+  const _AddSheet({
+    required this.planFirst,
+    required this.sharedNearby,
+    this.accountId,
+  });
+  final bool planFirst, sharedNearby;
+
+  /// The account on screen, which a new record starts with.
+  final String? accountId;
 
   void _then(BuildContext context, Future<void> Function(BuildContext) open) {
     HapticFeedback.selectionClick();
@@ -43,7 +68,7 @@ class _AddSheet extends ConsumerWidget {
     HapticFeedback.selectionClick();
     final nav = Navigator.of(context);
     nav.pop();
-    openEntryForm(nav.context, entry);
+    openEntryForm(nav.context, entry, accountId: accountId);
   }
 
   @override
@@ -51,113 +76,144 @@ class _AddSheet extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final again = _addAgain(app);
     final tiles = [
-      (EntryKind.expense, Icons.north_east_rounded, 'Expense', K.peach),
-      (EntryKind.income, Icons.south_west_rounded, 'Income', K.sage),
+      (
+        EntryKind.expense,
+        Icons.south_east_rounded,
+        'Expense',
+        Color(0xffa3300f),
+      ),
+      (EntryKind.income, Icons.north_west_rounded, 'Income', Color(0xff12693b)),
       if (!app.together)
-        (EntryKind.transfer, Icons.swap_horiz_rounded, 'Transfer', K.blue),
+        (
+          EntryKind.transfer,
+          Icons.swap_horiz_rounded,
+          'Transfer',
+          Color(0xff0b4da2),
+        ),
       if (!app.together)
-        (EntryKind.repayment, Icons.call_received_rounded, 'Repayment', K.sage),
+        (
+          EntryKind.repayment,
+          Icons.call_received_rounded,
+          'Repayment',
+          Color(0xff7a5a0f),
+        ),
       if (app.linked)
-        (EntryKind.shared, Icons.handshake_outlined, 'Shared expense', K.lilac),
+        (
+          EntryKind.shared,
+          Icons.handshake_outlined,
+          'Shared expense',
+          PageTint.together,
+        ),
+    ];
+    final record = [
+      if (again.isNotEmpty) ...[
+        Text('Add again', style: K.title),
+        const SizedBox(height: K.s1),
+        Wrap(
+          spacing: K.s2,
+          children: [
+            for (final item in again)
+              ActionChip(
+                avatar: Icon(categoryIcon(item.note), size: 18, color: K.text),
+                label: Text(
+                  '${item.title} ${money(item.amount)}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+                backgroundColor: K.soft,
+                side: BorderSide.none,
+                shape: const StadiumBorder(),
+                tooltip: 'Add ${item.title} again',
+                onPressed: () => _then(
+                  context,
+                  (context) => openTransactionComposer(context, template: item),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: K.s5),
+      ],
+      Text('Add record', style: K.h3),
+      if (app.together) ...[
+        const SizedBox(height: 4),
+        Text('Together', style: K.label),
+      ] else if (sharedNearby) ...[
+        const SizedBox(height: 4),
+        Text(
+          'Saved in your private book. Add shared items on the Together page.',
+          style: K.label,
+        ),
+      ],
+      const SizedBox(height: K.s4),
+      _RecordButtons([
+        for (final (entry, icon, label, color) in tiles)
+          _RecordButton(
+            label: label,
+            icon: icon,
+            color: color,
+            onTap: () => _open(context, entry),
+          ),
+      ]),
+    ];
+    Future<void> Function(BuildContext) to(Widget page) =>
+        (context) => pushPage<void>(context, page);
+    final fresh = [
+      Text('Add something new', style: K.h3),
+      const SizedBox(height: K.s3),
+      _AddGrid([
+        for (final (feature, label, open) in [
+          (AppFeature.accounts, 'Account', openAddAccount),
+          (AppFeature.budgets, 'Budget', to(const BudgetEditor())),
+          (AppFeature.goals, 'Goal', openAddGoal),
+          (
+            AppFeature.bills,
+            'Planned payment',
+            to(const PlanEditor(PlanType.bill)),
+          ),
+          (AppFeature.trackers, 'Subscription', to(const TrackerPicker())),
+          (AppFeature.debts, 'Debt', to(const DebtsScreen(adding: true))),
+          (
+            AppFeature.loans,
+            'Loan',
+            (BuildContext context) =>
+                openAddAccount(context, initialType: 'loan'),
+          ),
+          (AppFeature.lists, 'List', to(const ListsScreen(adding: true))),
+          (
+            AppFeature.warranties,
+            'Warranty',
+            to(const PlanEditor(PlanType.warranty)),
+          ),
+          (
+            AppFeature.receipts,
+            'Receipt',
+            to(const PlanEditor(PlanType.receipt)),
+          ),
+          (AppFeature.statementImport, 'Statement', to(const ImportReview())),
+          (
+            AppFeature.templates,
+            'Template',
+            to(const PlanEditor(PlanType.template)),
+          ),
+        ])
+          _AddTile(
+            label: label,
+            icon: FeatureIcon(feature, size: 48),
+            onTap: () => _then(context, open),
+          ),
+      ]),
     ];
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+        // Opens at its end: what is added most sits nearest the thumb.
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Add record', style: K.h2),
-            if (app.together) ...[
-              const SizedBox(height: 4),
-              Text('Together', style: K.label),
-            ],
-            const SizedBox(height: 16),
-            KCard(
-              padding: EdgeInsets.zero,
-              borderColor: K.border,
-              child: Column(
-                children: [
-                  for (final (i, (entry, icon, label, tone))
-                      in tiles.indexed) ...[
-                    if (i > 0) const Divider(),
-                    GlassPress(
-                      haptic: true,
-                      onTap: () => _open(context, entry),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        child: Row(
-                          children: [
-                            IconSquare(icon, tone: tone, size: 36),
-                            const SizedBox(width: 14),
-                            Expanded(child: Text(label, style: K.bodyStrong)),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 20,
-                              color: K.faint,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (again.isNotEmpty) ...[
-              const SizedBox(height: K.s5),
-              Text('Add again', style: K.title),
-              const SizedBox(height: K.s1),
-              Wrap(
-                spacing: K.s2,
-                children: [
-                  for (final item in again)
-                    ActionChip(
-                      avatar: Icon(categoryIcon(item.note), size: 18),
-                      label: Text(
-                        '${item.title} ${money(item.amount)}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      tooltip: 'Add ${item.title} again',
-                      onPressed: () => _then(
-                        context,
-                        (context) =>
-                            openTransactionComposer(context, template: item),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: K.s3),
-            Wrap(
-              spacing: 8,
-              children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.copy_outlined, size: 18),
-                  label: const Text('Templates'),
-                  onPressed: () => _then(
-                    context,
-                    (context) => pushPage(
-                      context,
-                      const PlannerScreen(PlanType.template),
-                    ),
-                  ),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.account_balance_outlined, size: 18),
-                  label: const Text('Add account'),
-                  onPressed: () => _then(context, openAddAccount),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.flag_outlined, size: 18),
-                  label: const Text('Create goal'),
-                  onPressed: () => _then(context, openAddGoal),
-                ),
-              ],
-            ),
+            ...planFirst ? record : fresh,
+            const SizedBox(height: K.s6),
+            ...planFirst ? fresh : record,
           ],
         ),
       ),
@@ -187,4 +243,143 @@ class _AddSheet extends ConsumerWidget {
         ),
     ];
   }
+}
+
+/// What gets recorded most, as big coloured buttons: three across, then two.
+class _RecordButtons extends StatelessWidget {
+  const _RecordButtons(this.buttons);
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final across = large || buttons.length < 5 ? 2 : 3;
+    Widget row(List<Widget> items) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, item) in items.indexed) ...[
+            if (i > 0) const SizedBox(width: K.s2),
+            Expanded(child: item),
+          ],
+        ],
+      ),
+    );
+    final rows = [
+      buttons.take(across).toList(),
+      for (var i = across; i < buttons.length; i += 2)
+        buttons.skip(i).take(2).toList(),
+    ];
+    return Column(
+      children: [
+        for (final (i, items) in rows.indexed) ...[
+          if (i > 0) const SizedBox(height: K.s2),
+          row(items),
+        ],
+      ],
+    );
+  }
+}
+
+class _RecordButton extends StatelessWidget {
+  const _RecordButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Material(
+      color: color,
+      borderRadius: BorderRadius.circular(K.rSm),
+      clipBehavior: Clip.antiAlias,
+      child: PressInk(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 68),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: K.s2),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: K.onTint, size: 24),
+              const SizedBox(height: K.s1),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: K.bodyStrong.copyWith(color: K.onTint),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Four across, or two with large text or on a narrow phone.
+class _AddGrid extends StatelessWidget {
+  const _AddGrid(this.tiles);
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context).scale(1);
+      final columns = scale > 1.3 || box.maxWidth < 270 ? 2 : 4;
+      final width = box.maxWidth / columns;
+      return Wrap(
+        runSpacing: K.s2,
+        children: [
+          for (final tile in tiles) SizedBox(width: width, child: tile),
+        ],
+      );
+    },
+  );
+}
+
+class _AddTile extends StatelessWidget {
+  const _AddTile({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+  final String label;
+  final Widget icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: PressInk(
+      borderRadius: BorderRadius.circular(K.rMd),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: K.s2),
+        child: Column(
+          children: [
+            icon,
+            const SizedBox(height: 7),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: K.label.copyWith(
+                color: K.text,
+                fontWeight: FontWeight.w600,
+                height: 1.2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

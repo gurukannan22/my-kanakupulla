@@ -144,7 +144,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Payment to $payee'), findsOneWidget);
-    expect(find.text('QUICK LOG'), findsOneWidget);
+    expect(find.text('Quick log'), findsOneWidget);
     expect(find.text('Always use for this payee'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Save record'));

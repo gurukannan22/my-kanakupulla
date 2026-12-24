@@ -19,8 +19,8 @@ class _HomeInvestments extends ConsumerWidget {
       icon: ledgerAccountIcon(account),
       leading: AccountBadge(
         account,
-        size: 34,
-        radius: 10,
+        size: 42,
+        radius: K.s3,
         color: accountTileColor(account, index),
       ),
       title: account.name,
@@ -44,28 +44,24 @@ class _HomeInvestments extends ConsumerWidget {
       0,
       (sum, entry) => sum + accountBalance(entry.$2, transactions),
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: K.s6),
-      child: MenuGroup(
-        title: 'Investments',
-        header: _SectionHeader(
-          'Investments',
-          summary:
-              'Worth ${app.showBalance ? money(total) : K.masked} · ${accounts.length} ${accounts.length == 1 ? 'holding' : 'holdings'}',
-        ),
-        borderColor: K.border,
-        radius: K.rMd,
-        children: [
-          for (final (index, account) in accounts)
-            if (!account.isGoldInvestment) row(index, account),
-          if (gold.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Text('Gold', style: K.label),
-            ),
-          for (final (index, account) in gold) row(index, account),
-        ],
+    return MenuGroup(
+      title: 'Investments',
+      header: _SectionHeader(
+        'Investments',
+        summary:
+            'Worth ${app.showBalance ? money(total) : K.masked} · ${accounts.length} ${accounts.length == 1 ? 'holding' : 'holdings'}',
       ),
+      children: [
+        for (final (index, account) in accounts)
+          if (!account.isGoldInvestment) row(index, account),
+        if (gold.isNotEmpty)
+          Container(
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.fromLTRB(K.rowPad, K.s2, K.rowPad, 0),
+            child: Text('Gold', style: K.label),
+          ),
+        for (final (index, account) in gold) row(index, account),
+      ],
     );
   }
 }

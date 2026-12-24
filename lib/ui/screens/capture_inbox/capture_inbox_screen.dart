@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/account_tile_color.dart';
+import '../../common/account_identity.dart';
+import '../../common/adaptive_pair.dart';
+import '../../common/category_circle.dart';
+import '../explore/app_features.dart';
+import '../../common/page_tint.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/payment_capture.dart';
@@ -9,8 +15,6 @@ import '../../common/category_picker.dart';
 import '../../common/control_animation.dart';
 import '../../common/empty_state.dart';
 import '../../common/full_date.dart';
-import '../../common/k_card.dart';
-import '../../common/ledger_icons.dart';
 import '../../common/section_title.dart';
 import '../../common/sub_page.dart';
 import '../../common/undo_snack.dart';
@@ -20,8 +24,11 @@ import '../planner/plan_presentation.dart';
 
 /// Payments found in SMS, app alerts and bank mail that are not saved yet.
 /// Each one can be saved here in one tap, or all ready ones together.
-class CaptureInboxScreen extends ConsumerStatefulWidget {
+class CaptureInboxScreen extends ConsumerStatefulWidget implements TintedPage {
   const CaptureInboxScreen({super.key});
+
+  @override
+  Color pageTint(BuildContext context) => AppFeature.captureInbox.color;
 
   @override
   ConsumerState<CaptureInboxScreen> createState() => _CaptureInboxState();
@@ -93,10 +100,11 @@ class _CaptureInboxState extends ConsumerState<CaptureInboxScreen> {
             ),
             for (final a in accounts)
               ListTile(
-                leading: Icon(ledgerAccountIcon(a)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: K.pad),
+                leading: AccountBadge(a, size: 36, cornerMarker: false),
                 title: Text(a.name),
                 trailing: a.id == selected
-                    ? Icon(Icons.check_rounded, color: K.green)
+                    ? Icon(Icons.check_rounded, color: context.tintInk)
                     : null,
                 onTap: () => Navigator.pop(context, a.id),
               ),
@@ -126,66 +134,60 @@ class _CaptureInboxState extends ConsumerState<CaptureInboxScreen> {
     final auto = app.autoSavedCaptures(DateTime.now());
     return SubPage(
       title: 'Payments to save',
-      subtitle: waiting.isEmpty
-          ? null
-          : 'Nothing here counts until you save it.',
+      bottom: ready.length > 1
+          ? FilledButton(
+              onPressed: () => _save(ready),
+              child: Text('Save ${ready.length} ready payments'),
+            )
+          : null,
       children: [
         if (waiting.isEmpty)
           const EmptyState(
             icon: Icons.done_all_rounded,
             title: 'All caught up',
             message: 'New payments from bank SMS, payment apps and bank mail show up here.',
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(K.rowPad, 0, K.rowPad, K.s3),
+            child: Text(
+              'Nothing here counts until you save it.',
+              style: K.small,
+            ),
           ),
-        if (ready.length > 1) ...[
-          FilledButton.icon(
-            onPressed: () => _save(ready),
-            icon: const Icon(Icons.done_all_rounded),
-            label: Text('Save ${ready.length} ready payments'),
-          ),
-          const SizedBox(height: K.s4),
-        ],
         for (final c in waiting)
           if (app.captureDraft(c.id) case final draft?)
             Padding(
               key: ValueKey(c.id),
-              padding: const EdgeInsets.only(bottom: K.s3),
+              padding: const EdgeInsets.only(bottom: 10),
               child: _card(app, c, draft),
             ),
         if (auto.isNotEmpty) ...[
-          const SizedBox(height: K.s5),
+          const SizedBox(height: K.s2),
           const SectionTitle(
             'Saved automatically',
             subtitle: 'Small payments to payees you use often',
           ),
-          const SizedBox(height: K.s2),
-          KCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (final c in auto)
-                  ListTile(
-                    title: Text(
-                      c.payeeName ?? c.payeeVpa ?? 'Payment',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Row(
-                      children: [
-                        Text(planAmount(c.amountPaise ?? 0), style: K.label),
-                        Text(' · ${fullDate(c.txnTime)}', style: K.label),
-                      ],
-                    ),
-                    trailing: TextButton(
-                      onPressed: () =>
-                          app.undoSavedCaptures([?c.transactionId]),
-                      child: const Text('Undo'),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          for (final c in auto) _savedRow(app, c),
         ],
       ],
+    );
+  }
+
+  Widget _savedRow(AppController app, PaymentCapture c) {
+    final record = app.transactions
+        .where((t) => t.id == c.transactionId)
+        .firstOrNull;
+    return _PaymentLine(
+      category: record?.category ?? '',
+      title: c.payeeName ?? c.payeeVpa ?? 'Payment',
+      detail: fullDate(c.txnTime),
+      paise: c.amountPaise ?? 0,
+      inflow: false,
+      trailing: TextButton(
+        onPressed: () => app.undoSavedCaptures([?c.transactionId]),
+        child: const Text('Undo'),
+      ),
     );
   }
 
@@ -207,147 +209,119 @@ class _CaptureInboxState extends ConsumerState<CaptureInboxScreen> {
       category: _category[c.id],
       accountId: _account[c.id],
     );
-    final choices = <String>{
-      if (category.trim().isNotEmpty) category,
-      ...draft.categories,
-    }.take(3);
     void openForm() =>
         openEntryForm(context, EntryKind.expense, captureId: c.id);
-    return KCard(
-      borderColor: K.border,
-      padding: const EdgeInsets.fromLTRB(K.s4, K.s3, K.s2, K.s3),
+    final save = canSave || simple
+        ? FilledButton(
+            style: _small(context.tint, K.onTint),
+            onPressed: canSave ? () => _save([c]) : null,
+            child: Text(c.possibleDuplicateOf == null ? 'Save' : 'Save anyway'),
+          )
+        : FilledButton(
+            style: _small(K.soft, K.text),
+            onPressed: openForm,
+            child: const Text('Add details'),
+          );
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(K.rMd),
+        border: Border.all(color: K.border),
+      ),
+      padding: const EdgeInsets.fromLTRB(K.s3, K.s2, K.s1, K.s2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      draft.payee,
-                      style: K.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${fullDate(draft.date)} · ${_sources(c)}',
-                      style: K.label,
-                    ),
-                  ],
+          _PaymentLine(
+            category: category,
+            title: draft.payee,
+            detail: '${fullDate(draft.date)} · ${_sources(c)}',
+            paise: draft.amountPaise,
+            inflow: inflow,
+            trailing: PopupMenuButton<VoidCallback>(
+              tooltip: 'More for ${draft.payee}',
+              onSelected: (run) => run(),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: openForm,
+                  child: const Text('Edit details'),
                 ),
-              ),
-              const SizedBox(width: K.s2),
-              Icon(
-                inflow ? Icons.north_west_rounded : Icons.south_east_rounded,
-                size: 16,
-                color: inflow ? K.income : K.expense,
-              ),
-              const SizedBox(width: K.s1),
-              Text(planAmount(draft.amountPaise), style: K.title),
-              PopupMenuButton<VoidCallback>(
-                tooltip: 'More for ${draft.payee}',
-                onSelected: (run) => run(),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: openForm,
-                    child: const Text('Edit details'),
-                  ),
-                  PopupMenuItem(
-                    value: () => _skip(c),
-                    child: const Text('Skip this payment'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          if (c.possibleDuplicateOf != null)
-            Padding(
-              padding: const EdgeInsets.only(top: K.s2, right: K.s2),
-              child: Text(
-                'May be the same as a payment you already have.',
-                style: K.label.copyWith(color: K.badgeAmber.fg),
-              ),
-            ),
-          if (simple) ...[
-            const SizedBox(height: K.s2),
-            Wrap(
-              spacing: K.s2,
-              children: [
-                for (final name in choices)
-                  ChoiceChip(
-                    avatar: Icon(
-                      categoryIcon(name),
-                      size: 18,
-                      color: categoryTone(name).fg,
-                    ),
-                    showCheckmark: false,
-                    label: Text(name),
-                    selected: name == category,
-                    onSelected: (_) => setState(() => _category[c.id] = name),
-                  ),
-                ActionChip(
-                  label: Text(choices.isEmpty ? 'Choose category' : 'More'),
-                  onPressed: () => _pickCategory(c, draft),
+                PopupMenuItem(
+                  value: () => _skip(c),
+                  child: const Text('Skip this payment'),
                 ),
               ],
             ),
-          ],
-          const SizedBox(height: K.s1),
-          Row(
-            children: [
-              if (simple)
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: K.s1),
-                      ),
-                      onPressed: () => _pickAccount(c, accounts, accountId),
-                      icon: const Icon(Icons.expand_more_rounded, size: 18),
-                      iconAlignment: IconAlignment.end,
-                      label: Text(
-                        account?.name ?? 'Choose account',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+          ),
+          if (c.possibleDuplicateOf != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: K.s1, right: K.s2),
+              child: Text(
+                'May be the same as a payment you already have.',
+                style: K.small.copyWith(color: K.expense),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(right: K.s2),
+            child: Row(
+              children: [
+                if (simple)
+                  Expanded(
+                    child: Wrap(
+                      spacing: K.s2,
+                      children: [
+                        FilledButton(
+                          style: _small(K.soft, K.text),
+                          onPressed: () => _pickCategory(c, draft),
+                          child: Text(
+                            category.trim().isEmpty
+                                ? 'Choose category'
+                                : category,
+                          ),
+                        ),
+                        FilledButton(
+                          style: account == null
+                              ? _small(K.soft, K.text)
+                              : _small(
+                                  deepTint(accountTileColor(account, 0)),
+                                  K.onTint,
+                                ),
+                          onPressed: () => _pickAccount(c, accounts, accountId),
+                          child: Text(
+                            account?.name ?? 'Choose account',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: Text(
+                      draft.kind == TransactionKind.transfer
+                          ? 'Between your accounts'
+                          : 'May settle a debt or split',
+                      style: K.small,
                     ),
                   ),
-                )
-              else
-                Expanded(
-                  child: Text(
-                    draft.kind == TransactionKind.transfer
-                        ? 'Between your accounts'
-                        : 'May settle a debt or split',
-                    style: K.label,
-                  ),
-                ),
-              const SizedBox(width: K.s2),
-              if (canSave)
-                FilledButton(
-                  onPressed: () => _save([c]),
-                  child: Text(
-                    c.possibleDuplicateOf == null ? 'Save' : 'Save anyway',
-                  ),
-                )
-              else if (!simple)
-                FilledButton.tonal(
-                  onPressed: openForm,
-                  child: const Text('Add details'),
-                )
-              else
-                const FilledButton(onPressed: null, child: Text('Save')),
-              const SizedBox(width: K.s2),
-            ],
+                const SizedBox(width: K.s2),
+                save,
+              ],
+            ),
           ),
         ],
       ),
     );
   }
+
+  static ButtonStyle _small(Color fill, Color ink) => FilledButton.styleFrom(
+    backgroundColor: fill,
+    foregroundColor: ink,
+    minimumSize: const Size(48, 40),
+    padding: const EdgeInsets.symmetric(horizontal: K.s3),
+    textStyle: K.small.copyWith(fontWeight: FontWeight.w600),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.s3)),
+  );
 
   static String _sources(PaymentCapture c) => {
     for (final name in {...c.mergedFrom, c.source.name})
@@ -357,4 +331,61 @@ class _CaptureInboxState extends ConsumerState<CaptureInboxScreen> {
         _ => 'App alert',
       },
   }.join(' + ');
+}
+
+/// A found payment: its category, who it went to, when, and how much.
+class _PaymentLine extends StatelessWidget {
+  const _PaymentLine({
+    required this.category,
+    required this.title,
+    required this.detail,
+    required this.paise,
+    required this.inflow,
+    required this.trailing,
+  });
+  final String category, title, detail;
+  final int paise;
+  final bool inflow;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      CategoryCircle(category),
+      const SizedBox(width: K.s3),
+      Expanded(
+        child: AdaptivePair(
+          primary: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: K.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 2),
+              Text(detail, style: K.small),
+            ],
+          ),
+          secondary: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                inflow ? Icons.north_west_rounded : Icons.south_east_rounded,
+                size: 17,
+                color: inflow ? K.positive : K.text,
+              ),
+              const SizedBox(width: 2),
+              Text(
+                planAmount(paise),
+                style: K.amount.copyWith(color: inflow ? K.positive : K.text),
+              ),
+            ],
+          ),
+        ),
+      ),
+      trailing,
+    ],
+  );
 }

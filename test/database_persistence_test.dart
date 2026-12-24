@@ -24,6 +24,7 @@ import 'package:finance_app/domain/money_message.dart';
 import 'package:finance_app/domain/payment_capture.dart';
 import 'package:finance_app/domain/payment_capture_rules.dart';
 import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/domain/record_tags.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/term_deposit.dart';
 import 'package:finance_app/ui/theme.dart';
@@ -488,6 +489,9 @@ void main() {
         ),
       ),
     );
+    app.saveTag(
+      const RecordTag(kind: TagKind.expense, name: 'Badminton', color: 'teal'),
+    );
     final written = await localDb.saveBook(app);
     expect(written, isNotEmpty);
 
@@ -511,6 +515,7 @@ void main() {
     expect(loadedApp.lockEnabled, isTrue);
     expect(loadedApp.hiddenSections, contains('Net worth'));
     expect(loadedApp.homeOrder, ['Loans', 'Accounts']);
+    expect(loadedApp.tags.category('badminton')?.color, 'teal');
     expect(
       loadedApp.ledger
           .accountsFor('me')

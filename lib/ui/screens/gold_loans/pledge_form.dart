@@ -2,7 +2,7 @@ part of 'gold_loans_screen.dart';
 
 /// Adds a gold pledge, corrects one, or records its renewal. Every way of
 /// adding a gold loan opens this form.
-class PledgeForm extends ConsumerStatefulWidget {
+class PledgeForm extends ConsumerStatefulWidget implements TintedPage {
   const PledgeForm({
     super.key,
     this.lender = '',
@@ -49,6 +49,9 @@ class PledgeForm extends ConsumerStatefulWidget {
   final LedgerAccount? replacing;
 
   @override
+  Color pageTint(BuildContext context) => AppFeature.goldLoans.color;
+
+  @override
   ConsumerState<PledgeForm> createState() => _PledgeFormState();
 }
 
@@ -62,6 +65,15 @@ class _PieceDraft {
 }
 
 class _PledgeFormState extends ConsumerState<PledgeForm> {
+  final _form = GlobalKey<FormState>();
+  bool _edited = false;
+
+  /// Every change to a date or an item counts as an edit.
+  void _edit(VoidCallback change) => setState(() {
+    _edited = true;
+    change();
+  });
+
   String paidFee = '0';
   String? feeAccount;
   String borrower = '',
@@ -277,14 +289,20 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
         title: const Text('Delete this pledge?'),
         content: Text('${loan.title} and its account will be removed.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: K.destructive),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+          DialogActions(
+            children: [
+              FilledButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: K.destructiveFill,
+                ),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Delete'),
+              ),
+            ],
           ),
         ],
       ),
@@ -307,13 +325,34 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
         .where((a) => a.kind == AccountKind.asset)
         .toList();
 
-    return SubPage(
+    return FormPage(
+      formKey: _form,
       title: editing
           ? 'Edit pledge'
           : renewalMode
           ? 'Renew pledge'
           : 'Add gold pledge',
       subtitle: widget.loan?.title,
+      saveLabel: 'Save pledge',
+      onSave: save,
+      error: error,
+      hasEdits: _edited,
+      onChanged: () {
+        if (!_edited || error.isNotEmpty) {
+          setState(() {
+            _edited = true;
+            error = '';
+          });
+        }
+      },
+      actions: [
+        if (widget.loan case final loan? when editing)
+          IconButton(
+            tooltip: 'Delete pledge',
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: () => _delete(loan),
+          ),
+      ],
       children: [
         if (widget.onOtherLoan case final other?) ...[
           LoanTypeField(
@@ -324,317 +363,243 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
               }
             },
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
         ],
         if (!renewalMode) ...[
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 9),
-            child: Eyebrow('PLEDGE DETAILS'),
-          ),
-          KCard(
-            borderColor: K.border,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _field('Borrower', (s) => borrower = s, initial: borrower),
-                PressInk(
-                  borderRadius: BorderRadius.circular(K.rSm),
-                  onTap: () async {
-                    final result = await showBankPicker(
-                      context,
-                      selected: lender,
-                      lenders: true,
-                    );
-                    if (result != null && mounted) {
-                      setState(() {
-                        customLender = result.startsWith(otherBank);
-                        lender = customLender
-                            ? result.substring(otherBank.length)
-                            : result;
-                      });
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: K.soft,
-                      borderRadius: BorderRadius.circular(K.rSm),
-                      border: Border.all(color: K.border),
-                    ),
-                    child: Row(
-                      children: [
-                        if (lender.isEmpty)
-                          Icon(
-                            Icons.account_balance_outlined,
-                            size: 24,
-                            color: K.muted,
-                          )
-                        else
-                          ProductBadge.pledge(lender, size: 32),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Bank or lender', style: K.small),
-                              const SizedBox(height: 2),
-                              Text(
-                                lender.isEmpty
-                                    ? 'Choose bank or lender'
-                                    : lender,
-                                style: K.bodyStrong.copyWith(
-                                  color: lender.isEmpty ? K.muted : K.text,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(Icons.chevron_right_rounded, color: K.muted),
-                      ],
-                    ),
-                  ),
-                ),
-                if (customLender)
-                  _field('Lender name', (s) => lender = s, initial: lender),
-                _field(
-                  'Pledge reference (optional)',
-                  (s) => reference = s,
-                  initial: reference,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 9),
-            child: Eyebrow('PLEDGED GOLD'),
-          ),
-          KCard(
-            borderColor: K.border,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < pieces.length; i++) ...[
-                  if (i > 0) const Divider(height: 20),
-                  Column(
-                    key: ObjectKey(pieces[i]),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text('Item ${i + 1}', style: K.label),
-                          ),
-                          if (pieces.length > 1)
-                            TextButton(
-                              onPressed: () =>
-                                  setState(() => pieces.removeAt(i)),
-                              child: Text(
-                                'Remove item',
-                                style: TextStyle(color: K.destructive),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      _field(
-                        'Pledged item',
-                        (s) => pieces[i].name = s,
-                        initial: pieces[i].name,
-                      ),
-                      _field(
-                        'Weight (g)',
-                        (s) => pieces[i].weight = s,
-                        initial: pieces[i].weight,
-                        numeric: true,
-                      ),
-                    ],
-                  ),
-                ],
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.add),
-                    onPressed: () => setState(() => pieces.add(_PieceDraft())),
-                    label: const Text('Add another item'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-        ],
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('BALANCES & RATE'),
-        ),
-        KCard(
-          borderColor: K.border,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!renewalMode) ...[
-                _dateField(
-                  context,
-                  'Loan start date',
-                  originated,
-                  (d) => setState(() {
-                    originated = d;
-                    if (editing) {
-                      if (!laterReceipt || start.isBefore(d)) start = d;
-                      return;
-                    }
-                    start = d;
-                    renew = pledgeRenewal(d);
-                    due = renew;
-                  }),
-                  last: _today,
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Use balances from a later receipt'),
-                  value: laterReceipt,
-                  onChanged: (v) => setState(() {
-                    laterReceipt = v;
-                    start = originated;
-                  }),
-                ),
-                const SizedBox(height: 8),
-                _field(
-                  'Principal on receipt (₹)',
-                  (s) => principal = s,
-                  initial: principal,
-                  numeric: true,
-                ),
-                _field(
-                  'Unpaid interest on receipt (₹)',
-                  (s) => unpaid = s,
-                  initial: unpaid,
-                  numeric: true,
-                ),
-              ],
-              if (editing && _renewed)
-                _field(
-                  'Annual interest before renewal (%)',
-                  (s) => firstRate = s,
-                  initial: firstRate,
-                  numeric: true,
-                ),
-              _field(
-                'Annual interest (%)',
-                (s) => rate = s,
-                initial: rate,
-                numeric: true,
-              ),
-              if (renewalMode) ...[
-                _field(
-                  'Renewal fee paid on receipt (₹)',
-                  (s) => setState(() => paidFee = s),
-                  initial: paidFee,
-                  numeric: true,
-                ),
-                if ((parseRupees(paidFee) ?? 0) > 0) ...[
-                  SheetSelectField<String>(
-                    value: feeAccount,
-                    labelText: 'Fee paid from',
-                    options: [
-                      for (final a in assetAccounts)
-                        SheetSelectOption(
-                          value: a.id,
-                          label: a.name,
-                          searchText: a.bankDetails?.bankName,
-                          child: AccountLabel(a),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => feeAccount = v),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ],
-              _field(
-                'Expected renewal fee (₹)',
-                (s) => fee = s,
-                initial: fee,
-                numeric: true,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('DATES & TERMS'),
-        ),
-        KCard(
-          borderColor: K.border,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (renewalMode || laterReceipt) ...[
-                _dateField(
-                  context,
-                  renewalMode ? 'Renewal start date' : 'Receipt date',
-                  start,
-                  (d) => setState(() {
-                    start = d;
-                    if (renewalMode) {
-                      renew = pledgeRenewal(d);
-                      due = renew;
-                    }
-                  }),
-                  first: renewalMode ? null : originated,
-                  last: _today,
-                ),
-                const Divider(height: 1),
-              ],
-              _dateField(
+          const SectionTitle('Pledge details'),
+          _field('Borrower', (s) => borrower = s, initial: borrower),
+          _LenderField(
+            lender: lender,
+            onTap: () async {
+              final result = await showBankPicker(
                 context,
-                'Interest due',
-                due,
-                (d) => setState(() => due = d),
-                first: start,
-              ),
-              const Divider(height: 1),
-              _dateField(
-                context,
-                'Renew by',
-                renew,
-                (d) => setState(() => renew = d),
-                first: start,
-              ),
-              const SizedBox(height: 8),
-              _field(
-                'Repayment terms (optional)',
-                (s) => note = s,
-                initial: note,
-              ),
-            ],
+                selected: lender,
+                lenders: true,
+              );
+              if (result != null && mounted) {
+                _edit(() {
+                  customLender = result.startsWith(otherBank);
+                  lender = customLender
+                      ? result.substring(otherBank.length)
+                      : result;
+                });
+              }
+            },
           ),
-        ),
-        const SizedBox(height: 14),
-        const Notice(
-          'Estimates use simple interest on the outstanding principal and a 365-day year.',
-        ),
-        if (error.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Notice(error, tone: K.badgeRed, icon: Icons.error_outline_rounded),
-        ],
-        const SizedBox(height: 18),
-        FilledButton(onPressed: save, child: const Text('Save pledge')),
-        if (widget.loan case final loan? when editing) ...[
-          const SizedBox(height: 10),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: K.destructive),
-            onPressed: () => _delete(loan),
-            child: const Text('Delete pledge'),
+          if (customLender)
+            _field('Lender name', (s) => lender = s, initial: lender),
+          _field(
+            'Pledge reference (optional)',
+            (s) => reference = s,
+            initial: reference,
           ),
+          SectionTitle(
+            'Pledged gold',
+            action: 'Add another item',
+            onAction: () => _edit(() => pieces.add(_PieceDraft())),
+          ),
+          for (var i = 0; i < pieces.length; i++)
+            Row(
+              key: ObjectKey(pieces[i]),
+              children: [
+                Expanded(
+                  child: _pair(
+                    _field(
+                      'Item ${i + 1}',
+                      (s) => pieces[i].name = s,
+                      initial: pieces[i].name,
+                    ),
+                    _field(
+                      'Weight (g)',
+                      (s) => pieces[i].weight = s,
+                      initial: pieces[i].weight,
+                      numeric: true,
+                    ),
+                  ),
+                ),
+                if (pieces.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: IconButton(
+                      tooltip: 'Remove item',
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      onPressed: () => _edit(() => pieces.removeAt(i)),
+                    ),
+                  ),
+              ],
+            ),
         ],
+        const SectionTitle('Balances & rate'),
+        if (!renewalMode) ...[
+          _pair(
+            _dateField(
+              context,
+              'Loan start date',
+              originated,
+              (d) => _edit(() {
+                originated = d;
+                if (editing) {
+                  if (!laterReceipt || start.isBefore(d)) start = d;
+                  return;
+                }
+                start = d;
+                renew = pledgeRenewal(d);
+                due = renew;
+              }),
+              last: _today,
+            ),
+            _field(
+              'Annual interest (%)',
+              (s) => rate = s,
+              initial: rate,
+              numeric: true,
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+            title: const Text('Use balances from a later receipt'),
+            value: laterReceipt,
+            onChanged: (v) => _edit(() {
+              laterReceipt = v;
+              start = originated;
+            }),
+          ),
+          const SizedBox(height: K.s2),
+          _pair(
+            _field(
+              'Principal on receipt',
+              (s) => principal = s,
+              initial: principal,
+              amount: true,
+            ),
+            _field(
+              'Unpaid interest',
+              (s) => unpaid = s,
+              initial: unpaid,
+              amount: true,
+            ),
+          ),
+        ] else
+          _field(
+            'Annual interest (%)',
+            (s) => rate = s,
+            initial: rate,
+            numeric: true,
+          ),
+        if (editing && _renewed)
+          _field(
+            'Annual interest before renewal (%)',
+            (s) => firstRate = s,
+            initial: firstRate,
+            numeric: true,
+          ),
+        if (renewalMode) ...[
+          _field(
+            'Renewal fee paid on receipt',
+            (s) => setState(() => paidFee = s),
+            initial: paidFee,
+            amount: true,
+          ),
+          if ((parseRupees(paidFee) ?? 0) > 0) ...[
+            SheetSelectField<String>(
+              value: feeAccount,
+              labelText: 'Fee paid from',
+              options: [
+                for (final a in assetAccounts)
+                  SheetSelectOption(
+                    value: a.id,
+                    label: a.name,
+                    searchText: a.bankDetails?.bankName,
+                    child: AccountLabel(a),
+                  ),
+              ],
+              onChanged: (v) => _edit(() => feeAccount = v),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+        _field(
+          'Expected renewal fee',
+          (s) => fee = s,
+          initial: fee,
+          amount: true,
+        ),
+        const SectionTitle('Dates & terms'),
+        if (renewalMode || laterReceipt)
+          _dateField(
+            context,
+            renewalMode ? 'Renewal start date' : 'Receipt date',
+            start,
+            (d) => _edit(() {
+              start = d;
+              if (renewalMode) {
+                renew = pledgeRenewal(d);
+                due = renew;
+              }
+            }),
+            first: renewalMode ? null : originated,
+            last: _today,
+          ),
+        _pair(
+          _dateField(
+            context,
+            'Interest due',
+            due,
+            (d) => _edit(() => due = d),
+            first: start,
+          ),
+          _dateField(
+            context,
+            'Renew by',
+            renew,
+            (d) => _edit(() => renew = d),
+            first: start,
+          ),
+        ),
+        _field('Repayment terms (optional)', (s) => note = s, initial: note),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+          child: Text(
+            'Estimates use simple interest on the outstanding principal and a 365-day year.',
+            style: K.small,
+          ),
+        ),
       ],
     );
   }
+}
+
+class _LenderField extends StatelessWidget {
+  const _LenderField({required this.lender, required this.onTap});
+  final String lender;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: PressInk(
+      borderRadius: BorderRadius.circular(K.rSm),
+      onTap: onTap,
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'Bank or lender',
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          prefixIcon: lender.isEmpty
+              ? const Icon(Icons.account_balance_outlined)
+              : Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: ProductBadge.pledge(lender, size: 32),
+                ),
+          suffixIcon: const Icon(Icons.expand_more_rounded),
+        ),
+        child: Text(
+          lender.isEmpty ? 'Choose bank or lender' : lender,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: K.body.copyWith(color: lender.isEmpty ? K.muted : K.text),
+        ),
+      ),
+    ),
+  );
 }

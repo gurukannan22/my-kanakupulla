@@ -312,11 +312,11 @@ void main() {
     );
     await tester.tap(find.text('Borrower A · Test lender'));
     await tester.pumpAndSettle();
-    final button = find.text('Preview or record payment');
+    final button = find.text('Record payment').last;
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    expect(find.text('Payment amount (₹)'), findsOneWidget);
+    expect(find.text('Payment amount'), findsOneWidget);
   });
 
   testWidgets(
@@ -397,13 +397,12 @@ void main() {
       );
 
       expect(find.text('Gold loans'), findsOneWidget);
-      expect(find.text('Renewal due'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Active loans'),
+        find.text('Active'),
         150,
         scrollable: verticalScroll.last,
       );
-      expect(find.text('Active loans'), findsOneWidget);
+      expect(find.text('Active'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Car loan'),
         150,
@@ -468,23 +467,23 @@ void main() {
         matching: verticalScroll,
       );
       await tester.scrollUntilVisible(
-        find.text('ESTIMATE & RENEWAL'),
+        find.text('Estimate & renewal'),
         150,
         scrollable: pledgeScroll,
       );
-      expect(find.text('ESTIMATE & RENEWAL'), findsOneWidget);
+      expect(find.text('Estimate & renewal'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('PLEDGED GOLD · 16.2 G'),
+        find.text('Pledged gold'),
         150,
         scrollable: pledgeScroll,
       );
-      expect(find.text('PLEDGED GOLD · 16.2 G'), findsOneWidget);
+      expect(find.text('Pledged gold'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('PLEDGE TERMS'),
+        find.text('Pledge terms'),
         150,
         scrollable: pledgeScroll,
       );
-      expect(find.text('PLEDGE TERMS'), findsOneWidget);
+      expect(find.text('Pledge terms'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Plan payoff'),
@@ -496,36 +495,36 @@ void main() {
       await tester.tap(find.text('Plan payoff'));
       await tester.pumpAndSettle();
       expect(find.text('Payoff planner'), findsOneWidget);
-      expect(find.text('SELECTED PLEDGES'), findsOneWidget);
+      expect(find.text('Selected pledges'), findsOneWidget);
       final payoffScroll = find.descendant(
         of: find.byType(SubPage),
         matching: verticalScroll,
       );
       await tester.scrollUntilVisible(
-        find.text('FORECAST'),
+        find.text('Forecast'),
         150,
         scrollable: payoffScroll.last,
       );
-      expect(find.text('FORECAST'), findsOneWidget);
+      expect(find.text('Forecast'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('Preview or record payment'),
+        find.text('Record payment').last,
         -150,
         scrollable: pledgeScroll,
       );
-      await tester.ensureVisible(find.text('Preview or record payment'));
+      await tester.ensureVisible(find.text('Record payment').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Preview or record payment'));
+      await tester.tap(find.text('Record payment').last);
       await tester.pumpAndSettle();
       expect(find.text('Loan payment'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('PAYMENT DETAILS'),
+        find.text('Payment details'),
         150,
         scrollable: verticalScroll.last,
       );
-      expect(find.text('PAYMENT DETAILS'), findsOneWidget);
+      expect(find.text('Payment details'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.pageBack();
@@ -535,17 +534,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Add gold pledge'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('PLEDGE DETAILS'),
+        find.text('Pledge details'),
         150,
         scrollable: verticalScroll.last,
       );
-      expect(find.text('PLEDGE DETAILS'), findsOneWidget);
+      expect(find.text('Pledge details'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('PLEDGED GOLD'),
+        find.text('Pledged gold'),
         150,
         scrollable: verticalScroll.last,
       );
-      expect(find.text('PLEDGED GOLD'), findsOneWidget);
+      expect(find.text('Pledged gold'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

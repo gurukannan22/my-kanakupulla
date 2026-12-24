@@ -1,6 +1,17 @@
 import 'package:flutter/material.dart' hide Flow;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../planner/upcoming_bill.dart';
+import '../../common/menu_row.dart';
+import '../../common/notice.dart';
+import '../../common/account_tile_color.dart';
+import '../../common/color_strip.dart';
+import '../../common/k_progress.dart';
+import '../../common/category_circle.dart';
+import '../../common/sub_page.dart';
+import '../../common/thumb_bar.dart';
+import '../../common/header_block.dart';
+import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/insights.dart';
 import '../../../domain/ledger.dart';
@@ -12,15 +23,11 @@ import '../../common/adaptive_pair.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
 import '../../common/empty_state.dart';
-import '../../common/glass_app_bar.dart';
-import '../../common/icon_square.dart';
-import '../../common/k_card.dart';
 import '../../common/ledger_icons.dart';
-import '../../common/liquid_backdrop.dart';
 import '../../common/money_label.dart';
 import '../../common/pill_choices.dart';
 import '../../common/push_page.dart';
-import '../../common/section_title.dart';
+import '../../common/record_label_chip.dart';
 import '../../common/segmented.dart';
 import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
@@ -30,6 +37,7 @@ import '../trackers/trackers_screen.dart';
 import 'category_records_screen.dart';
 import 'stat_charts.dart';
 import '../../common/press_scale.dart';
+import '../../common/page_tint.dart';
 
 part 'assets_tab.dart';
 part 'balance_tab.dart';
@@ -57,15 +65,31 @@ enum StatTab {
 }
 
 /// Where money goes, what is coming, what is owned and what is owed.
-class ReportsScreen extends ConsumerStatefulWidget {
+class ReportsScreen extends ConsumerStatefulWidget implements TintedPage {
   const ReportsScreen({super.key, this.tab = StatTab.spending});
   final StatTab tab;
+
+  @override
+  Color pageTint(BuildContext context) => AppFeature.statistics.color;
 
   @override
   ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
 }
 
-class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+class _ReportsScreenState extends ConsumerState<ReportsScreen>
+    with SingleTickerProviderStateMixin {
+  late final _tabs = TabController(
+    length: StatTab.values.length,
+    initialIndex: widget.tab.index,
+    vsync: this,
+  )..addListener(() => setState(() {}));
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
   StatRange _range = StatRange.days30;
 
   /// Null counts every account.
@@ -103,78 +127,63 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       _range,
       kept == null || kept.isEmpty ? null : kept,
     );
-    return DefaultTabController(
-      length: StatTab.values.length,
-      initialIndex: widget.tab.index,
-      child: Scaffold(
-        appBar: glassAppBar(
-          title: Text('Statistics', style: K.h2),
-          bottom: TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            indicatorColor: K.button,
-            labelColor: K.text,
-            unselectedLabelColor: K.muted,
-            dividerColor: K.divider,
-            tabs: [for (final t in StatTab.values) Tab(text: t.label)],
-          ),
+    final current = StatTab.values[_tabs.index];
+    return Scaffold(
+      appBar: AppBar(
+        title: const PageTitle('Statistics'),
+        actions: [
+          if (current.byAccount && options.length > 1)
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: K.onTint),
+              onPressed: () => _chooseAccounts(options),
+              icon: const Icon(Icons.account_balance_wallet_outlined, size: 20),
+              label: Text(stats.chosen == null ? 'All' : stats.accountLabel),
+            ),
+        ],
+        bottom: TabBar(
+          controller: _tabs,
+          padding: const EdgeInsets.symmetric(horizontal: K.s2),
+          labelPadding: const EdgeInsets.symmetric(horizontal: K.s3),
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: [for (final t in StatTab.values) Tab(text: t.label)],
         ),
-        body: LiquidBackdrop(
-          child: SafeArea(
-            top: false,
-            child: TabBarView(
-              children: [
-                for (final tab in StatTab.values)
-                  ListView(
-                    key: PageStorageKey(tab),
-                    padding: const EdgeInsets.fromLTRB(K.s4, K.s2, K.s4, 40),
-                    children: [
-                      if (tab.ranged)
-                        // Its own key keeps its scroll position apart from
-                        // the page's.
-                        KeyedSubtree(
-                          key: const PageStorageKey('range'),
-                          child: PillChoices(
-                            options: [
-                              for (final r in StatRange.values) r.label,
-                            ],
-                            selected: _range.label,
-                            onSelected: (label) => setState(
-                              () => _range = StatRange.values.firstWhere(
-                                (r) => r.label == label,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (tab.byAccount && options.length > 1)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: () => _chooseAccounts(options),
-                            icon: const Icon(Icons.tune_rounded, size: 18),
-                            label: Text(stats.accountLabel),
-                          ),
-                        ),
-                      const SizedBox(height: K.s2),
-                      if (!stats.shown) ...[
-                        const KCard(child: _HiddenAmounts()),
-                        const SizedBox(height: K.s4),
-                      ],
-                      switch (tab) {
-                        StatTab.spending => _SpendingTab(stats),
-                        StatTab.cashFlow => _CashFlowTab(stats),
-                        StatTab.balance => _BalanceTab(stats),
-                        StatTab.outlook => _OutlookTab(stats),
-                        StatTab.credit => _CreditTab(stats),
-                        StatTab.assets => _AssetsTab(stats),
-                        StatTab.report => _ReportTab(stats),
-                      },
-                    ],
+      ),
+      bottomNavigationBar: !current.ranged
+          ? null
+          : ThumbZone(
+              inset: K.s3,
+              child: PillChoices(
+                options: [for (final r in StatRange.values) r.label],
+                selected: _range.label,
+                onSelected: (label) => setState(
+                  () => _range = StatRange.values.firstWhere(
+                    (r) => r.label == label,
                   ),
+                ),
+              ),
+            ),
+      body: TabBarView(
+        controller: _tabs,
+        children: [
+          for (final tab in StatTab.values)
+            ListView(
+              key: PageStorageKey(tab),
+              padding: const EdgeInsets.only(bottom: 40),
+              children: [
+                if (!stats.shown) const _HiddenAmounts(),
+                switch (tab) {
+                  StatTab.spending => _SpendingTab(stats),
+                  StatTab.cashFlow => _CashFlowTab(stats),
+                  StatTab.balance => _BalanceTab(stats),
+                  StatTab.outlook => _OutlookTab(stats),
+                  StatTab.credit => _CreditTab(stats),
+                  StatTab.assets => _AssetsTab(stats),
+                  StatTab.report => _ReportTab(stats),
+                },
               ],
             ),
-          ),
-        ),
+        ],
       ),
     );
   }

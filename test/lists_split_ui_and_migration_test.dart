@@ -227,7 +227,7 @@ void main() {
       await tester.tap(add);
       await tester.pumpAndSettle();
       expect(find.text('Add people'), findsNothing);
-      await tester.tap(find.text('Add entry'));
+      await tester.tap(find.byTooltip('Add entry'));
       await tester.pumpAndSettle();
       expect(find.text('Me'), findsWidgets);
       expect(find.textContaining('(You)'), findsNothing);
@@ -335,7 +335,7 @@ void main() {
         expect(find.text('Ooty Weekend'), findsOneWidget);
 
         // Add an equal ₹1,000 split entry paid by Leo.
-        await tester.tap(find.widgetWithText(FilledButton, 'Add entry'));
+        await tester.tap(find.byTooltip('Add entry'));
         await tester.pumpAndSettle();
         await tester.enterText(
           find.widgetWithText(TextFormField, 'Title'),
@@ -359,8 +359,8 @@ void main() {
         // Switch to Settle up and verify suggested transfer.
         await tester.tap(find.text('Settle up'));
         await tester.pumpAndSettle();
-        expect(find.text('Arun → Leo'), findsOneWidget);
-        await tester.tap(find.widgetWithText(FilledButton, 'Record'));
+        expect(find.text('Suggested transfers'), findsOneWidget);
+        await tester.tap(find.text('Record'));
         await tester.pumpAndSettle();
         final savePay = find.widgetWithText(FilledButton, 'Save payment');
         await tester.ensureVisible(savePay);
@@ -370,11 +370,11 @@ void main() {
         expect(find.text('Everyone is settled up.'), findsOneWidget);
 
         // Lock list and verify Add entry / Record payment are disabled.
-        await tester.tap(find.byTooltip('Lock list'));
-        await tester.pumpAndSettle();
-        expect(find.text('Locked'), findsOneWidget);
         await tester.tap(find.textContaining('Entries'));
         await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Lock list'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Locked'), findsOneWidget);
         expect(
           find.textContaining('List is locked for final settlement'),
           findsOneWidget,
@@ -420,9 +420,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.widgetWithText(FilledButton, 'Add entry'));
+        await tester.tap(find.byTooltip('Add entry'));
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Pick from expenses'));
         await tester.tap(find.text('Pick from expenses'));
         await tester.pumpAndSettle();
         expect(find.text('Saravana Bhavan'), findsOneWidget);
@@ -443,8 +444,9 @@ void main() {
         expect(app.linkedPersonalTransactionIds, contains('tx-dinner'));
 
         // Reopening Pick from expenses shows Saravana Bhavan as Already linked.
-        await tester.tap(find.widgetWithText(FilledButton, 'Add entry'));
+        await tester.tap(find.byTooltip('Add entry'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Pick from expenses'));
         await tester.tap(find.text('Pick from expenses'));
         await tester.pumpAndSettle();
         expect(find.textContaining('Already linked'), findsOneWidget);
@@ -508,7 +510,7 @@ void main() {
         // Members tab -> Add kitty pool -> pre-populates Trip Kitty with Kitty switch on.
         await tester.tap(find.textContaining('Members'));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(OutlinedButton, 'Add kitty pool'));
+        await tester.tap(find.text('Add kitty pool'));
         await tester.pumpAndSettle();
         expect(find.text('Trip Kitty'), findsOneWidget);
         final saveMember = find.widgetWithText(FilledButton, 'Add member').last;
@@ -516,8 +518,10 @@ void main() {
         await tester.tap(saveMember);
         await tester.pumpAndSettle();
 
-        expect(find.text('POOLED KITTY'), findsOneWidget);
-        await tester.tap(find.widgetWithText(FilledButton, 'Contribute'));
+        expect(find.text('Pooled kitty'), findsOneWidget);
+        await tester.ensureVisible(find.text('Contribute'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Contribute'));
         await tester.pumpAndSettle();
         expect(find.text('Contribute to kitty'), findsOneWidget);
         await tester.enterText(
@@ -765,10 +769,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(repo.pushCalls, 1);
-        expect(find.text('Open Shared Split Lists'), findsOneWidget);
+        expect(find.text('1 active'), findsOneWidget);
         expect(find.text('Shared split lists'), findsWidgets);
         expect(find.text('Asha owes you'), findsOneWidget);
-        expect(find.text('₹500.00'), findsOneWidget);
+        expect(find.text('₹500'), findsOneWidget);
         // Legacy add/settlement controls are retired once Migration 2 parity passes.
         expect(find.text('Record settlement'), findsNothing);
         expect(find.text('Add shared expense'), findsNothing);

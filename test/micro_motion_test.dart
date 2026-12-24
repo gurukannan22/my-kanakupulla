@@ -156,7 +156,7 @@ void main() {
     expect(find.text('Sure?'), findsNothing);
   });
 
-  testWidgets('Add steps aside while reading down and returns on the way up', (
+  testWidgets('Add stays under the thumb on every tab while scrolling', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 820);
@@ -166,13 +166,18 @@ void main() {
       FinanceApp(controller: AppController(repo: DemoRepository())),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Add record'), findsOneWidget);
-    await tester.dragFrom(const Offset(200, 420), const Offset(0, -260));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Add record'), findsNothing);
-    await tester.dragFrom(const Offset(200, 300), const Offset(0, 80));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Add record'), findsOneWidget);
+    final add = find.byTooltip('Add record');
+    for (final tab in ['Home', 'Records', 'Plan', 'Together', 'More']) {
+      await tester.tap(find.widgetWithText(NavigationDestination, tab));
+      await tester.pumpAndSettle();
+      final before = tester.getRect(add);
+      expect(before.right, greaterThan(370), reason: tab);
+      expect(before.bottom, greaterThan(700), reason: tab);
+      await tester.dragFrom(const Offset(200, 600), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(add.hitTestable(), findsOneWidget, reason: tab);
+      expect(tester.getRect(add), before, reason: tab);
+    }
   });
 
   test('Menu icon tiles keep a white icon readable', () {

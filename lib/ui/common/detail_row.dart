@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'adaptive_pair.dart';
+import 'row_inset.dart';
 
 /// One label/value row in a details list.
 class DetailRow extends StatelessWidget {
@@ -11,9 +12,12 @@ class DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 12),
+    padding: EdgeInsets.symmetric(
+      vertical: K.s3,
+      horizontal: RowInset.of(context),
+    ),
     child: AdaptivePair(
-      primary: Text(label, style: K.label),
+      primary: Text(label, style: K.body),
       secondary: valueLeading == null
           ? Text(value, style: K.bodyStrong)
           : Row(

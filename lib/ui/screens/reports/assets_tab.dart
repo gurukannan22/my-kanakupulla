@@ -33,9 +33,7 @@ class _AssetsTabState extends State<_AssetsTab> {
         _TrendCard(
           stats: s,
           title: 'Net worth',
-          question: 'Is what I own, less what I owe, growing?',
           accounts: s.accounts,
-          color: ChartColors.first,
           at: _at,
           onAt: (i) => setState(() => _at = i),
         ),
@@ -56,48 +54,29 @@ class _AssetsTabState extends State<_AssetsTab> {
         ]),
         if (sheet.ownedTotal > 0)
           _StatCard('Invested', 'How much of what I have is invested?', [
-            if (s.shown) ...[
-              Center(
-                child: StatRing(
-                  percent: (invested * 100 / sheet.ownedTotal).round(),
-                  color: ChartColors.moneyIn,
-                  label: 'Invested',
-                ),
+            if (s.shown)
+              _Share(
+                (invested * 100 / sheet.ownedTotal).round(),
+                s.amount(invested),
+                'Gold, deposits and investments',
               ),
-              const SizedBox(height: K.s3),
-            ],
             _Line('Gold, deposits and investments', s.amount(invested)),
             _Line('Everything else', s.amount(sheet.ownedTotal - invested)),
           ]),
         ..._groups('What you have', sheet.owned, ChartColors.moneyIn),
         ..._groups('What you owe', sheet.owed, ChartColors.moneyOut),
         if (people.toGet > 0 || people.toPay > 0) ...[
-          const SizedBox(height: K.s2),
-          const SectionTitle(
-            'Between people',
-            subtitle: 'Not counted in your net worth.',
-          ),
-          const SizedBox(height: K.s3),
-          KCard(
-            padding: const EdgeInsets.symmetric(vertical: K.s1),
-            child: Column(
-              children: [
-                for (final (label, value) in [
-                  ('To get back', people.toGet),
-                  ('To pay back', people.toPay),
-                ])
-                  if (value > 0)
-                    ListTile(
-                      title: AdaptivePair(
-                        primary: Text(label),
-                        secondary: MoneyLabel(s.amount(value)),
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => pushPage(context, const DebtsScreen()),
-                    ),
-              ],
-            ),
-          ),
+          _StatCard('Between people', 'Not counted in your net worth.', [
+            for (final (label, value) in [
+              ('To get back', people.toGet),
+              ('To pay back', people.toPay),
+            ])
+              if (value > 0)
+                PressInk(
+                  onTap: () => pushPage(context, const DebtsScreen()),
+                  child: _Line(label, s.amount(value)),
+                ),
+          ]),
         ],
       ],
     );
@@ -107,39 +86,28 @@ class _AssetsTabState extends State<_AssetsTab> {
     if (groups.isEmpty) return const [];
     final s = widget.stats;
     return [
-      const SizedBox(height: K.s2),
-      SectionTitle(title),
-      const SizedBox(height: K.s3),
-      KCard(
-        padding: const EdgeInsets.symmetric(vertical: K.s1),
-        child: Column(
-          children: [
-            for (final g in groups)
-              ExpansionTile(
-                key: PageStorageKey('$title ${g.label}'),
-                shape: const Border(),
-                title: _AmountBar(
-                  label: g.label,
-                  amount: s.amount(g.amount),
-                  part: s.part(g.amount, groups.first.amount),
-                  color: color,
+      _StatCard(title, null, [
+        for (final g in groups)
+          ExpansionTile(
+            key: PageStorageKey('$title ${g.label}'),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            tilePadding: EdgeInsets.zero,
+            title: _AmountBar(
+              label: g.label,
+              amount: s.amount(g.amount),
+              part: s.part(g.amount, groups.first.amount),
+              color: color,
+            ),
+            children: [
+              for (final a in g.accounts)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _AccountStrip(s, a.account, a.amount),
                 ),
-                children: [
-                  for (final a in g.accounts)
-                    ListTile(
-                      title: AdaptivePair(
-                        primary: Text(a.account.name),
-                        secondary: MoneyLabel(s.amount(a.amount)),
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => _openAccount(context, s, a.account),
-                    ),
-                ],
-              ),
-          ],
-        ),
-      ),
-      const SizedBox(height: K.s4),
+            ],
+          ),
+      ]),
     ];
   }
 }

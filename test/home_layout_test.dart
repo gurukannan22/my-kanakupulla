@@ -6,14 +6,17 @@ void main() {
     expect(orderedHomeSections(const []), homeSectionTitles.keys.toList());
   });
 
-  test('saved order leads and unknown or repeated keys drop out', () {
+  test('saved order is kept and unknown or repeated keys drop out', () {
     final order = orderedHomeSections(const [
       'Monthly summary',
       'Old card',
       'Accounts',
       'Monthly summary',
     ]);
-    expect(order.take(2), ['Monthly summary', 'Accounts']);
+    expect(
+      order.indexOf('Monthly summary'),
+      lessThan(order.indexOf('Accounts')),
+    );
     expect(order, isNot(contains('Old card')));
     expect(order.toSet(), homeSectionTitles.keys.toSet());
     expect(order.length, homeSectionTitles.length);
@@ -22,6 +25,9 @@ void main() {
   test('a section missing from an older saved order keeps its place', () {
     final saved = homeSectionTitles.keys.where((k) => k != 'Loans').toList();
     final order = orderedHomeSections(saved);
-    expect(order.indexOf('Loans'), order.indexOf('Credit cards') + 1);
+    expect(
+      order.indexOf('Loans'),
+      order.indexOf('Upcoming planned payments') + 1,
+    );
   });
 }

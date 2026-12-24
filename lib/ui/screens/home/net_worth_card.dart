@@ -7,6 +7,7 @@ import '../../../domain/ledger.dart';
 import '../../common/animated_money.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
+import '../../common/page_tint.dart';
 import '../../theme.dart';
 
 class NetWorthCard extends ConsumerWidget {
@@ -14,6 +15,7 @@ class NetWorthCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ink = context.tintInk;
     final app = ref.watch(bookStateProvider).controller;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final accounts = app.accounts;
@@ -120,13 +122,13 @@ class NetWorthCard extends ConsumerWidget {
                 height: 110,
                 width: double.infinity,
                 child: reduced
-                    ? CustomPaint(painter: _SparklinePainter(trend, 1))
+                    ? CustomPaint(painter: _SparklinePainter(trend, 1, ink))
                     : TweenAnimationBuilder<double>(
                         tween: Tween<double>(begin: 0, end: 1),
                         duration: const Duration(milliseconds: 280),
                         curve: kEnterCurve,
                         builder: (_, progress, _) => CustomPaint(
-                          painter: _SparklinePainter(trend, progress),
+                          painter: _SparklinePainter(trend, progress, ink),
                         ),
                       ),
               ),
@@ -181,7 +183,8 @@ List<double> trendHeights(List<int> balances) {
 }
 
 class _SparklinePainter extends CustomPainter {
-  _SparklinePainter(this.values, this.progress);
+  _SparklinePainter(this.values, this.progress, this.color);
+  final Color color;
   final List<double> values;
   final double progress;
 
@@ -221,22 +224,19 @@ class _SparklinePainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            K.button.withValues(alpha: .35),
-            K.button.withValues(alpha: 0),
-          ],
+          colors: [color.withValues(alpha: .22), color.withValues(alpha: 0)],
         ).createShader(Offset.zero & size),
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = K.button
+        ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round,
     );
     if (p > 0.94) {
-      canvas.drawCircle(pts.last, 3.5, Paint()..color = K.button);
+      canvas.drawCircle(pts.last, 3.5, Paint()..color = color);
     }
     if (p < 1.0) {
       canvas.restore();
@@ -245,5 +245,5 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SparklinePainter old) =>
-      old.values != values || old.progress != progress;
+      old.values != values || old.progress != progress || old.color != color;
 }
