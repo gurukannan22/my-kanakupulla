@@ -82,7 +82,12 @@ sync point nothing is treated as removed. Theme, hidden amounts and app lock sta
 phone, and payments found on the phone are never uploaded.
 
 **When it runs.** After each save, on opening, unlocking and returning to the
-app, on pull to refresh, and every 15 seconds while the app is open. A check
+app, on pull to refresh, when another device uploads, and every 15 seconds
+while the app is open. After an upload the database sends an empty message on
+the owner's private Realtime channel (`book:<owner id>`), and open devices then
+check at once. Only the owner can receive it and no client can send it. The
+timed check covers missed messages, and is the only one until
+`20261224160000_book_change_signal.sql` is applied. A check
 reads only the mark and downloads the book when the mark is new. Changes reach
 another phone while it is open; a closed app catches up when it opens. A
 failed upload is tried again at the next check or opening. A copy that cannot
@@ -123,9 +128,13 @@ between two values, removed a record, or had no shared sync point. They stay on 
 first and then syncs like any other edit.
 
 **Signed-in devices.** Each upload lists the sessions that use the book with a
-device name and the time it was last seen. Signing out another device marks it
-in that list. At its next check that phone sends its unsent changes and signs
-itself out, and its records stay on it. **Sign out all other devices** also
+device name, Android and app version, and when it signed in and was last seen.
+One is the main phone: the first to sign in, until another is chosen or it signs
+out. The app lets only the main phone sign out others, and signing out there
+signs out all of them. This is a rule of the app, not of the server, since every
+device holds the same account. Signing out another device marks it in that list.
+At its next check, which is at once while it is open, that phone sends its unsent
+changes and signs itself out, and its records stay on it. Signing out all others also
 ends the other sessions at Supabase, so they cannot renew. A single device's
 session is not ended on the server.
 

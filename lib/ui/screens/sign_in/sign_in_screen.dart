@@ -11,11 +11,19 @@ import '../../common/notice.dart';
 import '../../theme.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.auth, this.recordsHere = false});
+  const SignInScreen({
+    super.key,
+    required this.auth,
+    this.recordsHere = false,
+    this.signedOutElsewhere = false,
+  });
   final AuthService auth;
 
   /// This phone holds records from before signing in was required.
   final bool recordsHere;
+
+  /// The main phone signed this one out.
+  final bool signedOutElsewhere;
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
@@ -73,7 +81,9 @@ class _SignInScreenState extends State<SignInScreen> {
                             ),
                             const SizedBox(height: K.s3),
                             Text(
-                              widget.recordsHere
+                              widget.signedOutElsewhere
+                                  ? 'You were signed out from your main phone. Sign in again to use your records here.'
+                                  : widget.recordsHere
                                   ? 'The records on this phone are safe. After you sign in, you can add them to your account.'
                                   : 'Your records are saved to your account, so they are there on any phone.',
                               textAlign: TextAlign.center,

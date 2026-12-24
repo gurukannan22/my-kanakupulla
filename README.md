@@ -135,13 +135,15 @@ records.
 You sign in with Google once, and every change is then saved to your account by
 itself. The app keeps working without internet and sends your changes when it is
 back. Home tells you if they have waited for more than a day. The account card in **More** shows the last backup, and you can tap it
-to try again if one failed. A change on one phone shows on the other within
-about 15 seconds while both have the app open, or when the other next opens it.
+to try again if one failed. A change on one phone shows on the others right
+away while they have the app open, or when they next open it.
 Changes made on both phones are put together, including changes made offline.
 
-**More > Signed-in devices** lists the phones that use your book. Sign out one
-of them, or all the others. A phone you sign out sends its last changes first
-and keeps its records on it.
+**More > Signed-in devices** lists the phones that use your book. The first one
+you sign in on is the main phone, and you can choose another. From the main
+phone you can sign out one device or all of them, even while someone is using
+the app there. Signing out on the main phone signs out the others too. A phone
+you sign out sends its last changes first and keeps its records on it.
 
 **More > Earlier copies** keeps your book as it was on recent days. Open one to
 go back to it. The book you had is kept too, so you can undo it.

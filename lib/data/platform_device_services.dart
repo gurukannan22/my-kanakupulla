@@ -273,8 +273,23 @@ class PlatformDeviceServices implements DeviceServices {
       reminders.syncReminders(items);
 }
 
-/// The phone's maker and model, such as "Google Pixel 8".
-Future<String> readDeviceName() async =>
-    await const MethodChannel('kanakupulla/app')
-        .invokeMethod<String>('device') ??
-    '';
+/// The phone's maker and model, its Android version and the app's version.
+typedef DeviceDetails = ({String name, String system, String app});
+
+Future<DeviceDetails> readDeviceDetails() async {
+  const channel = MethodChannel('kanakupulla/app');
+  Future<String> read(String what) async {
+    try {
+      return (await channel.invokeMethod<String>(what))?.trim() ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  final name = await read('device');
+  return (
+    name: name.isEmpty ? 'Phone' : name,
+    system: await read('system'),
+    app: await read('version'),
+  );
+}

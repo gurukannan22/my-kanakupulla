@@ -13,6 +13,7 @@ import 'device_copies.dart';
 import 'exact_book.dart';
 import 'local_book.dart';
 import 'local_db.dart';
+import 'platform_device_services.dart' show DeviceDetails;
 import 'supabase_db.dart';
 
 /// Names the book from before signing in was required.
@@ -26,7 +27,7 @@ class DeviceBookStore {
     this.storage = const FlutterSecureStorage(),
     this.cloudClient,
     this.cloudCopy,
-    this.deviceName,
+    this.deviceDetails,
     this.onSignedOut,
   });
 
@@ -44,7 +45,7 @@ class DeviceBookStore {
   final Future<void> Function()? onSignedOut;
 
   /// Names this phone in the list of signed-in devices.
-  final Future<String> Function()? deviceName;
+  final Future<DeviceDetails> Function()? deviceDetails;
 
   Future<OpenBook> open({required String owner, required String name}) async {
     final key = 'kanakupulla.private.v1.$owner';
@@ -86,7 +87,7 @@ class DeviceBookStore {
                     owner,
                     app,
                     client: client,
-                    deviceName: await _deviceName(),
+                    device: await _deviceDetails(),
                   ));
         if (copy == null) return null;
         return app.cloudBackup = CloudBackup(
@@ -173,14 +174,13 @@ class DeviceBookStore {
     return legacy == null ? null : decodeBook(legacy, 'there');
   }
 
-  Future<String> _deviceName() async {
+  Future<DeviceDetails> _deviceDetails() async {
     try {
-      final name = (await deviceName?.call())?.trim() ?? '';
-      if (name.isNotEmpty) return name;
+      if (await deviceDetails?.call() case final found?) return found;
     } catch (_) {
       // The list still shows when this phone was last used.
     }
-    return 'Phone';
+    return (name: 'Phone', system: '', app: '');
   }
 
   OpenBook _openedDatabase(

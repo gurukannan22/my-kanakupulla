@@ -49,6 +49,10 @@ Map<String, dynamic> withState(Map<String, dynamic> payload, CloudState state) {
                 'id': d.id,
                 'name': d.name,
                 'seen': d.seen.toUtc().toIso8601String(),
+                'since': d.since.toUtc().toIso8601String(),
+                if (d.system.isNotEmpty) 'system': d.system,
+                if (d.app.isNotEmpty) 'app': d.app,
+                if (d.main) 'main': true,
                 if (d.signOut) 'out': true,
               },
           ],
@@ -85,6 +89,10 @@ CloudState readState(Map<dynamic, dynamic> row) {
               seen:
                   DateTime.tryParse('${d['seen']}')?.toLocal() ??
                   DateTime.fromMillisecondsSinceEpoch(0),
+              since: DateTime.tryParse('${d['since']}')?.toLocal(),
+              system: d['system'] is String ? d['system'] as String : '',
+              app: d['app'] is String ? d['app'] as String : '',
+              main: d['main'] == true && d['out'] != true,
               signOut: d['out'] == true,
             ),
     ],

@@ -57,10 +57,14 @@ Future<Widget> openKanakupulla({
 
   final client = Supabase.instance.client;
   final auth = SupabaseAuthService(client.auth);
+  var signedOutElsewhere = false;
   final store = DeviceBookStore(
     cloudClient: client,
-    deviceName: readDeviceName,
-    onSignedOut: auth.signOut,
+    deviceDetails: readDeviceDetails,
+    onSignedOut: () {
+      signedOutElsewhere = true;
+      return auth.signOut();
+    },
   );
   final providers = SupabaseProviderDirectory(client);
   String? previousUserId;
@@ -78,6 +82,7 @@ Future<Widget> openKanakupulla({
           together = null;
           return SignInApp(
             auth: auth,
+            signedOutElsewhere: signedOutElsewhere,
             recordsHere: recordsHere ??= store.hasRecordsWithoutAccount(),
           );
         }
@@ -86,6 +91,7 @@ Future<Widget> openKanakupulla({
         if (userId != previousUserId) {
           previousUserId = userId;
           recordsHere = null;
+          signedOutElsewhere = false;
           together = SupabaseTogetherRepository(client, userId);
           unawaited(lastOwner.remember(userId, name));
         }

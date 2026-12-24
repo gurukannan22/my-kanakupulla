@@ -13,6 +13,8 @@ class FakeCloud {
   /// Runs just before an upload is stored.
   Future<void> Function()? beforeUpload;
 
+  final listeners = <void Function()>{};
+
   void check() {
     if (offline) throw StateError('offline');
   }
@@ -27,7 +29,15 @@ class FakeCloudCopy implements CloudCopy {
   final String device;
 
   @override
-  ({String id, String name})? get thisDevice => (id: device, name: device);
+  ThisDevice? get thisDevice =>
+      (id: device, name: device, system: 'Android 16', app: '1.0.0 (1)');
+
+  @override
+  void Function() listen(void Function() changed) {
+    void call() => changed();
+    cloud.listeners.add(call);
+    return () => cloud.listeners.remove(call);
+  }
 
   @override
   Future<CloudState?> readState() async {
@@ -80,6 +90,9 @@ class FakeCloudCopy implements CloudCopy {
           ..uploads += 1
           ..book = text
           ..state = state;
+        for (final tell in [...cloud.listeners]) {
+          tell();
+        }
         if (cloud.losesReply) throw StateError('timed out');
       } finally {
         cloud.running--;

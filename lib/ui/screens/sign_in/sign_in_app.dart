@@ -8,18 +8,29 @@ import 'sign_in_screen.dart';
 
 /// The app before anyone is signed in. No book is open behind it.
 class SignInApp extends StatelessWidget {
-  const SignInApp({super.key, required this.auth, this.recordsHere});
+  const SignInApp({
+    super.key,
+    required this.auth,
+    this.recordsHere,
+    this.signedOutElsewhere = false,
+  });
   final AuthService auth;
 
   /// Whether this phone holds records from before signing in was required.
   final Future<bool>? recordsHere;
 
+  /// Whether the main phone signed this one out.
+  final bool signedOutElsewhere;
+
   @override
   Widget build(BuildContext context) => _Frame(
     child: FutureBuilder(
       future: recordsHere,
-      builder: (context, found) =>
-          SignInScreen(auth: auth, recordsHere: found.data ?? false),
+      builder: (context, found) => SignInScreen(
+        auth: auth,
+        recordsHere: found.data ?? false,
+        signedOutElsewhere: signedOutElsewhere,
+      ),
     ),
   );
 }
