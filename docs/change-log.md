@@ -2,6 +2,7 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-24: KANA-72: Budgets uses theme colours in dark mode and has larger period arrows (`budgets_screen.dart`). Building tabs before their first tap was measured on the emulator with 1,510 records, saved about 3 ms and was left out. A look on a phone pending. No SQL required.
 - 2026-12-23: KANA-71: new look (`theme.dart`) and touch, list, total, tick, dialog and chart motion through `control_animation.dart`, `press_scale.dart`, `reveal.dart`, `animated_money.dart` and `tick_mark.dart`; the add button hides on scroll down (`shell.dart`) and menu tiles stay readable (`menu_row.dart`). Tests in `micro_motion_test.dart`; scrolling checked at 60 fps on the emulator. A look on a phone pending. No SQL required.
 - 2026-12-23: KANA-62 to KANA-70: recurring deposits keep instalments paid before (`earlier_instalments.dart`, exact copy version 2, so update every device), one gold pledge form everywhere, goal delete (`goal_actions.dart`), editing for accounts, debts, record types, split payments and shared budgets and goals, seven-tab Statistics (`reports/`, `insights.dart`, `statistics_period.dart`) and an honest Balance Trend scale. Live Together edits and a look on a phone pending. No SQL required.
 - 2026-12-23: KANA-61: `devices_screen.dart` lists signed-in devices and signs them out through `cloud_backup.dart` and `AuthService.signOutOthers`. The device list is checked live, the sign-out only in tests; ending one session on the server needs SQL that is not written.
