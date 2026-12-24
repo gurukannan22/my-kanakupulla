@@ -17,6 +17,7 @@ import java.util.UUID
 internal object PendingCaptureStore {
     private const val PREFS = "kanakupulla.capture"
     private const val KEY_ENABLED = "enabled"
+    private const val KEY_MAIL = "mail"
     private const val FILE_NAME = "pending_captures.json"
     const val MAX_ENTRIES = 200
     const val MAX_TEXT = 2000
@@ -24,6 +25,15 @@ internal object PendingCaptureStore {
 
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+
+    /** Bank mail is a separate choice, off until the owner turns it on. */
+    fun isMailEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_MAIL, false)
+
+    fun setMailEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_MAIL, enabled).apply()
+    }
 
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

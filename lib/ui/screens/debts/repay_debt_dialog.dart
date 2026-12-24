@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../common/soft_button.dart';
 import '../../common/account_identity.dart';
 
 import '../../../application/app_controller.dart';
@@ -9,8 +10,9 @@ import '../../common/amount_field.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
+import '../../common/control_animation.dart';
 
-/// Repayment dialog shared by the debts list and Debt Records.
+/// Repayment sheet shared by the debts list and Debt Records.
 Future<void> repayDebtDialog(
   BuildContext context,
   AppController app,
@@ -29,26 +31,36 @@ Future<void> repayDebtDialog(
   var updateAccount = accountId != null;
   final key = GlobalKey<FormState>();
 
-  final save = await showDialog<bool>(
+  final save = await showModalBottomSheet<bool>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    sheetAnimationStyle: sheetStyleOf(context),
     builder: (c) => StatefulBuilder(
-      builder: (c, setState) => AlertDialog(
-        scrollable: true,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-        title: Text(
-          debt.kind == DebtKind.lent
-              ? 'Repayment from ${debt.person}'
-              : 'Repayment to ${debt.person}',
+      builder: (c, setState) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          K.s5,
+          0,
+          K.s5,
+          K.s5 + MediaQuery.viewInsetsOf(c).bottom,
         ),
-        content: Form(
+        child: Form(
           key: key,
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Text(
+                debt.kind == DebtKind.lent
+                    ? 'Repayment from ${debt.person}'
+                    : 'Repayment to ${debt.person}',
+                style: K.h2,
+              ),
+              const SizedBox(height: K.s4),
               AmountField(
                 initialValue: amountInput,
                 onChanged: (text) => amountInput = text,
-                autofocus: true,
                 labelText: 'Amount',
                 validator: (s) {
                   final p = parseRupees(s ?? '');
@@ -67,10 +79,12 @@ Future<void> repayDebtDialog(
               ),
               if (accounts.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: K.rowPad,
+                  ),
                   value: updateAccount,
-                  onChanged: (v) => setState(() => updateAccount = v ?? false),
+                  onChanged: (v) => setState(() => updateAccount = v),
                   title: const Text('Update account balance'),
                 ),
                 if (updateAccount)
@@ -97,21 +111,32 @@ Future<void> repayDebtDialog(
                         : null,
                   ),
               ],
+
+              const SizedBox(height: K.s4),
+              Row(
+                children: [
+                  Expanded(
+                    child: SoftButton(
+                      label: 'Cancel',
+                      onPressed: () => Navigator.pop(c, false),
+                    ),
+                  ),
+                  const SizedBox(width: K.s2),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        if (key.currentState!.validate()) {
+                          Navigator.pop(c, true);
+                        }
+                      },
+                      child: const Text('Record'),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (key.currentState!.validate()) Navigator.pop(c, true);
-            },
-            child: const Text('Record'),
-          ),
-        ],
       ),
     ),
   );

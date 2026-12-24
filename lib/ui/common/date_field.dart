@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'full_date.dart';
+import 'press_scale.dart';
 
 /// A calendar action styled and aligned like the surrounding form fields.
 class DateField extends StatelessWidget {
@@ -18,7 +20,7 @@ class DateField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: Colors.transparent,
-    child: InkWell(
+    child: PressInk(
       borderRadius: BorderRadius.circular(K.rMd),
       onTap: onTap,
       child: InputDecorator(
@@ -29,9 +31,7 @@ class DateField extends StatelessWidget {
           suffixIcon: const Icon(Icons.calendar_today_outlined, size: 19),
         ),
         child: Text(
-          value == null
-              ? placeholder
-              : MaterialLocalizations.of(context).formatMediumDate(value!),
+          value == null ? placeholder : fullDate(value!),
           style: value == null ? K.body : Theme.of(context).textTheme.bodyLarge,
         ),
       ),

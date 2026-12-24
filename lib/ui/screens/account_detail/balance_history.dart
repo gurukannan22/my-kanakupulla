@@ -7,54 +7,51 @@ class _BalanceHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dates = MaterialLocalizations.of(context);
     final start = points.first;
     final end = points.last;
-    return KCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Ledger balance', style: K.label),
-          Text(money(end.$2, showPaise: true), style: K.h3),
-          const SizedBox(height: 10),
-          Semantics(
-            image: true,
-            label:
-                'Balance history from ${money(start.$2, showPaise: true)} to ${money(end.$2, showPaise: true)}',
-            child: RepaintBoundary(
-              child: SizedBox(
-                width: double.infinity,
-                height: 112,
-                child: CustomPaint(painter: _BalanceHistoryPainter(points)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(money(end.$2, showPaise: true), style: K.h3),
+        const SizedBox(height: 10),
+        Semantics(
+          image: true,
+          label:
+              'Balance history from ${money(start.$2, showPaise: true)} to ${money(end.$2, showPaise: true)}',
+          child: RepaintBoundary(
+            child: SizedBox(
+              width: double.infinity,
+              height: 112,
+              child: CustomPaint(
+                painter: _BalanceHistoryPainter(points, context.tintInk),
               ),
             ),
           ),
-          const SizedBox(height: 6),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 16,
-            runSpacing: 4,
-            children: [
-              Text(
-                '${dates.formatShortDate(start.$1)} · ${money(start.$2, showPaise: true)}',
-                style: K.small,
-              ),
-              Text(
-                dates.formatShortDate(
-                  DateTime(end.$1.year, end.$1.month, end.$1.day - 1),
-                ),
-                style: K.small,
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 16,
+          runSpacing: 4,
+          children: [
+            Text(
+              '${fullDate(start.$1)} · ${money(start.$2, showPaise: true)}',
+              style: K.small,
+            ),
+            Text(
+              fullDate(DateTime(end.$1.year, end.$1.month, end.$1.day - 1)),
+              style: K.small,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
 
 class _BalanceHistoryPainter extends CustomPainter {
-  const _BalanceHistoryPainter(this.points);
+  const _BalanceHistoryPainter(this.points, this.color);
+  final Color color;
 
   final List<(DateTime, int)> points;
 
@@ -64,11 +61,6 @@ class _BalanceHistoryPainter extends CustomPainter {
     final high = points.map((point) => point.$2).reduce(math.max);
     final start = points.first.$1;
     final duration = points.last.$1.difference(start).inMicroseconds;
-    final grid = Paint()..color = K.border;
-    for (final fraction in [.1, .5, .9]) {
-      final y = size.height * fraction;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
     double yFor(int amount) =>
         size.height *
         (high == low ? .5 : .9 - .8 * (amount - low) / (high - low));
@@ -82,21 +74,25 @@ class _BalanceHistoryPainter extends CustomPainter {
       line.lineTo(x, y);
     }
     canvas.drawPath(
+      Path.from(line)
+        ..lineTo(size.width, y)
+        ..lineTo(size.width, size.height)
+        ..lineTo(0, size.height)
+        ..close(),
+      Paint()..color = color.withValues(alpha: .12),
+    );
+    canvas.drawPath(
       line,
       Paint()
-        ..color = K.navActive
+        ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeJoin = StrokeJoin.round,
     );
-    canvas.drawCircle(
-      Offset(size.width - 3, y),
-      3,
-      Paint()..color = K.navActive,
-    );
+    canvas.drawCircle(Offset(size.width - 3, y), 3, Paint()..color = color);
   }
 
   @override
   bool shouldRepaint(_BalanceHistoryPainter oldDelegate) =>
-      oldDelegate.points != points;
+      oldDelegate.points != points || oldDelegate.color != color;
 }

@@ -11,6 +11,8 @@ import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
+import '../../common/full_date.dart';
+import '../../common/dialog_actions.dart';
 
 Future<void> linkInvestmentGoal(
   BuildContext context,
@@ -83,7 +85,7 @@ Future<void> linkInvestmentGoal(
     final amount = app.showBalance
         ? ' of ${money(principal, showPaise: true)}'
         : '';
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSnappyDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('Link funded fixed deposit?'),
@@ -93,13 +95,17 @@ Future<void> linkInvestmentGoal(
           '${plans.isEmpty ? '' : ' Pending funding plans for this deposit will be marked complete.'}',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Link fixed deposit'),
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Link fixed deposit'),
+              ),
+            ],
           ),
         ],
       ),
@@ -126,13 +132,12 @@ Future<void> linkInvestmentGoal(
   if (plans.length == 1) {
     existing = plans.single;
   } else if (plans.isNotEmpty) {
-    final dates = MaterialLocalizations.of(context);
     existing = await _pick(context, 'Choose a planned payment', plans, (plan) {
       final date = plan.date;
       return Text(
         [
           plan.title,
-          if (date != null) dates.formatMediumDate(date),
+          if (date != null) fullDate(date),
           if (app.linkedGoalForPlan(plan) case final target?) target.title,
         ].join(' · '),
       );
@@ -164,7 +169,7 @@ Future<T?> _pick<T>(
   String title,
   Iterable<T> choices,
   Widget Function(T) label,
-) => showDialog<T>(
+) => showSnappyDialog<T>(
   context: context,
   builder: (dialog) => SimpleDialog(
     title: Text(title),

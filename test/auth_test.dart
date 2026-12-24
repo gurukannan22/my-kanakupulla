@@ -4,7 +4,12 @@ import 'package:finance_app/application/app_controller.dart';
 import 'dart:async';
 
 import 'package:finance_app/application/auth_service.dart';
+import 'package:finance_app/data/device_offline_choice.dart';
 import 'package:finance_app/main.dart';
+import 'package:finance_app/ui/common/app_services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeAuth implements AuthService {
@@ -30,6 +35,9 @@ class FakeAuth implements AuthService {
     _ctrl.add(null);
     return true;
   }
+
+  @override
+  Future<void> signOutOthers() async {}
 
   @override
   Future<void> signOut() async {
@@ -87,5 +95,35 @@ void main() {
     await tester.tap(find.text('Continue without an account'));
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
+  });
+
+  testWidgets('the choice to stay offline is kept until a sign-in', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final choice = await DeviceOfflineChoice.load();
+    Widget app(Key key) => ProviderScope(
+      key: key,
+      overrides: [
+        authServiceProvider.overrideWithValue(FakeAuth()),
+        offlineChoiceProvider.overrideWithValue(choice),
+      ],
+      child: FinanceApp(controller: AppController(repo: DemoRepository())),
+    );
+    await tester.pumpWidget(app(const ValueKey(1)));
+    await tester.tap(find.text('Continue without an account'));
+    await tester.pumpAndSettle();
+    expect((await DeviceOfflineChoice.load()).chosen, isTrue);
+
+    await tester.pumpWidget(app(const ValueKey(2)));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue without an account'), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+
+    await choice.forget();
+    expect((await DeviceOfflineChoice.load()).chosen, isFalse);
+    await tester.pumpWidget(app(const ValueKey(3)));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue without an account'), findsOneWidget);
   });
 }

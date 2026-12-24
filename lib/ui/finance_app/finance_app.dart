@@ -6,6 +6,7 @@ import '../../application/auth_service.dart';
 import '../../application/device_services.dart';
 import '../../application/provider_directory.dart';
 import '../../application/together_repository.dart';
+import '../common/app_language.dart';
 import '../common/app_services.dart';
 import '../common/book_scope.dart';
 import '../common/screenshot_gesture_guard.dart';
@@ -116,6 +117,9 @@ class _FinanceViewState extends ConsumerState<_FinanceView>
     final auth = ref.watch(authServiceProvider);
     return MaterialApp(
       title: 'Kanakupulla',
+      locale: appLocale,
+      supportedLocales: appLocales,
+      localizationsDelegates: appLocalizations,
       scrollBehavior: const FinanceScrollBehavior(),
       builder: (context, child) =>
           Theme.of(context).platform == TargetPlatform.android

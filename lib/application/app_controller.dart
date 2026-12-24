@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import '../domain/account_credit.dart';
 import '../domain/bank_details.dart';
 import '../domain/budget.dart';
+import '../domain/categories.dart';
 import '../domain/couple_link.dart';
 import '../domain/debt.dart';
 import '../domain/gold_investment.dart';
@@ -15,12 +18,16 @@ import '../domain/money_message.dart';
 import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
-import '../domain/planned_payment.dart';
+import '../domain/tracked_plan.dart';
+import '../domain/record_tags.dart';
 import '../domain/savings_planning.dart';
+import '../domain/earlier_instalments.dart';
 import '../domain/shared_finances.dart';
 import '../domain/statement_line.dart';
 import '../domain/term_deposit.dart';
 import 'capture_queue.dart';
+import 'cloud_backup.dart';
+import 'earlier_copies.dart';
 import 'device_services.dart';
 import 'local_pairing.dart';
 import 'statement_identity.dart';
@@ -32,6 +39,8 @@ part 'planning_workflow.dart';
 part 'savings_workflow.dart';
 part 'gold_loan_workflow.dart';
 part 'lists_workflow.dart';
+part 'tag_workflow.dart';
+part 'capture_workflow.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 
@@ -63,7 +72,9 @@ class AppController extends _BookState
         _SavingsWorkflow,
         _PlanningWorkflow,
         _GoldLoanWorkflow,
-        _ListsWorkflow {
+        _ListsWorkflow,
+        _CaptureWorkflow,
+        _TagWorkflow {
   AppController({
     required super.repo,
     super.pairing,
@@ -131,6 +142,32 @@ abstract class _BookState {
   }
 
   final Map<String, String> matchedImports = {};
+
+  /// Keeps the signed-in owner's cloud copy. Null when there is no cloud.
+  CloudBackup? cloudBackup;
+
+  /// Earlier copies of this book. Null when the phone cannot keep them.
+  EarlierCopies? earlierCopies;
+
+  /// Whether the private book is still the blank one a new phone starts with:
+  /// one empty Cash account and nothing else.
+  bool get personalBookUntouched {
+    final accounts = [
+      for (final a in _repo.accountsFor('me'))
+        if (a.isFinancialAccount) a,
+    ];
+    return accounts.length == 1 &&
+        accounts.single.id == 'cash' &&
+        accounts.single.openingPaise == 0 &&
+        !accounts.single.archived &&
+        _repo.transactionsFor('me').isEmpty &&
+        _repo.goalsFor('me').isEmpty &&
+        !_budgets.any((b) => b.workspaceId == 'me') &&
+        !_items.any((i) => i.workspace == 'me') &&
+        !_debts.any((d) => d.workspaceId == 'me') &&
+        !_lists.any((l) => l.workspaceId == 'me') &&
+        _goldLoans.isEmpty;
+  }
 
   /// Payments seen on this device (KANA-19). Parsed fields only: raw message
   /// text stays in the device database and never enters the book.
@@ -242,11 +279,18 @@ abstract class _BookState {
 
   SavingsPlanning _savings = SavingsPlanning();
   Map<String, Object> get savingsPlanning => _savings.toJson();
+
+  /// Records made by paying a plan, so they are not everyday spending.
+  Set<String> get plannedRecordIds => _savings.paymentOccurrences.keys.toSet();
   void loadSavingsPlanning(Object? raw) {
     _savings = SavingsPlanning.fromJson(raw);
   }
 
+  /// The owner's own categories and labels, and new looks for ready-made ones.
+  RecordTags tags = RecordTags();
+
   bool autoSms = false;
+  int? _captureAutoSaveLimit;
   List<StatementLine> smsCandidates = [];
   bool lockEnabled = false;
   Set<String> hiddenSections = {};
@@ -272,12 +316,39 @@ abstract class _BookState {
     _notifyDurable();
   }
 
+  /// Carries over from [device] what an older cloud copy could not hold, so
+  /// restoring one does not erase it. Lists are kept only when the copy came
+  /// from a server without them ([keepLists]).
+  void keepFromDevice(AppController device, {required bool keepLists}) {
+    appearance = device.appearance;
+    homeOrder = device.homeOrder;
+    tags = device.tags;
+    _captureAutoSaveLimit = device._captureAutoSaveLimit;
+    history
+      ..clear()
+      ..addAll(device.history);
+    final accounts = {for (final a in _repo.accountsFor('me')) a.id};
+    loadGoldLoans([
+      for (final loan in device.personalGoldLoanData)
+        if (accounts.contains(loan['id'])) loan,
+    ]);
+    if (!keepLists) return;
+    _lists.addAll(device._lists);
+    _listItems.addAll(device._listItems);
+    _listMembers.addAll(device._listMembers);
+    _listEntries.addAll(device._listEntries);
+    _listEntryItems.addAll(device._listEntryItems);
+    _listEntryShares.addAll(device._listEntryShares);
+    _listPayments.addAll(device._listPayments);
+  }
+
   /// Populates cached state from the database in O(n) without triggering per-row
   /// listener notifications during initial load.
   void hydrateFromDb({
     required bool visible,
     required bool lock,
     required bool smsEnabled,
+    int? captureAutoSave,
     required Set<String> hidden,
     List<String> order = const [],
     required Iterable<Budget> loadedBudgets,
@@ -302,6 +373,7 @@ abstract class _BookState {
     if (theme != null) appearance = AppController.normalizeAppearance(theme);
     lockEnabled = lock;
     autoSms = smsEnabled;
+    _captureAutoSaveLimit = captureAutoSave;
     loadSavingsPlanning(savingsPlanning);
     loadGoldLoans(goldLoanData);
     hiddenSections = {...hidden};
@@ -325,7 +397,13 @@ abstract class _BookState {
       ..addAll(loadedListItems);
     _listMembers
       ..clear()
-      ..addAll(loadedListMembers);
+      ..addAll([
+        // Lists made before a name was known saved the 'there' placeholder.
+        for (final member in loadedListMembers)
+          member.isMe && member.name == 'there'
+              ? member.copyWith(name: ListMember.unnamedMe)
+              : member,
+      ]);
     _listEntries
       ..clear()
       ..addAll(loadedListEntries);
@@ -370,57 +448,52 @@ abstract class _BookState {
     _debts
       ..removeWhere((d) => d.workspaceId == 'me')
       ..addAll(restored._debts.where((d) => d.workspaceId == 'me'));
-    final restoredMeListIds = {
+    // Children go with their list, including a list both books hold, so no
+    // row is kept twice.
+    final oldLists = {
+      for (final l in _lists)
+        if (l.workspaceId == 'me') l.id,
+    };
+    final newLists = {
       for (final l in restored._lists)
         if (l.workspaceId == 'me') l.id,
     };
+    final replacedLists = {...oldLists, ...newLists};
+    final newEntries = {
+      for (final e in restored._listEntries)
+        if (newLists.contains(e.listId)) e.id,
+    };
+    final replacedEntries = {
+      for (final e in _listEntries)
+        if (replacedLists.contains(e.listId)) e.id,
+      ...newEntries,
+    };
     _lists
-      ..removeWhere((l) => l.workspaceId == 'me')
-      ..addAll(restored._lists.where((l) => l.workspaceId == 'me'));
+      ..removeWhere((l) => replacedLists.contains(l.id))
+      ..addAll(restored._lists.where((l) => newLists.contains(l.id)));
     _listItems
-      ..removeWhere((i) => !_lists.any((l) => l.id == i.listId))
-      ..addAll(
-        restored._listItems.where((i) => restoredMeListIds.contains(i.listId)),
-      );
+      ..removeWhere((i) => replacedLists.contains(i.listId))
+      ..addAll(restored._listItems.where((i) => newLists.contains(i.listId)));
     _listMembers
-      ..removeWhere((m) => !_lists.any((l) => l.id == m.listId))
-      ..addAll(
-        restored._listMembers.where(
-          (m) => restoredMeListIds.contains(m.listId),
-        ),
-      );
+      ..removeWhere((m) => replacedLists.contains(m.listId))
+      ..addAll(restored._listMembers.where((m) => newLists.contains(m.listId)));
     _listEntries
-      ..removeWhere((e) => !_lists.any((l) => l.id == e.listId))
-      ..addAll(
-        restored._listEntries.where(
-          (e) => restoredMeListIds.contains(e.listId),
-        ),
-      );
-    final meEntryIds = {for (final e in _listEntries) e.id};
+      ..removeWhere((e) => replacedLists.contains(e.listId))
+      ..addAll(restored._listEntries.where((e) => newLists.contains(e.listId)));
     _listEntryItems
-      ..removeWhere((ei) => !meEntryIds.contains(ei.entryId))
+      ..removeWhere((i) => replacedEntries.contains(i.entryId))
       ..addAll(
-        restored._listEntryItems.where(
-          (ei) => restored._listEntries.any(
-            (e) => e.id == ei.entryId && restoredMeListIds.contains(e.listId),
-          ),
-        ),
+        restored._listEntryItems.where((i) => newEntries.contains(i.entryId)),
       );
     _listEntryShares
-      ..removeWhere((es) => !meEntryIds.contains(es.entryId))
+      ..removeWhere((s) => replacedEntries.contains(s.entryId))
       ..addAll(
-        restored._listEntryShares.where(
-          (es) => restored._listEntries.any(
-            (e) => e.id == es.entryId && restoredMeListIds.contains(e.listId),
-          ),
-        ),
+        restored._listEntryShares.where((s) => newEntries.contains(s.entryId)),
       );
     _listPayments
-      ..removeWhere((p) => !_lists.any((l) => l.id == p.listId))
+      ..removeWhere((p) => replacedLists.contains(p.listId))
       ..addAll(
-        restored._listPayments.where(
-          (p) => restoredMeListIds.contains(p.listId),
-        ),
+        restored._listPayments.where((p) => newLists.contains(p.listId)),
       );
     history
       ..clear()
@@ -428,8 +501,10 @@ abstract class _BookState {
     showBalance = restored.showBalance;
     appearance = restored.appearance;
     autoSms = restored.autoSms;
+    _captureAutoSaveLimit = restored._captureAutoSaveLimit;
     hiddenSections = {...restored.hiddenSections};
     homeOrder = restored.homeOrder;
+    tags = restored.tags;
     debtRepaymentsMigratedV1 = restored.debtRepaymentsMigratedV1;
     debtRepaymentMigrationNotice = restored.debtRepaymentMigrationNotice;
     (this as AppController).migrateLegacyShoppingPlans();
@@ -472,6 +547,14 @@ abstract class _BookState {
 
   /// Illustrative profile name for the demo.
   final String profileName;
+
+  /// The owner's name, or null when nobody has given one. An offline book is
+  /// opened with the placeholder 'there'.
+  String? get ownName {
+    final name = profileName.trim();
+    return name.isEmpty || name == 'there' ? null : name;
+  }
+
   final bool local;
   final List<PlannerItem> _items = [];
   List<PlannerItem> itemsFor(String space) =>
@@ -614,6 +697,48 @@ abstract class _BookState {
     _notifyDurable();
   }
 
+  /// Deletes [record]. Returns a way to put it back, or null when deleting it
+  /// also changed a debt, list, goal, bill, refund or captured payment.
+  void Function()? deleteRecord(LedgerTransaction record) {
+    final id = record.id;
+    final alone =
+        record.refundOf == null &&
+        record.settlesDebtId == null &&
+        _repaymentDebtId(record) == null &&
+        record.settlesListPaymentId == null &&
+        record.linkedListId == null &&
+        !_lists.any((l) => l.linkedTransactionIds.contains(id)) &&
+        !_listEntries.any((e) => e.linkedTransactionId == id) &&
+        !_listPayments.any((p) => p.linkedTransactionId == id) &&
+        captureQueue.forTransaction(id) == null &&
+        !_savings.fundingByTransfer.containsKey(id) &&
+        !_savings.goalByPurchase.containsKey(id) &&
+        !_savings.paymentOccurrences.containsKey(id);
+    final imports = {
+      for (final e in matchedImports.entries)
+        if (e.value == id) e.key: id,
+    };
+    Set<String> held() => {
+      for (final a in _repo.accountsFor(record.workspaceId))
+        if (record.postings.any((p) => p.accountId == a.id)) a.id,
+    };
+    final before = held();
+    revise(record, null);
+    if (!alone) return null;
+    return () {
+      final space = record.workspaceId;
+      if (_repo.transactionsFor(space).any((t) => t.id == id) ||
+          imports.keys.any(matchedImports.containsKey) ||
+          !held().containsAll(before)) {
+        return;
+      }
+      _repo.addTransaction(record);
+      matchedImports.addAll(imports);
+      audit(space, 'Restored', record);
+      _notifyDurable();
+    };
+  }
+
   void editAccount(
     LedgerAccount a,
     String name,
@@ -625,6 +750,7 @@ abstract class _BookState {
     bool? archived,
     DepositTerms? depositTerms,
     OfflineGoldPlanDetails? offlineGoldPlan,
+    EarlierInstalments? earlierInstalments,
   }) {
     if (a.visibility == Visibility.shared && !linked) return;
     final space = a.visibility == Visibility.shared ? 'together' : 'me';
@@ -662,6 +788,11 @@ abstract class _BookState {
         depositTerms,
         preserveMaturity: _hasDepositPayout(current),
       );
+    }
+    if (nextType != TermDepositType.recurring) {
+      _savings.earlierInstalments.remove(current.id);
+    } else if (earlierInstalments != null) {
+      _storeEarlierInstalments(current, earlierInstalments);
     }
     _repo.updateAccount(
       LedgerAccount(
@@ -718,8 +849,14 @@ abstract class _BookState {
     if (!_repo.accountsFor('me').contains(account)) {
       return 'This account has changed. Reopen it to delete.';
     }
+    if (_goldLoans.containsKey(account.id)) {
+      return 'This account tracks a gold pledge.';
+    }
+    return _linkedDeletionBlock(account);
+  }
+
+  String? _linkedDeletionBlock(LedgerAccount account) {
     final id = account.id;
-    if (_goldLoans.containsKey(id)) return 'This account tracks a gold pledge.';
     if (_repo
             .transactionsFor('me')
             .any(
@@ -751,18 +888,23 @@ abstract class _BookState {
         !pending.every(confirmedFundingPlans.contains)) {
       return false;
     }
-    _repo.removeAccount(account);
     for (final item in pending) {
       _items.remove(item);
       _savings.goalByPlan.remove(item.id);
     }
+    _removeAccount(account);
+    _notifyDurable();
+    return true;
+  }
+
+  void _removeAccount(LedgerAccount account) {
+    _repo.removeAccount(account);
     _savings.goalByFundedDeposit.remove(account.id);
     _savings.maturityByAccount.remove(account.id);
     _savings.annualRateByAccount.remove(account.id);
     _savings.offlineGoldPlans.remove(account.id);
+    _savings.earlierInstalments.remove(account.id);
     _clearSmsAccountSelection(account.id);
-    _notifyDurable();
-    return true;
   }
 
   void _clearSmsAccountSelection(String accountId);
@@ -889,6 +1031,7 @@ abstract class _BookState {
     required String note,
     required String icon,
     required DateTime? targetDate,
+    int? saved,
   }) {
     final latest = allGoals
         .where(
@@ -907,11 +1050,13 @@ abstract class _BookState {
       return false;
     }
     final stored = _editableGoal(latest);
-    if (stored == null) return false;
-    final reached = target == latest.targetUnits
+    if (stored == null || (saved != null && saved < 0)) return false;
+    final own = saved ?? stored.savedUnits;
+    final total = latest.savedUnits - stored.savedUnits + own;
+    final reached = target == latest.targetUnits && own == stored.savedUnits
         ? stored.reachedDate
-        : latest.savedUnits >= target
-        ? DateTime.now()
+        : total >= target
+        ? stored.reachedDate ?? DateTime.now()
         : null;
     _updateGoal(
       Goal(
@@ -919,9 +1064,9 @@ abstract class _BookState {
         workspaceId: stored.workspaceId,
         title: title.trim(),
         targetPaise: stored.isGold ? 0 : target,
-        savedPaise: stored.savedPaise,
+        savedPaise: stored.isGold ? stored.savedPaise : own,
         targetGoldMg: stored.isGold ? target : null,
-        savedGoldMg: stored.savedGoldMg,
+        savedGoldMg: stored.isGold ? own : stored.savedGoldMg,
         detail: note.trim(),
         icon: stored.isGold ? stored.icon : icon,
         targetDate: targetDate,
@@ -1204,6 +1349,15 @@ abstract class _BookState {
             preset == null ||
             funding.amountPaise <= 0 ||
             funding.intervalMonths < 0 ||
+            funding.paidCount < 0 ||
+            funding.paidCount >
+                dueDatesThrough(
+                  funding.dueDate,
+                  DateTime.now(),
+                  months: preset == PaymentPreset.fd
+                      ? 0
+                      : funding.intervalMonths,
+                ) ||
             funding.sourceId == a.id ||
             !investmentFundingSources(
               preset,
@@ -1219,24 +1373,41 @@ abstract class _BookState {
     }
     _repo.addAccount(a);
     if (funding != null && preset != null) {
-      final due = funding.dueDate;
-      final planId = 'funding-${a.id}';
-      if (goalId != null) _savings.goalByPlan[planId] = goalId;
-      _items.add(
-        PlannerItem(
-          id: planId,
-          workspace: 'me',
-          type: PlanType.bill,
-          title: a.name,
-          date: DateTime(due.year, due.month, due.day),
-          anchorDay: due.day,
-          amount: funding.amountPaise,
-          account: funding.sourceId,
-          destinationAccount: a.id,
-          interval: preset == PaymentPreset.fd ? 0 : funding.intervalMonths,
-          payment: PlannedPayment(preset: preset),
-        ),
+      final first = funding.dueDate;
+      final due = dueDateAfter(
+        first,
+        funding.paidCount,
+        months: funding.intervalMonths,
       );
+      if (a.termDepositType == TermDepositType.recurring &&
+          funding.paidCount > 0) {
+        _savings.earlierInstalments[a.id] = EarlierInstalments(
+          first: first,
+          amountPaise: funding.amountPaise,
+          count: funding.paidCount,
+        );
+      }
+      // Nothing is left to plan once every payment up to maturity is made.
+      if (fundingEnd == null ||
+          !paymentDay(due).isAfter(paymentDay(fundingEnd))) {
+        final planId = 'funding-${a.id}';
+        if (goalId != null) _savings.goalByPlan[planId] = goalId;
+        _items.add(
+          PlannerItem(
+            id: planId,
+            workspace: 'me',
+            type: PlanType.bill,
+            title: a.name,
+            date: due,
+            anchorDay: first.day,
+            amount: funding.amountPaise,
+            account: funding.sourceId,
+            destinationAccount: a.id,
+            interval: preset == PaymentPreset.fd ? 0 : funding.intervalMonths,
+            payment: PlannedPayment(preset: preset),
+          ),
+        );
+      }
     }
     if (offlineGoldPlan != null) _storeOfflineGoldPlan(a.id, offlineGoldPlan);
     if (supportsDeposit) {
@@ -1275,6 +1446,11 @@ abstract class _BookState {
   }
 
   bool _hasDepositPayout(LedgerAccount account);
+
+  void _storeEarlierInstalments(
+    LedgerAccount account,
+    EarlierInstalments earlier,
+  );
 
   void _storeDepositTerms(
     String id,

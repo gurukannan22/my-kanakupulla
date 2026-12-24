@@ -29,6 +29,11 @@ class InMemoryLedger implements LedgerRepository {
   }
 
   @override
+  void removeGoal(Goal goal) => _goals.removeWhere(
+    (g) => g.workspaceId == goal.workspaceId && g.id == goal.id,
+  );
+
+  @override
   List<LedgerTransaction> transactionsFor(String workspaceId) =>
       _transactions.where((t) => t.workspaceId == workspaceId).toList()
         ..sort((a, b) => b.date.compareTo(a.date));

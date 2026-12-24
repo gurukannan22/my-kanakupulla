@@ -64,22 +64,67 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Total spend: 10% of ₹5,000.00'), findsOneWidget);
-    final projected = ((50000 * days / today.day).round() * 100 / 500000)
-        .round();
-    expect(find.text('Forecasted spend at end: $projected%'), findsOneWidget);
+    expect(find.text('₹500 of ₹5,000 spent'), findsOneWidget);
+    Future<void> forecast(int percent) async {
+      final row = find.text('Forecasted spend at end');
+      await tester.scrollUntilVisible(
+        row,
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.textContaining(' · $percent%'), findsOneWidget);
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, 2000));
+      await tester.pumpAndSettle();
+    }
+
+    await forecast(((50000 * days / today.day).round() * 100 / 500000).round());
 
     await tester.tap(find.byTooltip('Previous budget period'));
     await tester.pumpAndSettle();
-    expect(find.text('Total spend: 50% of ₹5,000.00'), findsOneWidget);
-    expect(find.text('Forecasted spend at end: 50%'), findsOneWidget);
+    expect(find.text('₹2,500 of ₹5,000 spent'), findsOneWidget);
+    await forecast(50);
 
     await tester.tap(find.byTooltip('Next budget period'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Next budget period'));
     await tester.pumpAndSettle();
-    expect(find.text('Total spend: 0% of ₹5,000.00'), findsOneWidget);
-    expect(find.text('Forecasted spend at end: 0%'), findsOneWidget);
+    expect(find.text('₹0 of ₹5,000 spent'), findsOneWidget);
+    await forecast(0);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dark budgets stay dark and the period arrows are easy to tap', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    await tester.pumpWidget(
+      BookScope(
+        controller: app,
+        child: MaterialApp(theme: buildTheme(), home: const BudgetsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final circle = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.byIcon(Icons.savings_outlined),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final fill = (circle.decoration! as BoxDecoration).color!;
+    expect(fill.computeLuminance(), lessThan(.1));
+
+    for (final arrow in [
+      Icons.chevron_left_rounded,
+      Icons.chevron_right_rounded,
+    ]) {
+      final size = tester.getSize(find.widgetWithIcon(IconButton, arrow));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
   });
 }

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../domain/ledger.dart';
 import 'plan_presentation.dart';
 import '../../common/account_identity.dart';
+import '../../common/full_date.dart';
+import '../../common/dialog_actions.dart';
 
 typedef PlannedTransferChoice = ({LedgerTransaction? match});
 
@@ -67,7 +69,7 @@ class PlannedTransferDialog extends StatelessWidget {
                     ),
                 Text(
                   [
-                    calendarDate(record.date),
+                    fullDate(record.date),
                     if (showAmounts) planAmount(record.amountPaise),
                   ].join(' · '),
                 ),
@@ -79,20 +81,24 @@ class PlannedTransferDialog extends StatelessWidget {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () =>
-            Navigator.pop<PlannedTransferChoice>(context, (match: null)),
-        child: Text(
-          otherSide
-              ? 'Keep other entries separate'
-              : matches.isEmpty
-              ? (transfer ? 'Record transfer' : 'Record payment')
-              : 'Record separately',
-        ),
+      DialogActions(
+        children: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop<PlannedTransferChoice>(context, (match: null)),
+            child: Text(
+              otherSide
+                  ? 'Keep other entries separate'
+                  : matches.isEmpty
+                  ? (transfer ? 'Record transfer' : 'Record payment')
+                  : 'Record separately',
+            ),
+          ),
+        ],
       ),
     ],
   );

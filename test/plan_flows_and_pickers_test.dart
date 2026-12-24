@@ -84,11 +84,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('LOAN ACCOUNTS'), findsOneWidget);
+      expect(find.text('Loan accounts'), findsOneWidget);
       expect(find.text('HDFC Bank home loan'), findsOneWidget);
 
-      await _tap(tester, find.widgetWithText(FilledButton, 'Add loan'));
-      expect(find.text('Add an account.'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Add loan'));
+      expect(find.text('New account'), findsOneWidget);
       expect(find.byType(LoanFields), findsOneWidget);
 
       // Verify searchable bottom-sheet picker for Loan type.
@@ -160,7 +160,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('INVESTMENTS'), findsOneWidget);
+      expect(find.text('Investments'), findsOneWidget);
       expect(find.text('Nifty 50 Index'), findsOneWidget);
       expect(find.text('SBI · FD'), findsOneWidget);
       expect(find.text('Add investment'), findsOneWidget);
@@ -226,7 +226,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Add credit card'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(FilledButton, 'Add entry'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Add statement'));
     await _tap(
       tester,
       find.widgetWithText(SheetSelectField<String>, 'Credit card'),

@@ -19,9 +19,9 @@ const _walletTileColors = [
   Color(0xFF475569),
 ];
 
-Color _ensureTileContrast(Color color) {
+Color _ensureTileContrast(Color color, {double contrast = 4.5}) {
   var c = color;
-  while (c.computeLuminance() > (1.05 / 4.5) - .05) {
+  while (c.computeLuminance() > (1.05 / contrast) - .05) {
     c = Color.lerp(c, Colors.black, .12)!;
   }
   return c;
@@ -78,6 +78,9 @@ Color homeAccountTileColor(LedgerAccount account, int index) {
     return _ensureTileContrast(coBrandColor(brand));
   }
   final bank = bankNameForAccount(account);
-  if (bank == null) return accountTileColor(account, index);
+  // The owner's own colour stays recognisable: only as deep as large text needs.
+  if (bank == null) {
+    return _ensureTileContrast(accountTileColor(account, index), contrast: 3);
+  }
   return _ensureTileContrast(bankColor(bank));
 }

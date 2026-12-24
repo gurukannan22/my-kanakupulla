@@ -66,11 +66,56 @@ Postings are signed integer paise. Account balances include opening amounts and 
 
 ## Cloud data
 
-Supabase Auth establishes identity for online features. An authenticated
-session can load its normalized personal book when the corresponding local book
-is empty and push book changes after local saves. The separate encrypted
-backup sync adapter is dormant in the normal startup flow. Activity CSV export
-creates a readable file for the chosen workspace.
+Supabase Auth establishes identity for online features. Each signed-in phone
+keeps the whole private book in its own SQLite database and shares it with the
+owner's other phones through one cloud copy.
+
+**Merging.** `CloudBackup` never replaces a cloud copy it has not taken in.
+Each install has a random id and a counter, and every upload carries its mark
+(`install:n`) and the marks it already includes. A phone compares the cloud
+copy with the last book both sides had (a sync point in SQLite) and
+`book_merge.dart` combines them field by field. Records added on either side
+are kept, and a removal counts only when the other side left the record as it
+was. When both sides changed the same value, this phone's value is used and
+the book from before the merge is kept as an earlier copy. Without a shared
+sync point nothing is treated as removed. Theme, hidden amounts and app lock stay on each
+phone, and payments found on the phone are never uploaded.
+
+**When it runs.** After each save, on opening, unlocking and returning to the
+app, on pull to refresh, and every 15 seconds while the app is open. A check
+reads only the mark and downloads the book when the mark is new. Changes reach
+another phone while it is open; a closed app catches up when it opens. A
+failed upload is tried again at the next check or opening. A copy that cannot
+be read, or that a newer app wrote, is left alone.
+
+**Limits.** The check and the upload are separate requests. If two phones
+upload at the same moment, the later copy replaces the earlier one, and the
+earlier phone adds its records back at its next check because the mark no
+longer includes them. If that phone is not opened again, its last change stays
+only on that phone.
+
+**What is uploaded.** `cloud_wire.dart` shapes each upload. Rows are shortened
+or repaired to fit the table limits, so one value cannot stop the backup. A
+compressed exact copy of the book travels in
+`personal_book_meta.savings_planning.exact_copy`, and a restore reads it first.
+Lists and details without a column therefore survive on a server that does not
+have their SQL. A copy without it is read from the rows, and the phone keeps
+what those rows cannot hold.
+
+**Earlier copies.** `DeviceCopies` keeps one copy of the book a day for 30 days
+and the newest ten. It also keeps both books before a merge that had to choose
+between two values, removed a record, or had no shared sync point. They stay on the phone. Going back to one keeps the current book
+first and then syncs like any other edit.
+
+**Signed-in devices.** Each upload lists the sessions that use the book with a
+device name and the time it was last seen. Signing out another device marks it
+in that list. At its next check that phone sends its unsent changes and signs
+itself out, and its records stay on it. **Sign out all other devices** also
+ends the other sessions at Supabase, so they cannot renew. A single device's
+session is not ended on the server.
+
+The separate encrypted backup sync adapter is dormant in the normal startup
+flow. Activity CSV export creates a readable file for the chosen workspace.
 
 Together uses normalized database rows scoped to the active couple workspace. A person explicitly adds a shared expense or publishes a monthly summary. The summary table stores only period totals. It has no merchant, account or receipt details. Authenticated users can manage their own published summaries. The backend enforces workspace membership through row-level policies. The invitation entry point limits attempts per user. Shared goal increments run atomically. The settlement function serializes concurrent repayments and rechecks the expected net balance.
 

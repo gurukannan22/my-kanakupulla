@@ -87,6 +87,7 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
     await tester.scrollUntilVisible(finder, 130, scrollable: _scrollable.last);
   }
   await tester.ensureVisible(finder);
+  await tester.pump();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
@@ -154,21 +155,22 @@ void main() {
           const SingleChildScrollView(child: SpendingCard()),
         );
 
-        expect(find.text('Net spending'), findsOneWidget);
-        expect(find.text('₹400.00'), findsOneWidget);
-        expect(find.text('−60% vs prior month'), findsOneWidget);
+        expect(
+          find.text('₹400 this month · −60% vs last month'),
+          findsOneWidget,
+        );
         expect(find.text(_category), findsOneWidget);
         expect(find.text('100%'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         app.toggleBalance();
         await tester.pumpAndSettle();
-        expect(find.text('₹ ••••'), findsOneWidget);
+        expect(find.textContaining('₹ ••••'), findsWidgets);
         expect(
           find.bySemanticsLabel(RegExp(r'₹(400|1,000|1000)')),
           findsNothing,
         );
-        expect(find.textContaining('vs prior month'), findsNothing);
+        expect(find.textContaining('vs last month'), findsNothing);
       } finally {
         sem.dispose();
       }
@@ -217,6 +219,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('a small change stays a gentle slope in the balance trend', () {
+    final small = trendHeights([-497829300, -497829300, -497874300]);
+    expect(small.first - small.last, lessThan(0.01));
+    final large = trendHeights([0, 100000]);
+    expect(large.last - large.first, closeTo(0.7, 0.0001));
+    expect(trendHeights([0, 0]), [0.5, 0.5]);
+  });
+
+  testWidgets('a small fall in net worth is not shown as a rise', (
+    tester,
+  ) async {
+    final app = _fixture();
+    app.addAccount(
+      const LedgerAccount(
+        id: 'loan',
+        name: 'Loan',
+        kind: AccountKind.liability,
+        ownerId: 'me',
+        icon: 'loan',
+        openingPaise: -50000000,
+      ),
+    );
+    app.addTransaction(_expense('tea', _dashboardDay(0, 1), 45000, _category));
+    await _mount(
+      tester,
+      app,
+      const SingleChildScrollView(child: NetWorthCard()),
+    );
+    expect(find.text('Down under 1% this month'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Home chart puts linked refunds in the edited category', (
     tester,
   ) async {
@@ -252,7 +286,7 @@ void main() {
     expect(find.text('Travel'), findsOneWidget);
     expect(find.text('67%'), findsOneWidget);
     expect(find.text('33%'), findsOneWidget);
-    expect(find.text('₹450.00'), findsOneWidget);
+    expect(find.text('₹450 this month'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -277,7 +311,7 @@ void main() {
       app,
       const SingleChildScrollView(child: SpendingCard()),
     );
-    expect(find.text('−₹600.00'), findsOneWidget);
+    expect(find.textContaining('−₹600 this month'), findsOneWidget);
     expect(find.text('Refunds exceeded spending this month.'), findsOneWidget);
   });
 
@@ -298,10 +332,14 @@ void main() {
       ),
     );
     await _mount(tester, app, const TransactionsScreen());
-    final credit = find.text('+₹600');
-    await tester.scrollUntilVisible(credit, 170, scrollable: _scrollable.first);
-    expect(credit, findsOneWidget);
-    expect(find.text('Refund'), findsOneWidget);
+    // The month's total says it, and the record has an incoming arrow.
+    expect(find.text('+₹600'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(TxRow), matching: find.text('₹600')),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.north_west_rounded), findsWidgets);
+    expect(find.text('Cash · Refund'), findsOneWidget);
     expect(find.text('−₹600'), findsNothing);
   });
 
@@ -331,24 +369,24 @@ void main() {
       await _tap(tester, find.byTooltip('Clear search'));
       expect(tester.widget<TextField>(search).controller!.text, isEmpty);
 
-      await _tap(tester, find.text('Filters'));
+      await _tap(tester, find.byTooltip('Filters'));
       await _tap(tester, find.text('Needs review only'));
       await _tap(tester, find.text('Apply filters'));
       final remove = find.byTooltip('Remove needs review filter');
       await _tap(tester, remove);
       expect(remove, findsNothing);
       await tester.scrollUntilVisible(
-        find.text('Filters'),
+        find.byTooltip('Filters'),
         -110,
         scrollable: _scrollable.first,
       );
-      expect(find.text('Filters'), findsOneWidget);
+      expect(find.byTooltip('Filters'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'records screen groups by day, tracks date filter count, resets filters, and selects all',
+    'records screen groups by day, counts filters, resets filters, and selects all',
     (tester) async {
       final app = _fixture();
       final today = DateUtils.dateOnly(DateTime.now());
@@ -358,31 +396,29 @@ void main() {
       app.addTransaction(_expense('y1', yesterday, 4000, 'Fuel'));
       await _mount(tester, app, const TransactionsScreen());
 
-      expect(find.textContaining('TODAY ·'), findsOneWidget);
-      expect(find.text('2 records'), findsOneWidget);
+      expect(find.textContaining('Today ·'), findsOneWidget);
+      expect(find.textContaining('3 records'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.textContaining('YESTERDAY ·'),
+        find.textContaining('Yesterday ·'),
         150,
         scrollable: _scrollable.first,
       );
-      expect(find.textContaining('YESTERDAY ·'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Filters'),
-        -150,
-        scrollable: _scrollable.first,
-      );
+      expect(find.textContaining('Yesterday ·'), findsOneWidget);
+      await tester.fling(_scrollable.first, const Offset(0, 2000), 4000);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Filters').hitTestable(), findsOneWidget);
 
-      await _tap(tester, find.text('Filters'));
-      await _tap(tester, find.text(AccountRecordRange.week.label));
+      await _tap(tester, find.byTooltip('Filters'));
+      await _tap(tester, find.text('Expense').last);
       await _tap(tester, find.text('Apply filters'));
-      expect(find.text('Filters · 1'), findsOneWidget);
-      expect(find.byTooltip('Remove date filter'), findsOneWidget);
+      expect(find.byTooltip('Filters, 1 on'), findsOneWidget);
+      expect(find.byTooltip('Remove type filter'), findsOneWidget);
 
-      await _tap(tester, find.text('Filters · 1'));
+      await _tap(tester, find.byTooltip('Filters, 1 on'));
       await _tap(tester, find.text('Reset'));
       await _tap(tester, find.text('Apply filters'));
-      expect(find.text('Filters'), findsOneWidget);
-      expect(find.byTooltip('Remove date filter'), findsNothing);
+      expect(find.byTooltip('Filters'), findsOneWidget);
+      expect(find.byTooltip('Remove type filter'), findsNothing);
 
       await _tap(tester, find.byTooltip('Select records'));
       expect(find.text('0 of 3 selected'), findsOneWidget);
@@ -393,12 +429,7 @@ void main() {
       await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
       expect(find.text('0 of 3 selected'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.byTooltip('Cancel selection'),
-        -150,
-        scrollable: _scrollable.first,
-      );
-      await tester.tap(find.byTooltip('Cancel selection'));
+      await tester.tap(find.byTooltip('Exit selection'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
@@ -408,7 +439,6 @@ void main() {
     'home screen shows everyday total, quick actions, unframed cash flow card, and budgets empty action',
     (tester) async {
       final app = _fixture();
-      var selectedTab = -1;
       kUseGoogleFonts = false;
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -420,7 +450,7 @@ void main() {
           child: MaterialApp(
             theme: buildTheme(),
             home: Scaffold(
-              body: HomeScreen(onTab: (tab) => selectedTab = tab, onAdd: () {}),
+              body: HomeScreen(onTab: (_) {}, onAdd: () {}),
             ),
           ),
         ),
@@ -428,16 +458,28 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('My accounts'), findsOneWidget);
-      expect(find.textContaining('Total '), findsOneWidget);
-      expect(find.text('Quick actions'), findsOneWidget);
-      expect(find.text('Records'), findsOneWidget);
-      expect(find.text('Debts'), findsOneWidget);
-      expect(find.text('Spending'), findsOneWidget);
-      expect(find.text('Lists'), findsOneWidget);
-
-      await tester.tap(find.text('Records'));
-      await tester.pumpAndSettle();
-      expect(selectedTab, 1);
+      expect(find.text('Bank and cash'), findsOneWidget);
+      expect(find.text('Shortcuts'), findsOneWidget);
+      for (final shortcut in [
+        'Budgets',
+        'Goals',
+        'Subscriptions',
+        'Payments',
+        'Debts',
+        'Lists',
+        'Statistics',
+        'Import',
+      ]) {
+        // Budgets and Goals are also sections further down.
+        expect(find.text(shortcut), findsWidgets);
+      }
+      for (final action in ['Add budget', 'Create goal']) {
+        await tester.scrollUntilVisible(
+          find.text(action),
+          200,
+          scrollable: _scrollable.first,
+        );
+      }
 
       await tester.scrollUntilVisible(
         find.text('Cash flow'),
@@ -451,10 +493,6 @@ void main() {
         findsNothing,
       );
 
-      await tester.tap(find.text('Budgets & Goals'));
-      await tester.pumpAndSettle();
-      expect(find.text('Add budget'), findsOneWidget);
-      expect(find.text('Create goal'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -543,7 +581,7 @@ void main() {
     await pump();
     expect(find.text('Car EMI'), findsOneWidget);
     expect(find.text('Car loan'), findsOneWidget);
-    expect(find.textContaining('Gold loan · Muthoot Finance'), findsOneWidget);
+    expect(find.textContaining('Muthoot Finance · Renews'), findsOneWidget);
 
     app.setHidden('Loans', true);
     await pump();
@@ -755,7 +793,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('Upcoming Planned Payments'),
+        find.text('Coming up'),
         220,
         scrollable: _scrollable.first,
       );
@@ -796,7 +834,7 @@ void main() {
   );
 
   testWidgets(
-    'records color credited amounts green, debited red, and transfers blue',
+    'records colour money in green, money out plain and transfers blue',
     (tester) async {
       final app = _fixture();
       final today = DateUtils.dateOnly(DateTime.now());
@@ -882,15 +920,17 @@ void main() {
       expect(recordAmountColor(income), K.positive);
       expect(recordAmountColor(refund), K.positive);
       expect(recordAmountColor(posAdj), K.positive);
-      expect(recordAmountColor(expense), K.destructive);
-      expect(recordAmountColor(negAdj), K.destructive);
+      expect(recordAmountColor(expense), K.text);
+      expect(recordAmountColor(negAdj), K.text);
       expect(recordAmountColor(transfer), K.transfer);
 
       Color amountColorFor(String text) {
         final label = find.descendant(
           of: find.byType(TxRow),
           matching: find.byWidgetPredicate(
-            (w) => w is MoneyLabel && w.amount == text,
+            (w) =>
+                w is MoneyLabel &&
+                (w.amount == text || w.semanticsLabel == text),
           ),
         );
         return tester
@@ -902,11 +942,11 @@ void main() {
       }
 
       expect(amountColorFor(signedAmount(income)), K.positive);
-      expect(amountColorFor(signedAmount(expense)), K.destructive);
+      expect(amountColorFor(signedAmount(expense)), K.text);
       expect(amountColorFor(signedAmount(refund)), K.positive);
       expect(amountColorFor(signedAmount(transfer)), K.transfer);
       expect(amountColorFor(signedAmount(posAdj)), K.positive);
-      expect(amountColorFor(signedAmount(negAdj)), K.destructive);
+      expect(amountColorFor(signedAmount(negAdj)), K.text);
 
       app.toggleBalance();
       await tester.pumpAndSettle();

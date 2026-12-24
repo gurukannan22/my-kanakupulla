@@ -5,27 +5,38 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
 /**
- * Reads payment notifications from allow-listed UPI and bank apps. Every
- * other app's notification is ignored before its text is read.
+ * Reads payment notifications from allow-listed UPI and bank apps, and, when
+ * the owner turns it on, bank payment mail shown by a mail app. Every other
+ * app's notification is ignored before its text is read; for mail, only the
+ * sender's name is checked before the rest is dropped.
  */
 class PaymentNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val posted = sbn ?: return
-        if (!CaptureAllowList.allowsPackage(posted.packageName)) return
+        val mail = CaptureAllowList.allowsMailApp(posted.packageName)
+        if (!mail && !CaptureAllowList.allowsPackage(posted.packageName)) return
         if (!PendingCaptureStore.isEnabled(this)) return
+        if (mail && !PendingCaptureStore.isMailEnabled(this)) return
         val notification = posted.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (notification.flags and Notification.FLAG_ONGOING_EVENT != 0) return
+        if (mail && !CaptureAllowList.allowsMailSender(
+                notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+            )
+        ) return
         val text = notificationText(notification) ?: return
+        // A bank also mails offers and statements; keep only payments.
+        if (mail && PaymentPromptText.debitPaise(text) == null) return
+        val source = if (mail) "mail" else "notification"
         val receivedAt = posted.postTime.takeIf { it > 0 } ?: System.currentTimeMillis()
         val key = PendingCaptureStore.append(
             this,
-            "notification",
+            source,
             posted.packageName,
             text,
             receivedAt,
         ) ?: return
-        PaymentPrompt.show(this, key, "notification", text, receivedAt)
+        PaymentPrompt.show(this, key, source, text, receivedAt)
     }
 
     private fun notificationText(notification: Notification): String? {

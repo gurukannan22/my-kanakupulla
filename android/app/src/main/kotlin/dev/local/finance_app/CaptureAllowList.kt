@@ -30,6 +30,38 @@ internal object CaptureAllowList {
         "com.indusind.mobile",
     )
 
+    val mailAppPackages = setOf(
+        "com.google.android.gm",
+        "com.microsoft.office.outlook",
+        "com.yahoo.mobile.client.android.mail",
+        "com.samsung.android.email.provider",
+        "com.zoho.mail",
+        "ch.protonmail.android",
+    )
+
+    val mailBankSenders = setOf(
+        "hdfc bank",
+        "icici bank",
+        "state bank of india",
+        "sbi",
+        "axis bank",
+        "kotak mahindra bank",
+        "kotak",
+        "indusind bank",
+        "yes bank",
+        "idfc first bank",
+        "punjab national bank",
+        "pnb",
+        "bank of india",
+        "canara bank",
+        "union bank of india",
+        "federal bank",
+        "au small finance bank",
+        "indian overseas bank",
+        "indian bank",
+        "tamil nadu grama bank",
+    )
+
     private val operatorPrefix = Regex("^[A-Z]{2}-")
     private val typeSuffix = Regex("-[A-Z]$")
 
@@ -42,4 +74,13 @@ internal object CaptureAllowList {
 
     fun allowsPackage(packageName: String?): Boolean =
         packageName != null && packageName in paymentAppPackages
+
+    fun allowsMailApp(packageName: String?): Boolean =
+        packageName != null && packageName in mailAppPackages
+
+    /** Same rule as `mailBank` in Dart: the sender name starts with a bank. */
+    fun allowsMailSender(title: String?): Boolean {
+        val name = title?.trim()?.lowercase() ?: return false
+        return mailBankSenders.any { name == it || name.startsWith("$it ") }
+    }
 }

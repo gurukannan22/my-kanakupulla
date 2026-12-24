@@ -1,7 +1,7 @@
 part of 'home_screen.dart';
 
 /// Tonal account tile: badge, account name, tabular balance, and optional
-/// credit utilisation bar. Without [color] it draws the "Add account" card.
+/// credit utilisation bar. Without [color] it draws the outlined "Add" tile.
 class _AccountTile extends StatelessWidget {
   const _AccountTile({
     required this.width,
@@ -47,26 +47,10 @@ class _AccountTile extends StatelessWidget {
     final radius = BorderRadius.circular(K.rMd);
     final decoration = add
         ? BoxDecoration(
-            color: K.surface,
             borderRadius: radius,
-            border: Border.all(color: K.outline.withValues(alpha: .7)),
+            border: Border.all(color: K.outline),
           )
-        : BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [color!, Color.lerp(color!, Colors.black, .22)!],
-            ),
-            borderRadius: radius,
-            border: Border.all(color: Colors.white.withValues(alpha: .14)),
-            boxShadow: [
-              BoxShadow(
-                color: color!.withValues(alpha: .22),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          );
+        : BoxDecoration(color: color, borderRadius: radius);
     final semantics = [
       label,
       ?balance,
@@ -91,17 +75,12 @@ class _AccountTile extends StatelessWidget {
               decoration: decoration,
               child: ClipRRect(
                 borderRadius: radius,
-                child: Stack(
-                  children: [
-                    if (!add) const Positioned.fill(child: _TileSheen()),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: K.s3,
-                        vertical: 10,
-                      ),
-                      child: add ? _addContent() : _accountContent(),
-                    ),
-                  ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: K.s3,
+                    vertical: 10,
+                  ),
+                  child: add ? _addContent() : _accountContent(),
                 ),
               ),
             ),
@@ -112,15 +91,16 @@ class _AccountTile extends StatelessWidget {
   }
 
   Widget _addContent() => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
     children: [
-      IconSquare(Icons.add_rounded, tone: K.blue, size: 32),
-      const SizedBox(width: 10),
-      Expanded(
+      Icon(Icons.add_rounded, color: K.muted, size: 22),
+      const SizedBox(width: K.s2),
+      Flexible(
         child: Text(
-          'Add account',
+          label,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: K.bodyStrong.copyWith(color: K.button),
+          style: K.bodyStrong.copyWith(color: K.muted),
         ),
       ),
     ],
@@ -143,9 +123,10 @@ class _AccountTile extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
+                  fontFamily: K.font,
                   color: Colors.white,
-                  fontSize: 12.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                   height: 1.2,
                 ),
@@ -183,12 +164,13 @@ class _AccountTile extends StatelessWidget {
                         balance ?? '',
                         key: ValueKey(balance),
                         maxLines: 1,
-                        style: const TextStyle(
+                        style: TextStyle(
+                          fontFamily: K.font,
                           color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
                           height: 1.15,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
@@ -251,14 +233,15 @@ class _TilePill extends StatelessWidget {
       borderRadius: BorderRadius.circular(K.rXs),
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+      padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 2.5),
       child: Text(
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
+          fontFamily: K.font,
           color: foreground,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.w700,
           letterSpacing: .2,
           height: 1.1,
@@ -301,28 +284,8 @@ class _UsageMeter extends StatelessWidget {
   );
 }
 
-/// Soft light from the top-left corner, like light on a card's surface.
-class _TileSheen extends StatelessWidget {
-  const _TileSheen();
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(-1, -1.2),
-          radius: 1.3,
-          colors: [
-            Colors.white.withValues(alpha: .16),
-            Colors.white.withValues(alpha: 0),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// Fades and lifts a tile in on first show, a beat after the one before it.
+/// Settles a tile into place on first show, a beat after the one before it.
+/// It only scales: the card around it already fades in.
 class _TileEntrance extends StatelessWidget {
   const _TileEntrance({required this.position, required this.child});
   final int position;
@@ -331,20 +294,15 @@ class _TileEntrance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
-    final delay = 40.0 * position.clamp(0, 6);
-    final total = 280 + delay;
+    final delay = 24.0 * position.clamp(0, 5);
+    final total = 180 + delay;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: Duration(milliseconds: total.round()),
-      curve: Interval(delay / total, 1, curve: kSnapCurve),
+      curve: Interval(delay / total, 1, curve: kEnterCurve),
       child: child,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, 8 * (1 - t)),
-          child: child,
-        ),
-      ),
+      builder: (context, t, child) =>
+          Transform.scale(scale: .94 + .06 * t, child: child),
     );
   }
 }

@@ -45,10 +45,7 @@ class PaymentScheduleFields extends StatelessWidget {
       spacing: 12,
       children: [
         if (once)
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('One-time payment'),
-          )
+          const ListTile(title: Text('One-time payment'))
         else
           SheetSelectField<int>(
             key: const ValueKey('bill-interval'),
@@ -103,7 +100,6 @@ class PaymentScheduleFields extends StatelessWidget {
         ],
         if (!once)
           SwitchListTile(
-            contentPadding: EdgeInsets.zero,
             title: const Text('Amount can change'),
             subtitle: const Text(
               'Enter the actual amount when you record each payment.',

@@ -1,18 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../explore/app_features.dart';
 import '../../../domain/budget.dart';
 import '../../../domain/money.dart' show parseRupees;
+import '../../common/category_picker.dart';
 import '../../common/book_scope.dart';
+import '../../common/confirm_removal.dart';
 import '../../common/form_page.dart';
+import '../../common/undo_snack.dart';
 import '../../theme.dart';
 import '../../common/amount_field.dart';
 import '../../common/sheet_select_field.dart';
+import '../../common/full_date.dart';
+import '../../common/press_scale.dart';
+import '../../common/page_tint.dart';
 
-class BudgetEditor extends ConsumerStatefulWidget {
+class BudgetEditor extends ConsumerStatefulWidget implements TintedPage {
   const BudgetEditor({super.key, this.existing, this.initialPeriod = 1});
   final int initialPeriod;
   final Budget? existing;
+  @override
+  Color pageTint(BuildContext context) => AppFeature.budgets.color;
+
   @override
   ConsumerState<BudgetEditor> createState() => _BudgetEditorState();
 }
@@ -73,7 +83,7 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
   }
 
   Widget _dateField(String label, DateTime value, VoidCallback onTap) =>
-      InkWell(
+      PressInk(
         onTap: onTap,
         borderRadius: BorderRadius.circular(K.rXs),
         child: InputDecorator(
@@ -82,7 +92,7 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
             suffixIcon: const Icon(Icons.event_outlined),
           ),
           child: Text(
-            '${value.day} ${monthShort(value.month)} ${value.year}',
+            fullDate(value),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -90,102 +100,105 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.existing == null ? 'Add budget' : 'Edit budget'),
-    ),
-    body: Form(
-      key: form,
-      child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextFormField(
-              controller: title,
-              decoration: const InputDecoration(labelText: 'Budget name'),
-              validator: (v) =>
-                  v == null || v.trim().isEmpty ? 'Enter a name' : null,
-            ),
-            const SizedBox(height: 14),
-            SheetSelectField<int>(
-              key: const ValueKey('budget-period'),
-              value: period,
-              labelText: 'Budget period',
-              searchable: false,
-              options: [
-                for (final e in {
-                  1: 'Monthly',
-                  3: 'Quarterly',
-                  12: 'Yearly',
-                  0: 'One-time',
-                  if (!const {0, 1, 3, 12}.contains(period))
-                    period: '$period months (existing)',
-                }.entries)
-                  SheetSelectOption(value: e.key, label: e.value),
-              ],
-              onChanged: (v) => setState(() => period = v ?? 1),
-            ),
-            if (period == 0) ...[
-              const SizedBox(height: 14),
-              _dateField('Starts', start, () => _pickDate(true)),
-              const SizedBox(height: 14),
-              _dateField('Ends', end, () => _pickDate(false)),
-            ],
-            const SizedBox(height: 14),
-            AmountField(
-              controller: limit,
-              labelText: 'Spending limit',
-              validator: positiveRupees(),
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: category,
-              decoration: const InputDecoration(
-                labelText: 'Category',
-                helperText: 'Leave blank to include all expenses.',
-                helperMaxLines: 3,
-              ),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: () {
-                if (!validateVisibleFields(form)) return;
-                final app = ref.read(bookControllerProvider);
-                app.saveBudget(
-                  Budget(
-                    id:
-                        widget.existing?.id ??
-                        DateTime.now().microsecondsSinceEpoch.toString(),
-                    workspaceId: widget.existing?.workspaceId ?? app.workspace,
-                    title: title.text.trim(),
-                    periodMonths: period == 0 ? 1 : period,
-                    startDate: period == 0 ? start : null,
-                    endDate: period == 0 ? end : null,
-                    limitPaise: parseRupees(limit.text)!,
-                    category: category.text.trim().isEmpty
-                        ? null
-                        : category.text.trim(),
-                  ),
-                );
-                Navigator.pop(context);
-              },
-              child: const Text('Save budget'),
-            ),
-            if (widget.existing != null)
-              TextButton(
-                onPressed: () {
-                  ref
-                      .read(bookControllerProvider)
-                      .deleteBudget(widget.existing!.id);
-                  Navigator.pop(context);
-                },
-                child: const Text('Delete budget'),
-              ),
-          ],
+  Widget build(BuildContext context) => FormPage(
+    formKey: form,
+    title: widget.existing == null ? 'Add budget' : 'Edit budget',
+    subtitle: null,
+    saveLabel: 'Save budget',
+    onSave: _save,
+    actions: [
+      if (widget.existing != null)
+        IconButton(
+          tooltip: 'Delete budget',
+          icon: const Icon(Icons.delete_outline_rounded),
+          onPressed: _delete,
+        ),
+    ],
+    children: [
+      TextFormField(
+        controller: title,
+        decoration: const InputDecoration(labelText: 'Budget name'),
+        validator: (v) => v == null || v.trim().isEmpty ? 'Enter a name' : null,
+      ),
+      const SizedBox(height: 14),
+      SheetSelectField<int>(
+        key: const ValueKey('budget-period'),
+        value: period,
+        labelText: 'Budget period',
+        searchable: false,
+        options: [
+          for (final e in {
+            1: 'Monthly',
+            3: 'Quarterly',
+            12: 'Yearly',
+            0: 'One-time',
+            if (!const {0, 1, 3, 12}.contains(period))
+              period: '$period months (existing)',
+          }.entries)
+            SheetSelectOption(value: e.key, label: e.value),
+        ],
+        onChanged: (v) => setState(() => period = v ?? 1),
+      ),
+      if (period == 0) ...[
+        const SizedBox(height: 14),
+        _dateField('Starts', start, () => _pickDate(true)),
+        const SizedBox(height: 14),
+        _dateField('Ends', end, () => _pickDate(false)),
+      ],
+      const SizedBox(height: 14),
+      AmountField(
+        controller: limit,
+        labelText: 'Spending limit',
+        validator: positiveRupees(),
+      ),
+      const SizedBox(height: 14),
+      TextFormField(
+        controller: category,
+        decoration: InputDecoration(
+          labelText: 'Category',
+          helperText: 'Leave blank to include all expenses.',
+          helperMaxLines: 3,
+          suffixIcon: CategoryPickButton(
+            controller: category,
+            history: ref.read(bookControllerProvider).transactions,
+          ),
         ),
       ),
-    ),
+    ],
   );
+
+  void _save() {
+    if (!validateVisibleFields(form)) return;
+    final app = ref.read(bookControllerProvider);
+    app.saveBudget(
+      Budget(
+        id:
+            widget.existing?.id ??
+            DateTime.now().microsecondsSinceEpoch.toString(),
+        workspaceId: widget.existing?.workspaceId ?? app.workspace,
+        title: title.text.trim(),
+        periodMonths: period == 0 ? 1 : period,
+        startDate: period == 0 ? start : null,
+        endDate: period == 0 ? end : null,
+        limitPaise: parseRupees(limit.text)!,
+        category: category.text.trim().isEmpty ? null : category.text.trim(),
+      ),
+    );
+    Navigator.pop(context);
+  }
+
+  Future<void> _delete() async {
+    final app = ref.read(bookControllerProvider);
+    final budget = widget.existing!;
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await confirmRemoval(
+      context,
+      title: 'Delete ${budget.title}?',
+      message: 'Your records stay as they are.',
+    );
+    if (!confirmed || !mounted) return;
+    app.deleteBudget(budget.id);
+    showUndo(messenger, 'Budget deleted', () => app.saveBudget(budget));
+    Navigator.pop(context);
+  }
 }

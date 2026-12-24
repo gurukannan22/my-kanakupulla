@@ -1,15 +1,21 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/add_action.dart';
 import '../common/book_scope.dart';
-import '../common/brand.dart';
+import '../common/chosen_account.dart';
 import '../common/control_animation.dart';
+import '../common/page_tint.dart';
+import '../common/press_scale.dart';
 import '../common/push_page.dart';
+import '../common/thumb_bar.dart';
 import '../screens/add_sheet/add_sheet.dart';
 import '../screens/home/home_screen.dart';
-import '../screens/import_review/import_review.dart';
+import '../screens/explore/find_screen.dart';
 import '../screens/more/more_screen.dart';
 import '../screens/online_couple/together_tab.dart';
 import '../screens/planner/plan_hub.dart';
@@ -81,7 +87,7 @@ class _ShellState extends ConsumerState<Shell>
 
   Widget _bodyFor(int index) => switch (index) {
     0 => HomeScreen(onTab: _go, onAdd: () => showAddSheet(context)),
-    1 => TransactionsScreen(onAdd: () => showAddSheet(context)),
+    1 => const TransactionsScreen(),
     2 => const PlanHub(),
     3 => const TogetherTab(),
     _ => const MoreScreen(),
@@ -95,42 +101,37 @@ class _ShellState extends ConsumerState<Shell>
 
   @override
   Widget build(BuildContext context) {
-    final pending = ref.watch(
-      bookStateProvider.select((book) => book.controller.pendingReviewCount),
+    final chosenId = ref.watch(chosenAccountProvider);
+    final (all, account) = ref.watch(
+      bookStateProvider.select((book) {
+        final app = book.controller;
+        final chosen = chosenAccount(app, chosenId);
+        return (
+          allAccountsColor(app),
+          chosen == null ? null : accountPageColor(app, chosen),
+        );
+      }),
     );
+    Color tintOf(int tab) => switch (tab) {
+      0 || 1 => account ?? all,
+      3 => PageTint.together,
+      _ => PageTint.slate,
+    };
     final shell = PopScope(
-      canPop: _tab == 0,
+      canPop: _tab == 0 && account == null,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_tab != 0) _go(0);
+        if (_tab == 1 && ref.read(pickingRecordsProvider)) {
+          ref.read(pickingRecordsProvider.notifier).set(false);
+          return;
+        }
+        if (_tab != 0) {
+          _go(0);
+        } else {
+          ref.read(chosenAccountProvider.notifier).choose(null);
+        }
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: SnappySwitcher(
-            child: _tab == 0
-                ? const Brand(
-                    key: ValueKey('brand'),
-                    iconSize: 26,
-                    fontSize: 20,
-                  )
-                : Text(_shellTitles[_tab], key: ValueKey(_tab)),
-          ),
-          actions: [
-            IconButton(
-              tooltip: pending > 0
-                  ? 'Notifications, $pending to review'
-                  : 'Notifications',
-              onPressed: () => pushPage(context, const ImportReview(sms: true)),
-              icon: Badge(
-                isLabelVisible: pending > 0,
-                smallSize: 8,
-                backgroundColor: K.destructive,
-                child: const Icon(Icons.notifications_none_rounded),
-              ),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
         body: ClipRect(
           child: SlideTransition(
             key: const ValueKey('shell-tab-slide'),
@@ -151,7 +152,12 @@ class _ShellState extends ConsumerState<Shell>
                         enabled: _tab == i,
                         child: ExcludeFocus(
                           excluding: _tab != i,
-                          child: RepaintBoundary(child: _bodyFor(i)),
+                          child: RepaintBoundary(
+                            child: PageTint.scope(
+                              color: tintOf(i),
+                              child: _bodyFor(i),
+                            ),
+                          ),
                         ),
                       )
                     else
@@ -161,52 +167,177 @@ class _ShellState extends ConsumerState<Shell>
             ),
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: _go,
-          animationDuration: _reducedMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 220),
-          destinations: [
-            for (final (i, pair) in const [
-              (Icons.home_outlined, Icons.home_rounded),
-              (Icons.receipt_long_outlined, Icons.receipt_long_rounded),
-              (Icons.event_note_outlined, Icons.event_note_rounded),
-              (Icons.people_outline, Icons.people_rounded),
-              (Icons.more_horiz, Icons.more_horiz_rounded),
-            ].indexed)
-              NavigationDestination(
-                icon: Icon(pair.$1),
-                selectedIcon: Icon(pair.$2),
-                label: _shellTitles[i],
-              ),
-          ],
-        ),
-        floatingActionButton: AnimatedSwitcher(
-          duration: _reducedMotion ? Duration.zero : kSnapDuration,
-          reverseDuration: _reducedMotion ? Duration.zero : kFastDuration,
-          switchInCurve: kSpringCurve,
-          switchOutCurve: Curves.easeIn,
-          transitionBuilder: (child, animation) => _reducedMotion
-              ? child
-              : ScaleTransition(
-                  scale: animation,
-                  child: FadeTransition(opacity: animation, child: child),
+        bottomNavigationBar: PageTint.scope(
+          color: tintOf(_tab),
+          child: _BottomBar(
+            // Records has its own search beside Add.
+            showFind: _tab != 1,
+            onAdd: () => showAddSheet(
+              context,
+              planFirst: _tab == 2,
+              sharedNearby: _tab == 3,
+              accountId: _tab == 0 ? ref.read(chosenAccountProvider) : null,
+            ),
+            selectedIndex: _tab,
+            onDestinationSelected: _go,
+            animationDuration: _reducedMotion ? Duration.zero : kSnapDuration,
+            destinations: [
+              for (final (i, pair) in const [
+                (Icons.home_outlined, Icons.home_rounded),
+                (Icons.receipt_long_outlined, Icons.receipt_long_rounded),
+                (Icons.flag_outlined, Icons.flag_rounded),
+                (Icons.people_outline, Icons.people_rounded),
+                (Icons.menu_rounded, Icons.menu_rounded),
+              ].indexed)
+                NavigationDestination(
+                  icon: Icon(pair.$1),
+                  selectedIcon: _NavPop(
+                    animate: _visited.length > 1,
+                    child: Icon(pair.$2),
+                  ),
+                  label: _shellTitles[i],
                 ),
-          child: _tab > 1
-              ? const SizedBox.shrink(key: ValueKey('shell-fab-hidden'))
-              : FloatingActionButton(
-                  key: const ValueKey('shell-fab-visible'),
-                  tooltip: 'Add transaction',
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    showAddSheet(context);
-                  },
-                  child: const Icon(Icons.add_rounded, size: 30),
-                ),
+            ],
+          ),
         ),
       ),
     );
     return CaptureRequestOpener(child: shell);
   }
+}
+
+/// What stays under the thumb on every tab: finding any feature, adding, and
+/// the five tabs. It never moves while a page scrolls.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({
+    required this.showFind,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.animationDuration,
+    required this.destinations,
+    required this.onAdd,
+  });
+  final bool showFind;
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final Duration animationDuration;
+  final List<Widget> destinations;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (showFind)
+        MediaQuery.removePadding(
+          context: context,
+          removeBottom: true,
+          child: ThumbZone(
+            child: Row(
+              children: [
+                const Expanded(child: FindField()),
+                const SizedBox(width: K.s2),
+                AddAction(
+                  label: 'Add',
+                  tooltip: 'Add record',
+                  onPressed: onAdd,
+                ),
+              ],
+            ),
+          ),
+        ),
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: K.canvas,
+          border: Border(top: BorderSide(color: K.divider)),
+        ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // The longest label, "Together", sets the size: it follows large
+            // text only as far as its fifth of the screen allows.
+            final slot = box.maxWidth / destinations.length;
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            final size = math.min(12.5 * scale, slot / 4.6);
+            return MediaQuery.withNoTextScaling(
+              child: NavigationBar(
+                selectedIndex: selectedIndex,
+                onDestinationSelected: onDestinationSelected,
+                animationDuration: animationDuration,
+                labelTextStyle: WidgetStateProperty.resolveWith((s) {
+                  final on = s.contains(WidgetState.selected);
+                  return TextStyle(
+                    fontFamily: K.font,
+                    fontSize: size,
+                    height: 1.1,
+                    fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+                    color: on ? context.tintInk : K.muted,
+                  );
+                }),
+                destinations: destinations,
+              ),
+            );
+          },
+        ),
+      ),
+    ],
+  );
+}
+
+/// Looks like a search field and opens All features with the keyboard up.
+class FindField extends StatelessWidget {
+  const FindField({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Find a feature or setting',
+    excludeSemantics: true,
+    child: Material(
+      color: K.soft,
+      borderRadius: BorderRadius.circular(K.rSm),
+      clipBehavior: Clip.antiAlias,
+      child: PressInk(
+        onTap: () => pushPage(context, const FindScreen(typing: true)),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: AddAction.size),
+          padding: const EdgeInsets.symmetric(horizontal: K.s4),
+          child: Row(
+            children: [
+              Icon(Icons.search_rounded, color: K.text, size: 23),
+              const SizedBox(width: K.s3),
+              Expanded(
+                child: Text(
+                  'Find any feature',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: K.bodyStrong.copyWith(
+                    fontWeight: FontWeight.w400,
+                    color: K.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The chosen tab's filled icon springs up as it replaces the outline.
+class _NavPop extends StatelessWidget {
+  const _NavPop({required this.animate, required this.child});
+
+  /// Off on launch, when no tab has been chosen yet.
+  final bool animate;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SpringValue(
+    value: 1,
+    from: animate ? .8 : 1,
+    spring: releaseSpring,
+    builder: (context, v, child) => Transform.scale(scale: v, child: child),
+    child: child,
+  );
 }

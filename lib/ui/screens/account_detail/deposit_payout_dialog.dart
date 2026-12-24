@@ -5,6 +5,7 @@ import '../../common/account_identity.dart';
 import '../../../domain/ledger.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/sheet_select_field.dart';
+import '../../common/dialog_actions.dart';
 
 typedef DepositPayoutDetails = ({LedgerAccount destination, DateTime date});
 
@@ -59,21 +60,25 @@ class _DepositPayoutDialogState extends State<DepositPayoutDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed:
-            _destination == null ||
-                _date.isBefore(widget.maturity) ||
-                _date.isAfter(DateUtils.dateOnly(DateTime.now()))
-            ? null
-            : () => Navigator.pop<DepositPayoutDetails>(context, (
-                destination: _destination!,
-                date: _date,
-              )),
-        child: const Text('Continue'),
+      DialogActions(
+        children: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed:
+                _destination == null ||
+                    _date.isBefore(widget.maturity) ||
+                    _date.isAfter(DateUtils.dateOnly(DateTime.now()))
+                ? null
+                : () => Navigator.pop<DepositPayoutDetails>(context, (
+                    destination: _destination!,
+                    date: _date,
+                  )),
+            child: const Text('Continue'),
+          ),
+        ],
       ),
     ],
   );

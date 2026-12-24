@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'adaptive_pair.dart';
 import 'control_animation.dart';
 
 import '../../domain/bank_details.dart';
@@ -12,6 +13,7 @@ import 'bank_logo.dart' show bankSlug;
 import 'account_identity.dart';
 import 'picker_bottom_bar.dart';
 import 'sheet_select_field.dart';
+import 'press_scale.dart';
 
 part 'bank_picker.dart';
 
@@ -60,11 +62,19 @@ class BankFields extends StatefulWidget {
     required this.onChanged,
     this.onBankPicked,
     this.bankOnly = false,
+    this.detailsOnly = false,
+    this.label,
     this.product = 'bank',
   });
   final BankDetailsDraft draft;
   final VoidCallback onChanged;
   final bool bankOnly;
+
+  /// Leaves the bank out, where the form asks for it further up.
+  final bool detailsOnly;
+
+  /// Names the bank field.
+  final String? label;
   final String product;
 
   /// Called with the bank's name after it is picked from the list.
@@ -168,57 +178,60 @@ class _BankFieldsState extends State<BankFields> {
           ),
           const SizedBox(height: 12),
         ],
-        Semantics(
-          button: true,
-          label:
-              '${gold
-                  ? 'Platform'
-                  : loan
-                  ? 'Lender'
-                  : 'Bank'}, $bankLabel',
-          excludeSemantics: true,
-          child: InkWell(
-            key: const ValueKey('bank-picker'),
-            onTap: _pickBank,
-            borderRadius: BorderRadius.circular(K.rMd),
-            child: InputDecorator(
-              decoration: InputDecoration(
-                labelText: gold
+        if (!widget.detailsOnly)
+          Semantics(
+            button: true,
+            label:
+                '${gold
                     ? 'Platform'
                     : loan
                     ? 'Lender'
-                    : widget.bankOnly
-                    ? 'Provider bank'
-                    : 'Bank',
-                prefixIcon: draft.bankName.trim().isEmpty
-                    ? Icon(
-                        gold
-                            ? Icons.diamond_outlined
-                            : Icons.account_balance_outlined,
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: ProductBadge.forType(
-                          widget.product,
-                          bank: draft.bankName.trim(),
+                    : 'Bank'}, $bankLabel',
+            excludeSemantics: true,
+            child: PressInk(
+              key: const ValueKey('bank-picker'),
+              onTap: _pickBank,
+              borderRadius: BorderRadius.circular(K.rMd),
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  labelText: widget.label != null
+                      ? widget.label!
+                      : gold
+                      ? 'Platform'
+                      : loan
+                      ? 'Lender'
+                      : widget.bankOnly
+                      ? 'Provider bank'
+                      : 'Bank',
+                  prefixIcon: draft.bankName.trim().isEmpty
+                      ? Icon(
+                          gold
+                              ? Icons.diamond_outlined
+                              : Icons.account_balance_outlined,
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: ProductBadge.forType(
+                            widget.product,
+                            bank: draft.bankName.trim(),
+                          ),
                         ),
-                      ),
-                suffixIcon: const Icon(Icons.expand_more),
-              ),
-              child: Text(
-                bankLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: K.body.copyWith(
-                  color: draft.bankName.isEmpty && !draft.customBank
-                      ? K.muted
-                      : K.text,
+                  suffixIcon: const Icon(Icons.expand_more),
+                ),
+                child: Text(
+                  bankLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: K.body.copyWith(
+                    color: draft.bankName.isEmpty && !draft.customBank
+                        ? K.muted
+                        : K.text,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        if (draft.customBank)
+        if (draft.customBank && !widget.detailsOnly)
           _field(
             key: const ValueKey('custom-bank-name'),
             label: gold
@@ -240,7 +253,7 @@ class _BankFieldsState extends State<BankFields> {
                       : 'Type the bank name')
                 : null,
           ),
-        if (draft.customBank)
+        if (draft.customBank && !widget.detailsOnly)
           SuggestProviderButton(
             kind: gold
                 ? ProviderKind.digitalGold
@@ -250,7 +263,7 @@ class _BankFieldsState extends State<BankFields> {
             name: () => draft.bankName,
           ),
         if (!widget.bankOnly) ...[
-          const SizedBox(height: 14),
+          if (!widget.detailsOnly) const SizedBox(height: 14),
           SheetSelectField<String>(
             key: const ValueKey('bank-account-type'),
             value: bankAccountTypes.contains(draft.accountType)
@@ -286,68 +299,77 @@ class _BankFieldsState extends State<BankFields> {
               caps: TextCapitalization.words,
               onChanged: (v) => draft.holderName = v,
             ),
-            _field(
-              key: const ValueKey('bank-account-number'),
-              label: 'Account number',
-              initial: draft.accountNumber,
-              keyboard: TextInputType.number,
-              formatters: [FilteringTextInputFormatter.digitsOnly],
-              onChanged: (v) => draft.accountNumber = v,
-              validator: (v) {
-                final n = (v ?? '').trim();
-                return n.isNotEmpty && (n.length < 6 || n.length > 18)
-                    ? 'Account numbers are 6 to 18 digits'
-                    : null;
-              },
+            AdaptivePair(
+              top: true,
+              primary: _field(
+                key: const ValueKey('bank-account-number'),
+                label: 'Account number',
+                initial: draft.accountNumber,
+                keyboard: TextInputType.number,
+                formatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (v) => draft.accountNumber = v,
+                validator: (v) {
+                  final n = (v ?? '').trim();
+                  return n.isNotEmpty && (n.length < 6 || n.length > 18)
+                      ? 'Account numbers are 6 to 18 digits'
+                      : null;
+                },
+              ),
+              secondary: _field(
+                key: const ValueKey('bank-ifsc'),
+                label: 'IFSC',
+                initial: draft.ifsc,
+
+                caps: TextCapitalization.characters,
+                formatters: [
+                  FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                  LengthLimitingTextInputFormatter(11),
+                  _UpperCase(),
+                ],
+                onChanged: (v) => draft.ifsc = v,
+                validator: (v) {
+                  final code = (v ?? '').trim().toUpperCase();
+                  return code.isNotEmpty && !ifscPattern.hasMatch(code)
+                      ? 'Enter a valid IFSC, like HDFC0001234'
+                      : null;
+                },
+              ),
             ),
-            _field(
-              key: const ValueKey('bank-ifsc'),
-              label: 'IFSC',
-              initial: draft.ifsc,
-              helper: '11 characters, like HDFC0001234',
-              caps: TextCapitalization.characters,
-              formatters: [
-                FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-                LengthLimitingTextInputFormatter(11),
-                _UpperCase(),
-              ],
-              onChanged: (v) => draft.ifsc = v,
-              validator: (v) {
-                final code = (v ?? '').trim().toUpperCase();
-                return code.isNotEmpty && !ifscPattern.hasMatch(code)
-                    ? 'Enter a valid IFSC, like HDFC0001234'
-                    : null;
-              },
+            AdaptivePair(
+              top: true,
+              primary: _field(
+                key: const ValueKey('bank-upi'),
+                label: 'UPI ID',
+                initial: draft.upiId,
+                keyboard: TextInputType.emailAddress,
+                onChanged: (v) => draft.upiId = v,
+                validator: (v) {
+                  final id = (v ?? '').trim();
+                  return id.isNotEmpty && !upiPattern.hasMatch(id)
+                      ? 'Enter a UPI ID like name@okhdfcbank'
+                      : null;
+                },
+              ),
+              secondary: _field(
+                label: 'Branch',
+                initial: draft.branch,
+                caps: TextCapitalization.words,
+                onChanged: (v) => draft.branch = v,
+              ),
             ),
-            _field(
-              label: 'Branch',
-              initial: draft.branch,
-              caps: TextCapitalization.words,
-              onChanged: (v) => draft.branch = v,
-            ),
-            _field(
-              key: const ValueKey('bank-upi'),
-              label: 'UPI ID',
-              initial: draft.upiId,
-              keyboard: TextInputType.emailAddress,
-              onChanged: (v) => draft.upiId = v,
-              validator: (v) {
-                final id = (v ?? '').trim();
-                return id.isNotEmpty && !upiPattern.hasMatch(id)
-                    ? 'Enter a UPI ID like name@okhdfcbank'
-                    : null;
-              },
-            ),
-            _field(
-              label: 'Customer ID',
-              initial: draft.customerId,
-              onChanged: (v) => draft.customerId = v,
-            ),
-            _field(
-              label: 'CRN',
-              initial: draft.crn,
-              helper: 'Customer reference number, if your bank uses one',
-              onChanged: (v) => draft.crn = v,
+            AdaptivePair(
+              top: true,
+              primary: _field(
+                label: 'Customer ID',
+                initial: draft.customerId,
+                onChanged: (v) => draft.customerId = v,
+              ),
+              secondary: _field(
+                label: 'CRN',
+                initial: draft.crn,
+
+                onChanged: (v) => draft.crn = v,
+              ),
             ),
           ],
         ],

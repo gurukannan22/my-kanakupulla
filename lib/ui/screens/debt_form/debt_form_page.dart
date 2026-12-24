@@ -1,26 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/segmented.dart';
+import '../../common/adaptive_pair.dart';
+import '../../common/calendar_date_field.dart';
+import '../../common/amount_field.dart';
+import '../debts/debt_actions.dart';
+import '../../../domain/money.dart';
+import '../explore/app_features.dart';
+import '../../common/page_tint.dart';
 import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
 import '../../common/contact_picker.dart';
-import '../../common/full_date.dart';
+import '../../common/form_page.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
 import 'amount_calculator_dialog.dart';
-
-part 'field_row.dart';
-
-String _plainAmount(int paise) {
-  final fraction = paise.abs() % 100;
-  final whole = paise ~/ 100;
-  return fraction == 0
-      ? '$whole'
-      : '$whole.${fraction.toString().padLeft(2, '0')}';
-}
 
 DateTime _today() {
   final now = DateTime.now();
@@ -28,25 +26,42 @@ DateTime _today() {
 }
 
 /// The "I Lent" / "I Borrowed" form.
-class DebtFormPage extends ConsumerStatefulWidget {
-  const DebtFormPage({super.key, required this.kind, this.record});
+class DebtFormPage extends ConsumerStatefulWidget implements TintedPage {
+  const DebtFormPage({super.key, required this.kind, this.record})
+    : existing = null;
+  DebtFormPage.edit(Debt this.existing, {super.key})
+    : kind = existing.kind,
+      record = null;
   final DebtKind kind;
   final LedgerTransaction? record;
+  final Debt? existing;
+
+  @override
+  Color pageTint(BuildContext context) => AppFeature.debts.color;
 
   @override
   ConsumerState<DebtFormPage> createState() => _DebtFormPageState();
 }
 
 class _DebtFormPageState extends ConsumerState<DebtFormPage> {
-  final _name = TextEditingController();
-  late final _note = TextEditingController(text: widget.record?.title ?? '');
-  String? _accountId;
-  late int _amountPaise = widget.record?.amountPaise ?? 0;
-  late DateTime _date = widget.record?.date ?? _today();
-  late DateTime _due = DateTime(_date.year + 1, _date.month, _date.day);
+  late final _old = widget.existing;
+  late final _name = TextEditingController(text: _old?.person);
+  late final _note = TextEditingController(
+    text: _old?.note ?? widget.record?.title,
+  );
+  late String? _accountId = _old?.accountId;
+  late int _amountPaise = _old?.amountPaise ?? widget.record?.amountPaise ?? 0;
+  late DateTime _date = _old?.date ?? widget.record?.date ?? _today();
+  late DateTime? _due = _old?.dueDate;
   bool _accountResolved = false;
 
-  bool get _lent => widget.kind == DebtKind.lent;
+  final _form = GlobalKey<FormState>();
+  late DebtKind _kind = widget.kind;
+  late final _amount = TextEditingController(
+    text: _amountPaise > 0 ? rupeeInput(_amountPaise) : '',
+  );
+
+  bool get _lent => _kind == DebtKind.lent;
 
   @override
   void didChangeDependencies() {
@@ -66,9 +81,17 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
         .firstOrNull;
   }
 
+  bool get _hasEdits =>
+      _name.text.trim() != (_old?.person ?? '') ||
+      _note.text != (_old?.note ?? widget.record?.title ?? '') ||
+      _amountPaise != (_old?.amountPaise ?? widget.record?.amountPaise ?? 0) ||
+      _due != _old?.dueDate ||
+      (_old != null && (_date != _old.date || _accountId != _old.accountId));
+
   @override
   void dispose() {
     _name.dispose();
+    _amount.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -85,27 +108,32 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
 
   Future<void> _editAmount() async {
     final value = await showAmountCalculator(context, _amountPaise);
-    if (value != null && mounted) setState(() => _amountPaise = value);
+    if (value != null && mounted) {
+      setState(() {
+        _amountPaise = value;
+        _amount.text = value > 0 ? rupeeInput(value) : '';
+      });
+    }
   }
 
-  Future<void> _pickDate({required bool due}) async {
-    final current = due ? _due : _date;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: current,
-      firstDate: due ? _date : DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      if (due) {
-        _due = picked;
-      } else {
-        _date = picked;
-        if (_due.isBefore(picked)) _due = picked;
-      }
-    });
-  }
+  void _setDate(DateTime day) => setState(() {
+    _date = day;
+    if (_due?.isBefore(day) ?? false) _due = day;
+  });
+
+  void _setKind(DebtKind kind) => setState(() {
+    _kind = kind;
+    // A card can lend money but cannot receive it.
+    final payable = ref
+        .read(bookControllerProvider)
+        .paymentAccountsFor(
+          ref.read(bookControllerProvider).workspace,
+          paying: _lent,
+        );
+    if (widget.record == null && !payable.any((a) => a.id == _accountId)) {
+      _accountId = null;
+    }
+  });
 
   void _save() {
     final name = _name.text.trim();
@@ -128,12 +156,44 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
     }
     final app = ref.read(bookControllerProvider);
     final record = widget.record;
+    if (_old case final old?) {
+      if (_amountPaise < old.repaidPaise) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              app.showBalance
+                  ? '${money(old.repaidPaise)} is already repaid, so the amount cannot be lower.'
+                  : 'The amount cannot be lower than what is already repaid.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (!app.editDebt(
+        old,
+        person: name,
+        amountPaise: _amountPaise,
+        date: _date,
+        dueDate: _due,
+        note: _note.text.trim(),
+        accountId: _accountId,
+      )) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('This debt changed. Open it again to edit it.'),
+          ),
+        );
+        return;
+      }
+      Navigator.of(context).pop();
+      return;
+    }
     final debt = Debt(
       id: record == null
           ? 'debt-${DateTime.now().microsecondsSinceEpoch}'
           : 'rec-${record.id}',
       workspaceId: app.workspace,
-      kind: widget.kind,
+      kind: _kind,
       person: name,
       amountPaise: _amountPaise,
       date: _date,
@@ -161,127 +221,142 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
-    final accounts = app.activeAccounts;
-    final valueStyle = K.body.copyWith(fontSize: 17, color: K.text);
-    final hintStyle = valueStyle.copyWith(color: K.faint);
-    InputDecoration plain(String hint, {Widget? suffix}) => InputDecoration(
-      hintText: hint,
-      hintStyle: hintStyle,
-      border: InputBorder.none,
-      enabledBorder: InputBorder.none,
-      focusedBorder: InputBorder.none,
-      filled: false,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(vertical: 6),
-      suffixIcon: suffix,
-    );
-    return Scaffold(
-      backgroundColor: K.canvas,
-      appBar: AppBar(
-        backgroundColor: K.appBar,
-        foregroundColor: K.text,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(_lent ? 'I Lent' : 'I Borrowed'),
-        actions: [
-          IconButton(
-            tooltip: 'Save',
-            icon: const Icon(Icons.check),
-            onPressed: _save,
+    // A linked record already moved the money, so its own account is shown.
+    final old = _old;
+    final linked =
+        widget.record != null || (old?.id.startsWith('rec-') ?? false);
+    final payable = linked
+        ? app.activeAccounts
+        : app.paymentAccountsFor(app.workspace, paying: _lent).toList();
+    final accounts = [
+      ...payable,
+      // An archived or changed account stays selectable for its own debt.
+      if (old != null && !payable.any((a) => a.id == old.accountId))
+        ...app.accounts.where((a) => a.id == old.accountId),
+    ];
+    final posted = old == null ? null : app.postedDebtRecord(old);
+    final note = old != null
+        ? linked
+              ? 'This debt was made from a record. That record and account balances stay as they are.'
+              : posted != null && _accountId == null
+              ? 'The record added with this debt will be deleted, and its account balance goes back.'
+              : posted != null
+              ? 'The record added with this debt changes too.'
+              : _accountId != null && _accountId != old.accountId
+              ? _lent
+                    ? 'The amount will be taken out of this account.'
+                    : 'The amount will be added to this account.'
+              : 'Only the debt changes. Account balances stay as they are.'
+        : widget.record != null
+        ? 'Linked to the record "${widget.record!.title}". Account balances stay as they are.'
+        : _accountId == null
+        ? 'Only the debt is saved. No account balance changes.'
+        : _lent
+        ? 'The amount will be taken out of this account.'
+        : 'The amount will be added to this account.';
+    return FormPage(
+      formKey: _form,
+      title: old != null ? 'Edit debt' : 'New debt',
+      subtitle: null,
+      saveLabel: 'Save',
+      onSave: _save,
+      hasEdits: _hasEdits,
+      hero: old != null
+          ? Text(old.sentence, style: K.headerNote)
+          : Segmented<DebtKind>(
+              options: const {
+                DebtKind.lent: 'I Lent',
+                DebtKind.borrowed: 'I Borrowed',
+              },
+              value: _kind,
+              onChanged: _setKind,
+            ),
+      onChanged: () => setState(() {}),
+      children: [
+        TextFormField(
+          controller: _name,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(
+            labelText: _lent
+                ? 'To whom you have lent?'
+                : 'From whom you have borrowed?',
+            suffixIcon: ContactPickerIconButton(onPressed: _pickContact),
           ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        children: [
-          _FieldRow(
-            label: 'Name',
-            child: TextField(
-              controller: _name,
-              style: valueStyle,
-              cursorColor: K.button,
-              textCapitalization: TextCapitalization.words,
-              decoration: plain(
-                _lent
-                    ? 'To whom you have lent?'
-                    : 'From whom you have borrowed?',
-                suffix: ContactPickerIconButton(onPressed: _pickContact),
+        ),
+        const SizedBox(height: K.s3),
+        TextFormField(
+          controller: _note,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Description',
+            hintText: 'What was it for?',
+          ),
+        ),
+        const SizedBox(height: K.s3),
+        Stack(
+          children: [
+            AmountField(
+              controller: _amount,
+              labelText: 'Amount in INR',
+              onChanged: (v) => setState(
+                () => _amountPaise = parseRupees(v, allowZero: true) ?? 0,
               ),
             ),
-          ),
-          _FieldRow(
-            label: 'Description',
-            child: TextField(
-              controller: _note,
-              style: valueStyle,
-              cursorColor: K.button,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: plain('What was it for?'),
-            ),
-          ),
-          _FieldRow(
-            label: 'Account',
-            child: SheetSelectField<String?>(
-              value: _accountId,
-              sheetTitle: 'Account',
-              plain: true,
-              plainStyle: valueStyle,
-              plainHintStyle: hintStyle,
-              hintText: 'Select an account, please.',
-              options: [
-                if (_accountId != null)
-                  SheetSelectOption<String?>(
-                    value: null,
-                    label: 'No account',
-                    child: Text('No account', style: valueStyle),
-                  ),
-                for (final a in accounts)
-                  SheetSelectOption<String?>(
-                    value: a.id,
-                    label: a.name,
-                    searchText: a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
-                    child: AccountLabel(a),
-                  ),
-              ],
-              onChanged: (v) => setState(() => _accountId = v),
-            ),
-          ),
-          _FieldRow(
-            label: 'Amount in INR',
-            onTap: _editAmount,
-            child: Text(_plainAmount(_amountPaise), style: valueStyle),
-          ),
-          _FieldRow(
-            label: 'Date',
-            onTap: () => _pickDate(due: false),
-            child: Text(fullDate(_date), style: valueStyle),
-          ),
-          _FieldRow(
-            label: 'Due date',
-            onTap: () => _pickDate(due: true),
-            child: Text(fullDate(_due), style: valueStyle),
-          ),
-          if (widget.record != null) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Linked to the record "${widget.record!.title}". Account balances stay as they are.',
-              style: K.small,
-            ),
-          ] else if (_accountId != null) ...[
-            const SizedBox(height: 16),
-            Text(
-              _lent
-                  ? 'The amount will be taken out of this account.'
-                  : 'The amount will be added to this account.',
-              style: K.small,
+            PositionedDirectional(
+              end: K.s1,
+              top: K.s1,
+              child: IconButton(
+                tooltip: 'Calculator',
+                icon: Icon(Icons.calculate_outlined, color: K.muted),
+                onPressed: _editAmount,
+              ),
             ),
           ],
-        ],
-      ),
+        ),
+        const SizedBox(height: K.s3),
+        SheetSelectField<String?>(
+          key: ValueKey(_kind),
+          value: _accountId,
+          labelText: 'Account',
+          hintText: 'No account',
+          options: [
+            if (_accountId != null)
+              const SheetSelectOption<String?>(
+                value: null,
+                label: 'No account',
+              ),
+            for (final a in accounts)
+              SheetSelectOption<String?>(
+                value: a.id,
+                label: a.name,
+                searchText: a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                child: AccountLabel(a),
+              ),
+          ],
+          onChanged: (v) => setState(() => _accountId = v),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(K.s5, K.s2, K.s5, K.s3),
+          child: Text(note, style: K.small),
+        ),
+        AdaptivePair(
+          top: true,
+          primary: CalendarDateField(
+            label: 'Date',
+            value: _date,
+            onSelected: _setDate,
+          ),
+          secondary: CalendarDateField(
+            label: 'Due date',
+            value: _due,
+            initialDate: _date,
+            onSelected: (day) =>
+                setState(() => _due = day.isBefore(_date) ? _date : day),
+            onClear: () => setState(() => _due = null),
+            clearTooltip: 'Remove due date',
+          ),
+        ),
+      ],
     );
   }
 }

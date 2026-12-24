@@ -95,3 +95,17 @@ before releasing the app publicly. The logos are the banks' trademarks and
 identify the associated banks.
 
 Offline Gold Plan jewellers use the same domain overrides and logo cache.
+
+## Subscription and recharge brands
+
+`serviceLogoUrls` in the [source map](../lib/data/bank_logo_sources.dart) holds
+App Store icons for 28 brands. The others use Google's site icon service with
+the brand's domain. The addresses came from Apple's app lookup in December 2026;
+the images themselves have not been checked in the app yet. Licence review is
+pending.
+
+When one brand logo is missing, the app asks for all of them, a few at a time,
+so the requests don't show which services the owner uses. A website or logo
+link that the owner types is fetched on its own: an image address from that
+site, a plain website through Google's site icon service. Logos are kept on the
+phone. Until one arrives, the brand shows its initials on its colour.

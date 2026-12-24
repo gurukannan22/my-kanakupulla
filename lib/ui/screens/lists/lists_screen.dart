@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/list_split_engine.dart';
 import '../../../domain/lists.dart';
 import '../../../domain/money.dart';
+import '../../common/add_action.dart';
 import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
 import '../../common/empty_state.dart';
-import '../../common/eyebrow.dart';
-import '../../common/glass_press.dart';
 import '../../common/icon_square.dart';
 import '../../common/k_badge.dart';
 import '../../common/k_card.dart';
@@ -23,12 +23,35 @@ import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
 import 'shopping_list_screen.dart';
 import 'split_list_screen.dart';
+import '../../common/page_tint.dart';
+import '../../common/adaptive_pair.dart';
+import '../../common/header_block.dart';
+import '../../common/k_progress.dart';
+import '../../common/press_scale.dart';
+import '../../common/section_title.dart';
+import '../../common/segmented.dart';
+import '../../common/sub_page.dart';
+import '../planner/plan_presentation.dart' show planAmount;
 
-class ListsScreen extends ConsumerStatefulWidget {
-  const ListsScreen({super.key, this.initialType, this.initialVisibility});
+class ListsScreen extends ConsumerStatefulWidget implements TintedPage {
+  const ListsScreen({
+    super.key,
+    this.initialType,
+    this.initialVisibility,
+    this.adding = false,
+  });
+
+  /// Opens the new list form straight away.
+  final bool adding;
 
   final ListType? initialType;
   final ListVisibility? initialVisibility;
+
+  @override
+  Color pageTint(BuildContext context) =>
+      initialVisibility == ListVisibility.together
+      ? PageTint.together
+      : AppFeature.lists.color;
 
   @override
   ConsumerState<ListsScreen> createState() => _ListsScreenState();
@@ -46,6 +69,16 @@ class _ListsScreenState extends ConsumerState<ListsScreen> {
     ListVisibility.together => 'Together',
     null => 'All',
   };
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.adding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _createListSheet(ref.read(bookControllerProvider));
+      });
+    }
+  }
 
   Future<void> _createListSheet(AppController app) async {
     final created = await showModalBottomSheet<AppList>(
@@ -119,182 +152,110 @@ class _ListsScreenState extends ConsumerState<ListsScreen> {
     final active = lists.where((l) => !l.isArchived).toList();
     final archived = lists.where((l) => l.isArchived).toList();
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Lists')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _createListSheet(app),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('New list'),
+    Widget card(AppList list) => Padding(
+      padding: const EdgeInsets.only(bottom: K.s2),
+      child: _ListCard(
+        list: list,
+        items: app.itemsForList(list.id),
+        splitSummary: list.isSplit ? app.splitSummary(list.id) : null,
+        splitEntryCount: list.isSplit ? app.entriesForList(list.id).length : 0,
+        splitMemberCount: list.isSplit
+            ? app.membersForList(list.id).where((m) => !m.archived).length
+            : 0,
+        showBalance: app.showBalance,
+        onTap: () => _openList(list),
+        onArchive: () =>
+            app.archiveAppList(list.id, archived: !list.isArchived),
+        onDelete: () => _deleteList(app, list),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(K.s4, K.s3, K.s4, 96),
+    );
+
+    return SubPage(
+      title: widget.initialVisibility == ListVisibility.together
+          ? 'Shared lists'
+          : 'Lists',
+      add: AddAction(
+        label: 'New list',
+        tooltip: 'New list',
+        onPressed: () => _createListSheet(app),
+      ),
+      hero: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PillChoices(
-            options: const ['All', 'Shopping', 'Split'],
-            selected: _typeFilter,
-            onSelected: (v) => setState(() => _typeFilter = v),
+          Segmented<String>(
+            options: const {
+              'All': 'All',
+              'Shopping': 'Shopping',
+              'Split': 'Split',
+            },
+            value: _typeFilter,
+            onChanged: (v) => setState(() => _typeFilter = v),
           ),
-          if (app.linked) ...[
-            const SizedBox(height: K.s1),
-            PillChoices(
-              options: const ['All', 'Private', 'Together'],
-              selected: _scopeFilter,
-              onSelected: (v) => setState(() => _scopeFilter = v),
-            ),
-          ],
-          const SizedBox(height: K.s3),
-          if (lists.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: K.s4),
-              child: switch (_typeFilter) {
-                'Split' => const EmptyState(
-                  title: 'No split lists here',
-                  message:
-                      'Create a list to split expenses for a trip or group.',
-                ),
-                'Shopping' => const EmptyState(
-                  title: 'No shopping lists here',
-                  message:
-                      'Create a list to track what to buy and what you picked.',
-                ),
-                _ => const EmptyState(
-                  title: 'No lists here',
-                  message:
-                      'Create a shopping list or split expenses with a group.',
-                ),
-              },
-            )
-          else ...[
-            if (active.isNotEmpty) ...[
-              _ListsOverviewCard(lists: active, app: app),
-              const SizedBox(height: K.s3),
-              const Eyebrow('ACTIVE'),
-              const SizedBox(height: K.s2),
-              for (final list in active) ...[
-                _ListCard(
-                  list: list,
-                  items: app.itemsForList(list.id),
-                  splitSummary: list.isSplit ? app.splitSummary(list.id) : null,
-                  splitEntryCount: list.isSplit
-                      ? app.entriesForList(list.id).length
-                      : 0,
-                  splitMemberCount: list.isSplit
-                      ? app
-                            .membersForList(list.id)
-                            .where((m) => !m.archived)
-                            .length
-                      : 0,
-                  showBalance: app.showBalance,
-                  onTap: () => _openList(list),
-                  onArchive: () => app.archiveAppList(list.id, archived: true),
-                  onDelete: () => _deleteList(app, list),
-                ),
-                const SizedBox(height: K.s2),
-              ],
-            ],
-            if (archived.isNotEmpty) ...[
-              const SizedBox(height: K.s3),
-              const Eyebrow('ARCHIVED'),
-              const SizedBox(height: K.s2),
-              for (final list in archived) ...[
-                _ListCard(
-                  list: list,
-                  items: app.itemsForList(list.id),
-                  splitSummary: list.isSplit ? app.splitSummary(list.id) : null,
-                  splitEntryCount: list.isSplit
-                      ? app.entriesForList(list.id).length
-                      : 0,
-                  splitMemberCount: list.isSplit
-                      ? app
-                            .membersForList(list.id)
-                            .where((m) => !m.archived)
-                            .length
-                      : 0,
-                  showBalance: app.showBalance,
-                  onTap: () => _openList(list),
-                  onArchive: () => app.archiveAppList(list.id, archived: false),
-                  onDelete: () => _deleteList(app, list),
-                ),
-                const SizedBox(height: K.s2),
-              ],
-            ],
+          if (active.isNotEmpty) ...[
+            const SizedBox(height: K.s4),
+            _overview(active, app),
           ],
         ],
       ),
+      children: [
+        if (app.linked) ...[
+          PillChoices(
+            options: const ['All', 'Private', 'Together'],
+            selected: _scopeFilter,
+            onSelected: (v) => setState(() => _scopeFilter = v),
+          ),
+          const SizedBox(height: K.s2),
+        ],
+        if (lists.isEmpty)
+          switch (_typeFilter) {
+            'Split' => const EmptyState(
+              title: 'No split lists here',
+              message: 'Create a list to split expenses for a trip or group.',
+            ),
+            'Shopping' => const EmptyState(
+              title: 'No shopping lists here',
+              message:
+                  'Create a list to track what to buy and what you picked.',
+            ),
+            _ => const EmptyState(
+              title: 'No lists here',
+              message: 'Create a shopping list or split expenses with a group.',
+            ),
+          },
+        if (active.isNotEmpty) ...[
+          SectionTitle('Active', note: '${active.length} open'),
+          for (final list in active) card(list),
+        ],
+        if (archived.isNotEmpty) ...[
+          const SizedBox(height: K.s2),
+          SectionTitle('Archived', note: '${archived.length}'),
+          for (final list in archived) card(list),
+        ],
+      ],
     );
   }
-}
 
-class _ListsOverviewCard extends StatelessWidget {
-  const _ListsOverviewCard({required this.lists, required this.app});
-
-  final List<AppList> lists;
-  final AppController app;
-
-  @override
-  Widget build(BuildContext context) {
-    final shoppingCount = lists.where((l) => l.isShopping).length;
+  Widget _overview(List<AppList> lists, AppController app) {
     final splits = lists.where((l) => l.isSplit).toList();
-    var netSplitsPaise = 0;
-    for (final s in splits) {
-      netSplitsPaise += app.splitSummary(s.id)?.myNetPaise ?? 0;
-    }
-    final netText = !app.showBalance
-        ? K.masked
-        : netSplitsPaise > 0
-        ? 'Owed ${money(netSplitsPaise)}'
-        : netSplitsPaise < 0
-        ? 'You owe ${money(-netSplitsPaise)}'
-        : 'All settled';
-    final netColor = netSplitsPaise > 0
-        ? K.positive
-        : netSplitsPaise < 0
-        ? K.destructive
-        : K.muted;
-
-    return KCard(
-      borderColor: K.border,
-      padding: const EdgeInsets.symmetric(horizontal: K.s4, vertical: K.s3),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Eyebrow('ACTIVE SHOPPING'),
-                const SizedBox(height: 2),
-                Text('$shoppingCount', style: K.bodyStrong),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Eyebrow('ACTIVE SPLITS'),
-                const SizedBox(height: 2),
-                Text('${splits.length}', style: K.bodyStrong),
-              ],
-            ),
-          ),
-          if (splits.isNotEmpty)
-            Expanded(
-              flex: 2,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  const Eyebrow('SPLITS NET'),
-                  const SizedBox(height: 2),
-                  MoneyLabel(
-                    netText,
-                    style: K.bodyStrong.copyWith(color: netColor),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
+    final net = splits.fold(
+      0,
+      (sum, l) => sum + (app.splitSummary(l.id)?.myNetPaise ?? 0),
     );
+    return HeaderPair([
+      ('Active shopping', '${lists.length - splits.length}'),
+      ('Active splits', '${splits.length}'),
+      if (splits.isNotEmpty)
+        (
+          'Splits net',
+          !app.showBalance
+              ? K.masked
+              : net > 0
+              ? 'Owed ${planAmount(net)}'
+              : net < 0
+              ? 'You owe ${planAmount(-net)}'
+              : 'All settled',
+        ),
+    ]);
   }
 }
 
@@ -323,33 +284,39 @@ class _ListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final int amountPaise;
-    final List<String> subtitleParts;
+    String amount(int paise) => showBalance ? planAmount(paise) : K.masked;
+    final String figure;
+    final List<String> details;
+    double? progress;
     if (list.isSplit) {
-      amountPaise = splitSummary?.totalSpentPaise ?? 0;
+      final spent = splitSummary?.totalSpentPaise ?? 0;
       final net = splitSummary?.myNetPaise ?? 0;
-      subtitleParts = [
+      figure = net > 0
+          ? 'Owed ${amount(net)}'
+          : net < 0
+          ? 'You owe ${amount(-net)}'
+          : amount(spent);
+      details = [
         if (splitEntryCount == 0)
           'No entries yet'
         else
           '$splitEntryCount ${splitEntryCount == 1 ? 'entry' : 'entries'}',
         '$splitMemberCount ${splitMemberCount == 1 ? 'member' : 'members'}',
+        if (net != 0) '${amount(spent)} spent',
         if (splitSummary?.hasUnassignedPayers == true)
           'Payer needed'
         else if (splitEntryCount > 0 && splitSummary?.isSettled == true)
-          'Settled'
-        else if (net > 0)
-          "You're owed ${showBalance ? money(net) : K.masked}"
-        else if (net < 0)
-          'You owe ${showBalance ? money(-net) : K.masked}',
+          'Settled',
         if (list.isLocked) 'Locked',
       ];
     } else {
       final picked = items.where((i) => i.isPicked).length;
       final unfound = items.where((i) => i.isNotFound).length;
-      final plannedTotal = shoppingEstimatedPlannedTotal(items);
-      amountPaise = list.billTotalPaise ?? plannedTotal;
-      subtitleParts = [
+      figure = amount(
+        list.billTotalPaise ?? shoppingEstimatedPlannedTotal(items),
+      );
+      if (items.isNotEmpty) progress = picked / items.length;
+      details = [
         if (items.isEmpty)
           'No items yet'
         else
@@ -360,81 +327,75 @@ class _ListCard extends StatelessWidget {
       ];
     }
 
-    return KCard(
-      padding: EdgeInsets.zero,
-      borderColor: K.border,
-      child: GlassPress(
+    return Material(
+      color: K.soft,
+      borderRadius: BorderRadius.circular(K.rMd),
+      child: PressInk(
+        borderRadius: BorderRadius.circular(K.rMd),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: K.s4, vertical: K.s3),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(14, K.s3, 0, K.s3),
+          child: Column(
             children: [
-              IconSquare(
-                list.isShopping
-                    ? Icons.shopping_cart_outlined
-                    : Icons.call_split_rounded,
-                tone: list.isShopping ? K.sage : K.lilac,
-              ),
-              const SizedBox(width: K.s3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(list.name, style: K.title),
-                    const SizedBox(height: K.s1),
-                    Text(subtitleParts.join(' · '), style: K.small),
-                    if (list.isTogether ||
-                        list.currency != 'INR' ||
-                        amountPaise > 0) ...[
-                      const SizedBox(height: K.s2),
-                      Wrap(
-                        spacing: K.s2,
-                        runSpacing: K.s1,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
+                children: [
+                  IconSquare(
+                    list.isShopping
+                        ? Icons.shopping_cart_rounded
+                        : Icons.call_split_rounded,
+                    size: 42,
+                    radius: K.s3,
+                    tone: Tone(
+                      list.isArchived ? K.muted : listTint(list),
+                      K.onTint,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: AdaptivePair(
+                      primary: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (list.isTogether) KBadge('Together', tone: K.blue),
-                          if (list.isSplit && list.currency != 'INR')
-                            KBadge(list.currency, tone: K.lilac),
-                          if (amountPaise > 0)
-                            MoneyLabel(
-                              showBalance ? money(amountPaise) : K.masked,
-                              style: K.amount,
-                            ),
+                          Text(list.name, style: K.title),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              if (list.isTogether) 'Together',
+                              ...details,
+                              if (list.isSplit && list.currency != 'INR')
+                                list.currency,
+                            ].join(' · '),
+                            style: K.small,
+                          ),
                         ],
                       ),
-                    ],
-                    if (list.isShopping && items.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(K.rBar),
-                        child: LinearProgressIndicator(
-                          minHeight: 3.5,
-                          value:
-                              items.where((i) => i.isPicked).length /
-                              items.length,
-                          backgroundColor: K.track,
-                          color: K.positive,
-                        ),
+                      secondary: MoneyLabel(figure, style: K.amount),
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'List options',
+                    onSelected: (value) {
+                      if (value == 'archive') onArchive();
+                      if (value == 'delete') onDelete();
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'archive',
+                        child: Text(list.isArchived ? 'Restore' : 'Archive'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Delete'),
                       ),
                     ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: K.s2),
-              PopupMenuButton<String>(
-                tooltip: 'List options',
-                onSelected: (value) {
-                  if (value == 'archive') onArchive();
-                  if (value == 'delete') onDelete();
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'archive',
-                    child: Text(list.isArchived ? 'Restore' : 'Archive'),
                   ),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
               ),
+              if (progress != null && !list.isArchived)
+                Padding(
+                  padding: const EdgeInsets.only(top: K.s3, right: 14),
+                  child: KProgress(progress, fill: listTint(list)),
+                ),
             ],
           ),
         ),
@@ -442,6 +403,10 @@ class _ListCard extends StatelessWidget {
     );
   }
 }
+
+/// A shopping list is green, a split list blue-green.
+Color listTint(AppList list) =>
+    list.isShopping ? AppFeature.lists.color : splitListTint;
 
 class _CreateListSheet extends ConsumerStatefulWidget {
   const _CreateListSheet({
@@ -506,19 +471,21 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                   validator: (value) =>
                       (value ?? '').trim().isEmpty ? 'Enter a list name' : null,
                 ),
-                const SizedBox(height: K.s4),
-                const Eyebrow('TYPE'),
-                const SizedBox(height: K.s1),
-                PillChoices(
-                  options: const ['Shopping', 'Split'],
-                  selected: _selectedType == ListType.shopping
-                      ? 'Shopping'
-                      : 'Split',
-                  onSelected: (value) => setState(() {
-                    _selectedType = value == 'Split'
-                        ? ListType.split
-                        : ListType.shopping;
-                  }),
+                const SizedBox(height: K.s2),
+                const SectionTitle('Type'),
+                Row(
+                  children: [
+                    for (final type in [ListType.shopping, ListType.split]) ...[
+                      if (type == ListType.split) const SizedBox(width: K.s2),
+                      Expanded(
+                        child: _TypeTile(
+                          type,
+                          selected: _selectedType == type,
+                          onTap: () => setState(() => _selectedType = type),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 if (_selectedType == ListType.split) ...[
                   const SizedBox(height: K.s3),
@@ -566,9 +533,8 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                   ),
                 ],
                 if (widget.app.linked) ...[
-                  const SizedBox(height: K.s4),
-                  const Eyebrow('WHO CAN SEE IT'),
-                  const SizedBox(height: K.s1),
+                  const SizedBox(height: K.s2),
+                  const SectionTitle('Who can see it'),
                   PillChoices(
                     options: const ['Private', 'Together'],
                     selected: _selectedVisibility == ListVisibility.together
@@ -584,7 +550,6 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                 if (candidate != null) ...[
                   const SizedBox(height: K.s4),
                   KCard(
-                    borderColor: K.border,
                     padding: const EdgeInsets.symmetric(
                       horizontal: K.s3,
                       vertical: K.s2,
@@ -593,7 +558,6 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
                           value: _carryUnfound,
                           onChanged: (v) => setState(() => _carryUnfound = v),
                           title: Text(
@@ -639,7 +603,7 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                         name: _nameController.text,
                         visibility: _selectedVisibility,
                         currency: _currency,
-                        myName: widget.app.profileName,
+                        myName: widget.app.ownName ?? ListMember.unnamedMe,
                         initialMembers: friends,
                       );
                     } else {
@@ -657,6 +621,49 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                     Navigator.pop(context, list);
                   },
                   child: const Text('Create list'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TypeTile extends StatelessWidget {
+  const _TypeTile(this.type, {required this.selected, required this.onTap});
+  final ListType type;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = selected ? K.onTint : K.text;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? context.tint : K.soft,
+        borderRadius: BorderRadius.circular(K.rMd),
+        child: PressInk(
+          borderRadius: BorderRadius.circular(K.rMd),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: K.s4),
+            child: Column(
+              children: [
+                Icon(
+                  type == ListType.shopping
+                      ? Icons.shopping_cart_rounded
+                      : Icons.call_split_rounded,
+                  color: ink,
+                  size: 28,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  type == ListType.shopping ? 'Shopping' : 'Split',
+                  style: K.title.copyWith(color: ink),
                 ),
               ],
             ),

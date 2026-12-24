@@ -1,8 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'page_tint.dart';
 import 'adaptive_pair.dart';
 import 'glass_press.dart';
+import 'row_inset.dart';
+
+/// Deepens [fill] until white on it has the [contrast] asked for: 3:1 for an
+/// icon or large text, 4.5:1 for small text. Dark mode's tones are pale, so
+/// they cannot carry white as they are.
+Color menuTileFill(Color fill, {double contrast = 3}) {
+  final hsl = HSLColor.fromColor(fill);
+  for (var light = hsl.lightness; light > 0; light -= .02) {
+    final shade = hsl.withLightness(light).toColor();
+    if (1.05 / (shade.computeLuminance() + .05) >= contrast) return shade;
+  }
+  return Colors.black;
+}
 
 /// One row in a grouped menu card.
 class MenuRow extends StatelessWidget {
@@ -25,9 +39,8 @@ class MenuRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Tone? tone;
-  Tone get _tone => tone ?? K.sage;
 
-  /// Solid fill for the icon tile; defaults to a deepened tone colour.
+  /// Solid fill for the icon tile; the page's colour when null.
   final Color? color;
   final Widget? trailing, value;
   final VoidCallback? onTap;
@@ -46,18 +59,26 @@ class MenuRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      padding: EdgeInsets.symmetric(
+        horizontal: RowInset.of(context),
+        vertical: 11,
+      ),
       child: Row(
         children: [
           leading ??
               Container(
-                width: 34,
-                height: 34,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
-                  color: color ?? Color.lerp(_tone.fg, Colors.black, 0.28),
-                  borderRadius: BorderRadius.circular(K.rSm),
+                  color: menuTileFill(
+                    color ??
+                        (tone == null
+                            ? context.tint
+                            : Color.lerp(tone!.fg, Colors.black, 0.28)!),
+                  ),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(icon, size: 19, color: Colors.white),
+                child: Icon(icon, size: 22, color: Colors.white),
               ),
           const SizedBox(width: 13),
           Expanded(
@@ -66,7 +87,7 @@ class MenuRow extends StatelessWidget {
                 : AdaptivePair(primary: _labels(), secondary: value!),
           ),
           trailing ??
-              (onTap == null
+              (onTap == null || value != null
                   ? const SizedBox()
                   : Icon(Icons.chevron_right_rounded, color: K.faint)),
         ],

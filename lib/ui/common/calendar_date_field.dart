@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'picker_field.dart';
+import 'full_date.dart';
 
 /// A calendar choice styled and aligned with editable fields in the same form.
 class CalendarDateField extends StatelessWidget {
@@ -25,9 +26,7 @@ class CalendarDateField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PickerField(
     label: label,
-    value: value == null
-        ? 'Choose date'
-        : MaterialLocalizations.of(context).formatShortDate(value!),
+    value: value == null ? 'Choose date' : fullDate(value!),
     clearTooltip: clearTooltip,
     onClear: value == null ? null : onClear,
     onOpen: () async {

@@ -8,19 +8,61 @@ class AdaptivePair extends StatelessWidget {
     super.key,
     required this.primary,
     required this.secondary,
+    this.even = false,
+    this.top = false,
   });
   final Widget primary, secondary;
+
+  /// Two halves of one height, such as tiles, stretched when stacked.
+  final bool even;
+
+  /// Two halves aligned at the top, such as form fields.
+  final bool top;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final stack =
-          constraints.maxWidth < 245 ||
+          constraints.maxWidth < 210 ||
           MediaQuery.textScalerOf(context).scale(14) > 19;
       if (stack) {
         return Column(
+          crossAxisAlignment: even || top
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
+          children: [
+            primary,
+            SizedBox(
+              height: top
+                  ? 12
+                  : even
+                  ? 8
+                  : 5,
+            ),
+            secondary,
+          ],
+        );
+      }
+      if (even) {
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: primary),
+              const SizedBox(width: 8),
+              Expanded(child: secondary),
+            ],
+          ),
+        );
+      }
+      if (top) {
+        return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [primary, const SizedBox(height: 5), secondary],
+          children: [
+            Expanded(child: primary),
+            const SizedBox(width: 12),
+            Expanded(child: secondary),
+          ],
         );
       }
       return Row(

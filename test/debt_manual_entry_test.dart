@@ -33,7 +33,7 @@ void main() {
       FinanceApp(controller: app, services: const PlatformDeviceServices()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Plan'));
     await tester.pumpAndSettle();
     final debts = find.text('Debts');
     await tester.scrollUntilVisible(
@@ -46,8 +46,6 @@ void main() {
     await tester.tap(debts);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add a debt'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('I Lent'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('No, skip'));
     await tester.pumpAndSettle();

@@ -336,7 +336,7 @@ void main() {
       find.textContaining('imported with a different amount'),
       findsOneWidget,
     );
-    expect(find.text('Already imported'), findsNothing);
+    expect(find.textContaining('Already imported'), findsNothing);
     expect(find.text('Add as expense'), findsNothing);
     expect(find.text('Add separately'), findsNothing);
     expect(reopened.addStatementLine(changed, account, 'revised.csv'), isFalse);
@@ -370,14 +370,14 @@ void main() {
 
       await tap('Choose statement');
       expect(find.textContaining('Possible overlap'), findsOneWidget);
-      expect(find.text('Already imported'), findsNothing);
+      expect(find.textContaining('Already imported'), findsNothing);
       await tap('Add separately');
       await tap('Cancel');
       expect(app.transactions, hasLength(1));
       await tap('Add separately');
       await tap('Add this row');
       expect(app.transactions, hasLength(2));
-      expect(find.text('Already imported'), findsOneWidget);
+      expect(find.textContaining('Already imported'), findsOneWidget);
     },
   );
 

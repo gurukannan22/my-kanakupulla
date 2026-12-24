@@ -1,26 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'segment_gap.dart';
+import 'edit_row.dart';
+import 'section_title.dart';
+import 'page_tint.dart';
 import '../../domain/ledger.dart';
 import '../../domain/money.dart';
 import '../theme.dart';
 import 'account_identity.dart';
 import 'account_tile_color.dart';
 import 'control_animation.dart';
-import 'icon_square.dart';
-import 'k_badge.dart';
-import 'k_card.dart';
-import 'ledger_icons.dart';
 import 'money_label.dart';
 import 'picker_bottom_bar.dart';
 import 'record_label_chip.dart';
 import 'segmented.dart';
 import 'sheet_select_field.dart';
+import 'press_scale.dart';
+import 'dialog_actions.dart';
 
 String recordDateLabel(DateTime d) =>
     '${d.day} ${monthShort(d.month)} ${d.year}';
 
-Color transactionHeaderColor(Color base) => Color.lerp(base, Colors.black, .2)!;
+Color transactionHeaderColor(Color base) =>
+    Color.lerp(base, Colors.black, .26)!;
 
 String recordStatusLabel(RecordStatus status) => switch (status) {
   RecordStatus.verified => 'Cleared',
@@ -48,303 +51,11 @@ Color kindAccentColor(TransactionKind kind) => switch (kind) {
 };
 
 IconData kindDirectionIcon(TransactionKind kind) => switch (kind) {
-  TransactionKind.income => Icons.south_west_rounded,
-  TransactionKind.expense => Icons.north_east_rounded,
+  TransactionKind.income => Icons.north_west_rounded,
+  TransactionKind.expense => Icons.south_east_rounded,
   TransactionKind.transfer => Icons.swap_horiz_rounded,
   TransactionKind.repayment => Icons.call_received_rounded,
 };
-
-class TransactionHeroCard extends StatelessWidget {
-  const TransactionHeroCard({
-    super.key,
-    required this.kind,
-    required this.category,
-    required this.heading,
-    required this.accounts,
-    required this.route,
-    required this.amountText,
-    required this.amountColor,
-    required this.status,
-    this.isAdjustment = false,
-    this.isShared = false,
-    this.foreignDisplay,
-    this.onAmountTap,
-  });
-
-  final TransactionKind kind;
-  final String category;
-  final String heading;
-  final Iterable<LedgerAccount> accounts;
-  final String route;
-  final String amountText;
-  final Color amountColor;
-  final RecordStatus status;
-  final bool isAdjustment;
-  final bool isShared;
-  final String? foreignDisplay;
-  final VoidCallback? onAmountTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final transfer = kind == TransactionKind.transfer || isAdjustment;
-    final tone = transfer ? K.blue : categoryTone(category);
-    final icon = isAdjustment
-        ? Icons.tune_rounded
-        : transfer
-        ? Icons.swap_horiz_rounded
-        : categoryIcon(category);
-    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final stack = MediaQuery.sizeOf(context).width < 340 * textScale;
-
-    final amountBlock = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: stack
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.end,
-      children: [
-        MoneyLabel(
-          amountText,
-          style: K.h2.copyWith(
-            color: amountColor,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        if (foreignDisplay != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            foreignDisplay!,
-            style: K.small.copyWith(
-              color: K.muted,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-        if (onAmountTap != null) ...[
-          const SizedBox(height: 4),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.calculate_outlined, size: 13, color: K.green),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  'Edit amount',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: K.small.copyWith(
-                    color: K.green,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-
-    final interactiveAmount = onAmountTap == null
-        ? amountBlock
-        : InkWell(
-            onTap: onAmountTap,
-            borderRadius: BorderRadius.circular(K.rSm),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: amountBlock,
-            ),
-          );
-
-    return KCard(
-      borderColor: K.border,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              IconSquare(icon, tone: tone, size: 42),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      heading,
-                      style: K.h3,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (route.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      AccountCaption(
-                        accounts: accounts,
-                        caption: Text(
-                          route,
-                          style: K.small,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (!stack) ...[
-                const SizedBox(width: 12),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 168),
-                  child: interactiveAmount,
-                ),
-              ],
-            ],
-          ),
-          if (stack) ...[const SizedBox(height: 10), interactiveAmount],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              KBadge(
-                recordStatusLabel(status),
-                tone: recordStatusTone(status),
-                icon: recordStatusIcon(status),
-              ),
-              if (isShared)
-                KBadge(
-                  'Together',
-                  tone: K.lilac,
-                  icon: Icons.people_outline_rounded,
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class TransactionKindStrip extends StatelessWidget {
-  const TransactionKindStrip({
-    super.key,
-    required this.selected,
-    this.allowTransfer = true,
-    this.allowRepayment = false,
-    this.onlyIncomeAndRepayment = false,
-    this.onChanged,
-  });
-
-  final TransactionKind selected;
-  final bool allowTransfer;
-  final bool allowRepayment;
-  final bool onlyIncomeAndRepayment;
-  final ValueChanged<TransactionKind>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final kinds = onlyIncomeAndRepayment
-        ? const [
-            (TransactionKind.income, 'Income'),
-            (TransactionKind.repayment, 'Repayment'),
-          ]
-        : [
-            (TransactionKind.income, 'Income'),
-            (TransactionKind.expense, 'Expense'),
-            if (allowTransfer) (TransactionKind.transfer, 'Transfer'),
-            if (allowRepayment || selected == TransactionKind.repayment)
-              (TransactionKind.repayment, 'Repayment'),
-          ];
-    final interactive = onChanged != null;
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    return Semantics(
-      label: 'Record type',
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: K.soft,
-          borderRadius: BorderRadius.circular(K.rSm),
-          border: Border.all(color: K.border),
-        ),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final showIcons = box.maxWidth >= 280;
-            return Row(
-              children: [
-                for (final (kind, label) in kinds) ...[
-                  Expanded(
-                    child: Semantics(
-                      button: interactive,
-                      selected: kind == selected,
-                      child: AnimatedContainer(
-                        duration: reduced ? Duration.zero : kSnapDuration,
-                        curve: kSnapCurve,
-                        decoration: BoxDecoration(
-                          color: kind == selected
-                              ? kindAccentColor(kind)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(K.rSm),
-                        ),
-                        child: Material(
-                          type: MaterialType.transparency,
-                          borderRadius: BorderRadius.circular(K.rSm),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: onChanged == null || kind == selected
-                                ? null
-                                : () {
-                                    HapticFeedback.selectionClick();
-                                    onChanged!(kind);
-                                  },
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 40),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 8,
-                              ),
-                              alignment: Alignment.center,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (showIcons) ...[
-                                    Icon(
-                                      kindDirectionIcon(kind),
-                                      size: 14,
-                                      color: kind == selected
-                                          ? Colors.white
-                                          : (interactive ? K.muted : K.faint),
-                                    ),
-                                    const SizedBox(width: 4),
-                                  ],
-                                  Flexible(
-                                    child: Text(
-                                      label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: K.bodyStrong.copyWith(
-                                        fontSize: 13,
-                                        color: kind == selected
-                                            ? Colors.white
-                                            : (interactive ? K.text : K.muted),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
 
 class TransactionPickerRow extends StatelessWidget {
   const TransactionPickerRow({
@@ -390,7 +101,7 @@ class TransactionPickerRow extends StatelessWidget {
 
     return Material(
       color: Colors.transparent,
-      child: InkWell(
+      child: PressInk(
         onTap: onTap,
         borderRadius: BorderRadius.circular(K.rSm),
         child: InputDecorator(
@@ -484,9 +195,15 @@ class TransactionLabelsField extends StatelessWidget {
     required this.labels,
     required this.onRemove,
     required this.onAdd,
+    this.suggestions = const [],
+    this.onSuggestion,
   });
 
   final List<String> labels;
+
+  /// Usual labels that can be added with one tap.
+  final List<String> suggestions;
+  final ValueChanged<String>? onSuggestion;
   final ValueChanged<String> onRemove;
   final VoidCallback onAdd;
 
@@ -494,8 +211,7 @@ class TransactionLabelsField extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Labels', style: K.label),
-      const SizedBox(height: 8),
+      const SectionTitle('Labels'),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -503,20 +219,25 @@ class TransactionLabelsField extends StatelessWidget {
         children: [
           for (final label in labels)
             RecordLabelChip(label, onDeleted: () => onRemove(label)),
-          OutlinedButton.icon(
-            onPressed: onAdd,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: K.text,
-              backgroundColor: K.soft,
-              side: BorderSide(color: K.border),
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(K.rLg),
+          if (onSuggestion case final add?)
+            for (final label in suggestions)
+              ActionChip(
+                avatar: Icon(
+                  labelIcon(label),
+                  size: 16,
+                  color: labelTone(label).fg,
+                ),
+                label: Text(label, overflow: TextOverflow.ellipsis),
+                tooltip: 'Add label $label',
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  add(label);
+                },
               ),
-            ),
-            icon: Icon(Icons.add_rounded, size: 17, color: K.green),
+          ActionChip(
+            avatar: Icon(Icons.add_rounded, size: 18, color: context.tintInk),
             label: const Text('Add label'),
+            onPressed: onAdd,
           ),
         ],
       ),
@@ -534,47 +255,27 @@ class TransactionStatusField extends StatelessWidget {
   final RecordStatus value;
   final ValueChanged<RecordStatus> onChanged;
 
-  Widget _item(RecordStatus status) => Row(
-    children: [
-      Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(
-          color: recordStatusTone(status).fg,
-          shape: BoxShape.circle,
-        ),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: Text(
-          recordStatusLabel(status),
-          style: K.bodyStrong.copyWith(fontSize: 15),
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    ],
-  );
-
   @override
-  Widget build(BuildContext context) => SheetSelectField<RecordStatus>(
-    value: value,
-    labelText: 'Status',
-    searchable: false,
-    options: [
-      for (final status in const [
-        RecordStatus.verified,
-        RecordStatus.provisional,
-        RecordStatus.needsReview,
-      ])
-        SheetSelectOption(
-          value: status,
-          label: recordStatusLabel(status),
-          child: _item(status),
-        ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SectionTitle('Status'),
+      Wrap(
+        spacing: K.s2,
+        children: [
+          for (final status in const [
+            RecordStatus.verified,
+            RecordStatus.provisional,
+            RecordStatus.needsReview,
+          ])
+            ChoiceChip(
+              label: Text(recordStatusLabel(status)),
+              selected: status == value,
+              onSelected: (_) => onChanged(status),
+            ),
+        ],
+      ),
     ],
-    onChanged: (next) {
-      if (next != null) onChanged(next);
-    },
   );
 }
 
@@ -600,64 +301,39 @@ class TransactionTogetherCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final myPercent = (shareBps / 100).round();
     final partnerPercent = 100 - myPercent;
-    return KCard(
-      borderColor: K.border,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TransactionPickerRow(
-            label: 'Workspace',
-            value: 'Shared with $partnerName',
-            leadingIcon: Icons.people_outline_rounded,
-            enabled: false,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: divided([
+        EditRow('Shared with', partnerName),
+        if (showSplitDetails) ...[
+          if (onPaidByChanged != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: K.s3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: K.s2,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+                    child: Text('Paid by', style: K.body),
+                  ),
+                  Segmented<bool>(
+                    options: {true: 'You', false: partnerName},
+                    value: paidByMe,
+                    onChanged: onPaidByChanged!,
+                  ),
+                ],
+              ),
+            )
+          else
+            EditRow('Paid by', paidByMe ? 'You' : partnerName),
+          EditRow('Split', '$myPercent / $partnerPercent'),
+          EditRow(
+            'Your share',
+            yourSharePaise == null ? '—' : money(yourSharePaise!),
           ),
-          if (showSplitDetails) ...[
-            const SizedBox(height: 14),
-            if (onPaidByChanged != null) ...[
-              Text('Paid by', style: K.label),
-              const SizedBox(height: 6),
-              Segmented<bool>(
-                options: {true: 'You', false: partnerName},
-                value: paidByMe,
-                onChanged: onPaidByChanged!,
-              ),
-            ] else
-              TransactionPickerRow(
-                label: 'Paid by',
-                value: paidByMe ? 'You' : partnerName,
-                enabled: false,
-              ),
-            const SizedBox(height: 14),
-            LayoutBuilder(
-              builder: (context, box) {
-                final splitRow = TransactionPickerRow(
-                  label: 'Split',
-                  value: '$myPercent / $partnerPercent',
-                  enabled: false,
-                );
-                final shareRow = TransactionPickerRow(
-                  label: 'Your share',
-                  value: yourSharePaise == null ? '—' : money(yourSharePaise!),
-                  enabled: false,
-                );
-                if (box.maxWidth < 300) {
-                  return Column(
-                    children: [splitRow, const SizedBox(height: 12), shareRow],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: splitRow),
-                    const SizedBox(width: 12),
-                    Expanded(child: shareRow),
-                  ],
-                );
-              },
-            ),
-          ],
         ],
-      ),
+      ]),
     );
   }
 }
@@ -735,9 +411,11 @@ class _TransactionAccountSheetState extends State<_TransactionAccountSheet> {
   Widget build(BuildContext context) {
     final compact = MediaQuery.textScalerOf(context).scale(16) / 16 > 1.4;
     final hasSearch = widget.choices.length >= 6;
+    const groups = ['Bank & cash', 'Cards', 'Investments', 'Loans'];
     final sections = [
       _allSections,
-      ...{for (final (_, a) in widget.choices) _groupOf(a)},
+      for (final group in groups)
+        if (widget.choices.any((c) => _groupOf(c.$2) == group)) group,
     ];
     final hasChips = hasSearch && sections.length > 2;
     final chosen = sections.contains(_section) ? _section : _allSections;
@@ -749,6 +427,11 @@ class _TransactionAccountSheetState extends State<_TransactionAccountSheet> {
                 _groupOf(entry.$2) == chosen) &&
             _matchesQuery(entry.$2, q))
           entry,
+    ];
+    final ordered = [
+      for (final group in groups)
+        for (final entry in filtered)
+          if (_groupOf(entry.$2) == group) entry,
     ];
     final list = filtered.isEmpty
         ? Center(
@@ -766,77 +449,66 @@ class _TransactionAccountSheetState extends State<_TransactionAccountSheet> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: EdgeInsets.fromLTRB(16, 0, 16, hasSearch ? 12 : 18),
             children: [
-              KCard(
-                padding: EdgeInsets.zero,
-                borderColor: K.border,
-                child: Column(
-                  children: [
-                    for (final (rowIndex, (i, a)) in filtered.indexed) ...[
-                      if (rowIndex > 0) const Divider(height: 1),
-                      Builder(
-                        builder: (context) {
-                          final bal = accountBalance(a, widget.transactions);
-                          final balText = widget.showBalance
-                              ? money(bal)
-                              : K.masked;
-                          final balStyle = K.bodyStrong.copyWith(
-                            color: !widget.showBalance
-                                ? K.muted
-                                : (bal < 0 ? K.destructive : K.text),
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          );
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 4,
-                            ),
-                            leading: AccountBadge(
-                              a,
-                              size: 36,
-                              radius: 10,
-                              cornerMarker: false,
-                              color: accountTileColor(a, i),
-                            ),
-                            title: Text(a.name, style: K.bodyStrong),
-                            subtitle: compact
-                                ? MoneyLabel(balText, style: balStyle)
-                                : null,
-                            // Type marker and check sit in fixed columns at
-                            // the right end, so they line up row to row.
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (!compact) ...[
-                                  MoneyLabel(balText, style: balStyle),
-                                  const SizedBox(width: K.s3),
-                                ],
-                                SizedBox.square(
-                                  dimension: 22,
-                                  child: accountShowsLogo(a)
-                                      ? TypeMarker.forAccount(a)
-                                      : null,
-                                ),
-                                const SizedBox(width: K.s2),
-                                SizedBox.square(
-                                  dimension: 20,
-                                  child: a.id == widget.selectedId
-                                      ? Icon(
-                                          Icons.check_rounded,
-                                          color: K.green,
-                                          size: 20,
-                                        )
-                                      : null,
-                                ),
-                              ],
-                            ),
-                            onTap: () => Navigator.pop(context, a.id),
-                          );
-                        },
+              for (final (rowIndex, (i, a)) in ordered.indexed) ...[
+                if (hasSearch &&
+                    sections.length > 2 &&
+                    (rowIndex == 0 ||
+                        _groupOf(ordered[rowIndex - 1].$2) != _groupOf(a)))
+                  SectionTitle(_groupOf(a)),
+                Builder(
+                  builder: (context) {
+                    final bal = accountBalance(a, widget.transactions);
+                    final balText = widget.showBalance ? money(bal) : K.masked;
+                    final balStyle = K.title.copyWith(
+                      color: widget.showBalance ? K.text : K.muted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    );
+                    return ListTile(
+                      selected: a.id == widget.selectedId,
+                      leading: AccountBadge(
+                        a,
+                        size: 40,
+                        radius: K.s3,
+                        cornerMarker: false,
+                        color: accountTileColor(a, i),
                       ),
-                    ],
-                  ],
+                      title: Text(a.name),
+                      subtitle: compact
+                          ? MoneyLabel(balText, style: balStyle)
+                          : null,
+                      // Type marker and check sit in fixed columns at the
+                      // right end, so they line up row to row.
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!compact) ...[
+                            MoneyLabel(balText, style: balStyle),
+                            const SizedBox(width: K.s3),
+                          ],
+                          SizedBox.square(
+                            dimension: 22,
+                            child: accountShowsLogo(a)
+                                ? TypeMarker.forAccount(a)
+                                : null,
+                          ),
+                          const SizedBox(width: K.s2),
+                          SizedBox.square(
+                            dimension: 20,
+                            child: a.id == widget.selectedId
+                                ? Icon(
+                                    Icons.check_rounded,
+                                    color: context.tintInk,
+                                    size: 20,
+                                  )
+                                : null,
+                          ),
+                        ],
+                      ),
+                      onTap: () => Navigator.pop(context, a.id),
+                    );
+                  },
                 ),
-              ),
+              ],
             ],
           );
     return PickerSheetScaffold(
@@ -875,7 +547,7 @@ Future<({ForeignAmount? amount})?> showCurrencyPickerDialog(
   var code = initial?.currency.code ?? 'INR';
   var amount = initial?.display.split(' ').last ?? '';
   final form = GlobalKey<FormState>();
-  return showDialog<({ForeignAmount? amount})>(
+  return showSnappyDialog<({ForeignAmount? amount})>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setDialogState) {
@@ -933,20 +605,24 @@ Future<({ForeignAmount? amount})?> showCurrencyPickerDialog(
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (!form.currentState!.validate()) return;
-                Navigator.pop(context, (
-                  amount: currency == null
-                      ? null
-                      : ForeignAmount.parse(currency, amount),
-                ));
-              },
-              child: const Text('Apply currency'),
+            DialogActions(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    if (!form.currentState!.validate()) return;
+                    Navigator.pop(context, (
+                      amount: currency == null
+                          ? null
+                          : ForeignAmount.parse(currency, amount),
+                    ));
+                  },
+                  child: const Text('Apply currency'),
+                ),
+              ],
             ),
           ],
         );
@@ -959,7 +635,7 @@ Future<String?> showAddLabelDialog(
   BuildContext context, {
   List<String> existing = const [],
   List<String> suggestions = const [],
-}) => showDialog<String>(
+}) => showSnappyDialog<String>(
   context: context,
   builder: (_) => _AddLabelDialog(existing: existing, suggestions: suggestions),
 );
@@ -1015,19 +691,31 @@ class _AddLabelDialogState extends State<_AddLabelDialog> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final s in available.take(10))
-                  ActionChip(label: Text(s), onPressed: () => _done(s)),
+                for (final s in available.take(20))
+                  ActionChip(
+                    avatar: Icon(
+                      labelIcon(s),
+                      size: 16,
+                      color: labelTone(s).fg,
+                    ),
+                    label: Text(s),
+                    onPressed: () => _done(s),
+                  ),
               ],
             ),
           ],
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        DialogActions(
+          children: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: _done, child: const Text('Add')),
+          ],
         ),
-        FilledButton(onPressed: _done, child: const Text('Add')),
       ],
     );
   }

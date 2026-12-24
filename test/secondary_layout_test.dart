@@ -17,6 +17,7 @@ import 'package:finance_app/ui/screens/budgets/budgets_screen.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/screens/add_goal/add_goal_screen.dart';
 import 'package:finance_app/ui/screens/data_controls/data_controls.dart';
+import 'package:finance_app/ui/screens/debt_form/debt_form_page.dart';
 import 'package:finance_app/ui/screens/debts/debts_screen.dart';
 import 'package:finance_app/ui/screens/gold_loans/gold_loans_screen.dart';
 import 'package:finance_app/ui/screens/goals/goals_screen.dart';
@@ -182,10 +183,13 @@ final _surfaces = <String, Widget Function()>{
             expensePaise: 76543210987,
           ),
         ],
-        budgets: const [(title: _long, limitPaise: 98765432125)],
+        budgets: const [
+          (id: 'layout-budget', title: _long, limitPaise: 98765432125),
+        ],
         goals: const [
           (
             id: 'layout-goal',
+            ownerId: 'me',
             title: _long,
             savedPaise: 76543210987,
             targetPaise: 98765432125,
@@ -258,6 +262,18 @@ class _LayoutTogetherRepo implements TogetherRepository {
     String title,
     int targetPaise,
   ) async {}
+
+  @override
+  Future<void> updateBudget(String id, String title, int limitPaise) async {}
+
+  @override
+  Future<void> removeBudget(String id) async {}
+
+  @override
+  Future<void> updateGoal(String id, String title, int targetPaise) async {}
+
+  @override
+  Future<void> removeGoal(String id) async {}
 
   @override
   Future<void> contribute(String goalId, int amountPaise) async {}
@@ -347,9 +363,31 @@ void main() {
     testWidgets(
       '$name report expansion keeps long money and category readable',
       (tester) async {
-        await _mount(tester, const ReportsScreen(), size, scale);
-        await _tapVisible(tester, find.text(monthYear(_record.date)));
-        await _tapVisible(tester, find.text(_record.category));
+        await _mount(
+          tester,
+          const ReportsScreen(tab: StatTab.report),
+          size,
+          scale,
+        );
+        // The month table sits below the charts, a long way down at 200%.
+        final month = find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text(monthYear(_record.date)),
+        );
+        await tester.scrollUntilVisible(
+          month,
+          300,
+          scrollable: _vertical.first,
+        );
+        await tester.pumpAndSettle();
+        await _tapVisible(tester, month);
+        await _tapVisible(
+          tester,
+          find.descendant(
+            of: find.byType(ExpansionTile),
+            matching: find.text(_record.category),
+          ),
+        );
         expect(
           find.text(money(_record.amountPaise, showPaise: true)),
           findsWidgets,
@@ -371,9 +409,7 @@ void main() {
       tester,
     ) async {
       await _mount(tester, const DebtsScreen(), size, scale);
-      await tester.tap(find.byType(FloatingActionButton));
-      await tester.pumpAndSettle();
-      await _tapVisible(tester, find.text('I Lent'));
+      await tester.tap(find.byTooltip('Add a debt'));
       await tester.pumpAndSettle();
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('flutter_contacts'),
@@ -389,13 +425,13 @@ void main() {
       await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 246);
       await tester.pumpAndSettle();
-      await _tapVisible(tester, find.text('Due date'));
+      await _tapVisible(tester, find.text('Choose date'));
       await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       await _tapVisible(tester, find.byTooltip('Close'));
-      expect(find.text('I Lent'), findsNothing);
+      expect(find.byType(DebtFormPage), findsNothing);
     });
 
     testWidgets('$name transaction details and refund entry', (tester) async {
@@ -414,7 +450,7 @@ void main() {
       await _tapVisible(tester, find.text('Cancel'));
     });
 
-    testWidgets('$name category dialog closes without errors', (tester) async {
+    testWidgets('$name category sheet closes without errors', (tester) async {
       await _mount(
         tester,
         const _Launcher('Add record', showAddSheet),
@@ -425,15 +461,15 @@ void main() {
       await tester.pumpAndSettle();
       await _tapVisible(tester, find.text('Expense'));
       await tester.pumpAndSettle();
-      await _tapVisible(tester, find.text('CHOOSE'));
+      await _tapVisible(tester, find.text('Category'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'Groceries');
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Done'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('GROCERIES'), findsOneWidget);
+      expect(find.text('Groceries'), findsOneWidget);
     });
 
     testWidgets('$name transfer form and keyboard', (tester) async {
@@ -458,7 +494,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pumpAndSettle();
       await _scroll(tester);
-      expect(find.byTooltip('Save transaction').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Save record').hitTestable(), findsOneWidget);
     });
   }
 }

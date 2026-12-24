@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
 import '../../../domain/gold_investment.dart';
 import '../../../domain/investment_funding.dart';
@@ -23,12 +24,16 @@ import '../../common/investment_funding_fields.dart';
 import '../../common/space_picker.dart';
 import '../../common/amount_field.dart';
 import '../../common/control_animation.dart';
+import '../../../domain/loan_type.dart';
+import '../gold_loans/gold_loans_screen.dart';
+import '../../common/page_tint.dart';
 
 Future<void> openAddAccount(
   BuildContext context, {
   String initialType = 'bank',
   bool fromPlannedPayment = false,
   bool? initiallyTogether,
+  BankDetails? loanDetails,
 }) => Navigator.of(context).push(
   SnappyPageRoute(
     fullscreenDialog: true,
@@ -36,20 +41,28 @@ Future<void> openAddAccount(
       initialType: initialType,
       fromPlannedPayment: fromPlannedPayment,
       initiallyTogether: initiallyTogether,
+      loanDetails: loanDetails,
     ),
   ),
 );
 
-class AddAccountScreen extends ConsumerStatefulWidget {
+class AddAccountScreen extends ConsumerStatefulWidget implements TintedPage {
   const AddAccountScreen({
     super.key,
     this.initialType = 'bank',
     this.fromPlannedPayment = false,
     this.initiallyTogether,
+    this.loanDetails,
   });
   final String initialType;
   final bool fromPlannedPayment;
   final bool? initiallyTogether;
+
+  /// Carried back from the gold pledge form when another loan type is picked.
+  final BankDetails? loanDetails;
+  @override
+  Color pageTint(BuildContext context) => AccountTypeTiles.colorOf(initialType);
+
   @override
   ConsumerState<AddAccountScreen> createState() => _AddAccountScreenState();
 }
@@ -69,7 +82,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   final _name = TextEditingController();
   final _balance = TextEditingController();
   final _card = CardDetailsDraft();
-  final _bank = BankDetailsDraft();
+  late final _bank = BankDetailsDraft(widget.loanDetails);
   late final _funding = InvestmentFundingDraft()
     ..enabled = _depositType == TermDepositType.recurring;
 
@@ -82,6 +95,13 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       : _type;
   PaymentPreset? get _fundingPreset =>
       investmentFundingPreset(_accountIcon, product: _product);
+
+  /// What this investment already holds. An RD without a balance starts with
+  /// the instalments already paid.
+  int? get _heldPaise =>
+      _depositType == TermDepositType.recurring && _balance.text.trim().isEmpty
+      ? null
+      : optionalRupees(_balance.text) ?? 0;
   bool get _once => _depositType == TermDepositType.fixed;
   String? get _suggestedName => _type == 'loan'
       ? suggestedLoanName(_bank.accountType, _bank.bankName)
@@ -150,7 +170,6 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
     if (!validateVisibleFields(_form)) return;
     final app = ref.read(bookControllerProvider);
     final together = app.linked && (_together ?? app.together);
-    final paise = optionalRupees(_balance.text)!;
     final typedName = _name.text.trim();
     final suggested = _suggestedName;
     final name =
@@ -158,6 +177,22 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
         ? suggested
         : typedName;
     final depositType = !together ? _depositType : null;
+    final funding = _canSchedule(together)
+        ? _funding.build(
+            sources: app
+                .investmentFundingSources(
+                  _fundingPreset!,
+                  depositBank: _bank.bankName,
+                )
+                .toList(),
+            once: _once,
+            goals: _fundingGoals(app.allGoals),
+            balancePaise: _heldPaise,
+          )
+        : null;
+    final paise = _heldPaise == null && funding != null
+        ? funding.amountPaise * funding.paidCount
+        : optionalRupees(_balance.text)!;
     final saved = app.addAccount(
       LedgerAccount(
         id: newFormId('a'),
@@ -179,18 +214,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
             : null,
       ),
       offlineGoldPlan: _offlinePlan ? _goldDetails : null,
-      funding: _canSchedule(together)
-          ? _funding.build(
-              sources: app
-                  .investmentFundingSources(
-                    _fundingPreset!,
-                    depositBank: _bank.bankName,
-                  )
-                  .toList(),
-              once: _once,
-              goals: _fundingGoals(app.allGoals),
-            )
-          : null,
+      funding: funding,
       depositTerms: depositType == null
           ? null
           : DepositTerms(
@@ -211,6 +235,45 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
     messenger.showSnackBar(SnackBar(content: Text('$name added.')));
   }
 
+  /// Continues in the same form that Gold loans uses, with what is typed.
+  void _openPledge() => Navigator.of(context).pushReplacement(
+    SnappyPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => PledgeForm(
+        lender: _bank.bankName,
+        reference: _bank.accountNumber,
+        principalPaise: optionalRupees(_balance.text),
+        onOtherLoan: (context, type, lender, reference) =>
+            Navigator.of(context).pushReplacement(
+              SnappyPageRoute(
+                fullscreenDialog: true,
+                builder: (_) => AddAccountScreen(
+                  initialType: 'loan',
+                  loanDetails: BankDetails(
+                    accountType: type.label,
+                    bankName: lender.isEmpty ? null : lender,
+                    accountNumber: reference.isEmpty ? null : reference,
+                  ),
+                ),
+              ),
+            ),
+      ),
+    ),
+  );
+
+  void _changeType(String type) => _edit(() {
+    final wasRecurring = _depositType == TermDepositType.recurring;
+    if ((type == 'loan') != (_type == 'loan')) {
+      _bank.accountType = null;
+    }
+    if (_type != type) _productDraft = InvestmentProductDraft();
+    _type = type;
+    if (wasRecurring != (_depositType == TermDepositType.recurring)) {
+      _funding.enabled = _depositType == TermDepositType.recurring;
+      if (_funding.enabled) _funding.interval = 1;
+    }
+  });
+
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
@@ -225,198 +288,207 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
           )
         : null;
     final together = app.linked && (_together ?? app.together);
-    return FormPage(
-      formKey: _form,
-      hasEdits: _hasEdits,
-      onChanged: _markEdited,
-      eyebrow: 'New account',
-      title: _fromOfflinePlan ? 'Add offline gold plan' : 'Add an account.',
-      subtitle: _fromOfflinePlan
-          ? 'Track instalments you pay to the jeweller before purchase.'
-          : 'A place your money lives, or money you owe.',
-      saveLabel: _fromOfflinePlan ? 'Add plan' : 'Add account',
-      onSave: _save,
-      children: [
-        if (!_fromOfflinePlan) ...[
-          AccountTypeField(
-            value: _type,
-            personal: !together,
-            onChanged: (type) => _edit(() {
-              final wasRecurring = _depositType == TermDepositType.recurring;
-              if ((type == 'loan') != (_type == 'loan')) {
-                _bank.accountType = null;
-              }
-              if (_type != type) _productDraft = InvestmentProductDraft();
-              _type = type;
-              if (wasRecurring != (_depositType == TermDepositType.recurring)) {
-                _funding.enabled = _depositType == TermDepositType.recurring;
-                if (_funding.enabled) _funding.interval = 1;
-              }
-            }),
-          ),
-          const SizedBox(height: 20),
-        ],
-        if (_type == 'gold' && !_fromOfflinePlan) ...[
-          GoldTypeField(
-            type: _goldType,
-            personal: !together,
-            onChanged: (type) => _edit(() => _goldType = type),
-          ),
-          const SizedBox(height: 14),
-        ],
-        if (_product case final product?) ...[
-          InvestmentProductFields(
-            key: ValueKey(product),
-            product: product,
-            draft: _productDraft,
-          ),
-          const SizedBox(height: 14),
-        ],
-        if (_accountIcon == GoldInvestmentType.digital.icon) ...[
-          BankFields(
-            key: const ValueKey('gold-platform'),
-            draft: _bank,
-            bankOnly: true,
-            product: GoldInvestmentType.digital.icon,
-            onChanged: () => _edit(() {}),
-          ),
-          const SizedBox(height: 14),
-        ],
-        if (_depositType != null) ...[
-          BankFields(
-            draft: _bank,
-            bankOnly: true,
-            product: _depositType!.icon,
-            onChanged: () => _edit(() {}),
-          ),
-          const SizedBox(height: 14),
-        ],
-        if (_type == 'loan') ...[
-          LoanFields(draft: _bank, onChanged: () => _edit(() {})),
-          const SizedBox(height: 14),
-        ],
-        if (_offlinePlan) ...[
-          OfflineGoldPlanFields(
-            details: _goldDetails,
-            onChanged: (details) => _edit(() => _goldDetails = details),
-          ),
-          const SizedBox(height: 14),
-        ],
-        TextFormField(
-          controller: _name,
-          textCapitalization: TextCapitalization.words,
-          decoration: InputDecoration(
-            labelText: _type == 'card' ? 'Card name' : 'Account name',
-            hintText: _suggestedName,
-            prefixIcon: matchedCard?.artworkUrl != null
-                ? Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: CardArtwork(matchedCard!, width: 42, radius: 5),
-                  )
-                : null,
-            suffixIcon: _type == 'card'
-                ? IconButton(
-                    key: const ValueKey('card-catalogue-picker'),
-                    tooltip: 'Choose from card list',
-                    icon: const Icon(Icons.style_outlined),
-                    onPressed: _pickCatalogueCard,
-                  )
-                : null,
-          ),
-          onChanged: _type == 'card'
-              ? (value) {
-                  final before = _card.coBrand;
-                  _card.maybeInferCoBrand(value);
-                  if (_card.coBrand != before || matchedCard != null) {
-                    _edit(() {});
-                  } else if (catalogue.match(
-                        name: value,
-                        bank: _card.providerBank,
-                        coBrand: _card.coBrand,
-                        catalogueCard: _card.catalogueCard,
-                      ) !=
-                      null) {
-                    _edit(() {});
-                  }
+    return PageTint.scope(
+      color: AccountTypeTiles.colorOf(_type),
+      child: FormPage(
+        formKey: _form,
+        hasEdits: _hasEdits,
+        onChanged: _markEdited,
+        title: _fromOfflinePlan ? 'Add offline gold plan' : 'New account',
+        subtitle: _fromOfflinePlan
+            ? 'Track instalments you pay to the jeweller before purchase.'
+            : null,
+        saveLabel: _fromOfflinePlan ? 'Add plan' : 'Add account',
+        onSave: _save,
+        hero: _fromOfflinePlan
+            ? null
+            : AccountTypeTiles(value: _type, onChanged: _changeType),
+        children: [
+          if (!_fromOfflinePlan && _isInvestment) ...[
+            AccountTypeField(
+              value: _type,
+              personal: !together,
+              productOnly: true,
+              onChanged: _changeType,
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_type == 'gold' && !_fromOfflinePlan) ...[
+            GoldTypeField(
+              type: _goldType,
+              personal: !together,
+              onChanged: (type) => _edit(() => _goldType = type),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_product case final product?) ...[
+            InvestmentProductFields(
+              key: ValueKey(product),
+              product: product,
+              draft: _productDraft,
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_accountIcon == GoldInvestmentType.digital.icon) ...[
+            BankFields(
+              key: const ValueKey('gold-platform'),
+              draft: _bank,
+              bankOnly: true,
+              product: GoldInvestmentType.digital.icon,
+              onChanged: () => _edit(() {}),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_depositType != null) ...[
+            BankFields(
+              draft: _bank,
+              bankOnly: true,
+              product: _depositType!.icon,
+              onChanged: () => _edit(() {}),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_type == 'loan') ...[
+            LoanFields(
+              draft: _bank,
+              onChanged: () {
+                _edit(() {});
+                // Gold loans are private pledges with their own form.
+                if (!together &&
+                    LoanType.fromLabel(_bank.accountType) == LoanType.gold) {
+                  _openPledge();
                 }
-              : null,
-          validator: (v) =>
-              _suggestedName == null && (v == null || v.trim().isEmpty)
-              ? 'Give the account a name'
-              : null,
-        ),
-        const SizedBox(height: 14),
-        AmountField(
-          key: const ValueKey('add-account-balance'),
-          controller: _balance,
-          labelText: _owed
-              ? 'Amount you owe now'
-              : _isInvestment
-              ? 'Existing balance (optional)'
-              : 'Current balance',
-          helperText: _isInvestment
-              ? 'Enter what you already hold for an existing investment, or leave empty for ₹0'
-              : 'Leave empty to start at ₹0',
-          validator: (v) => optionalRupees(v ?? '') == null
-              ? 'Enter an amount like 2500 or 99.50'
-              : null,
-        ),
-        if (_depositType != null && !together) ...[
-          const SizedBox(height: 16),
-          DepositFields(
-            maturity: _maturity,
-            annualRate: _annualRate,
-            onMaturity: (date) => _edit(() => _maturity = date),
-            onAnnualRate: (rate) => _annualRate = rate,
+              },
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_offlinePlan) ...[
+            OfflineGoldPlanFields(
+              details: _goldDetails,
+              onChanged: (details) => _edit(() => _goldDetails = details),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (_type == 'card') ...[
+            CardListField(card: matchedCard, onPick: _pickCatalogueCard),
+            const SizedBox(height: 14),
+          ],
+          if (_type == 'bank') ...[
+            BankFields(
+              draft: _bank,
+              bankOnly: true,
+              label: 'Bank',
+              onChanged: () => _edit(() {}),
+              onBankPicked: (bank) {
+                final current = _name.text.trim();
+                if (current.isEmpty || current == _autoName) {
+                  _name.text = bank;
+                  _autoName = bank;
+                }
+              },
+            ),
+            const SizedBox(height: 14),
+          ],
+          TextFormField(
+            controller: _name,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(
+              labelText: _type == 'card' ? 'Card name' : 'Account name',
+              hintText: _suggestedName,
+            ),
+            onChanged: _type == 'card'
+                ? (value) {
+                    final before = _card.coBrand;
+                    _card.maybeInferCoBrand(value);
+                    if (_card.coBrand != before || matchedCard != null) {
+                      _edit(() {});
+                    } else if (catalogue.match(
+                          name: value,
+                          bank: _card.providerBank,
+                          coBrand: _card.coBrand,
+                          catalogueCard: _card.catalogueCard,
+                        ) !=
+                        null) {
+                      _edit(() {});
+                    }
+                  }
+                : null,
+            validator: (v) =>
+                _suggestedName == null && (v == null || v.trim().isEmpty)
+                ? 'Give the account a name'
+                : null,
           ),
-        ],
-        if (_canSchedule(together)) ...[
-          const SizedBox(height: 16),
-          InvestmentFundingFields(
-            onToggle: _markEdited,
-            draft: _funding,
-            sources: app
-                .investmentFundingSources(
-                  _fundingPreset!,
-                  depositBank: _bank.bankName,
-                )
-                .toList(),
-            goals: _fundingGoals(app.allGoals),
-            ends: _offlinePlan ? _goldDetails.maturity : _maturity,
-            once: _once,
-            recurringDeposit: _depositType == TermDepositType.recurring,
+          const SizedBox(height: 14),
+          AmountField(
+            key: const ValueKey('add-account-balance'),
+            controller: _balance,
+            labelText: _owed
+                ? 'Amount you owe now'
+                : _isInvestment
+                ? 'Existing balance (optional)'
+                : 'Current balance',
+            helperText: _isInvestment
+                ? 'Enter what you already hold for an existing investment, or leave empty for ₹0'
+                : 'Leave empty to start at ₹0',
+            validator: (v) => optionalRupees(v ?? '') == null
+                ? 'Enter an amount like 2500 or 99.50'
+                : null,
           ),
+          if (_depositType != null && !together) ...[
+            const SizedBox(height: 16),
+            DepositFields(
+              maturity: _maturity,
+              annualRate: _annualRate,
+              onMaturity: (date) => _edit(() => _maturity = date),
+              onAnnualRate: (rate) => _annualRate = rate,
+            ),
+          ],
+          if (_canSchedule(together)) ...[
+            const SizedBox(height: 16),
+            ListenableBuilder(
+              listenable: _balance,
+              builder: (context, _) => InvestmentFundingFields(
+                onToggle: _markEdited,
+                draft: _funding,
+                sources: app
+                    .investmentFundingSources(
+                      _fundingPreset!,
+                      depositBank: _bank.bankName,
+                    )
+                    .toList(),
+                goals: _fundingGoals(app.allGoals),
+                ends: _offlinePlan ? _goldDetails.maturity : _maturity,
+                once: _once,
+                recurringDeposit: _depositType == TermDepositType.recurring,
+                balancePaise: _heldPaise,
+              ),
+            ),
+          ],
+          if (_type == 'card') ...[
+            const SizedBox(height: 18),
+            CardFields(draft: _card, onChanged: () => _edit(() {})),
+          ],
+          if (_type == 'bank') ...[
+            const SizedBox(height: 22),
+            BankFields(
+              draft: _bank,
+              detailsOnly: true,
+              onChanged: () => _edit(() {}),
+            ),
+          ],
+          if (app.linked && !_fromOfflinePlan)
+            SpacePicker(
+              together: _together ?? app.together,
+              onChanged: (v) => _edit(() {
+                _together = v;
+                if (v && _offlinePlan) _goldType = null;
+                if (v && _depositType != null) {
+                  _type = 'bank';
+                }
+              }),
+            ),
         ],
-        if (_type == 'card') ...[
-          const SizedBox(height: 18),
-          CardFields(draft: _card, onChanged: () => _edit(() {})),
-        ],
-        if (_type == 'bank') ...[
-          const SizedBox(height: 22),
-          BankFields(
-            draft: _bank,
-            onChanged: () => _edit(() {}),
-            onBankPicked: (bank) {
-              final current = _name.text.trim();
-              if (current.isEmpty || current == _autoName) {
-                _name.text = bank;
-                _autoName = bank;
-              }
-            },
-          ),
-        ],
-        if (app.linked && !_fromOfflinePlan)
-          SpacePicker(
-            together: _together ?? app.together,
-            onChanged: (v) => _edit(() {
-              _together = v;
-              if (v && _offlinePlan) _goldType = null;
-              if (v && _depositType != null) {
-                _type = 'bank';
-              }
-            }),
-          ),
-      ],
+      ),
     );
   }
 }

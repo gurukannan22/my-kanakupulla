@@ -53,17 +53,26 @@ void main() {
             controller: app,
             child: MaterialApp(
               theme: buildTheme(),
-              home: const ReportsScreen(),
+              home: const ReportsScreen(tab: StatTab.report),
             ),
           ),
         );
         await tester.pumpAndSettle();
         final heading = find.text('Nov 2026');
-        await tester.scrollUntilVisible(heading.hitTestable(), 140);
+        await tester.scrollUntilVisible(
+          heading.hitTestable(),
+          140,
+          scrollable: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          ),
+        );
         await tester.tap(heading);
         await tester.pumpAndSettle();
         void expectRow(String label, String value) {
-          final row = find.widgetWithText(AdaptivePair, label);
+          final row = find.descendant(
+            of: find.byType(ExpansionTile),
+            matching: find.widgetWithText(AdaptivePair, label),
+          );
           expect(row, findsOneWidget);
           expect(
             find.descendant(of: row, matching: find.text(value)),

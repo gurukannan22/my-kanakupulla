@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
+import '../theme.dart';
+import 'page_tint.dart';
+
 /// Shared spring for interactive press & slider physics.
 const controlSpring = SpringDescription(mass: 1, stiffness: 500, damping: 39);
 
@@ -32,14 +35,34 @@ final settleSpring = SpringDescription.withDampingRatio(
   ratio: .86,
 );
 
+/// Release after a press: a small, quick spring back past rest.
+final releaseSpring = SpringDescription.withDampingRatio(
+  mass: 1,
+  stiffness: 620,
+  ratio: .72,
+);
+
+/// Running figures: critically damped, so an amount never passes its target.
+final countSpring = SpringDescription.withDampingRatio(mass: 1, stiffness: 420);
+
 const kFastDuration = Duration(milliseconds: 120);
 const kSnapDuration = Duration(milliseconds: 160);
 const kMeterDuration = Duration(milliseconds: 240);
+
+/// Whole staggered entrance of a page, last item included.
+const kRevealDuration = Duration(milliseconds: 360);
 const kRouteDuration = Duration(milliseconds: 220);
 const kRouteReverseDuration = Duration(milliseconds: 180);
 
 /// Emphasized decelerate curve for snappy Material 3 transitions.
 const Curve kSnapCurve = Cubic(0.18, 0.9, 0.22, 1.0);
+
+/// Strong ease-out for things that enter.
+const Curve kEnterCurve = Cubic(0.23, 1, 0.32, 1);
+
+/// Ease-out for things that leave. Reverse animations play a curve from 1 to 0,
+/// so it is flipped to move at once and settle at the end.
+const Curve kExitCurve = FlippedCurve(kEnterCurve);
 
 /// Physics-backed [Curve] driven by a critically-damped [SpringSimulation].
 class SpringCurve extends Curve {
@@ -67,7 +90,7 @@ class SpringCurve extends Curve {
 
 final Curve kSpringCurve = SpringCurve();
 
-/// Sheets rise on a lightly damped spring and leave on a quick ease-in.
+/// Sheets rise on a lightly damped spring and leave on a quick ease-out.
 final Curve kSheetCurve = SpringCurve(
   spring: settleSpring,
   durationSeconds: .34,
@@ -77,7 +100,8 @@ final kSheetAnimationStyle = AnimationStyle(
   duration: const Duration(milliseconds: 300),
   reverseDuration: const Duration(milliseconds: 170),
   curve: kSheetCurve,
-  reverseCurve: Curves.easeInCubic,
+  // Runs backwards, so the flipped curve starts moving at once.
+  reverseCurve: kExitCurve,
 );
 
 /// The sheet style to pass to `showModalBottomSheet`, honouring Reduce Motion.
@@ -94,6 +118,7 @@ class SpringValue extends StatefulWidget {
     required this.value,
     required this.builder,
     this.from = 0,
+    this.spring,
     this.child,
   });
 
@@ -101,6 +126,9 @@ class SpringValue extends StatefulWidget {
 
   /// Starting value on first build; meters grow from empty.
   final double from;
+
+  /// Defaults to [gentleSpring].
+  final SpringDescription? spring;
   final ValueWidgetBuilder<double> builder;
   final Widget? child;
 
@@ -138,7 +166,7 @@ class _SpringValueState extends State<SpringValue>
     }
     _c.animateWith(
       SpringSimulation(
-        gentleSpring,
+        widget.spring ?? gentleSpring,
         _c.value,
         widget.value,
         _c.velocity,
@@ -209,7 +237,20 @@ class SnappyPageRoute<T> extends MaterialPageRoute<T> {
     super.settings,
     super.fullscreenDialog,
     this.reducedMotion,
+    this.tint,
   });
+
+  /// The opener's colour, kept unless the page is a [TintedPage].
+  final Color? tint;
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final page = super.buildContent(context);
+    final color = page is TintedPage
+        ? (page as TintedPage).pageTint(context)
+        : tint;
+    return color == null ? page : PageTint.scope(color: color, child: page);
+  }
 
   /// Forces Reduce Motion; when null the navigator's setting is used.
   final bool? reducedMotion;
@@ -249,7 +290,7 @@ class SnappySwitcher extends StatelessWidget {
       duration: reduced ? Duration.zero : duration,
       reverseDuration: reduced ? Duration.zero : kFastDuration,
       switchInCurve: kSpringCurve,
-      switchOutCurve: Curves.easeIn,
+      switchOutCurve: kExitCurve,
       transitionBuilder: (child, animation) {
         if (reduced) return child;
         final faded = FadeTransition(opacity: animation, child: child);
@@ -263,6 +304,86 @@ class SnappySwitcher extends StatelessWidget {
         );
       },
       child: child,
+    );
+  }
+}
+
+/// Opens a dialog that grows a little from the centre as it fades in.
+/// Takes the place of `showDialog` everywhere in the app.
+Future<T?> showSnappyDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return navigator.push<T>(
+    _SnappyDialogRoute<T>(
+      context: context,
+      builder: (context) =>
+          _SoftDialogButtons(child: Builder(builder: builder)),
+      barrierDismissible: barrierDismissible,
+      barrierColor: DialogTheme.of(context).barrierColor ?? Colors.black54,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      reduced: MediaQuery.disableAnimationsOf(context),
+    ),
+  );
+}
+
+/// Gives a dialog's quiet button a soft fill beside the main one.
+class _SoftDialogButtons extends StatelessWidget {
+  const _SoftDialogButtons({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TextButtonTheme(
+    data: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        backgroundColor: K.soft,
+        foregroundColor: K.text,
+        minimumSize: const Size(0, 52),
+        padding: const EdgeInsets.symmetric(horizontal: K.s5),
+      ).merge(TextButtonTheme.of(context).style),
+    ),
+    child: child,
+  );
+}
+
+class _SnappyDialogRoute<T> extends DialogRoute<T> {
+  _SnappyDialogRoute({
+    required super.context,
+    required super.builder,
+    super.barrierDismissible,
+    super.barrierColor,
+    super.themes,
+    required this.reduced,
+  });
+  final bool reduced;
+
+  static final _scale = Tween<double>(begin: .94, end: 1);
+
+  @override
+  Duration get transitionDuration => reduced ? kFastDuration : kRouteDuration;
+
+  @override
+  Duration get reverseTransitionDuration => kFastDuration;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final fade = FadeTransition(
+      opacity: animation.drive(
+        CurveTween(curve: const Interval(0, .6, curve: Curves.easeOut)),
+      ),
+      child: child,
+    );
+    if (reduced) return fade;
+    return ScaleTransition(
+      scale: animation.drive(_scale.chain(CurveTween(curve: kSpringCurve))),
+      child: fade,
     );
   }
 }

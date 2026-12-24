@@ -20,22 +20,8 @@ class LoanFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SheetSelectField<LoanType>(
-          key: const ValueKey('loan-type'),
+        LoanTypeField(
           value: type,
-          labelText: 'Loan type',
-          searchable: true,
-          searchHintText: 'Search loan types',
-          prefixIcon: Icon(loanTypeIcon(type ?? LoanType.other)),
-          options: [
-            for (final option in LoanType.values)
-              SheetSelectOption(
-                value: option,
-                label: option.label,
-                leading: Icon(loanTypeIcon(option), size: 18, color: K.muted),
-              ),
-          ],
-          validator: (value) => value == null ? 'Choose the loan type' : null,
           onChanged: (value) {
             draft.accountType = value?.label;
             onChanged();
@@ -61,6 +47,37 @@ class LoanFields extends StatelessWidget {
       ],
     );
   }
+}
+
+class LoanTypeField extends StatelessWidget {
+  const LoanTypeField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final LoanType? value;
+  final ValueChanged<LoanType?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SheetSelectField<LoanType>(
+    key: const ValueKey('loan-type'),
+    value: value,
+    labelText: 'Loan type',
+    searchable: true,
+    searchHintText: 'Search loan types',
+    prefixIcon: Icon(loanTypeIcon(value ?? LoanType.other)),
+    options: [
+      for (final option in LoanType.values)
+        SheetSelectOption(
+          value: option,
+          label: option.label,
+          leading: Icon(loanTypeIcon(option), size: 18, color: K.muted),
+        ),
+    ],
+    validator: (value) => value == null ? 'Choose the loan type' : null,
+    onChanged: onChanged,
+  );
 }
 
 /// "HDFC Bank home loan", or just the type when there is no lender.

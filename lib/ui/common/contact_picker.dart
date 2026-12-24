@@ -3,6 +3,8 @@ import 'dart:collection';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'page_tint.dart';
+import 'person_circle.dart';
 import '../../application/device_services.dart';
 import '../theme.dart';
 import 'control_animation.dart';
@@ -40,10 +42,8 @@ Future<String?> pickContactName(
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,
-    builder: (_) => _ContactPickerSheet.single(
-      title: title,
-      contacts: directory.contacts,
-    ),
+    builder: (_) =>
+        _ContactPickerSheet.single(title: title, contacts: directory.contacts),
   );
 }
 
@@ -123,23 +123,11 @@ bool _matchesContact(DeviceContact contact, String query) {
   final phone = contact.phone;
   if (phone == null || phone.isEmpty) return false;
   if (phone.toLowerCase().contains(trimmed)) return true;
-  final onlyPhoneChars =
-      trimmed.replaceAll(RegExp(r'[\d\s+\-()]'), '').isEmpty;
+  final onlyPhoneChars = trimmed.replaceAll(RegExp(r'[\d\s+\-()]'), '').isEmpty;
   if (!onlyPhoneChars) return false;
   final queryDigits = trimmed.replaceAll(RegExp(r'\D'), '');
   return queryDigits.isNotEmpty &&
       phone.replaceAll(RegExp(r'\D'), '').contains(queryDigits);
-}
-
-String _contactInitials(String name) {
-  final parts = name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((p) => p.isNotEmpty)
-      .toList();
-  if (parts.isEmpty) return '?';
-  if (parts.length == 1) return parts.first[0].toUpperCase();
-  return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
 }
 
 class _ContactPickerSheet extends StatefulWidget {
@@ -200,7 +188,9 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
     final key = _selectionKey(entry);
     HapticFeedback.selectionClick();
     setState(() {
-      if (!_customEntries.any((c) => c.name.toLowerCase() == trimmed.toLowerCase())) {
+      if (!_customEntries.any(
+        (c) => c.name.toLowerCase() == trimmed.toLowerCase(),
+      )) {
         _customEntries.add(entry);
       }
       _selected[key] = trimmed;
@@ -215,7 +205,8 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
         if (_matchesContact(contact, _query)) contact,
     ];
     final trimmedQuery = _query.trim();
-    final hasExactMatch = trimmedQuery.isNotEmpty &&
+    final hasExactMatch =
+        trimmedQuery.isNotEmpty &&
         (allEntries.any(
               (c) => c.name.toLowerCase() == trimmedQuery.toLowerCase(),
             ) ||
@@ -229,9 +220,7 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
         padding: const EdgeInsets.fromLTRB(K.s4, 0, K.s4, K.s2),
         child: Row(
           children: [
-            Expanded(
-              child: Text(widget.title, style: K.h2),
-            ),
+            Expanded(child: Text(widget.title, style: K.h2)),
             Text(
               widget.multiSelect && _selected.isNotEmpty
                   ? '${_selected.length} selected'
@@ -275,10 +264,13 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
                 if (showCustomTile && index == matches.length) {
                   return ListTile(
                     leading: CircleAvatar(
-                      radius: 18,
+                      radius: 20,
                       backgroundColor: K.soft,
                       foregroundColor: K.text,
-                      child: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                      child: const Icon(
+                        Icons.person_add_alt_1_outlined,
+                        size: 18,
+                      ),
                     ),
                     title: Text(
                       widget.multiSelect
@@ -289,23 +281,21 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
                   );
                 }
                 final contact = matches[index];
-                final alreadyAdded = widget.multiSelect &&
+                final alreadyAdded =
+                    widget.multiSelect &&
                     _existingSet.contains(contact.name.toLowerCase());
                 final selected = _selected.containsKey(_selectionKey(contact));
                 return ListTile(
                   enabled: !alreadyAdded,
-                  leading: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: selected ? K.text : K.soft,
-                    foregroundColor: selected ? K.surface : K.text,
-                    child: Text(
-                      _contactInitials(contact.name),
-                      style: K.small.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: selected ? K.surface : K.text,
-                      ),
-                    ),
-                  ),
+                  leading: selected
+                      ? CircleAvatar(
+                          backgroundColor: context.tint,
+                          child: const Icon(
+                            Icons.check_rounded,
+                            color: K.onTint,
+                          ),
+                        )
+                      : PersonCircle(contact.name),
                   title: Text(
                     contact.name,
                     maxLines: 1,
@@ -348,7 +338,8 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
                     return Center(
                       child: InputChip(
                         label: Text(entry.value),
-                        onDeleted: () => setState(() => _selected.remove(entry.key)),
+                        onDeleted: () =>
+                            setState(() => _selected.remove(entry.key)),
                       ),
                     );
                   },
@@ -371,9 +362,9 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
                     onPressed: _selected.isEmpty
                         ? null
                         : () => Navigator.pop(
-                              context,
-                              _selected.values.toList(growable: false),
-                            ),
+                            context,
+                            _selected.values.toList(growable: false),
+                          ),
                     child: Text(
                       _selected.isEmpty ? 'Add' : 'Add (${_selected.length})',
                     ),

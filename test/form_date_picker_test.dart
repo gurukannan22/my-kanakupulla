@@ -1,5 +1,4 @@
 import 'package:finance_app/ui/common/book_scope.dart';
-import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/ui/common/calendar_date_field.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
@@ -39,8 +38,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.byType(AccountTypeField));
-      await tap(tester, find.text('Credit card').last);
+      await tap(tester, find.text('Credit card'));
       await tester.enterText(find.byType(TextFormField).first, 'Card fixture');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
@@ -101,8 +99,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Jan 13, 2027'), findsOneWidget);
-    await tap(tester, find.text('Jan 13, 2027'));
+    expect(find.text('13 Jan 2027'), findsOneWidget);
+    await tap(tester, find.text('13 Jan 2027'));
     await tap(tester, find.widgetWithText(TextButton, 'OK'));
     expect(date, DateTime(2027, 1, 13));
     await tap(tester, find.byTooltip('Clear target date'));

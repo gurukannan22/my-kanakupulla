@@ -1,6 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/full_date.dart';
+import '../explore/app_features.dart';
+import '../../common/section_title.dart';
+import '../../common/page_tint.dart';
 import '../../../application/app_controller.dart';
 import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
@@ -8,14 +14,19 @@ import '../../common/notice.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 
-class DataControls extends ConsumerStatefulWidget {
+class DataControls extends ConsumerStatefulWidget implements TintedPage {
   const DataControls({super.key});
+
+  @override
+  Color pageTint(BuildContext context) => AppFeature.dataControls.color;
+
   @override
   ConsumerState<DataControls> createState() => _DataControlsState();
 }
 
 class _DataControlsState extends ConsumerState<DataControls> {
   bool busy = false;
+  int _shown = 20;
   String message = '';
   Future<void> run(Future<void> Function() fn) async {
     if (busy) return;
@@ -93,6 +104,13 @@ class _DataControlsState extends ConsumerState<DataControls> {
     return null;
   }
 
+  String _when(Object? time) {
+    final at = DateTime.tryParse('$time')?.toLocal();
+    return at == null
+        ? '$time'
+        : '${fullDate(at)}, ${TimeOfDay.fromDateTime(at).format(context)}';
+  }
+
   Widget _historyEntry(
     List<Map<String, dynamic>> history,
     int index,
@@ -101,9 +119,10 @@ class _DataControlsState extends ConsumerState<DataControls> {
     final e = history[index];
     final amounts = _correctionAmounts(history, index, app);
     return ListTile(
+      leading: const Icon(Icons.history_rounded),
       title: Text('${e['action']} · ${e['title']}'),
       subtitle: Text(
-        '${e['time']} · ${e['category']}${amounts == null ? '' : '\n$amounts'}',
+        '${_when(e['time'])} · ${e['category']}${amounts == null ? '' : '\n$amounts'}',
       ),
     );
   }
@@ -116,9 +135,9 @@ class _DataControlsState extends ConsumerState<DataControls> {
         .where((e) => e['workspace'] == app.workspace)
         .toList();
     return SubPage(
-      eyebrow: 'Settings',
       title: 'Data and display',
       children: [
+        const SectionTitle('Show on Home'),
         for (final section in [
           'Net worth',
           'Monthly summary',
@@ -126,20 +145,16 @@ class _DataControlsState extends ConsumerState<DataControls> {
         ])
           SwitchListTile(
             title: Text(section),
-            subtitle: const Text('Show on Home'),
             value: !app.hiddenSections.contains(section),
             onChanged: (on) => app.setHidden(section, !on),
           ),
-        ExpansionTile(
-          title: const Text('Transaction history'),
-          children: [
-            for (var index = 0; index < history.length; index++)
-              _historyEntry(history, index, app),
-          ],
-        ),
+        const SizedBox(height: K.s2),
+        const SectionTitle('Settings'),
         if (app.local)
           SwitchListTile(
+            secondary: const Icon(Icons.lock_rounded),
             title: const Text('Require device unlock'),
+            subtitle: const Text('Asks for your fingerprint or phone lock'),
             value: app.lockEnabled,
             onChanged: busy
                 ? null
@@ -153,10 +168,12 @@ class _DataControlsState extends ConsumerState<DataControls> {
                   }),
           ),
         ListTile(
+          leading: const Icon(Icons.download_rounded),
           title: const Text('Export activity as CSV'),
           subtitle: const Text(
             'Spreadsheet for this workspace. Use bank statements for imports.',
           ),
+          trailing: Icon(Icons.chevron_right_rounded, color: K.faint),
           onTap: busy
               ? null
               : () => run(() async {
@@ -167,6 +184,17 @@ class _DataControlsState extends ConsumerState<DataControls> {
         ),
         if (busy) const LinearProgressIndicator(),
         if (message.isNotEmpty) Notice(message),
+        if (history.isNotEmpty) ...[
+          const SizedBox(height: K.s2),
+          SectionTitle('Transaction history', note: '${history.length}'),
+          for (var i = 0; i < math.min(_shown, history.length); i++)
+            _historyEntry(history, i, app),
+          if (history.length > _shown)
+            TextButton(
+              onPressed: () => setState(() => _shown += 50),
+              child: const Text('Show more'),
+            ),
+        ],
       ],
     );
   }

@@ -14,7 +14,6 @@ import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/gold_investment_fields.dart';
 import 'package:finance_app/ui/common/ledger_icons.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
-import 'package:finance_app/ui/common/menu_group.dart';
 import 'package:finance_app/ui/finance_app/finance_app.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/bank_details.dart';
@@ -99,13 +98,11 @@ void main() {
       final app = decodeBook(null, 'Fixture');
       addTearDown(app.dispose);
       await tester.pumpWidget(host(app, const AddAccountScreen()));
-      await tap(tester, find.byType(AccountTypeField));
       expect(find.text('Fixed deposit (FD)'), findsNothing);
-      await tap(tester, find.text('Investment').last);
+      await tap(tester, find.text('Investment'));
       final type = find.byWidgetPredicate(
         (w) =>
-            w is SheetSelectField<String> &&
-            w.labelText == 'Investment type',
+            w is SheetSelectField<String> && w.labelText == 'Investment type',
       );
       await tap(tester, type);
       await tap(tester, find.text('Mutual fund').last);
@@ -301,9 +298,8 @@ void main() {
     await tester.pumpWidget(host(app, const AddAccountScreen()));
     await tester.pumpAndSettle();
 
-    await tap(tester, find.byType(AccountTypeField));
     expect(find.text('Jewellery advance'), findsNothing);
-    await tap(tester, find.text('Bank').last);
+    await tap(tester, find.text('Bank').first);
 
     await tap(tester, find.byKey(const ValueKey('bank-picker')));
     await tester.enterText(
@@ -450,7 +446,7 @@ void main() {
       ),
     );
     final logos = BankLogoCache.test(MemoryStore(), (_) async => svgBytes);
-    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.binding.setSurfaceSize(const Size(390, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(FinanceApp(controller: app, bankLogos: logos));
     await tester.pumpAndSettle();
@@ -471,7 +467,8 @@ void main() {
     expect(logos.peek(bankSlug('IndusInd Bank')), svgBytes);
     expect(logos.peek(bankSlug('City Union Bank')), svgBytes);
     expect(logos.peek(tamilNaduGramaBankSlug), svgBytes);
-    expect(find.text('Cash'), findsOneWidget);
+    // The account strip and My accounts.
+    expect(find.text('Cash'), findsNWidgets(2));
     expect(find.byIcon(Icons.currency_rupee_rounded), findsOneWidget);
     expect(find.byIcon(Icons.credit_card_rounded), findsOneWidget);
     expect(find.byType(ProductBadge), findsNothing);
@@ -482,7 +479,8 @@ void main() {
     tester,
   ) async {
     kUseGoogleFonts = false;
-    await tester.binding.setSurfaceSize(const Size(420, 1000));
+    // Tall enough to hold every Home section without scrolling.
+    await tester.binding.setSurfaceSize(const Size(420, 3200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final app = decodeBook(null, 'Fixture');
     addTearDown(app.dispose);
@@ -508,7 +506,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final investments = find.byWidgetPredicate(
-      (widget) => widget is MenuGroup && widget.title == 'Investments',
+      (widget) => widget.runtimeType.toString() == '_HomeInvestments',
     );
     expect(investments, findsOneWidget);
     for (final name in [
@@ -523,7 +521,8 @@ void main() {
         findsOneWidget,
       );
     }
-    expect(find.text('Spending bank'), findsOneWidget);
+    // The account strip and My accounts.
+    expect(find.text('Spending bank'), findsNWidgets(2));
     expect(
       find.descendant(of: investments, matching: find.text('Spending bank')),
       findsNothing,
@@ -537,7 +536,7 @@ void main() {
       findsOneWidget,
     );
     await tap(tester, find.text('Fixed deposit'));
-    expect(find.text('Account Detail'), findsOneWidget);
+    expect(find.text('Current balance'), findsOneWidget);
   });
 
   testWidgets('Gold has separate Digital Gold, ETF and offline plan types', (
@@ -549,9 +548,8 @@ void main() {
     await tester.pumpWidget(host(app, const AddAccountScreen()));
     await tester.pumpAndSettle();
 
-    await tap(tester, find.byType(AccountTypeField));
     expect(find.text('Gold'), findsNothing);
-    await tap(tester, find.text('Investment').last);
+    await tap(tester, find.text('Investment'));
     await tap(
       tester,
       find.widgetWithText(SheetSelectField<String>, 'Investment type'),
@@ -580,9 +578,8 @@ void main() {
     await tester.pumpWidget(host(app, const AddAccountScreen()));
     await tester.pumpAndSettle();
 
-    await tap(tester, find.byType(AccountTypeField));
     expect(find.text('Gold'), findsNothing);
-    await tap(tester, find.text('Investment').last);
+    await tap(tester, find.text('Investment'));
     await tap(
       tester,
       find.widgetWithText(SheetSelectField<String>, 'Investment type'),
@@ -645,7 +642,8 @@ void main() {
     expect(find.text('Income'), findsNothing);
     expect(find.text('Expenses'), findsNothing);
     expect(find.text('Opening equity'), findsNothing);
-    expect(find.text('Cash'), findsOneWidget);
+    // The group and the account in it.
+    expect(find.text('Cash'), findsNWidgets(2));
     expect(
       tester
           .widgetList<BankLogo>(find.byType(BankLogo))
@@ -657,7 +655,7 @@ void main() {
     expect(app.ledger.accountsFor('me'), hasLength(7));
 
     await tap(tester, find.text('HDFC BANK'));
-    expect(find.text('Account Detail'), findsOneWidget);
+    expect(find.text('Current balance'), findsOneWidget);
     expect(tester.widget<BankLogo>(find.byType(BankLogo)).bank, 'HDFC Bank');
     await tap(tester, find.byTooltip('Edit account'));
     expect(tester.widget<BankLogo>(find.byType(BankLogo)).bank, 'HDFC Bank');
@@ -730,11 +728,13 @@ void main() {
 
     expect(find.text('Bank details'), findsOneWidget);
     expect(find.text('HDFC Bank · Savings'), findsOneWidget);
-    expect(find.text('•••• 6789'), findsOneWidget);
+    expect(find.text('50100123456789'), findsNothing);
     await tap(tester, find.byTooltip('Show account number'));
     expect(find.text('50100123456789'), findsOneWidget);
 
-    await tap(tester, find.text('Copy details to share'));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 900));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Copy details to share'));
     expect(copied, details.shareText());
     expect(find.text('Bank details copied.'), findsOneWidget);
   });

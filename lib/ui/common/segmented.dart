@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import 'control_animation.dart';
+import 'header_block.dart';
+import 'page_tint.dart';
+import 'press_scale.dart';
 
 /// One sliding selection surface and accessible 48-point segments.
 class Segmented<T> extends StatefulWidget {
@@ -78,82 +81,88 @@ class _SegmentedState<T> extends State<Segmented<T>>
   @override
   Widget build(BuildContext context) {
     if (widget.options.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: K.hover,
-        borderRadius: BorderRadius.circular(K.rMd),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: _position,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: K.surface,
-                    borderRadius: BorderRadius.all(Radius.circular(K.rSm)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Color(0x14141c18),
-                        blurRadius: 5,
-                        offset: Offset(0, 1),
+    final header = OnHeader.of(context);
+    // Like the bottom tabs, these grow only a little, so they stay one size.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: header ? K.onTintFill : K.soft,
+          borderRadius: BorderRadius.circular(K.rSm),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _position,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: header ? K.onTint : context.tint,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                builder: (context, child) => Align(
-                  alignment: Alignment(_position.value.clamp(-1.0, 1.0), 0),
-                  child: FractionallySizedBox(
-                    widthFactor: 1 / widget.options.length,
-                    heightFactor: 1,
-                    child: child,
+                  builder: (context, child) => Align(
+                    alignment: Alignment(_position.value.clamp(-1.0, 1.0), 0),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / widget.options.length,
+                      heightFactor: 1,
+                      child: child,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Row(
-            children: [
-              for (final entry in widget.options.entries)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: entry.key == widget.value,
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(K.rSm),
-                        onTap: () {
-                          if (entry.key == widget.value) return;
-                          HapticFeedback.selectionClick();
-                          widget.onChanged(entry.key);
-                        },
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 6,
-                            horizontal: 6,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            entry.value,
-                            textAlign: TextAlign.center,
-                            style: K.title.copyWith(
-                              color: entry.key == widget.value
-                                  ? K.text
-                                  : K.muted,
+            Row(
+              children: [
+                for (final entry in widget.options.entries)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: entry.key == widget.value,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: PressInk(
+                          borderRadius: BorderRadius.circular(13),
+                          onTap: () {
+                            if (entry.key == widget.value) return;
+                            HapticFeedback.selectionClick();
+                            widget.onChanged(entry.key);
+                          },
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 6,
+                              horizontal: 6,
+                            ),
+                            alignment: Alignment.center,
+                            child: AnimatedDefaultTextStyle(
+                              duration: kSnapDuration,
+                              curve: Curves.ease,
+                              textAlign: TextAlign.center,
+                              style: K.title.copyWith(
+                                color: entry.key == widget.value
+                                    ? (header ? context.tint : K.onTint)
+                                    : (header ? K.onTint : K.muted),
+                              ),
+                              // Shrinks on a narrow phone, so a word never breaks.
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(entry.value, softWrap: false),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

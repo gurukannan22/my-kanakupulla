@@ -1,17 +1,32 @@
 import 'package:flutter/material.dart';
 
-import '../../common/control_animation.dart';
+import '../explore/app_features.dart';
+import '../../common/page_tint.dart';
+import '../../common/add_action.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/budget.dart';
 import '../../common/book_scope.dart';
-import '../../common/demo_footer.dart';
 import '../../theme.dart';
+import '../../common/animated_money.dart';
+import '../../common/budget_line.dart';
+import '../../common/detail_row.dart';
+import '../../common/empty_state.dart';
+import '../../common/header_block.dart';
+import '../../common/push_page.dart';
+import '../../common/section_title.dart';
+import '../../common/segment_gap.dart';
+import '../../common/segmented.dart';
+import '../../common/sub_page.dart';
+
 import '../budget_editor/budget_editor.dart';
 
-class BudgetsScreen extends ConsumerStatefulWidget {
+class BudgetsScreen extends ConsumerStatefulWidget implements TintedPage {
   const BudgetsScreen({super.key});
+  @override
+  Color pageTint(BuildContext context) => AppFeature.budgets.color;
+
   @override
   ConsumerState<BudgetsScreen> createState() => _BudgetsScreenState();
 }
@@ -21,24 +36,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 
   /// Tab key for budgets that cover one date range and do not repeat.
   static const _oneTime = 0;
-  static Color get _onTrack =>
-      K.pick(const Color(0xff5cc98a), const Color(0xff1e8a47));
-  static Color get _warning =>
-      K.pick(const Color(0xffe8b04a), const Color(0xffb7791f));
-  static Color get _track => K.track;
   int _offset = 0;
   int _period = 1;
-  bool _remaining = false;
   bool _byUsage = false;
-
-  String _plain(int paise) =>
-      money(paise, showPaise: true).replaceFirst('₹', '');
-
-  Color _statusColor(double used) => used >= 1
-      ? K.destructive
-      : used >= .8
-      ? _warning
-      : _onTrack;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +50,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           budget.periodMonths: '${budget.periodMonths} months',
       _oneTime: 'One-time',
     };
-    final keys = periods.keys.toList();
     final period = periods.containsKey(_period) ? _period : 1;
     final oneTime = period == _oneTime;
     final today = DateUtils.dateOnly(DateTime.now());
@@ -102,484 +101,139 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         ),
       );
     }
-    return DefaultTabController(
-      key: ValueKey(keys.length),
-      length: keys.length,
-      initialIndex: keys.indexOf(period),
-      child: Scaffold(
-        backgroundColor: K.canvas,
-        appBar: AppBar(
-          backgroundColor: K.appBar,
-          title: const Text('Budgets'),
-          bottom: TabBar(
-            isScrollable: keys.length > 4,
-            indicatorSize: TabBarIndicatorSize.label,
-            indicator: UnderlineTabIndicator(
-              borderSide: BorderSide(color: K.text, width: 3),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(K.rBar)),
-            ),
-            labelColor: K.text,
-            unselectedLabelColor: K.text,
-            labelStyle: const TextStyle(fontSize: 15),
-            dividerColor: Colors.transparent,
-            onTap: (i) => setState(() {
-              _period = keys[i];
-              _offset = 0;
-            }),
-            tabs: [for (final k in keys) Tab(text: periods[k])],
-          ),
-        ),
-        floatingActionButton: FloatingActionButton(
-          tooltip: 'Add budget',
-          backgroundColor: K.button,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(K.rMd),
-          ),
-          onPressed: () => _edit(context, null, period: period),
-          child: const Icon(Icons.add_rounded, size: 32),
-        ),
-        bottomNavigationBar: oneTime ? null : _periodNavigator(periodTitle),
-        body: budgets.isEmpty
-            ? Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(32, 24, 32, 96),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 180,
-                        height: 180,
-                        decoration: BoxDecoration(
-                          color: K.pick(
-                            const Color(0xfff6d7c3),
-                            const Color(0xfffbe3d3),
-                          ),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.savings_outlined,
-                          size: 84,
-                          color: Color(0xffd9785a),
-                        ),
-                      ),
-                      const SizedBox(height: 28),
-                      Text(
-                        'No ${periods[period]!.toLowerCase()} budgets',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: K.text, fontSize: 19),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        oneTime
-                            ? 'Set a limit for a trip, a festival or any other '
-                                  'stretch of days. It does not repeat.'
-                            : 'Set a limit for a category or all spending, and see '
-                                  'how much is safe to spend before the period ends.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: K.muted,
-                          fontSize: 15,
-                          height: 1.45,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            : ListView(
-                padding: const EdgeInsets.only(bottom: 96),
-                children: [
-                  _statusCard(
-                    context,
-                    budgets,
-                    spentOf,
-                    month,
-                    end,
-                    today,
-                    app.showBalance,
-                  ),
-                  const SizedBox(height: 28),
-                  const DemoFooter(),
-                ],
-              ),
-      ),
-    );
-  }
-
-  Widget _periodNavigator(String title) => SafeArea(
-    top: false,
-    child: Container(
-      color: K.appBar,
-      padding: const EdgeInsets.fromLTRB(13, 7, 13, 7),
-      child: Container(
-        height: 34,
-        decoration: ShapeDecoration(color: K.button, shape: StadiumBorder()),
-        child: Row(
-          children: [
-            _navArrow(
-              Icons.chevron_left_rounded,
-              'Previous budget period',
-              () => setState(() => _offset--),
-            ),
-            Expanded(
-              child: Container(
-                height: 30,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: K.pick(
-                    const Color(0xff161616),
-                    const Color(0xff2a5bb5),
-                  ),
-                  borderRadius: BorderRadius.circular(K.rXs),
-                ),
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-            _navArrow(
-              Icons.chevron_right_rounded,
-              'Next budget period',
-              () => setState(() => _offset++),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-
-  Widget _navArrow(IconData icon, String tooltip, VoidCallback onTap) =>
-      IconButton(
-        tooltip: tooltip,
-        onPressed: onTap,
-        constraints: const BoxConstraints(minWidth: 56, minHeight: 34),
-        padding: EdgeInsets.zero,
-        icon: Icon(icon, color: Colors.white, size: 24),
-      );
-
-  Widget _statusCard(
-    BuildContext context,
-    List<Budget> budgets,
-    Map<String, int> spentOf,
-    DateTime start,
-    DateTime end,
-    DateTime today,
-    bool visible,
-  ) {
-    final asOf = today.isBefore(start)
-        ? start
+    final asOf = today.isBefore(month)
+        ? month
         : today.isAfter(end)
         ? end
         : today;
-    final totalLimit = budgets.fold<int>(0, (sum, b) => sum + b.limitPaise);
-    final totalSpent = budgets.fold<int>(0, (sum, b) => sum + spentOf[b.id]!);
-    final totalLeft = totalLimit - totalSpent;
+    final limit = budgets.fold<int>(0, (sum, b) => sum + b.limitPaise);
+    final spent = budgets.fold<int>(0, (sum, b) => sum + spentOf[b.id]!);
     // Count dates, not hours; local daylight-saving changes can shorten a day.
     DateTime calendarDate(DateTime date) =>
         DateTime.utc(date.year, date.month, date.day);
-    final firstDay = calendarDate(start);
+    final firstDay = calendarDate(month);
     final days = calendarDate(end).difference(firstDay).inDays + 1;
     final elapsed = (calendarDate(asOf).difference(firstDay).inDays + 1).clamp(
       1,
       days,
     );
-    final forecast = today.isBefore(start)
+    final forecast = today.isBefore(month)
         ? 0
-        : (totalSpent * days / elapsed).round();
-    final maxLimit = budgets.fold<int>(
-      1,
-      (m, b) => b.limitPaise > m ? b.limitPaise : m,
-    );
-    int pct(int a, int b) => b <= 0 ? 0 : (a * 100 / b).round();
-    final statuses = {
-      for (final b in budgets) _statusColor(spentOf[b.id]! / b.limitPaise),
-    };
-    final grey = TextStyle(color: K.muted, fontSize: 14);
-    return Container(
-      color: K.surface,
-      padding: const EdgeInsets.fromLTRB(13, 14, 13, 14),
-      child: Column(
+        : (spent * days / elapsed).round();
+    final over = budgets.where((b) => spentOf[b.id]! > b.limitPaise).length;
+    final visible = app.showBalance;
+    final shortTitle = period == 1
+        ? monthShort(month.month)
+        : period == 12
+        ? '${month.year}'
+        : '${monthShort(month.month)}–${monthShort(end.month)}';
+
+    return SubPage(
+      title: 'Budgets',
+      actions: [
+        if (!oneTime) ...[
+          IconButton(
+            tooltip: 'Previous budget period',
+            onPressed: () => setState(() => _offset--),
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+          Semantics(
+            label: periodTitle,
+            excludeSemantics: true,
+            child: Text(
+              shortTitle,
+              style: K.bodyStrong.copyWith(color: K.onTint),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Next budget period',
+            onPressed: () => setState(() => _offset++),
+            icon: const Icon(Icons.chevron_right_rounded),
+          ),
+        ],
+      ],
+      hero: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Status as of ${monthShort(asOf.month)} ${asOf.day}',
-                      style: TextStyle(
-                        color: K.text,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'In INR',
-                      style: TextStyle(color: K.faint, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: _byUsage ? 'Sort by name' : 'Sort by amount used',
-                onPressed: () => setState(() => _byUsage = !_byUsage),
-                icon: Icon(Icons.swap_vert_rounded, color: K.muted, size: 26),
-              ),
-            ],
+          Segmented<int>(
+            options: periods,
+            value: period,
+            onChanged: (value) => setState(() {
+              _period = value;
+              _offset = 0;
+            }),
           ),
-          const SizedBox(height: 14),
-          _modeSwitch(),
-          const SizedBox(height: 12),
-          if (!visible)
-            Text('Amounts hidden', textAlign: TextAlign.right, style: grey)
-          else ...[
-            Padding(
-              padding: const EdgeInsets.only(right: 26),
-              child: Text(
-                _remaining
-                    ? 'Total left to spend: ${money(totalLeft, showPaise: true)}'
-                    : 'Total spend: ${pct(totalSpent, totalLimit)}% of '
-                          '${money(totalLimit, showPaise: true)}',
-                textAlign: TextAlign.right,
-                style: grey,
-              ),
+          if (budgets.isNotEmpty) ...[
+            const SizedBox(height: K.s4),
+            HeaderFigure(
+              label: spent > limit ? 'Total overspent' : 'Total left to spend',
+              figure: visible
+                  ? AnimatedMoney((limit - spent).abs(), style: K.heroAmount)
+                  : Text(K.masked, style: K.heroAmount),
+              note: visible ? '${money(spent)} of ${money(limit)} spent' : null,
             ),
-            const SizedBox(height: 4),
-            for (final budget in budgets)
-              _budgetRow(context, budget, spentOf[budget.id]!, maxLimit),
+            if (visible) ...[
+              const SizedBox(height: K.s4),
+              HeaderBar(spent / limit),
+            ],
           ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 14,
-            runSpacing: 6,
-            children: [
-              for (final (color, label) in [
-                (_onTrack, 'On Track'),
-                (_warning, 'Close to limit'),
-                (K.destructive, 'Overspent'),
-              ])
-                if (statuses.contains(color))
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: BorderRadius.circular(K.rBar),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        label,
-                        style: TextStyle(color: K.muted, fontSize: 13),
-                      ),
-                    ],
-                  ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Divider(height: 1, color: K.divider),
-          const SizedBox(height: 14),
-          if (visible)
-            Padding(
-              padding: const EdgeInsets.only(right: 26),
-              child: Text(
-                _remaining
-                    ? 'Expected balance at end: ${money(totalLimit - forecast)}'
-                    : 'Forecasted spend at end: ${pct(forecast, totalLimit)}%',
-                textAlign: TextAlign.right,
-                style: grey,
-              ),
-            ),
         ],
       ),
-    );
-  }
-
-  Widget _modeSwitch() {
-    Widget half(bool remaining, String label) {
-      final selected = _remaining == remaining;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: selected,
-          child: InkWell(
-            onTap: () => setState(() => _remaining = remaining),
-            child: Container(
-              alignment: Alignment.center,
-              color: selected ? K.button : Colors.transparent,
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: selected
-                      ? K.pick(const Color(0xff111111), Colors.white)
-                      : K.text,
-                  fontSize: 15,
-                ),
-              ),
-            ),
+      tools: [
+        if (budgets.length > 1)
+          IconButton(
+            tooltip: _byUsage ? 'Sort by name' : 'Sort by amount used',
+            isSelected: _byUsage,
+            onPressed: () => setState(() => _byUsage = !_byUsage),
+            icon: const Icon(Icons.sort_rounded),
           ),
-        ),
-      );
-    }
-
-    return Container(
-      height: 34,
-      clipBehavior: Clip.antiAlias,
-      decoration: ShapeDecoration(
-        shape: StadiumBorder(side: BorderSide(color: K.outline)),
+      ],
+      add: AddAction(
+        label: 'Budget',
+        onPressed: () => _edit(context, null, period: period),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [half(false, 'Spent (%)'), half(true, 'Remains (INR)')],
-      ),
-    );
-  }
-
-  Widget _budgetRow(
-    BuildContext context,
-    Budget budget,
-    int spent,
-    int maxLimit,
-  ) {
-    final limit = budget.limitPaise;
-    final used = spent / limit;
-    final left = limit - spent;
-    final color = _statusColor(used);
-    final value = _remaining
-        ? (left > 0 ? left / maxLimit : 0.0)
-        : used.clamp(0.0, 1.0);
-    final caption = _remaining
-        ? (left < 0 ? '−${_plain(-left)}' : _plain(left))
-        : '${(used * 100).round()}% of ${_plain(limit)}';
-    return InkWell(
-      onTap: () => _edit(context, budget),
-      child: Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          budget.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: K.text, fontSize: 15),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          caption,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: TextStyle(color: K.text, fontSize: 15),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (budget.oneTime) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      budgetRange(budget),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: K.muted, fontSize: 12),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Semantics(
-                    label: _remaining ? 'Budget remaining' : 'Budget used',
-                    value: '${(value * 100).round()}%',
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: value.toDouble()),
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 240),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, v, _) => Container(
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: _remaining ? Colors.transparent : _track,
-                          borderRadius: BorderRadius.circular(K.rBar),
-                        ),
-                        alignment: _remaining
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: v,
-                          heightFactor: 1,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: color,
-                              borderRadius: BorderRadius.circular(K.rBar),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+      children: budgets.isEmpty
+          ? [
+              EmptyState(
+                title: 'No ${periods[period]!.toLowerCase()} budgets',
+                message: oneTime
+                    ? 'Set a limit for a trip, a festival or any other '
+                          'stretch of days. It does not repeat.'
+                    : 'Set a limit for a category or all spending, and see '
+                          'how much is safe to spend before the period ends.',
+                icon: Icons.savings_outlined,
               ),
-            ),
-            const SizedBox(width: 6),
-            Semantics(
-              button: true,
-              label: 'Edit ${budget.title}',
-              excludeSemantics: true,
-              child: Container(
-                width: 20,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: K.soft,
-                  borderRadius: BorderRadius.circular(K.rXs),
-                ),
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  color: K.button,
-                  size: 20,
-                ),
+            ]
+          : [
+              SectionTitle(
+                oneTime ? 'One-time' : periodTitle,
+                note: over == 0
+                    ? '${budgets.length} on track'
+                    : over == budgets.length
+                    ? '$over over'
+                    : '${budgets.length - over} on track, $over over',
               ),
-            ),
-          ],
-        ),
-      ),
+              for (final budget in budgets)
+                BudgetLine(
+                  budget: budget,
+                  spent: spentOf[budget.id]!,
+                  hidden: !visible,
+                  onTap: () => _edit(context, budget),
+                ),
+              if (visible) ...[
+                const SizedBox(height: K.s2),
+                const SegmentGap(),
+                DetailRow(
+                  'Forecasted spend at end',
+                  '${money(forecast)} · ${(forecast * 100 / limit).round()}%',
+                ),
+                const SegmentGap(),
+                DetailRow('Expected balance at end', money(limit - forecast)),
+              ],
+            ],
     );
   }
 
   void _edit(BuildContext context, Budget? budget, {int period = 1}) =>
-      Navigator.of(context).push(
-        SnappyPageRoute<void>(
-          builder: (_) => BudgetEditor(existing: budget, initialPeriod: period),
-        ),
-      );
-}
-
-/// "1 Dec – 7 Dec 2026" style label for a one-time budget's dates.
-String budgetRange(Budget budget) {
-  final a = budget.startDate!, b = budget.endDate!;
-  final left = a.year == b.year
-      ? '${a.day} ${monthShort(a.month)}'
-      : '${a.day} ${monthShort(a.month)} ${a.year}';
-  return '$left – ${b.day} ${monthShort(b.month)} ${b.year}';
+      pushPage(context, BudgetEditor(existing: budget, initialPeriod: period));
 }

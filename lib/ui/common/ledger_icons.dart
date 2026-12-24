@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../domain/categories.dart';
 import '../../domain/gold_investment.dart';
 import '../../domain/investment_product.dart';
 import '../../domain/ledger.dart';
 import '../../domain/loan_type.dart';
 import '../theme.dart';
+import 'menu_row.dart' show menuTileFill;
+import 'tag_looks.dart';
 
 IconData investmentProductIcon(InvestmentProduct product) => switch (product) {
   InvestmentProduct.mutualFund => Icons.pie_chart_outline_rounded,
@@ -86,32 +89,102 @@ IconData goalIcon(String key) => switch (key) {
   _ => Icons.flag_outlined,
 };
 
-IconData categoryIcon(String category) => switch (category) {
-  'Salary' => Icons.south_west_rounded,
+/// The owner's icon for [category], or the app's own.
+IconData categoryIcon(String category) =>
+    tagIcon(tagsInUse.category(category)?.icon ?? '') ??
+    usualCategoryIcon(category);
+
+/// The icon [category] has until the owner chooses one.
+IconData usualCategoryIcon(String category) => switch (category) {
   'Groceries' => Icons.shopping_basket_outlined,
-  'Dining out' => Icons.local_cafe_outlined,
+  'Dining out' => Icons.restaurant_outlined,
+  'Food delivery' => Icons.delivery_dining_outlined,
+  'Tea and snacks' => Icons.local_cafe_outlined,
+  'Office lunch' => Icons.lunch_dining_outlined,
+  'Rent' => Icons.key_outlined,
+  'Shared flat' => Icons.group_outlined,
   'Utilities' => Icons.bolt_rounded,
+  'Cooking gas' => Icons.propane_tank_outlined,
+  'Drinking water' => Icons.water_drop_outlined,
+  'Maintenance' => Icons.apartment_outlined,
+  'House help' => Icons.cleaning_services_outlined,
+  'Home' => Icons.chair_outlined,
+  'Repairs' => Icons.handyman_outlined,
+  'Transport' => Icons.directions_bus_outlined,
+  'Cab and auto' => Icons.local_taxi_outlined,
+  'Fuel' => Icons.local_gas_station_outlined,
+  'Vehicle care' => Icons.two_wheeler_outlined,
+  'Parking and tolls' => Icons.local_parking_outlined,
+  'Partner' => Icons.favorite_outline_rounded,
+  'Family' => Icons.family_restroom_outlined,
+  'Friends' => Icons.groups_outlined,
+  'Kids' => Icons.child_care_outlined,
+  'Gifts' => Icons.card_giftcard_outlined,
+  'Festivals' => Icons.celebration_outlined,
+  'Donations' => Icons.volunteer_activism_outlined,
+  'Pets' => Icons.pets_outlined,
+  'Shopping' => Icons.shopping_bag_outlined,
+  'Clothes' => Icons.checkroom_outlined,
+  'Electronics' => Icons.devices_other_outlined,
+  'Health' => Icons.local_hospital_outlined,
+  'Medicines' => Icons.medication_outlined,
+  'Fitness' => Icons.fitness_center_outlined,
+  'Personal care' => Icons.content_cut_outlined,
+  'Mobile & internet' => Icons.smartphone_outlined,
   'Subscriptions' => Icons.subscriptions_outlined,
+  'Insurance' => Icons.health_and_safety_outlined,
+  'Documents & fees' => Icons.description_outlined,
+  'Bank charges' => Icons.account_balance_outlined,
+  'Taxes' => Icons.receipt_outlined,
+  'Movies and outings' => Icons.movie_outlined,
+  'Trips' => Icons.flight_takeoff_rounded,
+  'Travel' => Icons.flight_takeoff_rounded,
+  'Stay' => Icons.hotel_outlined,
+  'Hobbies' => Icons.sports_esports_outlined,
+  'Education' => Icons.school_outlined,
+  'Work expenses' => Icons.work_outline_rounded,
+  'Salary' => Icons.north_west_rounded,
+  'Bonus' => Icons.stars_outlined,
+  'Freelance' => Icons.laptop_mac_rounded,
+  'Business income' => Icons.storefront_outlined,
+  'Interest' => Icons.percent_rounded,
+  'Dividends' => Icons.pie_chart_outline_rounded,
+  'Rent received' => Icons.key_outlined,
+  'Cashback' => Icons.redeem_outlined,
+  'Gift received' => Icons.card_giftcard_outlined,
+  'Sold items' => Icons.sell_outlined,
+  'Reimbursement' => Icons.assignment_return_outlined,
   'Card repayment' => Icons.swap_horiz_rounded,
-  'Home' => Icons.cleaning_services_outlined,
   'Debt' => Icons.handshake_outlined,
   'Debt repayment' => Icons.payments_outlined,
   'Repayment' => Icons.call_received_rounded,
-  _ => Icons.receipt_long_outlined,
+  _ => switch (categoryLike(category)?.name) {
+    final like? when like != category => usualCategoryIcon(like),
+    _ => Icons.receipt_long_outlined,
+  },
 };
 
-Tone categoryTone(String category) => switch (category) {
-  'Salary' => K.sage,
-  'Groceries' => K.peach,
-  'Dining out' => K.sand,
-  'Utilities' => K.blue,
-  'Subscriptions' => K.lilac,
+/// The owner's colour for [category], or the app's own.
+Tone categoryTone(String category) =>
+    tagColors[tagsInUse.category(category)?.color]?.tone ??
+    usualCategoryTone(category);
+
+Tone usualCategoryTone(String category) => switch (category) {
   'Card repayment' => K.blue,
-  'Home' => K.lilac,
   'Debt' => K.peach,
-  'Debt repayment' => K.sage,
-  'Repayment' => K.sage,
-  _ => K.sage,
+  'Debt repayment' || 'Repayment' => K.sage,
+  _ => switch (categoryLike(category)?.group) {
+    CategoryGroup.food => K.peach,
+    CategoryGroup.home => K.lilac,
+    CategoryGroup.travel => K.blue,
+    CategoryGroup.people => K.peach,
+    CategoryGroup.shopping => K.sand,
+    CategoryGroup.health => K.sage,
+    CategoryGroup.bills => K.blue,
+    CategoryGroup.fun => K.sand,
+    CategoryGroup.growth => K.lilac,
+    CategoryGroup.income || null => K.sage,
+  },
 };
 
 String kindLabel(TransactionKind kind) => switch (kind) {
@@ -120,3 +193,14 @@ String kindLabel(TransactionKind kind) => switch (kind) {
   TransactionKind.transfer => 'Transfer',
   TransactionKind.repayment => 'Repayment',
 };
+
+/// [tone] as a full colour, deep enough for a white icon on it.
+Color solidTone(Tone tone) {
+  final hsl = HSLColor.fromColor(tone.fg);
+  return menuTileFill(
+    hsl
+        .withSaturation((hsl.saturation * 1.15).clamp(0.0, .8))
+        .withLightness(.46)
+        .toColor(),
+  );
+}

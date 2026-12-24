@@ -64,6 +64,112 @@ mixin _DebtWorkflow on _BookState {
     _notifyDurable();
   }
 
+  /// The record posted when [debt] was added, if it is still kept.
+  LedgerTransaction? postedDebtRecord(Debt debt) => _repo
+      .transactionsFor(debt.workspaceId)
+      .where((t) => t.id == 'debt-${debt.id}')
+      .firstOrNull;
+
+  /// Saves changed details of a debt. Only what changed is carried to the
+  /// record posted with it; a record the debt was made from is left alone.
+  bool editDebt(
+    Debt debt, {
+    required String person,
+    required int amountPaise,
+    required DateTime date,
+    required DateTime? dueDate,
+    required String note,
+    required String? accountId,
+  }) {
+    final index = _debts.indexWhere((d) => identical(d, debt));
+    if (index < 0 ||
+        (debt.workspaceId == 'together' && !linked) ||
+        person.isEmpty ||
+        amountPaise <= 0 ||
+        amountPaise < debt.repaidPaise) {
+      return false;
+    }
+    final lent = debt.kind == DebtKind.lent;
+    final fromRecord = debt.id.startsWith('rec-');
+    final moved = accountId != debt.accountId;
+    final account = _repo
+        .accountsFor(debt.workspaceId)
+        .where((a) => a.id == accountId)
+        .firstOrNull;
+    if (moved && accountId != null && account == null) return false;
+    final posted = fromRecord ? null : postedDebtRecord(debt);
+    final resized = amountPaise != debt.amountPaise;
+    final paid = debt.repaidPaise == amountPaise;
+    final status = debt.status == DebtStatus.forgiven
+        ? DebtStatus.forgiven
+        : paid
+        ? DebtStatus.repaid
+        : DebtStatus.active;
+    final next = Debt(
+      id: debt.id,
+      workspaceId: debt.workspaceId,
+      kind: debt.kind,
+      person: person,
+      amountPaise: amountPaise,
+      repaidPaise: debt.repaidPaise,
+      date: date,
+      dueDate: dueDate,
+      closedDate: status == DebtStatus.active
+          ? null
+          : debt.closedDate ?? DateTime.now(),
+      note: note,
+      accountId: accountId,
+      status: status,
+    );
+    String title(String name) => lent ? 'Lent to $name' : 'Borrowed from $name';
+    if (posted != null && moved && account == null) {
+      revise(posted, null);
+    } else if (posted != null &&
+        (resized || moved || date != debt.date || person != debt.person)) {
+      final amount = resized ? amountPaise : posted.amountPaise;
+      revise(
+        posted,
+        LedgerTransaction(
+          id: posted.id,
+          workspaceId: posted.workspaceId,
+          title: posted.title == title(debt.person)
+              ? title(person)
+              : posted.title,
+          date: date != debt.date ? date : posted.date,
+          kind: posted.kind,
+          category: posted.category,
+          accountLabel: moved ? account!.name : posted.accountLabel,
+          status: posted.status,
+          visibility: posted.visibility,
+          split: posted.split,
+          foreignAmount: posted.foreignAmount,
+          linkedListId: posted.linkedListId,
+          linkedListEntryId: posted.linkedListEntryId,
+          labels: posted.labels,
+          postings: moved || resized
+              ? [
+                  Posting(
+                    moved
+                        ? account!.id
+                        : posted.postings
+                              .firstWhere((p) => p.accountId != 'equity')
+                              .accountId,
+                    lent ? -amount : amount,
+                  ),
+                  Posting('equity', lent ? amount : -amount),
+                ]
+              : posted.postings,
+        ),
+      );
+    } else if (posted == null && !fromRecord && moved && account != null) {
+      addDebt(next, postToAccount: true);
+      return _debts.contains(next);
+    }
+    _debts[index] = next;
+    _notifyDurable();
+    return true;
+  }
+
   Iterable<LedgerAccount> repaymentAccounts(Debt debt) => paymentAccountsFor(
     debt.workspaceId,
     paying: debt.kind == DebtKind.borrowed,
@@ -167,6 +273,25 @@ mixin _DebtWorkflow on _BookState {
           t.settlesDebtId == debt.id ||
           _repaymentDebtId(t) == debt.id;
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  /// The debt that was added together with [record], if it is still kept.
+  Debt? debtMadeWith(LedgerTransaction record) => _debts
+      .where(
+        (d) =>
+            d.workspaceId == record.workspaceId &&
+            (d.id == 'rec-${record.id}' || record.id == 'debt-${d.id}'),
+      )
+      .firstOrNull;
+
+  /// The debt [record] paid back, when it is one of its repayments.
+  Debt? debtRepaidBy(LedgerTransaction record) {
+    final id = record.settlesDebtId ?? _repaymentDebtId(record);
+    return id == null
+        ? null
+        : _debts
+              .where((d) => d.id == id && d.workspaceId == record.workspaceId)
+              .firstOrNull;
   }
 
   void deleteDebt(Debt debt) {

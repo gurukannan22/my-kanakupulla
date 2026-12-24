@@ -1,19 +1,22 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/color_strip.dart';
+import '../explore/app_features.dart';
 import '../../../domain/gold_loan.dart';
 import '../../../domain/ledger.dart';
-import '../../../domain/planned_payment.dart';
 import '../../../domain/planner.dart';
+import '../../../domain/tracked_plan.dart';
+import '../../common/add_action.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
 import '../../common/empty_state.dart';
-import '../../common/eyebrow.dart';
 import '../../common/k_badge.dart';
-import '../../common/k_card.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
@@ -26,14 +29,27 @@ import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
 import '../add_account/add_account_screen.dart';
 import '../plan_editor/plan_editor.dart';
+import '../trackers/tracker_detail_screen.dart';
 import 'plan_presentation.dart';
 import 'payment_shortfall.dart';
 import '../gold_loans/gold_loans_screen.dart';
 import 'record_planned_payment_button.dart';
+import '../../common/control_animation.dart';
+import '../../common/press_scale.dart';
+import '../../common/page_tint.dart';
+import '../../common/header_block.dart';
+import '../../common/section_title.dart';
+import '../../common/segment_gap.dart';
+import 'upcoming_bill.dart';
+import '../../common/row_actions.dart';
+import '../../common/dialog_actions.dart';
 
-class PlannerScreen extends ConsumerWidget {
+class PlannerScreen extends ConsumerWidget implements TintedPage {
   const PlannerScreen(this.type, {super.key});
   final PlanType type;
+
+  @override
+  Color pageTint(BuildContext context) => featureFor(type).color;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,13 +65,13 @@ class PlannerScreen extends ConsumerWidget {
     final completed = items.where(closed).toList();
     final estimates = upcoming.where((i) => i.payment.variableAmount).length;
     final total = upcoming.fold(0, (sum, i) => sum + i.amount);
-    final addLabel = type == PlanType.bill
-        ? 'Add payment'
-        : type == PlanType.loan
-        ? 'Add loan'
-        : 'Add entry';
-    void edit([PlannerItem? item]) =>
-        pushPage(context, PlanEditor(type, existing: item));
+    final addLabel = 'Add ${planItemNames[type]}';
+    void edit([PlannerItem? item]) => pushPage(
+      context,
+      item != null && item.isTracked
+          ? TrackerDetailScreen(item.id)
+          : PlanEditor(type, existing: item),
+    );
     void addEntry() {
       if (type == PlanType.loan) {
         openAddAccount(context, initialType: 'loan');
@@ -82,18 +98,17 @@ class PlannerScreen extends ConsumerWidget {
         : const <LedgerAccount>[];
     final today = DateUtils.dateOnly(DateTime.now());
     final activeGold = type == PlanType.loan && app.workspace == 'me'
-        ? app.goldLoans.where((l) {
+        ? (app.goldLoans.where((l) {
             final b = l.balance(today);
             return b.principal + b.interest > 0;
-          }).toList()
+          }).toList()..sort(
+            (a, b) => a.terms.last.renewal.compareTo(b.terms.last.renewal),
+          ))
         : const <GoldLoan>[];
     final goldTotal = activeGold.fold<int>(0, (s, l) {
       final b = l.balance(today);
       return s + b.principal + b.interest;
     });
-    final goldDueSoon = activeGold.any(
-      (l) => !l.terms.last.renewal.isAfter(today.add(const Duration(days: 30))),
-    );
     final loanInterest = type == PlanType.loan
         ? upcoming.fold(0, (sum, i) => sum + i.basis)
         : 0;
@@ -113,12 +128,6 @@ class PlannerScreen extends ConsumerWidget {
                 .where((a) => a.id == item.repaymentCardId)
                 .firstOrNull
           : null;
-      final badgeAccount = item.repaymentCardId != null
-          ? boundRepaymentCard
-          : destinationAccount ?? sourceAccount;
-      final tone = itemClosed
-          ? Tone(K.soft, K.muted)
-          : (item.isTransfer ? K.blue : K.notice);
 
       final accountLine = switch (type) {
         PlanType.card when item.repaymentCardId != null =>
@@ -152,10 +161,7 @@ class PlannerScreen extends ConsumerWidget {
         if (item.payment.preset != PaymentPreset.custom &&
             item.title != item.payment.preset.label)
           item.payment.preset.label,
-        if (item.payment.everyDays > 0)
-          'Every ${item.payment.everyDays} days'
-        else if (item.interval > 0 && item.payment.preset != PaymentPreset.fd)
-          item.interval == 1 ? 'Monthly' : 'Every ${item.interval} months',
+        ?cadenceLabel(item),
         if (!item.done)
           if (item.payment.paymentsLeft case final left?) '$left left',
         if (goalName != null) 'Goal · $goalName',
@@ -213,6 +219,7 @@ class PlannerScreen extends ConsumerWidget {
       }
 
       final canRemind =
+          !(item.isTracked && item.payment.remindDays != null) &&
           !itemClosed &&
           due != null &&
           [
@@ -230,320 +237,323 @@ class PlannerScreen extends ConsumerWidget {
       final hasButtons =
           canRemind || canApplyValuation || canRepay || canRecordPlan;
 
-      return KCard(
-        padding: EdgeInsets.zero,
-        borderColor: isOverdue
-            ? K.destructive.withValues(alpha: .45)
-            : K.border,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              onTap: () => edit(item),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (badgeAccount != null)
-                      AccountBadge(
-                        badgeAccount,
-                        size: 40,
-                        radius: 10,
-                        preset: item.payment.preset,
-                      )
-                    else
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: tone.bg,
-                          borderRadius: BorderRadius.circular(K.rSm),
-                        ),
-                        child: Icon(
-                          item.isTransfer
-                              ? Icons.swap_horiz_rounded
-                              : planIcons[type]!,
-                          size: 20,
-                          color: tone.fg,
-                        ),
-                      ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _ResponsiveHeaderPair(
-                        primary: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PressInk(
+            borderRadius: BorderRadius.circular(K.rSm),
+            onTap: () => edit(item),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: K.rowPad,
+                vertical: K.s3,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PlanIcon(item),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: _ResponsiveHeaderPair(
+                      primary: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: K.title.copyWith(
+                              color: itemClosed ? K.muted : K.text,
+                            ),
+                          ),
+                          if (metaParts.isNotEmpty) ...[
+                            const SizedBox(height: 3),
                             Text(
-                              item.title,
+                              metaParts.join(' · '),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: K.title.copyWith(
-                                color: itemClosed ? K.muted : K.text,
+                              style: K.small,
+                            ),
+                          ],
+                          if (item.note.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              item.note,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: K.small.copyWith(color: K.faint),
+                            ),
+                          ],
+                        ],
+                      ),
+                      secondaryBuilder: (stacked) => Column(
+                        crossAxisAlignment: stacked
+                            ? CrossAxisAlignment.start
+                            : CrossAxisAlignment.end,
+                        children: [
+                          if (amountText != null)
+                            MoneyLabel(
+                              amountText,
+                              style: K.amount.copyWith(
+                                color: !app.showBalance || itemClosed
+                                    ? K.muted
+                                    : (item.isTransfer ? K.transfer : K.text),
                               ),
                             ),
-                            if (metaParts.isNotEmpty) ...[
-                              const SizedBox(height: 3),
-                              Text(
-                                metaParts.join(' · '),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: K.small,
+                          if (item.done) ...[
+                            if (amountText != null) const SizedBox(height: 4),
+                            KBadge('Completed', tone: K.badgeGreen),
+                          ] else if (app.planPastMaturity(item)) ...[
+                            if (amountText != null) const SizedBox(height: 4),
+                            KBadge('Deposit term ended', tone: K.badgeAmber),
+                          ] else if (dateText != null) ...[
+                            if (amountText != null) const SizedBox(height: 2),
+                            Text(
+                              dateText,
+                              textAlign: stacked
+                                  ? TextAlign.start
+                                  : TextAlign.end,
+                              style: K.small.copyWith(
+                                color: isOverdue
+                                    ? K.destructive
+                                    : isDueToday
+                                    ? K.badgeAmber.fg
+                                    : K.muted,
+                                fontWeight: isOverdue || isDueToday
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
                               ),
-                            ],
-                            if (item.note.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                item.note,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: K.small.copyWith(color: K.faint),
-                              ),
-                            ],
+                            ),
                           ],
-                        ),
-                        secondaryBuilder: (stacked) => Column(
-                          crossAxisAlignment: stacked
-                              ? CrossAxisAlignment.start
-                              : CrossAxisAlignment.end,
-                          children: [
-                            if (amountText != null)
-                              MoneyLabel(
-                                amountText,
-                                style: K.amount.copyWith(
-                                  color: !app.showBalance || itemClosed
-                                      ? K.muted
-                                      : (item.isTransfer ? K.transfer : K.text),
-                                ),
-                              ),
-                            if (item.done) ...[
-                              if (amountText != null) const SizedBox(height: 4),
-                              KBadge('Completed', tone: K.badgeGreen),
-                            ] else if (app.planPastMaturity(item)) ...[
-                              if (amountText != null) const SizedBox(height: 4),
-                              KBadge('Deposit term ended', tone: K.badgeAmber),
-                            ] else if (dateText != null) ...[
-                              if (amountText != null) const SizedBox(height: 2),
-                              Text(
-                                dateText,
-                                textAlign: stacked
-                                    ? TextAlign.start
-                                    : TextAlign.end,
-                                style: K.small.copyWith(
-                                  color: isOverdue
-                                      ? K.destructive
-                                      : isDueToday
-                                      ? K.badgeAmber.fg
-                                      : K.muted,
-                                  fontWeight: isOverdue || isDueToday
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                        ],
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4, top: 2),
-                      child: Icon(
-                        Icons.chevron_right_rounded,
-                        color: K.muted,
-                        size: 20,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            if (hasButtons) ...[
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 2,
-                    alignment: canRemind && canRecordPlan
-                        ? WrapAlignment.spaceBetween
-                        : WrapAlignment.start,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (canRemind)
-                        TextButton.icon(
-                          icon: const Icon(
-                            Icons.notifications_outlined,
-                            size: 18,
-                          ),
-                          label: const Text('Remind on due date'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: K.muted,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
+          ),
+          if (hasButtons)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                K.rowPad + 42 + 14,
+                0,
+                K.rowPad,
+                K.s3,
+              ),
+              child: RowActions(
+                strong: isOverdue || isDueToday,
+                children: [
+                  if (canApplyValuation)
+                    TextButton(
+                      onPressed: () {
+                        final ok = app.applyValuation(item);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? 'Investment account updated'
+                                  : 'No valuation adjustment needed',
                             ),
                           ),
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            try {
-                              final ok =
-                                  (await device?.scheduleReminder(item)) ??
-                                  false;
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    ok ? 'Reminder set for around 9 am.' : 'Choose a future date and allow notifications.',
-                                  ),
-                                ),
-                              );
-                            } catch (_) {
-                              messenger.showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Could not schedule this reminder.',
-                                  ),
-                                ),
-                              );
-                            }
-                          },
-                        ),
-                      if (canApplyValuation)
-                        TextButton(
-                          onPressed: () {
-                            final ok = app.applyValuation(item);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  ok
-                                      ? 'Investment account updated'
-                                      : 'No valuation adjustment needed',
-                                ),
+                        );
+                      },
+                      child: const Text('Apply valuation to account'),
+                    ),
+                  if (canRepay)
+                    TextButton(
+                      onPressed: () => _recordRepayment(context, app, item),
+                      child: const Text('Record repayment'),
+                    ),
+                  if (canRecordPlan) RecordPlannedPaymentButton(item: item),
+                  if (canRemind)
+                    TextButton(
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        try {
+                          final ok =
+                              (await device?.scheduleReminder(item)) ?? false;
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok ? 'Reminder set for around 9 am.' : 'Choose a future date and allow notifications.',
                               ),
-                            );
-                          },
-                          child: const Text('Apply valuation to account'),
-                        ),
-                      if (canRepay)
-                        TextButton(
-                          onPressed: () => _recordRepayment(context, app, item),
-                          child: const Text('Record repayment'),
-                        ),
-                      if (canRecordPlan) RecordPlannedPaymentButton(item: item),
-                    ],
-                  ),
-                ),
+                            ),
+                          );
+                        } catch (_) {
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Could not schedule this reminder.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      child: const Text('Remind me'),
+                    ),
+                ],
               ),
-            ],
-          ],
-        ),
+            ),
+          const SegmentGap(),
+        ],
       );
     }
 
+    final worth = investmentAccounts.fold<int>(
+      0,
+      (sum, a) => sum + accountBalance(a, app.transactions),
+    );
+    final owedOnLoans =
+        goldTotal +
+        loanAccounts.fold<int>(0, (sum, a) {
+          final balance = accountBalance(a, app.transactions);
+          return sum + (balance < 0 ? -balance : 0);
+        }) +
+        total;
+    final dueNext = upcoming.map((i) => i.date).nonNulls.firstOrNull;
+    final (String, int, String?)? figure = switch (type) {
+      PlanType.bill when upcoming.isNotEmpty => (
+        'Next payments',
+        total,
+        estimates == 0
+            ? '${upcoming.length} upcoming'
+            : 'Known and estimated amounts',
+      ),
+      PlanType.loan when owedOnLoans > 0 => (
+        'Amount owed',
+        owedOnLoans,
+        !app.showBalance
+            ? null
+            : [
+                if (goldTotal > 0) ...[
+                  if (owedOnLoans > goldTotal)
+                    'Loans ${planAmount(owedOnLoans - goldTotal)}',
+                  'Gold ${planAmount(goldTotal)}',
+                ],
+                if (loanInterest > 0)
+                  'Interest due ${planAmount(loanInterest)}',
+              ].join(' · '),
+      ),
+      PlanType.investment when investmentAccounts.isNotEmpty => (
+        'Worth',
+        worth,
+        '${investmentAccounts.length} investment${investmentAccounts.length == 1 ? '' : 's'}',
+      ),
+      PlanType.card when upcoming.isNotEmpty => (
+        'Statement balance',
+        total,
+        dueNext == null ? null : 'Due ${planDateLabel(dueNext, now: today)}',
+      ),
+      _ => null,
+    };
+    final hero = figure == null
+        ? null
+        : HeaderFigure(
+            label: figure.$1,
+            figure: Text(
+              app.showBalance ? planAmount(figure.$2) : K.masked,
+              style: K.heroAmount,
+            ),
+            note: figure.$3,
+          );
+
     return SubPage(
-      eyebrow: app.together ? 'Together' : null,
       title: planLabels[type]!,
-      actions: [
-        if (type == PlanType.bill && app.paymentShortfalls().isNotEmpty)
-          IconButton(
-            tooltip: 'Review upcoming shortfalls',
-            icon: Icon(Icons.warning_amber_rounded, color: K.badgeAmber.fg),
-            onPressed: () => pushPage(context, const ShortfallsScreen()),
-          ),
-        IconButton(
-          tooltip: addLabel,
-          onPressed: addEntry,
-          icon: const Icon(Icons.add_rounded),
-        ),
-      ],
+      hero: hero,
+      add: AddAction(label: 'Add', tooltip: addLabel, onPressed: addEntry),
       children: [
-        if (type == PlanType.loan && app.workspace == 'me') ...[
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 9),
-            child: Eyebrow('PLEDGES'),
+        if (type == PlanType.bill && app.paymentShortfalls().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: K.s3),
+            child: PressInk(
+              borderRadius: BorderRadius.circular(K.rMd),
+              onTap: () => pushPage(context, const ShortfallsScreen()),
+              child: Notice(
+                'Review upcoming shortfalls',
+                tone: K.noticeWarn,
+                icon: Icons.warning_amber_rounded,
+              ),
+            ),
           ),
-          KCard(
-            padding: EdgeInsets.zero,
-            borderColor: goldDueSoon
-                ? K.badgeAmber.fg.withValues(alpha: .45)
-                : K.border,
-            child: MenuRow(
+        if (type == PlanType.bill && estimates > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: K.s3),
+            child: Notice(
+              '$estimates payment${estimates == 1 ? '' : 's'} to confirm the amount for',
+              tone: K.noticeWarn,
+              icon: Icons.edit_note_rounded,
+            ),
+          ),
+        if (type == PlanType.loan && loanAccounts.isNotEmpty) ...[
+          SectionTitle('Loan accounts', note: '${loanAccounts.length} active'),
+          for (final (index, account) in loanAccounts.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: ColorStrip(
+                color: accountTileColor(account, index),
+                leading: AccountBadge(
+                  account,
+                  size: 38,
+                  radius: 11,
+                  color: Color.lerp(
+                    accountTileColor(account, index),
+                    Colors.white,
+                    .22,
+                  ),
+                ),
+                title: account.name,
+                subtitle: account.loanType?.label ?? 'Loan',
+                amount: app.showBalance
+                    ? money(
+                        math.max(0, -accountBalance(account, app.transactions)),
+                      )
+                    : K.masked,
+                onTap: () => pushPage(
+                  context,
+                  AccountDetailScreen(
+                    accountId: account.id,
+                    workspaceId: app.workspace,
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(height: K.s3),
+        ],
+        if (type == PlanType.loan && app.workspace == 'me') ...[
+          SectionTitle(
+            'Pledges',
+            action: app.goldLoans.isEmpty ? null : 'Gold loans',
+            onAction: () => pushPage(context, const GoldLoansScreen()),
+          ),
+          if (activeGold.isEmpty)
+            MenuRow(
               icon: Icons.diamond_outlined,
-              color: const Color(0xffb57614),
+              color: AppFeature.goldLoans.color,
               title: 'Gold loans',
               subtitle: app.goldLoans.isEmpty
                   ? 'Track gold pledges, interest and payoff plans'
-                  : '${activeGold.length} active${app.goldLoans.length > activeGold.length ? ' · ${app.goldLoans.length - activeGold.length} closed' : ''}${goldDueSoon ? ' · Renewal due' : ''}',
-              value: activeGold.isEmpty
-                  ? null
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        MoneyLabel(
-                          app.showBalance ? planAmount(goldTotal) : K.masked,
-                          style: K.amount,
-                        ),
-                        if (goldDueSoon) ...[
-                          const SizedBox(height: 4),
-                          KBadge('Renewal due', tone: K.badgeAmber),
-                        ],
-                      ],
-                    ),
+                  : '${app.goldLoans.length} closed',
               onTap: () => pushPage(context, const GoldLoansScreen()),
             ),
-          ),
-          const SizedBox(height: 20),
-        ],
-        if (type == PlanType.loan && loanAccounts.isNotEmpty) ...[
-          MenuGroup(
-            title: 'Loan accounts',
-            borderColor: K.border,
-            children: [
-              for (final (index, account) in loanAccounts.indexed)
-                Builder(
-                  builder: (context) {
-                    final balance = accountBalance(account, app.transactions);
-                    final owed = balance < 0 ? -balance : 0;
-                    return MenuRow(
-                      icon: ledgerAccountIcon(account),
-                      leading: AccountBadge(
-                        account,
-                        size: 34,
-                        radius: K.rSm,
-                        color: accountTileColor(account, index),
-                      ),
-                      title: account.name,
-                      subtitle: account.loanType?.label ?? 'Loan',
-                      value: MoneyLabel(
-                        app.showBalance ? money(owed) : K.masked,
-                      ),
-                      onTap: () => pushPage(
-                        context,
-                        AccountDetailScreen(
-                          accountId: account.id,
-                          workspaceId: app.workspace,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 18),
+          for (final loan in activeGold)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: PledgeStrip(loan, app: app),
+            ),
+          const SizedBox(height: K.s3),
         ],
         if (type == PlanType.investment && investmentAccounts.isNotEmpty) ...[
           MenuGroup(
             title: 'Investments',
-            borderColor: K.border,
             children: [
               for (final (index, account) in investmentAccounts.indexed)
                 MenuRow(
                   icon: ledgerAccountIcon(account),
                   leading: AccountBadge(
                     account,
-                    size: 34,
-                    radius: K.rSm,
+                    size: 42,
+                    radius: K.s3,
                     color: accountTileColor(account, index),
                   ),
                   title: account.name,
@@ -555,6 +565,7 @@ class PlannerScreen extends ConsumerWidget {
                     app.showBalance
                         ? money(accountBalance(account, app.transactions))
                         : K.masked,
+                    style: K.amount,
                   ),
                   onTap: () => pushPage(
                     context,
@@ -574,120 +585,20 @@ class PlannerScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 20),
           if (items.isNotEmpty)
-            const Padding(
-              padding: EdgeInsets.only(left: 4, bottom: 9),
-              child: Eyebrow('VALUATIONS'),
-            ),
+            SectionTitle('Valuations', note: '${items.length} saved'),
         ],
-        if (items.isEmpty && loanAccounts.isEmpty) ...[
+        if (items.isEmpty && loanAccounts.isEmpty && activeGold.isEmpty) ...[
           EmptyState(
-            title: type == PlanType.loan
-                ? 'No personal loans yet'
-                : type == PlanType.investment && investmentAccounts.isEmpty
-                ? 'No investments or valuations yet'
-                : 'No entries yet',
-            message: type == PlanType.loan
-                ? 'Add an EMI, personal, or vehicle loan to track principal, interest, and repayments.'
-                : type == PlanType.investment && investmentAccounts.isEmpty
-                ? 'Add an investment account or record a valuation entry to track it here.'
-                : 'Add your first item in ${planLabels[type]!.toLowerCase()} to track it here.',
-            icon: type == PlanType.loan
-                ? Icons.request_quote_outlined
-                : Icons.event_note_outlined,
-            actionLabel: type == PlanType.investment ? 'Add valuation' : addLabel,
+            title: investmentAccounts.isEmpty
+                ? planEmpty[type]!.$1
+                : 'No valuations yet',
+            message: investmentAccounts.isEmpty
+                ? planEmpty[type]!.$2
+                : 'Record what an investment is worth to see how it grows.',
+            icon: planIcons[type]!,
+            actionLabel: addLabel,
             onAction: addEntry,
           ),
-          if (type == PlanType.card) ...[
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => openAddAccount(context, initialType: 'card'),
-              icon: const Icon(Icons.credit_card_outlined),
-              label: const Text('Add credit card'),
-            ),
-          ],
-        ] else if (items.isEmpty && type == PlanType.loan)
-          FilledButton.icon(
-            onPressed: addEntry,
-            icon: const Icon(Icons.add),
-            label: Text(addLabel),
-          )
-        else ...[
-          if (type == PlanType.bill || type == PlanType.loan) ...[
-            KCard(
-              borderColor: K.border,
-              padding: const EdgeInsets.all(14),
-              child: _ResponsiveHeaderPair(
-                primary: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      type == PlanType.loan
-                          ? (upcoming.isEmpty
-                                ? 'All loans repaid'
-                                : 'Active loans')
-                          : (estimates == 0
-                                ? 'Next payments'
-                                : 'Known and estimated amounts'),
-                      style: K.bodyStrong,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      type == PlanType.loan
-                          ? (upcoming.isEmpty
-                                ? '${completed.length} closed'
-                                : '${upcoming.length} active${completed.isEmpty ? '' : ' · ${completed.length} closed'}${app.showBalance && loanInterest > 0 ? ' · Interest ${planAmount(loanInterest)}' : ''}')
-                          : (upcoming.isEmpty
-                                ? 'All scheduled payments completed'
-                                : '${upcoming.length} upcoming'),
-                      style: K.small,
-                    ),
-                  ],
-                ),
-                secondaryBuilder: (stacked) => upcoming.isEmpty
-                    ? const SizedBox.shrink()
-                    : MoneyLabel(
-                        app.showBalance ? planAmount(total) : K.masked,
-                        style: K.h2,
-                      ),
-              ),
-            ),
-            if (type == PlanType.bill && estimates > 0) ...[
-              const SizedBox(height: 10),
-              Notice(
-                '$estimates payment${estimates == 1 ? '' : 's'} to confirm the amount for',
-                tone: K.noticeWarn,
-                icon: Icons.edit_note_rounded,
-              ),
-            ],
-            const SizedBox(height: 18),
-            if (upcoming.isNotEmpty) ...[
-              if (completed.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 10),
-                  child: Eyebrow(type == PlanType.loan ? 'Active' : 'Upcoming'),
-                ),
-              ],
-              for (var i = 0; i < upcoming.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
-                buildCard(upcoming[i]),
-              ],
-            ],
-            if (completed.isNotEmpty) ...[
-              if (upcoming.isNotEmpty) const SizedBox(height: 20),
-              const Padding(
-                padding: EdgeInsets.only(left: 4, bottom: 10),
-                child: Eyebrow('Completed'),
-              ),
-              for (var i = 0; i < completed.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
-                buildCard(completed[i]),
-              ],
-            ],
-          ] else
-            for (var i = 0; i < items.length; i++) ...[
-              if (i > 0) const SizedBox(height: 12),
-              buildCard(items[i]),
-            ],
           if (type == PlanType.investment && investmentAccounts.isEmpty) ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(
@@ -704,14 +615,56 @@ class PlannerScreen extends ConsumerWidget {
               label: const Text('Add credit card'),
             ),
           ],
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: addEntry,
-            icon: const Icon(Icons.add),
-            label: Text(
-              type == PlanType.investment ? 'Add valuation' : addLabel,
+        ] else if (items.isNotEmpty) ...[
+          if (type == PlanType.bill || type == PlanType.loan) ...[
+            SectionTitle(
+              type == PlanType.loan ? 'Active' : 'Upcoming',
+              note: upcoming.isEmpty
+                  ? null
+                  : '${upcoming.length} ${type == PlanType.loan ? 'active' : 'upcoming'}',
             ),
-          ),
+            if (upcoming.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+                child: Text(
+                  type == PlanType.loan
+                      ? 'All loans repaid'
+                      : 'All scheduled payments completed',
+                  style: K.body,
+                ),
+              ),
+            for (final item in upcoming) buildCard(item),
+            if (completed.isNotEmpty) ...[
+              const SizedBox(height: K.s3),
+              SectionTitle('Completed', note: '${completed.length} closed'),
+              for (final item in completed) buildCard(item),
+            ],
+          ] else ...[
+            if (type != PlanType.investment)
+              SectionTitle(
+                type == PlanType.card || type == PlanType.warranty
+                    ? 'Active'
+                    : 'Saved',
+                note: '${items.length} saved',
+              ),
+            for (final item in items) buildCard(item),
+          ],
+          if (type == PlanType.investment && investmentAccounts.isEmpty) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => openAddAccount(context, initialType: 'invest'),
+              icon: const Icon(Icons.add),
+              label: const Text('Add investment'),
+            ),
+          ],
+          if (type == PlanType.card) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => openAddAccount(context, initialType: 'card'),
+              icon: const Icon(Icons.credit_card_outlined),
+              label: const Text('Add credit card'),
+            ),
+          ],
         ],
       ],
     );
@@ -755,7 +708,7 @@ class PlannerScreen extends ConsumerWidget {
     // Legacy statements remain unbound until the first confirmed repayment.
     // Never guess from list order.
     String? to = card ? boundCard?.id : liabilities.first.id;
-    final ok = await showDialog<bool>(
+    final ok = await showSnappyDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (_, update) => AlertDialog(
@@ -807,15 +760,19 @@ class PlannerScreen extends ConsumerWidget {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: from == null || to == null
-                  ? null
-                  : () => Navigator.pop(ctx, true),
-              child: const Text('Continue'),
+            DialogActions(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: from == null || to == null
+                      ? null
+                      : () => Navigator.pop(ctx, true),
+                  child: const Text('Continue'),
+                ),
+              ],
             ),
           ],
         ),

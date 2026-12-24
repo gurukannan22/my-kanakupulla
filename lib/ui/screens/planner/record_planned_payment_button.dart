@@ -8,6 +8,7 @@ import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
 import '../../common/gold_weight_dialog.dart';
 import 'planned_transfer_dialog.dart';
+import '../../common/control_animation.dart';
 
 class RecordPlannedPaymentButton extends ConsumerWidget {
   const RecordPlannedPaymentButton({super.key, required this.item});
@@ -25,9 +26,6 @@ class RecordPlannedPaymentButton extends ConsumerWidget {
         ? 'Record payment'
         : 'Use template';
     return TextButton(
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      ),
       onPressed: () async {
         final messenger = ScaffoldMessenger.of(context);
         LedgerTransaction? match, otherSide;
@@ -43,7 +41,7 @@ class RecordPlannedPaymentButton extends ConsumerWidget {
             );
             if (paidAmount == null || !context.mounted) return;
           }
-          final choice = await showDialog<PlannedTransferChoice>(
+          final choice = await showSnappyDialog<PlannedTransferChoice>(
             context: context,
             builder: (_) => PlannedTransferDialog(
               accounts: app.ledger.accountsFor(item.workspace),
@@ -73,7 +71,7 @@ class RecordPlannedPaymentButton extends ConsumerWidget {
               paidAmount: paidAmount,
             );
             if (options.isNotEmpty) {
-              final other = await showDialog<PlannedTransferChoice>(
+              final other = await showSnappyDialog<PlannedTransferChoice>(
                 context: context,
                 builder: (_) => PlannedTransferDialog(
                   accounts: app.ledger.accountsFor(item.workspace),

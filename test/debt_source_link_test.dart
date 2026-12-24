@@ -91,7 +91,7 @@ void main() {
     await tester.pumpAndSettle();
     final revision = app.durableRevision;
     final ledgerIds = app.transactions.map((t) => t.id).toList();
-    await tester.tap(find.byTooltip('Save'));
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     expect(app.debts.single.person, 'Original');

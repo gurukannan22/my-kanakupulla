@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'tag_looks.dart';
 
-/// Bright, readable label chip colours, picked by the label's text.
+/// Bright, readable label chip colours, picked by the label's text until the
+/// owner chooses one.
 const recordLabelColors = [
   Color(0xffe88fae),
   Color(0xfff2c16b),
@@ -13,6 +15,11 @@ const recordLabelColors = [
 ];
 
 Color recordLabelColor(String label) {
+  final chosen = tagColors[tagsInUse.label(label)?.color];
+  return chosen?.base ?? usualLabelColor(label);
+}
+
+Color usualLabelColor(String label) {
   var hash = 0;
   for (final unit in label.toLowerCase().codeUnits) {
     hash = (hash * 31 + unit) & 0x7fffffff;
@@ -29,6 +36,7 @@ class RecordLabelChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = recordLabelColor(label);
+    final icon = tagIcon(tagsInUse.label(label)?.icon ?? '');
     return Container(
       constraints: const BoxConstraints(minHeight: 24),
       padding: EdgeInsets.fromLTRB(10, 3, onDeleted == null ? 10 : 4, 3),
@@ -39,6 +47,10 @@ class RecordLabelChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: const Color(0xff2b2b2b)),
+            const SizedBox(width: 5),
+          ],
           Flexible(
             child: Text(
               label,
@@ -63,3 +75,10 @@ class RecordLabelChip extends StatelessWidget {
     );
   }
 }
+
+/// A label's icon for lists, where every row has one.
+IconData labelIcon(String label) =>
+    tagIcon(tagsInUse.label(label)?.icon ?? '') ?? Icons.label_outline_rounded;
+
+/// A label's colour as a page tint and icon colour.
+Tone labelTone(String label) => TagColor('', recordLabelColor(label)).tone;

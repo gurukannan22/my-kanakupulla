@@ -32,6 +32,9 @@ class _NoAuth implements AuthService {
   @override
   Future<bool> signInWithGoogle() async => false;
   @override
+  Future<void> signOutOthers() async {}
+
+  @override
   Future<void> signOut() async {}
 }
 
@@ -76,7 +79,7 @@ void main() {
     }
   });
 
-  testWidgets('Brand appears on SignIn, More, and DeviceSession lock', (
+  testWidgets('Brand appears on More and the DeviceSession lock', (
     tester,
   ) async {
     kUseGoogleFonts = false;
@@ -90,7 +93,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(Brand), findsOneWidget);
+    expect(find.text('Sign in to Kanakupulla'), findsOneWidget);
 
     await tester.pumpWidget(
       BookScope(
@@ -148,9 +151,7 @@ void main() {
     expect(find.byType(Brand), findsOneWidget);
   });
 
-  testWidgets('Shell AppBar displays Brand on Home and titles on other tabs', (
-    tester,
-  ) async {
+  testWidgets('the tabs start with the accounts, not a logo', (tester) async {
     kUseGoogleFonts = false;
     final app = AppController(repo: DemoRepository());
     addTearDown(app.dispose);
@@ -158,14 +159,9 @@ void main() {
     await tester.pumpWidget(FinanceApp(controller: app));
     await tester.pumpAndSettle();
 
-    expect(
-      find.descendant(of: find.byType(AppBar), matching: find.byType(Brand)),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: find.byType(AppBar), matching: find.text('Home')),
-      findsNothing,
-    );
+    // The accounts sit at the top instead of a logo or a page name.
+    expect(find.byType(Brand), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(NavigationBar),
@@ -181,13 +177,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: find.byType(AppBar), matching: find.byType(Brand)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: find.byType(AppBar), matching: find.text('Records')),
-      findsOneWidget,
-    );
+    expect(find.byType(Brand), findsNothing);
+    expect(find.text('Search records'), findsOneWidget);
   });
 }

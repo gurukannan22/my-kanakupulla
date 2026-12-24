@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../explore/app_features.dart';
 import '../../common/control_animation.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,25 +12,46 @@ import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/detail_row.dart';
 import '../../common/gold_weight_dialog.dart';
-import '../../common/k_card.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
 import '../add_goal/add_goal_screen.dart';
 import '../record_editor/transaction_details.dart';
 import '../planner/investment_goal_link.dart';
+import 'goal_actions.dart';
 import 'goal_purchases.dart';
+import '../../common/full_date.dart';
+import '../../common/header_block.dart';
+import '../../common/menu_row.dart';
+import '../../common/push_page.dart';
+import '../../common/section_title.dart';
+import '../../common/segment_gap.dart';
+import '../../common/add_action.dart';
+import '../../common/goal_card.dart';
 
-class GoalDetailScreen extends ConsumerWidget {
+import '../../common/page_tint.dart';
+import '../../common/dialog_actions.dart';
+
+class GoalDetailScreen extends ConsumerWidget implements TintedPage {
   const GoalDetailScreen({
     super.key,
     required this.id,
     required this.workspace,
-    required this.tone,
   });
 
   final String id, workspace;
-  final Tone tone;
+
+  @override
+  Color pageTint(BuildContext context) {
+    final goals = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(bookControllerProvider).allGoals;
+    final goal = goals
+        .where((g) => g.id == id && g.workspaceId == workspace)
+        .firstOrNull;
+    return goal == null ? AppFeature.goals.color : goalColor(goals, goal);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,7 +67,6 @@ class GoalDetailScreen extends ConsumerWidget {
       );
     }
     final weekly = goal.weeklyTargetPaise(DateTime.now());
-    final dates = MaterialLocalizations.of(context);
     final percent = '${(goal.progress * 100).floor()}%';
     final contributions = app.goalContributions(goal);
     final accounts = workspace == 'me'
@@ -72,135 +93,22 @@ class GoalDetailScreen extends ConsumerWidget {
       title: goal.title,
       actions: [
         IconButton(
+          tooltip: 'Delete goal',
+          icon: const Icon(Icons.delete_outline_rounded),
+          onPressed: () => deleteGoalFlow(context, app, goal),
+        ),
+      ],
+      tools: [
+        IconButton(
           tooltip: 'Edit goal',
           icon: const Icon(Icons.edit_outlined),
           onPressed: () => openAddGoal(context, existing: goal),
         ),
       ],
-      eyebrow: goal.completed
-          ? 'Reached'
-          : goal.paused
-          ? 'Paused'
-          : 'Active',
-      children: [
-        KCard(
-          child: Column(
-            children: [
-              if (app.showBalance)
-                SizedBox.square(
-                  dimension: 150,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: goal.progress),
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
-                        builder: (context, value, _) =>
-                            CircularProgressIndicator(
-                              value: value,
-                              strokeWidth: 9,
-                              strokeCap: StrokeCap.round,
-                              color: tone.fg,
-                              backgroundColor: K.hover,
-                              semanticsLabel: 'Goal progress',
-                              semanticsValue: percent,
-                            ),
-                      ),
-                      Center(child: Text(percent, style: K.h1)),
-                    ],
-                  ),
-                )
-              else
-                const Text('Amounts hidden'),
-              const SizedBox(height: 16),
-              if (app.showBalance) ...[
-                DetailRow('Saved', quantity(goal.savedUnits)),
-                DetailRow('Target', quantity(goal.targetUnits)),
-                if (!goal.completed)
-                  DetailRow('Remaining', quantity(goal.remainingUnits)),
-                if (weekly != null)
-                  DetailRow(
-                    'Weekly savings target',
-                    money(weekly, showPaise: true),
-                  ),
-              ],
-              if (goal.targetDate case final date?)
-                DetailRow('Target date', dates.formatMediumDate(date)),
-              if (goal.reachedDate case final date?)
-                DetailRow('Reached on', dates.formatMediumDate(date)),
-              if (goal.detail.isNotEmpty) DetailRow('Notes', goal.detail),
-            ],
-          ),
-        ),
-        if (goal.workspaceId == 'me' && goal.active) ...[
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: () => linkInvestmentGoal(context, ref, goal: goal),
-            icon: const Icon(Icons.link),
-            label: const Text('Link investment'),
-          ),
-        ],
-        if (fundingAccounts.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text('Funding accounts', style: K.bodyStrong),
-          for (final account in fundingAccounts)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: AccountBadge(account, size: 32),
-              title: Text(account.name),
-              subtitle: Text(switch (app.depositPayout(account)) {
-                final payout? =>
-                  'Payout received in ${nameFor(payout.postings.firstWhere((p) => p.amountPaise > 0).accountId)}',
-                null when app.isMatured(account) => 'Awaiting deposit payout',
-                null when app.accountMaturity(account) != null =>
-                  'Matures ${dates.formatMediumDate(app.accountMaturity(account)!)}',
-                _ => 'Linked to this goal',
-              }),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                SnappyPageRoute<void>(
-                  builder: (_) => AccountDetailScreen(
-                    accountId: account.id,
-                    workspaceId: workspace,
-                  ),
-                ),
-              ),
-            ),
-        ],
-        if (contributions.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text('Contribution history', style: K.bodyStrong),
-          for (final entry in contributions)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(entry.transfer.title),
-              subtitle: AccountCaption(
-                accounts: accounts.where((a) => a.id == entry.link.toAccountId),
-                caption: Text(
-                  '${dates.formatMediumDate(entry.transfer.date)} · ${nameFor(entry.link.toAccountId)}',
-                ),
-              ),
-              trailing: app.showBalance
-                  ? Text(
-                      goal.isGold && entry.link.goldMg != null
-                          ? goldWeight(entry.link.goldMg!)
-                          : money(entry.transfer.amountPaise, showPaise: true),
-                    )
-                  : null,
-              onTap: () => showTransactionDetails(context, entry.transfer),
-            ),
-        ],
-        if (goal.completed && !goal.isGold && workspace == 'me')
-          GoalPurchases(goal: goal),
-        if (!goal.completed) ...[
-          const SizedBox(height: 16),
-          if (goal.active)
-            FilledButton.icon(
-              icon: const Icon(Icons.add_rounded),
-              label: Text(goal.isGold ? 'Add gold' : 'Add savings'),
+      add: goal.active && !goal.completed
+          ? AddAction(
+              label: goal.isGold ? 'Add gold' : 'Add savings',
+              tooltip: goal.isGold ? 'Add gold' : 'Add savings',
               onPressed: () async {
                 final amount = goal.isGold
                     ? await goldWeightDialog(context, optional: false)
@@ -213,8 +121,137 @@ class GoalDetailScreen extends ConsumerWidget {
                   app.contribute(goal, amount);
                 }
               },
+            )
+          : null,
+      hero: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HeaderFigure(
+            label: 'Saved',
+            figure: Text(
+              !app.showBalance
+                  ? K.masked
+                  : goal.isGold
+                  ? goldWeight(goal.savedUnits)
+                  : money(
+                      goal.savedUnits,
+                      showPaise: goal.savedUnits % 100 != 0,
+                    ),
+              style: K.heroAmount,
             ),
-          const SizedBox(height: 8),
+            note: app.showBalance
+                ? '$percent of ${goal.isGold ? goldWeight(goal.targetUnits) : money(goal.targetUnits, showPaise: goal.targetUnits % 100 != 0)}'
+                : 'Amounts hidden',
+          ),
+          if (app.showBalance) ...[
+            const SizedBox(height: K.s4),
+            Semantics(
+              label: 'Goal progress',
+              value: percent,
+              excludeSemantics: true,
+              child: HeaderBar(goal.progress),
+            ),
+          ],
+        ],
+      ),
+      children: [
+        SectionTitle(
+          'Goal progress',
+          note: goal.completed
+              ? 'Reached'
+              : goal.paused
+              ? 'Paused'
+              : 'Active',
+        ),
+        ...divided([
+          if (app.showBalance) ...[
+            if (!goal.completed)
+              DetailRow('Remaining', quantity(goal.remainingUnits)),
+            if (weekly != null)
+              DetailRow(
+                'Weekly savings target',
+                money(weekly, showPaise: true),
+              ),
+          ],
+          if (goal.targetDate case final date?)
+            DetailRow('Target date', fullDate(date)),
+          if (goal.reachedDate case final date?)
+            DetailRow('Reached on', fullDate(date)),
+          if (goal.detail.isNotEmpty) DetailRow('Notes', goal.detail),
+        ]),
+        if (fundingAccounts.isNotEmpty ||
+            (goal.workspaceId == 'me' && goal.active)) ...[
+          const SizedBox(height: K.s3),
+          SectionTitle(
+            'Funding accounts',
+            action: goal.workspaceId == 'me' && goal.active
+                ? 'Link investment'
+                : null,
+            onAction: () => linkInvestmentGoal(context, ref, goal: goal),
+          ),
+          if (fundingAccounts.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+              child: Text(
+                'Link a deposit, fund or gold plan that saves for this goal.',
+                style: K.small,
+              ),
+            ),
+          for (final account in fundingAccounts)
+            MenuRow(
+              icon: Icons.account_balance_rounded,
+              leading: AccountBadge(account, size: 42),
+              title: account.name,
+              subtitle: switch (app.depositPayout(account)) {
+                final payout? =>
+                  'Payout received in ${nameFor(payout.postings.firstWhere((p) => p.amountPaise > 0).accountId)}',
+                null when app.isMatured(account) => 'Awaiting deposit payout',
+                null when app.accountMaturity(account) != null =>
+                  'Matures ${fullDate(app.accountMaturity(account)!)}',
+                _ => 'Linked to this goal',
+              },
+              onTap: () => pushPage(
+                context,
+                AccountDetailScreen(
+                  accountId: account.id,
+                  workspaceId: workspace,
+                ),
+              ),
+            ),
+        ],
+        if (contributions.isNotEmpty) ...[
+          const SizedBox(height: K.s3),
+          const SectionTitle('Contribution history'),
+          for (final entry in contributions)
+            MenuRow(
+              icon: Icons.savings_rounded,
+              leading: const CircleAvatar(
+                radius: 21,
+                backgroundColor: Color(0xff188558),
+                child: Icon(
+                  Icons.savings_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              title: entry.transfer.title,
+              subtitle:
+                  '${fullDate(entry.transfer.date)} · ${nameFor(entry.link.toAccountId)}',
+              value: app.showBalance
+                  ? Text(
+                      goal.isGold && entry.link.goldMg != null
+                          ? goldWeight(entry.link.goldMg!)
+                          : money(entry.transfer.amountPaise, showPaise: true),
+                      style: K.amount,
+                    )
+                  : null,
+              onTap: () => showTransactionDetails(context, entry.transfer),
+            ),
+        ],
+        if (goal.completed && !goal.isGold && workspace == 'me')
+          GoalPurchases(goal: goal),
+        if (!goal.completed) ...[
+          const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: () => app.setGoalPaused(goal, !goal.paused),
             icon: Icon(
@@ -224,7 +261,7 @@ class GoalDetailScreen extends ConsumerWidget {
           ),
           TextButton.icon(
             onPressed: () async {
-              final accepted = await showDialog<bool>(
+              final accepted = await showSnappyDialog<bool>(
                 context: context,
                 builder: (dialogContext) => AlertDialog(
                   title: const Text('Mark goal as reached?'),
@@ -232,13 +269,17 @@ class GoalDetailScreen extends ConsumerWidget {
                     'The goal will move to Reached and keep its current saved amount.',
                   ),
                   actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialogContext, true),
-                      child: const Text('Mark reached'),
+                    DialogActions(
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                          child: const Text('Mark reached'),
+                        ),
+                      ],
                     ),
                   ],
                 ),

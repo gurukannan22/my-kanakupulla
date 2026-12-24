@@ -10,7 +10,7 @@ class _AdjustOption extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => PressInk(
     onTap: onTap,
     borderRadius: BorderRadius.circular(K.rMd),
     child: Container(

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'page_tint.dart';
 import '../theme.dart';
-import 'icon_square.dart';
-import 'k_card.dart';
+import 'soft_button.dart';
+import 'control_animation.dart';
 
 class EmptyState extends StatelessWidget {
   const EmptyState({
@@ -19,18 +20,33 @@ class EmptyState extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) => KCard(
-    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: K.s5, vertical: 36),
     child: Column(
       children: [
-        IconSquare(icon, size: 44),
-        const SizedBox(height: 14),
-        Text(title, style: K.h3, textAlign: TextAlign.center),
+        SpringValue(
+          value: 1,
+          from: .86,
+          spring: releaseSpring,
+          builder: (context, v, child) =>
+              Transform.scale(scale: v, child: child),
+          child: Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+              color: context.tint,
+              borderRadius: BorderRadius.circular(K.rXl),
+            ),
+            child: Icon(icon, size: 42, color: K.onTint),
+          ),
+        ),
+        const SizedBox(height: K.s5),
+        Text(title, style: K.h2, textAlign: TextAlign.center),
         const SizedBox(height: 6),
         Text(message, style: K.body, textAlign: TextAlign.center),
         if (actionLabel != null && onAction != null) ...[
           const SizedBox(height: 16),
-          FilledButton.tonal(onPressed: onAction, child: Text(actionLabel!)),
+          SoftButton(onPressed: onAction, label: actionLabel!),
         ],
       ],
     ),

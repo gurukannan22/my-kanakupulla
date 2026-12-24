@@ -3,19 +3,23 @@
 const homeSectionTitles = <String, String>{
   'Accounts': 'My accounts',
   'Credit cards': 'Credit cards',
+  'Quick actions': 'Shortcuts',
+  'Upcoming planned payments': 'Coming up',
   'Loans': 'Loans',
   'Investments': 'Investments',
-  'Quick actions': 'Quick actions',
-  'Spending breakdown': 'Expenses structure',
-  'Recent transactions': 'Last records overview',
-  'Net worth': 'Balance Trend',
-  'Upcoming planned payments': 'Upcoming Planned Payments',
+  'Recent transactions': 'Recent records',
+  'Spending breakdown': 'Spending',
+  'Budgets': 'Budgets',
+  'Goals': 'Goals',
+  'Net worth': 'Balance trend',
   'Monthly summary': 'Cash flow',
 };
 
 /// Dashboard cards; kept for the titles the cards and settings already use.
 final homeCardTitles = {
   for (final key in [
+    'Budgets',
+    'Goals',
     'Spending breakdown',
     'Recent transactions',
     'Net worth',

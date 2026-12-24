@@ -2,12 +2,42 @@ import 'dart:async';
 
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/book_session.dart';
+import 'package:finance_app/application/cloud_backup.dart';
 import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_cloud.dart';
 
 AppController newBook() => AppController(repo: InMemoryLedger(), local: true);
 
 void main() {
+  test('opening a book sends the upload an earlier session missed', () async {
+    final book = newBook();
+    final cloud = FakeCloud();
+    final session = BookSession(
+      open: () async {
+        final backup = CloudBackup(
+          copy: FakeCloudCopy(cloud, book),
+          memory: FakeBackupMemory(),
+          book: book,
+        );
+        book.cloudBackup = backup;
+        await backup.load();
+        return OpenBook(
+          controller: book,
+          save: (_) async {},
+          close: () async {},
+        );
+      },
+      onStatusChanged: () {},
+    );
+    addTearDown(session.dispose);
+    await session.load();
+    await pumpEventQueue();
+    expect(cloud.uploads, 1);
+    expect(book.cloudBackup!.status, BackupStatus.saved);
+  });
+
   test('a reopened book waits for pending writes and the old close', () async {
     final writeStarted = Completer<void>();
     final allowWrite = Completer<void>();

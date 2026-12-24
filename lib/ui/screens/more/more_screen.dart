@@ -2,27 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../domain/planner.dart';
 import '../../common/account_group.dart';
 import '../../common/app_services.dart';
-import '../../common/appearance_picker.dart';
 import '../../common/app_version.dart';
+import '../../common/backup_row.dart';
 import '../../common/book_scope.dart';
 import '../../common/brand.dart';
 import '../../common/demo_footer.dart';
-import '../../common/k_card.dart';
-import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
-import '../../common/push_page.dart';
 import '../../theme.dart';
-import '../accounts/accounts_screen.dart';
-import '../data_controls/data_controls.dart';
-import '../debts/debts_screen.dart';
-import '../import_review/import_review.dart';
-import '../payment_popup/payment_popup_screen.dart';
-import '../planner/plan_presentation.dart';
-import '../planner/planner_screen.dart';
-import '../reports/reports_screen.dart';
+import '../../common/header_block.dart';
+import '../../shell/tab_page.dart';
+import '../devices/devices_screen.dart';
+import '../../common/reveal.dart';
+import '../explore/app_features.dart';
+import '../explore/feature_tile.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -32,163 +26,96 @@ class MoreScreen extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final auth = ref.watch(authServiceProvider);
     ref.watch(authChangesProvider);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 92),
-      children: [
-        KCard(
-          borderColor: K.border,
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: K.sage.bg,
-                child: Text(
-                  app.profileName.trim().isNotEmpty
-                      ? app.profileName.trim()[0].toUpperCase()
-                      : '?',
-                  style: TextStyle(
-                    color: K.sage.fg,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(app.profileName, style: K.h3),
-                    Text(
-                      auth?.signedIn == true
-                          ? (auth!.email ?? 'Google account')
-                          : 'On this device',
-                      style: K.small,
+    return TabPage(
+      title: 'More',
+      body: RevealGroup(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: K.s8),
+          children: revealAll([
+            HeaderBlock(
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 25,
+                    backgroundColor: K.onTintFill,
+                    child: Text(
+                      (app.ownName ?? 'You')[0].toUpperCase(),
+                      style: K.h2.copyWith(color: K.onTint),
                     ),
+                  ),
+                  const SizedBox(width: K.s3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          app.ownName ?? 'You',
+                          style: K.h3.copyWith(color: K.onTint),
+                        ),
+                        Text(
+                          auth?.signedIn == true
+                              ? (auth!.email ?? 'Google account')
+                              : 'On this device',
+                          style: K.headerNote,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(K.pad, K.s3, K.pad, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (auth?.signedIn == true &&
+                      ref.watch(cloudBackupProvider) != null) ...const [
+                    BackupRow(),
+                    DevicesRow(),
+                    SizedBox(height: K.s4),
                   ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 22),
-        const AccountGroup(),
-        MenuGroup(
-          title: 'Your money',
-          children: [
-            MenuRow(
-              icon: Icons.account_balance_outlined,
-              color: const Color(0xff4a7fd4),
-              title: 'Accounts',
-              onTap: () => pushPage(context, const AccountsScreen()),
-            ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        MenuGroup(
-          title: 'Review',
-          children: [
-            MenuRow(
-              icon: Icons.mark_email_unread_outlined,
-              tone: K.sand,
-              color: const Color(0xffd4a23a),
-              title: 'SMS review',
-              subtitle: app.pendingReviewCount == 0
-                  ? 'All caught up'
-                  : '${app.pendingReviewCount} waiting for you',
-              onTap: () => pushPage(context, const ImportReview(sms: true)),
-            ),
-            MenuRow(
-              icon: Icons.description_outlined,
-              tone: K.peach,
-              color: const Color(0xff2f9e9a),
-              title: 'Import bank statement',
-              subtitle: 'Review transactions before adding them',
-              onTap: () => pushPage(context, const ImportReview()),
-            ),
-            if (ref.watch(deviceServicesProvider) != null)
-              MenuRow(
-                icon: Icons.notifications_active_outlined,
-                tone: K.lilac,
-                color: const Color(0xff5c6bc0),
-                title: 'Payment pop-up',
-                subtitle: 'Log UPI payments as they happen',
-                onTap: () => pushPage(context, const PaymentPopupScreen()),
-              ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        MenuGroup(
-          title: 'Debts and reports',
-          children: [
-            MenuRow(
-              icon: Icons.handshake_outlined,
-              color: const Color(0xff3fa66a),
-              title: 'Debts',
-              subtitle: 'Track what you lent and borrowed',
-              onTap: () => pushPage(context, const DebtsScreen()),
-            ),
-            MenuRow(
-              icon: Icons.bar_chart,
-              color: const Color(0xff4a7fd4),
-              title: 'Reports',
-              subtitle: 'Monthly cash flow and categories',
-              onTap: () => pushPage(context, const ReportsScreen()),
-            ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        MenuGroup(
-          title: 'Record settings',
-          children: [
-            for (final type in [PlanType.rule, PlanType.template])
-              MenuRow(
-                icon: planIcons[type]!,
-                color: planColors[type],
-                title: planLabels[type]!,
-                onTap: () => pushPage(context, PlannerScreen(type)),
-              ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        MenuGroup(
-          title: 'Display and data',
-          children: [
-            MenuRow(
-              icon: Icons.contrast_rounded,
-              title: 'Appearance',
-              subtitle: appearanceLabel(app.appearance),
-              color: const Color(0xff7e57c2),
-              onTap: () => showAppearancePicker(context, app),
-            ),
-            MenuRow(
-              icon: Icons.visibility_off_outlined,
-              color: const Color(0xff8c6d53),
-              title: 'Hide balances',
-              subtitle: 'Mask amounts on the dashboard',
-              trailing: Switch(
-                value: !app.showBalance,
-                onChanged: (_) {
-                  HapticFeedback.selectionClick();
-                  app.toggleBalance();
-                },
+                  const AccountGroup(),
+                  FeatureGrid([
+                    for (final f in AppFeature.values)
+                      if (f.group == FeatureGroup.money ||
+                          f.group == FeatureGroup.capture)
+                        f,
+                  ]),
+                  const SizedBox(height: K.s5),
+                  FeatureRows(
+                    title: FeatureGroup.settings.label,
+                    features: [
+                      for (final f in AppFeature.values)
+                        if (f.group == FeatureGroup.settings) f,
+                    ],
+                  ),
+                  MenuRow(
+                    icon: Icons.visibility_off_outlined,
+                    color: const Color(0xff8c6d53),
+                    title: 'Hide balances',
+                    subtitle: 'Mask amounts on Home',
+                    trailing: Switch(
+                      value: !app.showBalance,
+                      onChanged: (_) {
+                        HapticFeedback.selectionClick();
+                        app.toggleBalance();
+                      },
+                    ),
+                  ),
+                  const SignOutGroup(),
+                  const SizedBox(height: 24),
+                  const DemoFooter(),
+                  const SizedBox(height: 16),
+                  const Center(child: Brand(iconSize: 24, centered: true)),
+                  const SizedBox(height: 6),
+                  const Center(child: AppVersionLabel()),
+                ],
               ),
             ),
-            MenuRow(
-              icon: Icons.tune_rounded,
-              tone: K.blue,
-              title: 'Data and display',
-              subtitle: 'Dashboard, app lock and CSV export',
-              onTap: () => pushPage(context, const DataControls()),
-            ),
-          ],
+          ]),
         ),
-        const SizedBox(height: 24),
-        const DemoFooter(),
-        const SizedBox(height: 16),
-        const Center(child: Brand(iconSize: 24, centered: true)),
-        const SizedBox(height: 6),
-        const Center(child: AppVersionLabel()),
-      ],
+      ),
     );
   }
 }

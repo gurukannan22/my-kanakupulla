@@ -4,13 +4,15 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../explore/app_features.dart';
 import '../../../domain/gold_investment.dart';
 import '../../../domain/investment_funding.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart' show parseRupees;
 import '../../../domain/planner.dart';
+import '../../../domain/tracked_plan.dart';
 import '../../../domain/term_deposit.dart';
-import '../../../domain/planned_payment.dart';
+import '../../common/category_picker.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/calendar_date_field.dart';
@@ -22,8 +24,10 @@ import '../planner/plan_presentation.dart';
 import 'payment_schedule_fields.dart';
 import '../../common/amount_field.dart';
 import '../../common/sheet_select_field.dart';
+import '../../common/page_tint.dart';
+import '../../theme.dart';
 
-class PlanEditor extends ConsumerStatefulWidget {
+class PlanEditor extends ConsumerStatefulWidget implements TintedPage {
   const PlanEditor(
     this.type, {
     super.key,
@@ -35,6 +39,9 @@ class PlanEditor extends ConsumerStatefulWidget {
   final PlannerItem? existing;
   final LedgerAccount? fundingAccount;
   final String? initialGoalId;
+  @override
+  Color pageTint(BuildContext context) => featureFor(type).color;
+
   @override
   ConsumerState<PlanEditor> createState() => _PlanEditorState();
 }
@@ -273,545 +280,534 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
     final selectedSplitListId = splitLists.any((l) => l.id == linkedListId)
         ? linkedListId
         : '';
-    return Scaffold(
-      appBar: AppBar(title: Text(planLabels[type]!)),
-      body: Form(
-        key: form,
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
-            children: [
-              if (type == PlanType.bill) ...[
-                SheetSelectField<PaymentPreset>(
-                  value: preset,
-                  labelText: 'Payment preset',
-                  searchHintText: 'Search presets',
-                  options: [
-                    for (final option in PaymentPreset.values)
-                      if (!app.together || !option.transfer)
-                        SheetSelectOption(value: option, label: option.label),
-                  ],
-                  onChanged: (value) =>
-                      _usePreset(value ?? PaymentPreset.custom),
-                ),
-                if (preset == PaymentPreset.creditCardEmi)
-                  const Text(
-                    'Use when the original card purchase is already in Activity.',
-                  ),
-                if (preset == PaymentPreset.jewellery)
-                  const Text(
-                    'Build up a store advance here. Record the purchase when you redeem it.',
-                  ),
-              ],
-              TextFormField(
-                controller: title,
-                decoration: InputDecoration(
-                  labelText: type == PlanType.rule
-                      ? 'When description contains'
-                      : 'Name',
-                ),
-                validator: (v) =>
-                    v == null || v.trim().isEmpty ? 'Enter a name' : null,
-              ),
-              if (type == PlanType.receipt || type == PlanType.warranty)
-                SheetSelectField<String>(
-                  value: app.transactions.any((t) => t.id == record)
-                      ? record
-                      : '',
-                  labelText: 'Related transaction',
-                  searchHintText: 'Search transactions',
-                  options: [
-                    const SheetSelectOption(value: '', label: 'None'),
-                    for (final t in app.transactions)
-                      SheetSelectOption(
-                        value: t.id,
-                        label: '${t.title} · ${planAmount(t.amountPaise)}',
-                      ),
-                  ],
-                  onChanged: (v) => setState(
-                    () => record = (v == null || v.isEmpty) ? null : v,
-                  ),
-                ),
-              if (type == PlanType.card) ...[
-                CalendarDateField(
-                  label: 'Statement cycle starts',
-                  value: cycle,
-                  initialDate: date,
-                  onSelected: (value) => setState(() => cycle = value),
-                  onClear: () => setState(() => cycle = null),
-                ),
-              ],
-              if (hasAmount)
-                AmountField(
-                  controller: amount,
-                  labelText: switch (type) {
-                    PlanType.investment => 'Current value',
-                    PlanType.loan => 'Outstanding principal',
-                    PlanType.card => 'Statement balance',
-                    PlanType.bill when once => 'Deposit principal',
-                    PlanType.bill when variable =>
-                      'Estimated amount (optional)',
-                    _ => 'Amount',
-                  },
-                  validator: (v) {
-                    if (type == PlanType.bill &&
-                        !once &&
-                        variable &&
-                        (v ?? '').trim().isEmpty) {
-                      return null;
-                    }
-                    return parseRupees(v ?? '') == null
-                        ? 'Enter a positive amount'
-                        : null;
-                  },
-                ),
-              if (hasBasis)
-                AmountField(
-                  controller: basis,
-                  labelText: type == PlanType.investment
-                      ? 'Total contributed'
-                      : 'Interest due',
-                  validator: (v) =>
-                      v != null &&
-                          v.isNotEmpty &&
-                          double.tryParse(v) != 0 &&
-                          parseRupees(v) == null
-                      ? 'Enter a valid amount'
+    void save() {
+      if (!validateVisibleFields(form)) return;
+      if (type == PlanType.bill &&
+          repeats &&
+          ends != null &&
+          paymentDay(ends!).isBefore(paymentDay(date))) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('End the schedule on or after the due date.'),
+          ),
+        );
+        return;
+      }
+      final maturity = target == null
+          ? null
+          : app.investmentPaymentEndDate(target);
+      if (transfer &&
+          maturity != null &&
+          DateUtils.dateOnly(date).isAfter(maturity)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose a date on or before maturity.')),
+        );
+        return;
+      }
+      if (type == PlanType.investment &&
+          account != null &&
+          account!.isNotEmpty &&
+          !app.activeAccounts.any((a) => a.id == account)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Choose an active account or track separately.'),
+          ),
+        );
+        return;
+      }
+      final old = widget.existing;
+      if (old != null && old.date != date) {
+        device?.cancelReminder(old).catchError((_) {});
+      }
+      app.saveItem(
+        PlannerItem(
+          id: old?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+          workspace: app.workspace,
+          type: type,
+          title: title.text.trim(),
+          amount: parseRupees(amount.text) ?? 0,
+          basis: parseRupees(basis.text) ?? 0,
+          date: hasDate ? date : null,
+          note: note.text.trim(),
+          interval: once ? 0 : interval,
+          autoPost:
+              !once &&
+              preset == PaymentPreset.custom &&
+              linkedGoal == null &&
+              !variable &&
+              autoPost,
+          payment: type != PlanType.bill
+              ? const PlannedPayment()
+              : PlannedPayment(
+                  preset: preset,
+                  everyDays: !once && daily ? int.parse(days.text.trim()) : 0,
+                  paymentsLeft: repeats
+                      ? int.tryParse(count.text.trim())
+                      : null,
+                  endDate: repeats ? ends : null,
+                  variableAmount: !once && variable,
+                  autoPay: old?.payment.autoPay ?? false,
+                  remindDays: old?.payment.remindDays,
+                  stock: old?.payment.stock,
+                  linkedListId: !transfer && selectedSplitListId.isNotEmpty
+                      ? selectedSplitListId
                       : null,
                 ),
-              if (type == PlanType.investment) ...[
-                SheetSelectField<String>(
-                  value:
-                      app.activeAccounts.any(
-                        (a) => a.id == account && a.isInvestmentAccount,
-                      )
-                      ? account
-                      : '',
-                  labelText: 'Investment account',
-                  options: [
-                    const SheetSelectOption(
-                      value: '',
-                      label: 'Track separately',
-                    ),
-                    for (final a in app.activeAccounts.where(
-                      (a) => a.isInvestmentAccount,
-                    ))
-                      SheetSelectOption(
-                        value: a.id,
-                        label: a.name,
-                        searchText: a.bankDetails?.bankName,
-                        child: AccountLabel(a),
-                      ),
-                  ],
-                  onChanged: (v) => setState(() => account = v),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add investment account'),
-                  onPressed: () => openAddAccount(
-                    context,
-                    initialType: 'invest',
-                    fromPlannedPayment: true,
-                  ),
-                ),
-              ],
-              if (type == PlanType.card) ...[
-                SheetSelectField<String>(
-                  value:
-                      app
-                          .repaymentDestinations(PlanType.card)
-                          .any((a) => a.id == destinationAccount)
-                      ? destinationAccount
-                      : '',
-                  labelText: 'Credit card',
-                  options: [
-                    const SheetSelectOption(value: '', label: 'Choose later'),
-                    for (final a in app.repaymentDestinations(PlanType.card))
-                      SheetSelectOption(
-                        value: a.id,
-                        label: a.name,
-                        searchText:
-                            a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
-                        child: AccountLabel(a),
-                      ),
-                  ],
-                  onChanged: (v) =>
-                      setState(() => destinationAccount = v ?? ''),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add credit card'),
-                  onPressed: () => openAddAccount(
-                    context,
-                    initialType: 'card',
-                    fromPlannedPayment: true,
-                  ),
-                ),
-              ],
-              if (type == PlanType.bill && !app.together && !preset.transfer)
-                SheetSelectField<bool>(
-                  key: ValueKey(preset),
-                  value: transfer,
-                  labelText: 'Plan type',
-                  searchable: false,
-                  options: const [
-                    SheetSelectOption(value: false, label: 'Expense'),
-                    SheetSelectOption(value: true, label: 'Transfer'),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => transfer = value ?? false),
-                ),
-              if (payment)
-                SheetSelectField<String>(
-                  key: ValueKey((
-                    'source',
-                    preset,
-                    selected?.id,
-                    requestedTarget?.id,
-                  )),
-                  value: selected?.id,
-                  labelText: transfer ? 'From account' : 'Payment account',
-                  options: [
-                    for (final a in sources)
-                      SheetSelectOption(
-                        value: a.id,
-                        label: a.name,
-                        searchText:
-                            a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
-                        child: AccountLabel(a),
-                      ),
-                  ],
-                  onChanged: sources.isEmpty
-                      ? null
-                      : (v) => setState(() => account = v),
-                  hintText: sources.isEmpty
-                      ? 'No eligible accounts'
-                      : 'Choose an account',
-                  validator: (_) => selected == null
-                      ? requiresBank
-                            ? 'Choose a bank account for this deposit'
-                            : 'Choose an active account'
-                      : null,
-                ),
-              if (payment && sources.isEmpty)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      depositBank != null && requiresBank
-                          ? 'Add an account at $depositBank'
-                          : requiresBank
-                          ? 'Add a bank account'
-                          : 'Add a payment account',
-                    ),
-                    onPressed: () =>
-                        openAddAccount(context, fromPlannedPayment: true),
-                  ),
-                ),
-              if (transfer)
-                SheetSelectField<String>(
-                  key: ValueKey(('target', selected?.id, preset, target?.id)),
-                  value: target?.id ?? '',
-                  labelText: preset == PaymentPreset.jewellery
-                      ? 'Offline Gold Plan'
-                      : 'To account',
-                  options: [
-                    const SheetSelectOption(
-                      value: '',
-                      label: 'Choose destination',
-                    ),
-                    for (final a in destinations)
-                      SheetSelectOption(
-                        value: a.id,
-                        label: a.name,
-                        searchText:
-                            a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
-                        child: AccountLabel(a),
-                      ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => destinationAccount = value ?? ''),
-                  validator: (value) =>
-                      target == null || target.id == selected?.id
-                      ? 'Choose a different active account'
-                      : null,
-                ),
-              if (transfer && preset.transfer && target == null)
-                TextButton.icon(
-                  icon: const Icon(Icons.add),
-                  label: Text(
-                    preset == PaymentPreset.jewellery
-                        ? 'Add offline gold plan'
-                        : 'Add destination account',
-                  ),
-                  onPressed: () => openAddAccount(
-                    context,
-                    fromPlannedPayment: true,
-                    initialType: switch (preset) {
-                      PaymentPreset.jewellery =>
-                        GoldInvestmentType.offlinePlan.icon,
-                      PaymentPreset.digitalGold =>
-                        GoldInvestmentType.digital.icon,
-                      PaymentPreset.goldEtf => GoldInvestmentType.etf.icon,
-                      PaymentPreset.sip || PaymentPreset.investment => 'invest',
-                      PaymentPreset.rd => TermDepositType.recurring.icon,
-                      PaymentPreset.fd => TermDepositType.fixed.icon,
-                      PaymentPreset.creditCardEmi => 'card',
-                      _ => 'bank',
-                    },
-                  ),
-                ),
-              if (canLinkGoal && availableGoals.isNotEmpty)
-                SheetSelectField<String>(
-                  key: ValueKey(('goal', selected?.id, destinationAccount)),
-                  value: linkedGoal ?? '',
-                  labelText: 'Link to goal',
-                  options: [
-                    const SheetSelectOption(value: '', label: 'None'),
-                    for (final goal in availableGoals)
-                      SheetSelectOption(value: goal.id, label: goal.title),
-                  ],
-                  onChanged: (value) => setState(() {
-                    goalId = value;
-                    if (value != null && value.isNotEmpty) autoPost = false;
-                  }),
-                ),
-              if (type == PlanType.bill && !transfer && splitLists.isNotEmpty)
-                SheetSelectField<String>(
-                  value: selectedSplitListId,
-                  labelText: 'Link to split list (optional)',
-                  options: [
-                    const SheetSelectOption(value: '', label: 'None'),
-                    for (final l in splitLists)
-                      SheetSelectOption(
-                        value: l.id,
-                        label:
-                            '${l.name} (${l.isTogether ? 'Together' : 'Private'})',
-                      ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => linkedListId = value ?? ''),
-                ),
-              if (hasDate) ...[
-                CalendarDateField(
-                  label: type == PlanType.warranty
-                      ? 'Warranty expires'
-                      : type == PlanType.investment
-                      ? 'Valuation date'
-                      : type == PlanType.bill
-                      ? (once ? 'Funding date' : 'Due date')
-                      : 'Date',
-                  value: date,
-                  onSelected: (value) => setState(() => date = value),
-                ),
-              ],
-              if (type == PlanType.bill &&
-                  !once &&
-                  linkedGoal == null &&
-                  !variable &&
-                  preset == PaymentPreset.custom)
-                SwitchListTile(
-                  title: const Text('Record automatically when due'),
-                  subtitle: const Text(
-                    'Due occurrences enter your ledger when you open the app. No money is moved.',
-                  ),
-                  value: autoPost,
-                  onChanged: (v) => setState(() => autoPost = v),
-                ),
-              if (type == PlanType.bill)
-                PaymentScheduleFields(
-                  repeat: once ? 0 : (daily ? -1 : interval),
-                  once: once,
-                  days: days,
-                  count: count,
-                  ends: ends,
-                  due: date,
-                  variable: variable,
-                  finished: widget.existing?.done ?? false,
-                  onRepeat: (value) => setState(() {
-                    daily = value == -1;
-                    interval = daily ? 0 : value;
-                    if (daily && (int.tryParse(days.text) ?? 0) == 0) {
-                      days.text = '28';
-                    }
-                  }),
-                  onEnds: (value) => setState(() => ends = value),
-                  onVariable: (value) => setState(() {
-                    variable = value;
-                    if (value) autoPost = false;
-                  }),
-                ),
-              if (type == PlanType.receipt) ...[
-                if (_photoBytes case final bytes?)
-                  Image.memory(
-                    bytes,
-                    height: 160,
-                    cacheHeight: (160 * MediaQuery.devicePixelRatioOf(context))
-                        .ceil(),
-                    errorBuilder: (_, _, _) => const Text(_receiptUnavailable),
-                  )
-                else if (_photo != null)
-                  const Text(_receiptUnavailable),
-                OutlinedButton(
-                  onPressed: processing ? null : scan,
-                  child: Text(
-                    processing
-                        ? 'Reading image…'
-                        : 'Attach receipt and read text',
-                  ),
-                ),
-              ],
-              TextFormField(
-                controller: note,
-                maxLines: type == PlanType.receipt ? 6 : 2,
-                decoration: InputDecoration(
-                  labelText: type == PlanType.rule || (payment && !transfer)
-                      ? 'Category'
-                      : type == PlanType.receipt
-                      ? 'Review receipt text'
-                      : 'Notes',
-                ),
-                validator: (v) =>
-                    type == PlanType.rule && (v ?? '').trim().isEmpty
-                    ? 'Enter a category'
-                    : null,
+          anchorDay: old?.date == date ? old!.anchorDay : date.day,
+          account: type == PlanType.investment
+              ? (account ?? '')
+              : (selected?.id ?? ''),
+          destinationAccount: transfer
+              ? target!.id
+              : type == PlanType.card
+              ? destinationAccount
+              : old?.repaymentCardId ?? '',
+          done: old?.done ?? false,
+          attachment: _photo,
+          recordId: record,
+          cycleStart: cycle,
+        ),
+        goalId: type == PlanType.bill ? linkedGoal ?? '' : null,
+      );
+      if (type == PlanType.bill && !once && autoPost) {
+        app.recordDueBills(DateTime.now());
+      }
+      Navigator.pop(context);
+    }
+
+    Future<void> delete() async {
+      if (await confirmRemoval(context) && context.mounted) {
+        device?.cancelReminder(widget.existing!).catchError((_) {});
+        app.removeItem(widget.existing!.id);
+        Navigator.pop(context);
+      }
+    }
+
+    return FormPage(
+      formKey: form,
+      title:
+          '${widget.existing == null ? 'New' : 'Edit'} ${planItemNames[type]}',
+      subtitle: null,
+      saveLabel: 'Save',
+      onSave: processing ? null : save,
+      actions: [
+        if (widget.existing != null)
+          IconButton(
+            tooltip: 'Delete entry',
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: delete,
+          ),
+      ],
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: K.s3,
+          children: [
+            if (type == PlanType.bill) ...[
+              SheetSelectField<PaymentPreset>(
+                value: preset,
+                labelText: 'Payment preset',
+                searchHintText: 'Search presets',
+                options: [
+                  for (final option in PaymentPreset.values)
+                    // Refills need a stock count, which their own form asks for.
+                    if (option == preset ||
+                        trackerKindOf(option) != TrackerKind.refill &&
+                            (!app.together || !option.transfer))
+                      SheetSelectOption(value: option, label: option.label),
+                ],
+                onChanged: (value) => _usePreset(value ?? PaymentPreset.custom),
               ),
-              FilledButton(
-                onPressed: processing
-                    ? null
-                    : () {
-                        if (!validateVisibleFields(form)) return;
-                        if (type == PlanType.bill &&
-                            repeats &&
-                            ends != null &&
-                            paymentDay(ends!).isBefore(paymentDay(date))) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'End the schedule on or after the due date.',
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                        final maturity = target == null
-                            ? null
-                            : app.investmentPaymentEndDate(target);
-                        if (transfer &&
-                            maturity != null &&
-                            DateUtils.dateOnly(date).isAfter(maturity)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Choose a date on or before maturity.',
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                        if (type == PlanType.investment &&
-                            account != null &&
-                            account!.isNotEmpty &&
-                            !app.activeAccounts.any((a) => a.id == account)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Choose an active account or track separately.',
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                        final old = widget.existing;
-                        if (old != null && old.date != date) {
-                          device?.cancelReminder(old).catchError((_) {});
-                        }
-                        app.saveItem(
-                          PlannerItem(
-                            id:
-                                old?.id ??
-                                DateTime.now().microsecondsSinceEpoch
-                                    .toString(),
-                            workspace: app.workspace,
-                            type: type,
-                            title: title.text.trim(),
-                            amount: parseRupees(amount.text) ?? 0,
-                            basis: parseRupees(basis.text) ?? 0,
-                            date: hasDate ? date : null,
-                            note: note.text.trim(),
-                            interval: once ? 0 : interval,
-                            autoPost:
-                                !once &&
-                                preset == PaymentPreset.custom &&
-                                linkedGoal == null &&
-                                !variable &&
-                                autoPost,
-                            payment: type != PlanType.bill
-                                ? const PlannedPayment()
-                                : PlannedPayment(
-                                    preset: preset,
-                                    everyDays: !once && daily
-                                        ? int.parse(days.text.trim())
-                                        : 0,
-                                    paymentsLeft: repeats
-                                        ? int.tryParse(count.text.trim())
-                                        : null,
-                                    endDate: repeats ? ends : null,
-                                    variableAmount: !once && variable,
-                                    linkedListId:
-                                        !transfer &&
-                                            selectedSplitListId.isNotEmpty
-                                        ? selectedSplitListId
-                                        : null,
-                                  ),
-                            anchorDay: old?.date == date
-                                ? old!.anchorDay
-                                : date.day,
-                            account: type == PlanType.investment
-                                ? (account ?? '')
-                                : (selected?.id ?? ''),
-                            destinationAccount: transfer
-                                ? target!.id
-                                : type == PlanType.card
-                                ? destinationAccount
-                                : old?.repaymentCardId ?? '',
-                            done: old?.done ?? false,
-                            attachment: _photo,
-                            recordId: record,
-                            cycleStart: cycle,
-                          ),
-                          goalId: type == PlanType.bill
-                              ? linkedGoal ?? ''
-                              : null,
-                        );
-                        if (type == PlanType.bill && !once && autoPost) {
-                          app.recordDueBills(DateTime.now());
-                        }
-                        Navigator.pop(context);
-                      },
-                child: const Text('Save'),
-              ),
-              if (widget.existing != null)
-                TextButton(
-                  onPressed: () async {
-                    if (await confirmRemoval(context) && context.mounted) {
-                      device
-                          ?.cancelReminder(widget.existing!)
-                          .catchError((_) {});
-                      app.removeItem(widget.existing!.id);
-                      Navigator.pop(context);
-                    }
-                  },
-                  child: const Text('Delete entry'),
+              if (preset == PaymentPreset.creditCardEmi)
+                const Text(
+                  'Use when the original card purchase is already in Activity.',
+                ),
+              if (preset == PaymentPreset.jewellery)
+                const Text(
+                  'Build up a store advance here. Record the purchase when you redeem it.',
                 ),
             ],
-          ),
+            TextFormField(
+              controller: title,
+              decoration: InputDecoration(
+                labelText: type == PlanType.rule
+                    ? 'When description contains'
+                    : 'Name',
+              ),
+              validator: (v) =>
+                  v == null || v.trim().isEmpty ? 'Enter a name' : null,
+            ),
+            if (type == PlanType.receipt || type == PlanType.warranty)
+              SheetSelectField<String>(
+                value: app.transactions.any((t) => t.id == record)
+                    ? record
+                    : '',
+                labelText: 'Related record',
+                searchHintText: 'Search records',
+                options: [
+                  const SheetSelectOption(value: '', label: 'None'),
+                  for (final t in app.transactions)
+                    SheetSelectOption(
+                      value: t.id,
+                      label: '${t.title} · ${planAmount(t.amountPaise)}',
+                    ),
+                ],
+                onChanged: (v) => setState(
+                  () => record = (v == null || v.isEmpty) ? null : v,
+                ),
+              ),
+            if (type == PlanType.card) ...[
+              CalendarDateField(
+                label: 'Statement cycle starts',
+                value: cycle,
+                initialDate: date,
+                onSelected: (value) => setState(() => cycle = value),
+                onClear: () => setState(() => cycle = null),
+              ),
+            ],
+            if (hasAmount)
+              AmountField(
+                controller: amount,
+                labelText: switch (type) {
+                  PlanType.investment => 'Current value',
+                  PlanType.loan => 'Outstanding principal',
+                  PlanType.card => 'Statement balance',
+                  PlanType.bill when once => 'Deposit principal',
+                  PlanType.bill when variable => 'Estimated amount (optional)',
+                  _ => 'Amount',
+                },
+                validator: (v) {
+                  if (type == PlanType.bill &&
+                      !once &&
+                      variable &&
+                      (v ?? '').trim().isEmpty) {
+                    return null;
+                  }
+                  return parseRupees(v ?? '') == null
+                      ? 'Enter a positive amount'
+                      : null;
+                },
+              ),
+            if (hasBasis)
+              AmountField(
+                controller: basis,
+                labelText: type == PlanType.investment
+                    ? 'Total contributed'
+                    : 'Interest due',
+                validator: (v) =>
+                    v != null &&
+                        v.isNotEmpty &&
+                        double.tryParse(v) != 0 &&
+                        parseRupees(v) == null
+                    ? 'Enter a valid amount'
+                    : null,
+              ),
+            if (type == PlanType.investment) ...[
+              SheetSelectField<String>(
+                value:
+                    app.activeAccounts.any(
+                      (a) => a.id == account && a.isInvestmentAccount,
+                    )
+                    ? account
+                    : '',
+                labelText: 'Investment account',
+                options: [
+                  const SheetSelectOption(value: '', label: 'Track separately'),
+                  for (final a in app.activeAccounts.where(
+                    (a) => a.isInvestmentAccount,
+                  ))
+                    SheetSelectOption(
+                      value: a.id,
+                      label: a.name,
+                      searchText: a.bankDetails?.bankName,
+                      child: AccountLabel(a),
+                    ),
+                ],
+                onChanged: (v) => setState(() => account = v),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.add),
+                label: const Text('Add investment account'),
+                onPressed: () => openAddAccount(
+                  context,
+                  initialType: 'invest',
+                  fromPlannedPayment: true,
+                ),
+              ),
+            ],
+            if (type == PlanType.card) ...[
+              SheetSelectField<String>(
+                value:
+                    app
+                        .repaymentDestinations(PlanType.card)
+                        .any((a) => a.id == destinationAccount)
+                    ? destinationAccount
+                    : '',
+                labelText: 'Credit card',
+                options: [
+                  const SheetSelectOption(value: '', label: 'Choose later'),
+                  for (final a in app.repaymentDestinations(PlanType.card))
+                    SheetSelectOption(
+                      value: a.id,
+                      label: a.name,
+                      searchText:
+                          a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                      child: AccountLabel(a),
+                    ),
+                ],
+                onChanged: (v) => setState(() => destinationAccount = v ?? ''),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.add),
+                label: const Text('Add credit card'),
+                onPressed: () => openAddAccount(
+                  context,
+                  initialType: 'card',
+                  fromPlannedPayment: true,
+                ),
+              ),
+            ],
+            if (type == PlanType.bill && !app.together && !preset.transfer)
+              SheetSelectField<bool>(
+                key: ValueKey(preset),
+                value: transfer,
+                labelText: 'Plan type',
+                searchable: false,
+                options: const [
+                  SheetSelectOption(value: false, label: 'Expense'),
+                  SheetSelectOption(value: true, label: 'Transfer'),
+                ],
+                onChanged: (value) => setState(() => transfer = value ?? false),
+              ),
+            if (payment)
+              SheetSelectField<String>(
+                key: ValueKey((
+                  'source',
+                  preset,
+                  selected?.id,
+                  requestedTarget?.id,
+                )),
+                value: selected?.id,
+                labelText: transfer ? 'From account' : 'Payment account',
+                options: [
+                  for (final a in sources)
+                    SheetSelectOption(
+                      value: a.id,
+                      label: a.name,
+                      searchText:
+                          a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                      child: AccountLabel(a),
+                    ),
+                ],
+                onChanged: sources.isEmpty
+                    ? null
+                    : (v) => setState(() => account = v),
+                hintText: sources.isEmpty
+                    ? 'No eligible accounts'
+                    : 'Choose an account',
+                validator: (_) => selected == null
+                    ? requiresBank
+                          ? 'Choose a bank account for this deposit'
+                          : 'Choose an active account'
+                    : null,
+              ),
+            if (payment && sources.isEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.add),
+                  label: Text(
+                    depositBank != null && requiresBank
+                        ? 'Add an account at $depositBank'
+                        : requiresBank
+                        ? 'Add a bank account'
+                        : 'Add a payment account',
+                  ),
+                  onPressed: () =>
+                      openAddAccount(context, fromPlannedPayment: true),
+                ),
+              ),
+            if (transfer)
+              SheetSelectField<String>(
+                key: ValueKey(('target', selected?.id, preset, target?.id)),
+                value: target?.id ?? '',
+                labelText: preset == PaymentPreset.jewellery
+                    ? 'Offline Gold Plan'
+                    : 'To account',
+                options: [
+                  const SheetSelectOption(
+                    value: '',
+                    label: 'Choose destination',
+                  ),
+                  for (final a in destinations)
+                    SheetSelectOption(
+                      value: a.id,
+                      label: a.name,
+                      searchText:
+                          a.bankDetails?.bankName ?? a.cardDetails?.coBrand,
+                      child: AccountLabel(a),
+                    ),
+                ],
+                onChanged: (value) =>
+                    setState(() => destinationAccount = value ?? ''),
+                validator: (value) =>
+                    target == null || target.id == selected?.id
+                    ? 'Choose a different active account'
+                    : null,
+              ),
+            if (transfer && preset.transfer && target == null)
+              TextButton.icon(
+                icon: const Icon(Icons.add),
+                label: Text(
+                  preset == PaymentPreset.jewellery
+                      ? 'Add offline gold plan'
+                      : 'Add destination account',
+                ),
+                onPressed: () => openAddAccount(
+                  context,
+                  fromPlannedPayment: true,
+                  initialType: switch (preset) {
+                    PaymentPreset.jewellery =>
+                      GoldInvestmentType.offlinePlan.icon,
+                    PaymentPreset.digitalGold =>
+                      GoldInvestmentType.digital.icon,
+                    PaymentPreset.goldEtf => GoldInvestmentType.etf.icon,
+                    PaymentPreset.sip || PaymentPreset.investment => 'invest',
+                    PaymentPreset.rd => TermDepositType.recurring.icon,
+                    PaymentPreset.fd => TermDepositType.fixed.icon,
+                    PaymentPreset.creditCardEmi => 'card',
+                    _ => 'bank',
+                  },
+                ),
+              ),
+            if (canLinkGoal && availableGoals.isNotEmpty)
+              SheetSelectField<String>(
+                key: ValueKey(('goal', selected?.id, destinationAccount)),
+                value: linkedGoal ?? '',
+                labelText: 'Link to goal',
+                options: [
+                  const SheetSelectOption(value: '', label: 'None'),
+                  for (final goal in availableGoals)
+                    SheetSelectOption(value: goal.id, label: goal.title),
+                ],
+                onChanged: (value) => setState(() {
+                  goalId = value;
+                  if (value != null && value.isNotEmpty) autoPost = false;
+                }),
+              ),
+            if (type == PlanType.bill && !transfer && splitLists.isNotEmpty)
+              SheetSelectField<String>(
+                value: selectedSplitListId,
+                labelText: 'Link to split list (optional)',
+                options: [
+                  const SheetSelectOption(value: '', label: 'None'),
+                  for (final l in splitLists)
+                    SheetSelectOption(
+                      value: l.id,
+                      label:
+                          '${l.name} (${l.isTogether ? 'Together' : 'Private'})',
+                    ),
+                ],
+                onChanged: (value) =>
+                    setState(() => linkedListId = value ?? ''),
+              ),
+            if (hasDate) ...[
+              CalendarDateField(
+                label: type == PlanType.warranty
+                    ? 'Warranty expires'
+                    : type == PlanType.investment
+                    ? 'Valuation date'
+                    : type == PlanType.bill
+                    ? (once ? 'Funding date' : 'Due date')
+                    : 'Date',
+                value: date,
+                onSelected: (value) => setState(() => date = value),
+              ),
+            ],
+            if (type == PlanType.bill &&
+                !once &&
+                linkedGoal == null &&
+                !variable &&
+                preset == PaymentPreset.custom)
+              SwitchListTile(
+                title: const Text('Record automatically when due'),
+                subtitle: const Text(
+                  'Due occurrences enter your ledger when you open the app. No money is moved.',
+                ),
+                value: autoPost,
+                onChanged: (v) => setState(() => autoPost = v),
+              ),
+            if (type == PlanType.bill)
+              PaymentScheduleFields(
+                repeat: once ? 0 : (daily ? -1 : interval),
+                once: once,
+                days: days,
+                count: count,
+                ends: ends,
+                due: date,
+                variable: variable,
+                finished: widget.existing?.done ?? false,
+                onRepeat: (value) => setState(() {
+                  daily = value == -1;
+                  interval = daily ? 0 : value;
+                  if (daily && (int.tryParse(days.text) ?? 0) == 0) {
+                    days.text = '28';
+                  }
+                }),
+                onEnds: (value) => setState(() => ends = value),
+                onVariable: (value) => setState(() {
+                  variable = value;
+                  if (value) autoPost = false;
+                }),
+              ),
+            if (type == PlanType.receipt) ...[
+              if (_photoBytes case final bytes?)
+                Image.memory(
+                  bytes,
+                  height: 160,
+                  cacheHeight: (160 * MediaQuery.devicePixelRatioOf(context))
+                      .ceil(),
+                  errorBuilder: (_, _, _) => const Text(_receiptUnavailable),
+                )
+              else if (_photo != null)
+                const Text(_receiptUnavailable),
+              OutlinedButton(
+                onPressed: processing ? null : scan,
+                child: Text(
+                  processing
+                      ? 'Reading image…'
+                      : 'Attach receipt and read text',
+                ),
+              ),
+            ],
+            TextFormField(
+              controller: note,
+              maxLines: type == PlanType.receipt
+                  ? 6
+                  : type == PlanType.rule || (payment && !transfer)
+                  ? 1
+                  : 2,
+              decoration: InputDecoration(
+                labelText: type == PlanType.rule || (payment && !transfer)
+                    ? 'Category'
+                    : type == PlanType.receipt
+                    ? 'Review receipt text'
+                    : 'Notes',
+                suffixIcon: type == PlanType.rule || (payment && !transfer)
+                    ? CategoryPickButton(
+                        controller: note,
+                        history: ref.read(bookControllerProvider).transactions,
+                      )
+                    : null,
+              ),
+              validator: (v) =>
+                  type == PlanType.rule && (v ?? '').trim().isEmpty
+                  ? 'Enter a category'
+                  : null,
+            ),
+          ],
         ),
-      ),
+      ],
     );
   }
 }

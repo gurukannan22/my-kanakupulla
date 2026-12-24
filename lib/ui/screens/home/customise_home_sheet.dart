@@ -10,6 +10,8 @@ class _CustomiseHomeSheet extends ConsumerWidget {
     'Loans': Icons.request_quote_outlined,
     'Investments': Icons.trending_up_rounded,
     'Quick actions': Icons.apps_rounded,
+    'Budgets': Icons.pie_chart_outline_rounded,
+    'Goals': Icons.flag_outlined,
     'Spending breakdown': Icons.donut_large_rounded,
     'Recent transactions': Icons.receipt_long_outlined,
     'Net worth': Icons.show_chart_rounded,

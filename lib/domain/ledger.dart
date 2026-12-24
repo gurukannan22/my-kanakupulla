@@ -294,9 +294,7 @@ Map<LedgerTransaction, int> expenseShares(
       continue;
     }
     final bps =
-        original?.split?.myShareBps ??
-        items.first.split?.myShareBps ??
-        10000;
+        original?.split?.myShareBps ?? items.first.split?.myShareBps ?? 10000;
     var total = 0;
     var allocated = 0;
     for (final refund in items) {
@@ -515,5 +513,6 @@ abstract interface class LedgerRepository implements LedgerReader {
   void removeAccount(LedgerAccount account);
   void addGoal(Goal goal);
   void updateGoal(Goal goal);
+  void removeGoal(Goal goal);
   void removeTransaction(String space, String id);
 }

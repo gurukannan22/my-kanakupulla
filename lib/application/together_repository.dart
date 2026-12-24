@@ -88,6 +88,14 @@ abstract interface class TogetherRepository {
   Future<void> addBudget(String workspaceId, String title, int limitPaise);
   Future<void> addGoal(String workspaceId, String title, int targetPaise);
   Future<void> contribute(String goalId, int amountPaise);
+
+  /// Either partner can change or delete a shared budget.
+  Future<void> updateBudget(String budgetId, String title, int limitPaise);
+  Future<void> removeBudget(String budgetId);
+
+  /// Only the partner who added a goal can change or delete it.
+  Future<void> updateGoal(String goalId, String title, int targetPaise);
+  Future<void> removeGoal(String goalId);
 }
 
 class TogetherListsSnapshot {

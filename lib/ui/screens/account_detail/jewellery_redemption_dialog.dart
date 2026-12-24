@@ -7,6 +7,7 @@ import '../../../domain/money.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/amount_field.dart';
 import '../../common/sheet_select_field.dart';
+import '../../common/dialog_actions.dart';
 
 typedef JewelleryRedemption = ({
   int advance,
@@ -112,23 +113,27 @@ class _JewelleryRedemptionDialogState extends State<JewelleryRedemptionDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: date.isAfter(DateUtils.dateOnly(DateTime.now()))
-            ? null
-            : () {
-                if (!form.currentState!.validate()) return;
-                Navigator.pop<JewelleryRedemption>(context, (
-                  advance: parseRupees(advance.text)!,
-                  topUp: parseRupees(topUp.text) ?? 0,
-                  source: source,
-                  date: date,
-                ));
-              },
-        child: const Text('Record purchase'),
+      DialogActions(
+        children: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: date.isAfter(DateUtils.dateOnly(DateTime.now()))
+                ? null
+                : () {
+                    if (!form.currentState!.validate()) return;
+                    Navigator.pop<JewelleryRedemption>(context, (
+                      advance: parseRupees(advance.text)!,
+                      topUp: parseRupees(topUp.text) ?? 0,
+                      source: source,
+                      date: date,
+                    ));
+                  },
+            child: const Text('Record purchase'),
+          ),
+        ],
       ),
     ],
   );

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../application/app_controller.dart';
 import '../../domain/ledger.dart';
+import 'tag_looks.dart';
 
 final bookControllerProvider = Provider<AppController>(
   (ref) => throw StateError('No book is open'),
@@ -36,6 +37,21 @@ final bookStateProvider = Provider.autoDispose(
   dependencies: [bookControllerProvider, _bookRevisionProvider],
 );
 
+/// The signed-in owner's cloud copy and how it is doing. Null without a cloud.
+final cloudBackupProvider = Provider.autoDispose((ref) {
+  final backup = ref.watch(bookControllerProvider).cloudBackup;
+  if (backup == null) return null;
+  void changed() => ref.invalidateSelf();
+  backup.addListener(changed);
+  ref.onDispose(() => backup.removeListener(changed));
+  return (
+    backup: backup,
+    status: backup.status,
+    savedAt: backup.savedAt,
+    devices: backup.devices,
+  );
+}, dependencies: [bookControllerProvider]);
+
 final bookGoalsProvider = Provider.autoDispose<List<Goal>>(
   (ref) => List.unmodifiable(ref.watch(bookStateProvider).controller.allGoals),
   dependencies: [bookStateProvider],
@@ -54,12 +70,15 @@ class BookScope extends StatelessWidget {
   final List<Override> overrides;
 
   @override
-  Widget build(BuildContext context) => ProviderScope(
-    key: ObjectKey(controller),
-    overrides: [
-      bookControllerProvider.overrideWithValue(controller),
-      ...overrides,
-    ],
-    child: child,
-  );
+  Widget build(BuildContext context) {
+    showTagsOf(controller);
+    return ProviderScope(
+      key: ObjectKey(controller),
+      overrides: [
+        bookControllerProvider.overrideWithValue(controller),
+        ...overrides,
+      ],
+      child: child,
+    );
+  }
 }

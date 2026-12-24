@@ -39,6 +39,7 @@ enum AutostartState {
 /// ([prompts]), freedom from battery limits ([battery]) and [autostart].
 typedef CaptureAccess = ({
   bool enabled,
+  bool mail,
   bool sms,
   bool notifications,
   bool prompts,
@@ -48,6 +49,7 @@ typedef CaptureAccess = ({
 
 const noCaptureAccess = (
   enabled: false,
+  mail: false,
   sms: false,
   notifications: false,
   prompts: false,
@@ -74,14 +76,14 @@ abstract interface class DeviceServices {
     required String fileName,
     required ListPdfReport report,
   });
-  Future<bool> shareText({
-    required String subject,
-    required String text,
-  });
+  Future<bool> shareText({required String subject, required String text});
   Future<ContactDirectory> readContacts();
   Future<ScannedReceipt?> scanReceipt();
   Future<bool> scheduleReminder(PlannerItem item);
   Future<void> cancelReminder(PlannerItem item);
+
+  /// Puts back the reminders of [items] without asking for permission.
+  Future<void> syncReminders(List<PlannerItem> items);
 
   /// Takes the payment messages that arrived while the app was closed.
   /// Returns an empty list when capture is unavailable.
@@ -91,6 +93,9 @@ abstract interface class DeviceServices {
   Future<String?> takeOpenedCapture();
   Future<CaptureAccess> captureAccess();
   Future<void> setCaptureEnabled(bool enabled);
+
+  /// Also reads bank payment mail from the mail app's notifications.
+  Future<void> setMailCaptureEnabled(bool enabled);
 
   /// Opens the system screen that grants notification access.
   Future<bool> openNotificationAccess();

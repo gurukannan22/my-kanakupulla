@@ -112,7 +112,7 @@ class ProductBadge extends StatelessWidget {
       marker: icon ?? accountIcon(type),
       size: size,
       radius: radius,
-      color: color ?? (gold ? K.badgeAmber.fg : K.button),
+      color: color ?? (gold ? K.badgeAmber.fg : K.transfer),
       markerColor: gold ? K.badgeAmber.fg : K.text,
       cornerMarker: cornerMarker,
     );

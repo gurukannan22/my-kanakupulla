@@ -49,6 +49,10 @@ class PlatformDeviceServices implements DeviceServices {
       capture.setCaptureEnabled(enabled);
 
   @override
+  Future<void> setMailCaptureEnabled(bool enabled) =>
+      capture.setMailCaptureEnabled(enabled);
+
+  @override
   Future<bool> openNotificationAccess() => capture.openNotificationAccess();
 
   @override
@@ -236,4 +240,14 @@ class PlatformDeviceServices implements DeviceServices {
   @override
   Future<void> cancelReminder(PlannerItem item) =>
       reminders.cancelReminder(item);
+
+  @override
+  Future<void> syncReminders(List<PlannerItem> items) =>
+      reminders.syncReminders(items);
 }
+
+/// The phone's maker and model, such as "Google Pixel 8".
+Future<String> readDeviceName() async =>
+    await const MethodChannel('kanakupulla/app')
+        .invokeMethod<String>('device') ??
+    '';

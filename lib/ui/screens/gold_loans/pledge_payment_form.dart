@@ -1,8 +1,11 @@
 part of 'gold_loans_screen.dart';
 
-class _PaymentForm extends ConsumerStatefulWidget {
+class _PaymentForm extends ConsumerStatefulWidget implements TintedPage {
   const _PaymentForm(this.id);
   final String id;
+  @override
+  Color pageTint(BuildContext context) => AppFeature.goldLoans.color;
+
   @override
   ConsumerState<_PaymentForm> createState() => _PaymentFormState();
 }
@@ -45,156 +48,173 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
             extra: match != null ? 0 : amount,
           );
 
+    void save() {
+      if (account == null ||
+          split == null ||
+          !app.payGoldLoan(
+            loan,
+            from: account!,
+            payer: payer,
+            date: date,
+            amount: amount,
+            interest: split,
+            match: match,
+            separate: matchId == 'separate',
+            settled: settled && amount - split == balance.principal,
+          )) {
+        setState(
+          () => error = 'Check the amount, payer, account and receipt split. Choose a matching debit if shown.',
+        );
+        return;
+      }
+      final after = app.goldLoans
+          .firstWhere((l) => l.id == loan.id)
+          .balance(_today);
+      if (after.principal + after.interest == 0) {
+        _cancelReminder(ref, loan);
+      }
+      Navigator.pop(context);
+    }
+
     return SubPage(
       title: 'Loan payment',
       subtitle: loan.title,
+      hero: HeaderFigure(
+        label: 'Balance on ${fullDate(date)}',
+        figure: Text(
+          _value(app, balance.principal + balance.interest),
+          style: K.heroAmount,
+        ),
+        note:
+            'Principal ${_value(app, balance.principal)} · Interest ${_value(app, balance.interest)}',
+      ),
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (error.isNotEmpty) ...[
+            Notice(error, tone: K.badgeRed, icon: Icons.error_outline_rounded),
+            const SizedBox(height: K.s2),
+          ],
+          FilledButton(onPressed: save, child: const Text('Record payment')),
+        ],
+      ),
       children: [
-        KCard(
-          borderColor: K.border,
-          child: _ResponsivePair(
-            primary: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Balance on ${calendarDate(date)}', style: K.small),
-                const SizedBox(height: 2),
-                MoneyLabel(
-                  _value(app, balance.principal + balance.interest),
-                  style: K.h2,
-                ),
-              ],
-            ),
-            secondaryBuilder: (stacked) => Column(
-              crossAxisAlignment: stacked
-                  ? CrossAxisAlignment.start
-                  : CrossAxisAlignment.end,
-              children: [
-                Text(
-                  'Principal ${_value(app, balance.principal)}',
-                  style: K.small,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Interest ${_value(app, balance.interest)}',
-                  style: K.small,
-                ),
-              ],
-            ),
-          ),
+        const SectionTitle('Payment details'),
+        _field(
+          'Payment amount',
+          (s) => setState(() {
+            total = s;
+            matchId = null;
+          }),
+          amount: true,
         ),
-        const SizedBox(height: 18),
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('PAYMENT DETAILS'),
-        ),
-        KCard(
-          borderColor: K.border,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _field(
-                'Payment amount (₹)',
-                (s) => setState(() {
-                  total = s;
-                  matchId = null;
-                }),
-                numeric: true,
-              ),
-              _dateField(
-                context,
-                'Payment date',
-                date,
-                (d) => setState(() {
-                  date = d;
-                  matchId = null;
-                }),
-                first: loan.terms.first.start,
-                last: _today,
-              ),
-              const SizedBox(height: 8),
-              _field('Paid by', (s) => payer = s, initial: payer),
-              SheetSelectField<String>(
-                value: account,
-                labelText: 'Paying account',
-                options: [
-                  for (final a in sources)
-                    SheetSelectOption(
-                      value: a.id,
-                      label: a.name,
-                      searchText: a.bankDetails?.bankName,
-                      child: AccountLabel(a),
-                    ),
-                ],
-                onChanged: (v) => setState(() {
-                  account = v;
-                  matchId = null;
-                }),
-              ),
-              const SizedBox(height: 12),
-              _field(
-                'Actual interest paid (₹, optional)',
-                (s) => setState(() => interest = s),
-                numeric: true,
-              ),
-            ],
+        _pair(
+          _dateField(
+            context,
+            'Payment date',
+            date,
+            (d) => setState(() {
+              date = d;
+              matchId = null;
+            }),
+            first: loan.terms.first.start,
+            last: _today,
           ),
+          _field('Paid by', (s) => payer = s, initial: payer),
+        ),
+        SheetSelectField<String>(
+          value: account,
+          labelText: 'Paying account',
+          options: [
+            for (final a in sources)
+              SheetSelectOption(
+                value: a.id,
+                label: a.name,
+                searchText: a.bankDetails?.bankName,
+                child: AccountLabel(a),
+              ),
+          ],
+          onChanged: (v) => setState(() {
+            account = v;
+            matchId = null;
+          }),
+        ),
+        const SizedBox(height: 12),
+        _field(
+          'Actual interest paid (optional)',
+          (s) => setState(() => interest = s),
+          amount: true,
         ),
         if (split != null && split <= amount && amount > 0) ...[
-          const SizedBox(height: 14),
-          KCard(
-            color: K.soft,
-            borderColor: K.border,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Payment split preview', style: K.label),
-                const SizedBox(height: 8),
-                DetailRow('Interest', _value(app, split)),
-                const Divider(height: 1),
-                DetailRow('Principal', _value(app, amount - split)),
-              ],
+          const SectionTitle('Payment split preview'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(K.rowPad, 0, K.rowPad, K.s1),
+            child: ExcludeSemantics(
+              child: SizedBox(
+                height: 12,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 3,
+                  children: [
+                    for (final (part, color) in [
+                      (split, K.destructive),
+                      (amount - split, context.tint),
+                    ])
+                      if (part > 0)
+                        Expanded(
+                          flex: math.max(1, part * 1000 ~/ amount),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: color,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
             ),
           ),
+          ...divided([
+            DetailRow('Interest', _value(app, split)),
+            DetailRow('Principal', _value(app, amount - split)),
+          ]),
+          const SizedBox(height: K.s3),
         ],
         if (matches.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 9),
-            child: Eyebrow('MATCH BANK DEBIT'),
-          ),
-          KCard(
-            borderColor: K.border,
-            child: SheetSelectField<String>(
-              key: ValueKey((account, amount, date)),
-              value: matchId,
-              labelText: 'Existing bank debit',
-              options: [
-                for (final m in matches)
-                  SheetSelectOption(value: m.id, label: m.title),
-                const SheetSelectOption(
+          const SectionTitle('Match bank debit'),
+          RadioGroup<String>(
+            groupValue: matchId,
+            onChanged: (v) => setState(() => matchId = v),
+            child: Column(
+              children: [
+                const RadioListTile<String>(
                   value: 'separate',
-                  label: 'Record separate payment',
+                  title: Text('Record separate payment'),
                 ),
+                for (final m in matches)
+                  RadioListTile<String>(
+                    value: m.id,
+                    title: const Text('Existing bank debit'),
+                    subtitle: Text('${m.title} · ${dayMonth(m.date)}'),
+                    secondary: MoneyLabel(
+                      _value(app, m.amountPaise),
+                      style: K.title,
+                    ),
+                  ),
               ],
-              onChanged: (v) => setState(() => matchId = v),
             ),
           ),
         ],
-        if (split != null &&
-            amount > 0 &&
-            amount - split == balance.principal) ...[
-          const SizedBox(height: 14),
-          KCard(
-            padding: EdgeInsets.zero,
-            borderColor: K.border,
-            child: CheckboxListTile(
-              value: settled,
-              onChanged: (v) => setState(() => settled = v ?? false),
-              title: const Text('Lender confirmed full settlement'),
-            ),
+        if (split != null && amount > 0 && amount - split == balance.principal)
+          SwitchListTile(
+            value: settled,
+            onChanged: (v) => setState(() => settled = v),
+            title: const Text('Lender confirmed full settlement'),
           ),
-        ],
         if (match == null && available != null && amount > available) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: K.s3),
           Notice(
             'Payment exceeds the recorded balance by ${_value(app, amount - available)}.',
             tone: K.noticeWarn,
@@ -202,44 +222,9 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
           ),
         ],
         if (warnings.isNotEmpty) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: K.s3),
           PaymentShortfallCard(warnings.first),
         ],
-        if (error.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Notice(error, tone: K.badgeRed, icon: Icons.error_outline_rounded),
-        ],
-        const SizedBox(height: 18),
-        FilledButton(
-          onPressed: () {
-            if (account == null ||
-                split == null ||
-                !app.payGoldLoan(
-                  loan,
-                  from: account!,
-                  payer: payer,
-                  date: date,
-                  amount: amount,
-                  interest: split,
-                  match: match,
-                  separate: matchId == 'separate',
-                  settled: settled && amount - split == balance.principal,
-                )) {
-              setState(
-                () => error = 'Check the amount, payer, account and receipt split. Choose a matching debit if shown.',
-              );
-              return;
-            }
-            final after = app.goldLoans
-                .firstWhere((l) => l.id == loan.id)
-                .balance(_today);
-            if (after.principal + after.interest == 0) {
-              _cancelReminder(ref, loan);
-            }
-            Navigator.pop(context);
-          },
-          child: const Text('Record payment'),
-        ),
       ],
     );
   }

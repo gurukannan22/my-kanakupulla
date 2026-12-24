@@ -7,144 +7,131 @@ import '../screens/goal_detail/goal_detail_screen.dart';
 import '../theme.dart';
 import 'adaptive_pair.dart';
 import 'book_scope.dart';
-import 'control_animation.dart';
 import 'glass_press.dart';
+import 'header_block.dart';
 import 'ledger_icons.dart';
 import 'push_page.dart';
+import 'full_date.dart';
 
-/// Goal tile in the Figma style: tinted card, symbol, badge, progress.
-/// Bright circle colours for goal icons, as in the reference goal list.
-const goalCircleColors = [
-  Color(0xff6fd14a),
-  Color(0xff6ab4a8),
-  Color(0xfff2b33d),
-  Color(0xff5b8fe0),
-  Color(0xffd0609a),
+/// Deep enough for small white text; goals take them in order.
+const _goalColors = [
+  Color(0xff206a8a),
+  Color(0xff276a4a),
+  Color(0xff7d5a12),
+  Color(0xff6a4fa8),
+  Color(0xff9a3f2e),
 ];
 
+/// The colour of [goal]'s tile and page.
+Color goalColor(List<Goal> goals, Goal goal) {
+  final at = goals.indexWhere(
+    (g) => g.id == goal.id && g.workspaceId == goal.workspaceId,
+  );
+  return _goalColors[(at < 0 ? 0 : at) % _goalColors.length];
+}
+
+/// A goal on its own colour: icon, date, how far along it is and a bar.
 class GoalCard extends ConsumerWidget {
-  const GoalCard(this.goal, {super.key, this.toneIndex = 0});
+  const GoalCard(this.goal, {super.key});
   final Goal goal;
-  final int toneIndex;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showBalance = ref.watch(
+    final visible = ref.watch(
       bookStateProvider.select((book) => book.controller.showBalance),
     );
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final tone = [K.sage, K.blue, K.lilac][toneIndex % 3];
-    final circle = goalCircleColors[toneIndex % goalCircleColors.length];
+    final color = goalColor(ref.watch(bookGoalsProvider), goal);
     final date = goal.completed ? goal.reachedDate : goal.targetDate;
-    String short(DateTime d) =>
-        '${d.day.toString().padLeft(2, '0')}/'
-        '${d.month.toString().padLeft(2, '0')}/'
-        '${(d.year % 100).toString().padLeft(2, '0')}';
-    final green = K.pick(const Color(0xff5cc98a), const Color(0xff1e8a47));
+    final caption = [
+      if (date != null)
+        '${goal.completed ? 'Reached on' : 'By'} ${fullDate(date)}'
+      else if (goal.completed)
+        'Target reached',
+      if (goal.paused && !goal.completed) 'Paused',
+      if (goal.workspaceId == 'together') 'Together',
+    ].join(' · ');
+    String quantity(int units) => goal.isGold
+        ? goldWeight(units)
+        : money(units, showPaise: units % 100 != 0);
+    final percent = '${(goal.progress * 100).floor()}%';
     return GlassPress(
       haptic: true,
       onTap: () => pushPage(
         context,
-        GoalDetailScreen(id: goal.id, workspace: goal.workspaceId, tone: tone),
+        GoalDetailScreen(id: goal.id, workspace: goal.workspaceId),
       ),
       child: Material(
-        color: K.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(K.rSm),
-          side: BorderSide(color: K.border),
-        ),
+        color: color,
+        borderRadius: BorderRadius.circular(K.rMd),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 16,
-                    backgroundColor: circle,
-                    child: Icon(
-                      goalIcon(goal.icon),
-                      size: 18,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          goal.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: K.text, fontSize: 17),
-                        ),
-                        if (date != null)
+          padding: const EdgeInsets.all(K.s4),
+          child: OnHeader(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(goalIcon(goal.icon), size: 26),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            '${goal.completed ? 'Reached on' : 'Target date'} '
-                            '${short(date)}',
-                            style: TextStyle(color: K.muted, fontSize: 13),
-                          )
-                        else if (goal.completed)
-                          Text(
-                            'Target reached',
-                            style: TextStyle(color: K.muted, fontSize: 13),
+                            goal.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: K.title.copyWith(color: K.onTint),
                           ),
-                        if (goal.workspaceId == 'together')
-                          Text(
-                            'Together',
-                            style: TextStyle(color: K.muted, fontSize: 13),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              if (showBalance) ...[
-                Semantics(
-                  label: 'Goal progress',
-                  value: '${(goal.progress * 100).round()}%',
-                  child: Container(
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: K.track,
-                      borderRadius: BorderRadius.circular(K.rXs),
-                    ),
-                    alignment: Alignment.centerLeft,
-                    child: AnimatedFractionallySizedBox(
-                      duration: reduced ? Duration.zero : kMeterDuration,
-                      curve: kSnapCurve,
-                      widthFactor: goal.progress.clamp(0.0, 1.0),
-                      heightFactor: 1,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: green,
-                          borderRadius: BorderRadius.circular(K.rXs),
-                        ),
+                          if (caption.isNotEmpty)
+                            Text(
+                              caption,
+                              style: K.small.copyWith(color: K.onTintMuted),
+                            ),
+                        ],
                       ),
                     ),
+                    if (visible) ...[
+                      const SizedBox(width: K.s2),
+                      ExcludeSemantics(
+                        child: Text(
+                          percent,
+                          style: K.h3.copyWith(color: K.onTint),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: K.s3),
+                if (visible) ...[
+                  Semantics(
+                    label: 'Goal progress',
+                    value: percent,
+                    excludeSemantics: true,
+                    child: HeaderBar(goal.progress),
                   ),
+                  const SizedBox(height: K.s2 + 2),
+                ],
+                AdaptivePair(
+                  primary: Text(
+                    visible
+                        ? '${quantity(goal.isGold ? goal.savedGoldMg : goal.savedPaise)} saved'
+                        : 'Amounts hidden',
+                    style: K.small.copyWith(
+                      color: K.onTint,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  secondary: visible
+                      ? Text(
+                          'Goal: ${quantity(goal.isGold ? goal.targetGoldMg! : goal.targetPaise)}',
+                          style: K.small.copyWith(color: K.onTintMuted),
+                        )
+                      : const SizedBox.shrink(),
                 ),
-                const SizedBox(height: 10),
               ],
-              AdaptivePair(
-                primary: Text(
-                  showBalance
-                      ? 'Saved: ${goal.isGold ? goldWeight(goal.savedGoldMg) : money(goal.savedPaise, showPaise: true)}'
-                      : 'Amounts hidden',
-                  style: TextStyle(color: green, fontSize: 15),
-                ),
-                secondary: showBalance
-                    ? Text(
-                        'Goal: ${goal.isGold ? goldWeight(goal.targetGoldMg!) : money(goal.targetPaise, showPaise: true)}',
-                        style: TextStyle(color: K.muted, fontSize: 15),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -32,7 +32,8 @@ void main() {
       expect(find.text('Enter a positive amount'), findsOneWidget);
       await tester.enterText(find.byType(TextFormField).first, 'Groceries');
       await tester.enterText(find.byType(TextFormField).last, '250.50');
-      await tester.tap(find.byType(Switch));
+      await tester.ensureVisible(find.text('Paid by partner'));
+      await tester.tap(find.text('Paid by partner'));
       await tester.tap(find.text('Share expense'));
       await tester.pumpAndSettle();
       expect(saved, (

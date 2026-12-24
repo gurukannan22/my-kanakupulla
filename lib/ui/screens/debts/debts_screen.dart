@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../common/control_animation.dart';
+import '../../common/sub_page.dart';
+import '../../common/segmented.dart';
+import '../../common/section_title.dart';
+import '../../common/person_circle.dart';
+import '../../common/k_progress.dart';
+import '../../common/header_block.dart';
+import '../../common/empty_state.dart';
+import '../explore/app_features.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,41 +15,64 @@ import '../../../domain/debt.dart';
 import '../../../domain/lists.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/book_scope.dart';
-import '../../common/confirm_removal.dart';
-import '../../common/k_card.dart';
+import '../../common/full_date.dart';
+import '../../common/menu_row.dart';
+import '../../common/add_action.dart';
 import '../../common/money_label.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart';
 import '../debt_record_step/debt_record_step.dart';
 import '../debt_records/debt_records_page.dart';
 import '../lists/lists_screen.dart';
+import 'debt_actions.dart';
 import 'repay_debt_dialog.dart';
 import '../gold_loans/gold_loans_screen.dart';
+import '../../common/press_scale.dart';
+import '../../common/thumb_bar.dart';
+import '../../common/page_tint.dart';
 
 part 'debt_list.dart';
-part 'dial_pill.dart';
 
-class DebtsScreen extends ConsumerStatefulWidget {
-  const DebtsScreen({super.key});
+class DebtsScreen extends ConsumerStatefulWidget implements TintedPage {
+  const DebtsScreen({super.key, this.adding = false});
+
+  /// Asks for the new debt straight away.
+  final bool adding;
+
+  @override
+  Color pageTint(BuildContext context) => AppFeature.debts.color;
 
   @override
   ConsumerState<DebtsScreen> createState() => _DebtsScreenState();
 }
 
 class _DebtsScreenState extends ConsumerState<DebtsScreen> {
-  bool _menuOpen = false;
-  bool _searching = false;
+  bool _closed = false;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   String _query = '';
 
-  Future<void> _start(DebtKind kind) async {
-    setState(() => _menuOpen = false);
-    await Navigator.of(context).push(
-      SnappyPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => DebtRecordStep(kind: kind),
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    if (widget.adding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _add();
+      });
+    }
   }
+
+  void _add() => pushPage(
+    context,
+    const DebtRecordStep(kind: DebtKind.lent),
+    fullscreenDialog: true,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -57,194 +87,99 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
       ..sort(
         (a, b) => (b.closedDate ?? b.date).compareTo(a.closedDate ?? a.date),
       );
-    Future<void> delete(Debt d) async {
-      if (await confirmRemoval(context) && context.mounted) {
-        app.deleteDebt(d);
-      }
-    }
+    int left(DebtKind kind) => app.debts
+        .where((d) => !d.isClosed && d.kind == kind)
+        .fold(0, (sum, d) => sum + d.remainingPaise);
+    String shown(int paise) => app.showBalance ? money(paise) : K.masked;
+    final list = _closed ? closed : active;
 
-    return DefaultTabController(
-      length: 2,
-      child: Stack(
-        fit: StackFit.expand,
+    return SubPage(
+      title: 'Debts',
+      hero: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Scaffold(
-            backgroundColor: K.canvas,
-            appBar: AppBar(
-              backgroundColor: K.appBar,
-              foregroundColor: K.text,
-              surfaceTintColor: Colors.transparent,
-              scrolledUnderElevation: 0,
-              title: _searching
-                  ? TextField(
-                      autofocus: true,
-                      style: K.title,
-                      cursorColor: K.button,
-                      decoration: InputDecoration(
-                        hintText: 'Search by name or note',
-                        hintStyle: K.body.copyWith(color: K.faint),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                      ),
-                      onChanged: (v) =>
-                          setState(() => _query = v.trim().toLowerCase()),
-                    )
-                  : const Text('Debts'),
-              actions: [
-                if (!app.together)
-                  IconButton(
-                    tooltip: 'Gold loans',
-                    onPressed: () => Navigator.push(
-                      context,
-                      SnappyPageRoute<void>(
-                        builder: (_) => const GoldLoansScreen(),
-                      ),
-                    ),
-                    icon: const Icon(Icons.diamond_outlined),
-                  ),
-                IconButton(
-                  tooltip: _searching ? 'Close search' : 'Search debts',
-                  icon: Icon(_searching ? Icons.close : Icons.search),
-                  onPressed: () => setState(() {
-                    _searching = !_searching;
-                    _query = '';
-                  }),
-                ),
-              ],
-              bottom: TabBar(
-                indicatorColor: K.button,
-                labelColor: K.text,
-                unselectedLabelColor: K.muted,
-                dividerColor: K.divider,
-                tabs: [
-                  Tab(text: 'Active'),
-                  Tab(text: 'Closed'),
-                ],
-              ),
-            ),
-            body: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(K.rMd),
-                    onTap: () => pushPage(
-                      context,
-                      const ListsScreen(initialType: ListType.split),
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: K.surface,
-                        borderRadius: BorderRadius.circular(K.rMd),
-                        border: Border.all(color: K.border),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.receipt_long_outlined,
-                            size: 18,
-                            color: K.button,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Split expenses live in Lists',
-                              style: K.bodyStrong,
-                            ),
-                          ),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 18,
-                            color: K.muted,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      _DebtList(
-                        debts: active,
-                        emptyTitle: _query.isEmpty
-                            ? 'Track what you lent and borrowed'
-                            : 'No matching debts',
-                        emptyBody: _query.isEmpty
-                            ? 'Manage all your debts here. Tap the plus button to add the first one.'
-                            : 'Try another name or note.',
-                        onRepay: (d) => repayDebtDialog(context, app, d),
-                        onForgive: app.forgiveDebt,
-                        onDelete: delete,
-                        showBalance: app.showBalance,
-                      ),
-                      _DebtList(
-                        debts: closed,
-                        emptyTitle: 'No closed debts yet',
-                        emptyBody: 'Repaid or forgiven debts will appear here.',
-                        onRepay: null,
-                        onForgive: null,
-                        onDelete: delete,
-                        showBalance: app.showBalance,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_menuOpen)
-            Positioned.fill(
-              child: GestureDetector(
-                onTap: () => setState(() => _menuOpen = false),
-                child: const ColoredBox(color: Color(0x99000000)),
-              ),
-            ),
-          Positioned(
-            right: 16,
-            bottom: 16 + MediaQuery.paddingOf(context).bottom,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (_menuOpen) ...[
-                  _DialPill(
-                    label: 'I Lent',
-                    icon: Icons.upload_rounded,
-                    onTap: () => _start(DebtKind.lent),
-                  ),
-                  const SizedBox(height: 14),
-                  _DialPill(
-                    label: 'I Borrowed',
-                    icon: Icons.download_rounded,
-                    onTap: () => _start(DebtKind.borrowed),
-                  ),
-                  const SizedBox(height: 18),
-                ],
-                FloatingActionButton(
-                  tooltip: _menuOpen ? 'Close menu' : 'Add a debt',
-                  backgroundColor: K.button,
-                  foregroundColor: Colors.white,
-                  shape: const CircleBorder(),
-                  onPressed: () => setState(() => _menuOpen = !_menuOpen),
-                  child: AnimatedRotation(
-                    turns: _menuOpen ? .125 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOut,
-                    child: const Icon(Icons.add, size: 28),
-                  ),
-                ),
-              ],
-            ),
+          HeaderPair([
+            ('To get back', shown(left(DebtKind.lent))),
+            ('To pay back', shown(left(DebtKind.borrowed))),
+          ]),
+          const SizedBox(height: K.s4),
+          Segmented<String>(
+            options: {
+              'active': 'Active',
+              'closed': 'Closed',
+              if (!app.together) 'gold': 'Gold loans',
+            },
+            value: _closed ? 'closed' : 'active',
+            onChanged: (v) {
+              if (v == 'gold') {
+                pushPage(context, const GoldLoansScreen());
+              } else {
+                setState(() => _closed = v == 'closed');
+              }
+            },
           ),
         ],
       ),
+      bottom: ThumbSearch(
+        controller: _search,
+        hint: 'Search debts',
+        onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+      ),
+      add: AddAction(label: 'Debt', tooltip: 'Add a debt', onPressed: _add),
+      children: [
+        if (list.isEmpty)
+          _closed
+              ? EmptyState(
+                  icon: Icons.task_alt_rounded,
+                  title: _query.isEmpty
+                      ? 'No closed debts yet'
+                      : 'No matching debts',
+                  message: _query.isEmpty
+                      ? 'Repaid or forgiven debts will appear here.'
+                      : 'Try another name or note.',
+                )
+              : EmptyState(
+                  icon: Icons.volunteer_activism,
+                  title: _query.isEmpty
+                      ? 'Track what you lent and borrowed'
+                      : 'No matching debts',
+                  message: _query.isEmpty
+                      ? 'Manage all your debts here. Tap Debt below to add the first one.'
+                      : 'Try another name or note.',
+                ),
+        for (final (kind, title) in [
+          (DebtKind.lent, 'I Lent'),
+          (DebtKind.borrowed, 'I Borrowed'),
+        ])
+          if (list.where((d) => d.kind == kind).toList() case final group
+              when group.isNotEmpty) ...[
+            SectionTitle(
+              title,
+              note: '${group.length} ${_closed ? 'closed' : 'active'}',
+            ),
+            for (final d in group)
+              _DebtTile(
+                d,
+                showBalance: app.showBalance,
+                onRepay: _closed
+                    ? null
+                    : () => repayDebtDialog(context, app, d),
+              ),
+            const SizedBox(height: K.s2),
+          ],
+        if (!_closed) ...[
+          const SizedBox(height: K.s1),
+          MenuRow(
+            icon: AppFeature.lists.icon,
+            color: AppFeature.lists.color,
+            title: 'Split expenses live in Lists',
+            onTap: () => pushPage(
+              context,
+              const ListsScreen(initialType: ListType.split),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

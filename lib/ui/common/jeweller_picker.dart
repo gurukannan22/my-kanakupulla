@@ -9,14 +9,15 @@ import 'picker_bottom_bar.dart';
 const _allRegions = 'All';
 const _regions = [_allRegions, 'Tamil Nadu', 'South India', 'Pan-India'];
 
-bool _matchesRegion(GoldPlanJeweller jeweller, String region) => switch (region) {
-  'Tamil Nadu' => jeweller.region.contains('Tamil Nadu'),
-  'South India' =>
-    jeweller.region.contains('South India') ||
-        jeweller.region.contains('Tamil Nadu'),
-  'Pan-India' => jeweller.region.contains('Pan-India'),
-  _ => true,
-};
+bool _matchesRegion(GoldPlanJeweller jeweller, String region) =>
+    switch (region) {
+      'Tamil Nadu' => jeweller.region.contains('Tamil Nadu'),
+      'South India' =>
+        jeweller.region.contains('South India') ||
+            jeweller.region.contains('Tamil Nadu'),
+      'Pan-India' => jeweller.region.contains('Pan-India'),
+      _ => true,
+    };
 
 Future<String?> showJewellerPicker(BuildContext context) =>
     showModalBottomSheet<String>(

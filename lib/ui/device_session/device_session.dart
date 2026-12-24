@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../common/app_language.dart';
 import '../../application/app_controller.dart';
 import '../../application/book_session.dart';
 import '../../application/device_services.dart';
@@ -30,6 +31,10 @@ class _DeviceSessionState extends State<DeviceSession>
   AppController? get book => session.controller;
   bool _started = false;
 
+  /// Looks for changes from other devices while the app is open.
+  Timer? _liveChecks;
+  static const _liveCheckEvery = Duration(seconds: 15);
+
   @override
   void initState() {
     super.initState();
@@ -49,13 +54,24 @@ class _DeviceSessionState extends State<DeviceSession>
         unawaited(scanIfEnabled());
         unawaited(drainCaptures());
         book!.recordDueBills(DateTime.now());
+        syncReminders();
+        _startLiveChecks();
       }
     }
     setState(() {});
   }
 
+  void _startLiveChecks() {
+    _liveChecks?.cancel();
+    if (book?.cloudBackup == null) return;
+    _liveChecks = Timer.periodic(_liveCheckEvery, (_) {
+      unawaited(book?.cloudBackup?.sync(quiet: true));
+    });
+  }
+
   @override
   void dispose() {
+    _liveChecks?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     session.dispose();
     super.dispose();
@@ -74,14 +90,22 @@ class _DeviceSessionState extends State<DeviceSession>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && !locked) {
       book?.recordDueBills(DateTime.now());
+      syncReminders();
       unawaited(scanIfEnabled());
       unawaited(drainCaptures());
+      unawaited(book?.cloudBackup?.sync(quiet: true));
+      _startLiveChecks();
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _liveChecks?.cancel();
     }
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.inactive ||
             state == AppLifecycleState.hidden) &&
         book?.lockEnabled == true &&
         !authenticating) {
+      _liveChecks?.cancel();
       setState(() => locked = true);
     }
   }
@@ -98,8 +122,11 @@ class _DeviceSessionState extends State<DeviceSession>
           lockError = null;
         });
         book?.recordDueBills(DateTime.now());
+        syncReminders();
         unawaited(scanIfEnabled());
         unawaited(drainCaptures());
+        unawaited(book?.cloudBackup?.sync(quiet: true));
+        _startLiveChecks();
       }
     } catch (_) {
       if (mounted) {
@@ -110,6 +137,12 @@ class _DeviceSessionState extends State<DeviceSession>
     } finally {
       authenticating = false;
     }
+  }
+
+  /// Reminders are a convenience, so a failure must not disturb opening.
+  void syncReminders() {
+    final items = book?.items.toList();
+    if (items != null) widget.services.syncReminders(items).ignore();
   }
 
   Future<void> scanIfEnabled() async {
@@ -139,6 +172,7 @@ class _DeviceSessionState extends State<DeviceSession>
       if (!identical(book, current)) return;
       if (messages.isNotEmpty) current.ingestCapturedMessages(messages);
       if (opened != null) current.requestCaptureFromPrompt(opened);
+      current.autoSaveCaptures();
     } catch (_) {
       /* The prompt is a convenience; manual entry remains available. */
     } finally {
@@ -154,6 +188,9 @@ class _DeviceSessionState extends State<DeviceSession>
     final theme = buildTheme(_brightness(current?.appearance));
     if (current == null || session.status == BookSessionStatus.saveFailed) {
       return MaterialApp(
+        locale: appLocale,
+        supportedLocales: appLocales,
+        localizationsDelegates: appLocalizations,
         debugShowCheckedModeBanner: false,
         theme: theme,
         home: Scaffold(
@@ -210,6 +247,9 @@ class _DeviceSessionState extends State<DeviceSession>
         if (locked)
           Positioned.fill(
             child: MaterialApp(
+              locale: appLocale,
+              supportedLocales: appLocales,
+              localizationsDelegates: appLocalizations,
               debugShowCheckedModeBanner: false,
               theme: theme,
               home: Scaffold(

@@ -2,25 +2,60 @@ import 'package:flutter/material.dart' hide Split, Visibility;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/ledger_icons.dart';
+import '../../common/account_identity.dart';
+import '../../common/sheet_select_field.dart';
+import '../../common/category_circle.dart';
+import '../../common/section_title.dart';
+import '../../common/header_block.dart';
+import '../../common/sub_page.dart';
+import '../../common/segment_gap.dart';
+import '../../common/edit_row.dart';
+import '../../common/press_scale.dart';
+import '../../common/chosen_account.dart';
 import '../../../application/app_controller.dart';
+import '../../../domain/categories.dart';
 import '../../../domain/ledger.dart';
-import '../../../domain/money.dart' show ForeignAmount, parseRupees;
+import '../../../domain/planner.dart';
+import '../../../domain/quick_fill.dart';
+import '../../../domain/money.dart';
+import '../../common/category_picker.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/contact_picker.dart';
-import '../../common/eyebrow.dart';
-import '../../common/icon_square.dart';
 import '../../common/k_card.dart';
 import '../../common/record_presentation.dart';
 import '../../common/transaction_form_parts.dart';
+import '../../common/undo_snack.dart';
 import '../../theme.dart';
-import '../../common/amount_field.dart';
 import '../../common/control_animation.dart';
+import '../../common/thumb_bar.dart';
+import '../../common/page_tint.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
+
+/// A plain expense that can be added again from a template.
+bool canSaveAsTemplate(LedgerTransaction record, AppController app) {
+  if (record.kind != TransactionKind.expense ||
+      record.workspaceId != app.workspace ||
+      record.refundOf != null ||
+      record.split != null ||
+      record.foreignAmount != null ||
+      record.title.trim().isEmpty) {
+    return false;
+  }
+  final paid = record.postings.where((p) => p.amountPaise < 0).toList();
+  return paid.length == 1 &&
+      app.activeAccounts.any((a) => a.id == paid.single.accountId) &&
+      !app.items.any(
+        (i) =>
+            i.type == PlanType.template &&
+            i.title.trim().toLowerCase() == record.title.trim().toLowerCase(),
+      );
+}
 
 bool canCloneRecord(LedgerTransaction record, AppController app) {
   if (record.workspaceId != 'me' ||
@@ -56,15 +91,21 @@ bool canCloneRecord(LedgerTransaction record, AppController app) {
   };
 }
 
-class RecordEditor extends ConsumerStatefulWidget {
+class RecordEditor extends ConsumerStatefulWidget implements TintedPage {
   const RecordEditor(this.record, {super.key, this.copy = false});
   final bool copy;
   final LedgerTransaction record;
+  @override
+  Color pageTint(BuildContext context) => recordTint(context, record);
+
   @override
   ConsumerState<RecordEditor> createState() => _RecordEditorState();
 }
 
 class _RecordEditorState extends ConsumerState<RecordEditor> {
+  /// Inside the page's colour, so sheets and dialogs open in it too.
+  late BuildContext _page;
+
   late final t = widget.record;
   late final title = TextEditingController(text: t.title);
   late final category = TextEditingController(text: t.category);
@@ -131,6 +172,60 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
       t.postings.length == 2 &&
       !_debtRepaymentId.hasMatch(t.id);
 
+  static String _defaultCategory(TransactionKind kind) => switch (kind) {
+    TransactionKind.income => 'Income',
+    TransactionKind.repayment => 'Repayment',
+    TransactionKind.transfer => 'Transfer',
+    TransactionKind.expense => 'Other',
+  };
+
+  /// A plain record of the owner's can become another type. One that a debt,
+  /// list, refund or Together share counts on keeps its type.
+  bool _canChangeKind(AppController app, Set<String> accounts) =>
+      !widget.copy &&
+      _canEditAccounts &&
+      t.workspaceId == 'me' &&
+      t.visibility != Visibility.shared &&
+      t.split == null &&
+      t.settlesDebtId == null &&
+      t.settlesListPaymentId == null &&
+      t.linkedListId == null &&
+      app.debtRepaidBy(t) == null &&
+      app.debtMadeWith(t) == null &&
+      (t.kind != TransactionKind.expense ||
+          app.refundable(t) == t.amountPaise) &&
+      (t.kind == TransactionKind.transfer
+          ? t.postings.every((p) => accounts.contains(p.accountId))
+          : t.postings.any((p) => accounts.contains(p.accountId)));
+
+  void _changeKind(TransactionKind next) => setState(() {
+    final comesIn = {TransactionKind.income, TransactionKind.repayment};
+    if (_kind == TransactionKind.transfer) {
+      // Money in went to the second account, money out left the first.
+      if (comesIn.contains(next)) _fromAccountId = _toAccountId;
+      _toAccountId = null;
+    } else if (next == TransactionKind.transfer) {
+      final account = _fromAccountId;
+      final into = comesIn.contains(_kind);
+      _fromAccountId = into ? null : account;
+      _toAccountId = into ? account : null;
+    }
+    // A ready-made category from the other side, such as Groceries on income,
+    // is dropped. The owner's own categories stay.
+    final typed = category.text.trim();
+    final group = categoryInfo(typed)?.group;
+    final other =
+        group != null &&
+        (group == CategoryGroup.income) != (next == TransactionKind.income);
+    if (other ||
+        typed == _defaultCategory(_kind) ||
+        typed == 'Debt repayment' ||
+        next == TransactionKind.transfer) {
+      category.text = _defaultCategory(next);
+    }
+    _kind = next;
+  });
+
   void _save(AppController app) {
     if (!form.currentState!.validate()) return;
     try {
@@ -158,6 +253,11 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
               .map((p) => p.accountId)
               .firstOrNull;
       if ((_canEditAccounts || _kind != t.kind) && acctId != null) {
+        if (_kind == TransactionKind.transfer &&
+            t.kind != TransactionKind.transfer &&
+            (_fromAccountId == null || _toAccountId == null)) {
+          throw StateError('Choose both accounts for a transfer.');
+        }
         if (_kind == TransactionKind.transfer && _toAccountId != null) {
           if (acctId == _toAccountId) {
             throw StateError('Choose two different accounts for a transfer.');
@@ -183,7 +283,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
 
       final edited = t.revised(
         title: title.text.trim(),
-        category: category.text.trim(),
+        category: category.text.trim().isNotEmpty
+            ? category.text.trim()
+            : _defaultCategory(_kind),
         accountLabel: nextAccountLabel,
         labels: labels,
         kind: _kind,
@@ -200,8 +302,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                 mySharePaise: t.split!.mySharePaise,
               )
             : null,
-        foreignAmount: foreignAmount,
-        clearForeignAmount: foreignAmount == null,
+        foreignAmount: _kind == TransactionKind.transfer ? null : foreignAmount,
+        clearForeignAmount:
+            foreignAmount == null || _kind == TransactionKind.transfer,
       );
       if (widget.copy) {
         if (!canCloneRecord(t, app)) {
@@ -235,9 +338,23 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
   }
 
   Future<void> _delete(AppController app) async {
-    if (!await confirmRemoval(context) || !mounted) return;
+    final repays = app.debtRepaidBy(t);
+    final confirmed = await confirmRemoval(
+      _page,
+      title: 'Delete this record?',
+      message: repays != null
+          ? 'The debt with ${repays.person} goes back up by ${app.showBalance ? money(t.amountPaise) : 'this amount'}.'
+          : app.debtMadeWith(t) != null
+          ? 'The debt made with it stays in Debts.'
+          : t.settlesListPaymentId != null || t.linkedListId != null
+          ? 'What you added in the list stays there.'
+          : null,
+    );
+    if (!confirmed || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      app.revise(t, null);
+      final undo = app.deleteRecord(t);
+      if (undo != null) showUndo(messenger, 'Record deleted', undo);
     } on StateError catch (e) {
       _snack(e.message);
       return;
@@ -245,14 +362,35 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     Navigator.pop(context);
   }
 
+  void _saveTemplate(AppController app) {
+    final paid = t.postings.firstWhere((p) => p.amountPaise < 0);
+    try {
+      app.saveItem(
+        PlannerItem(
+          id: 'template-${DateTime.now().microsecondsSinceEpoch}',
+          workspace: app.workspace,
+          type: PlanType.template,
+          title: t.title,
+          amount: -paid.amountPaise,
+          note: t.category,
+          account: paid.accountId,
+        ),
+      );
+    } on StateError catch (e) {
+      _snack(e.message);
+      return;
+    }
+    _snack('Template saved. Tap + to use it.');
+  }
+
   Future<void> _addLabel(AppController app) async {
-    final suggestions = <String>{
-      for (final r in app.transactions)
-        for (final l in r.labels)
-          if (l.trim().isNotEmpty) l.trim(),
-    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final suggestions = labelSuggestions(
+      app.transactions,
+      tags: app.tags,
+      category: category.text,
+    );
     final label = await showAddLabelDialog(
-      context,
+      _page,
       existing: labels,
       suggestions: suggestions,
     );
@@ -264,7 +402,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
   Future<void> _editCurrency() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final result = await showCurrencyPickerDialog(
-      context,
+      _page,
       initial: foreignAmount,
     );
     if (mounted && result != null) {
@@ -274,7 +412,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
-      context: context,
+      context: _page,
       initialDate: DateUtils.dateOnly(date),
       firstDate: date.year < 1900 ? DateTime(date.year) : DateTime(1900),
       lastDate: DateTime(2200, 12, 31),
@@ -293,7 +431,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
 
   Future<void> _pickTime() async {
     final picked = await showTimePicker(
-      context: context,
+      context: _page,
       initialTime: TimeOfDay.fromDateTime(date),
     );
     if (picked == null || !mounted) return;
@@ -308,18 +446,87 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     );
   }
 
-  Widget _pair(Widget a, Widget b) => LayoutBuilder(
-    builder: (context, box) => box.maxWidth < 300
-        ? Column(children: [a, const SizedBox(height: 12), b])
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: a),
-              const SizedBox(width: 12),
-              Expanded(child: b),
-            ],
-          ),
-  );
+  Future<void> _chooseKind(bool transfer, bool repayment) async {
+    final kinds = [
+      TransactionKind.expense,
+      TransactionKind.income,
+      if (transfer) TransactionKind.transfer,
+      if (repayment) TransactionKind.repayment,
+    ];
+    final picked = await _choose('Type', _kind, {
+      for (final k in kinds) k: kindLabel(k),
+    });
+    if (picked != null) _changeKind(picked);
+  }
+
+  Future<V?> _choose<V>(String title, V value, Map<V, String> choices) async {
+    final options = [
+      for (final e in choices.entries)
+        SheetSelectOption(value: e.key, label: e.value),
+    ];
+    final picked = await showOptionsSheet<V>(
+      _page,
+      title: title,
+      options: options,
+      selected: options.where((o) => o.value == value).firstOrNull,
+    );
+    return mounted ? picked?.value : null;
+  }
+
+  Future<void> _editAmount() async {
+    final paise = await amountDialog(
+      _page,
+      'Amount',
+      initial: parseRupees(amount.text) ?? t.amountPaise,
+      action: 'Change amount',
+    );
+    if (paise == null || !mounted) return;
+    setState(
+      () => amount.text =
+          '${paise ~/ 100}.${(paise % 100).toString().padLeft(2, '0')}',
+    );
+  }
+
+  Future<void> _chooseCategory(AppController app) async {
+    final picked = await pickCategory(
+      _page,
+      kind: _kind,
+      history: app.transactions,
+      selected: category.text,
+    );
+    if (picked != null && mounted) {
+      setState(() => category.text = picked.trim());
+    }
+  }
+
+  Future<void> _chooseAccount(
+    AppController app,
+    List<LedgerAccount> accounts,
+    String title, {
+    required bool destination,
+    bool pair = false,
+  }) async {
+    final id = await showTransactionAccountSheet(
+      _page,
+      accounts: accounts,
+      transactions: app.ledger.transactionsFor(t.workspaceId),
+      showBalance: app.showBalance,
+      title: title,
+      selectedId: destination ? _toAccountId : _fromAccountId,
+      excludeId: destination && pair ? _fromAccountId : null,
+    );
+    if (id == null || !mounted) return;
+    setState(() {
+      if (destination) {
+        _toAccountId = id;
+        return;
+      }
+      _fromAccountId = id;
+      if (pair && _toAccountId == id) {
+        _toAccountId = accounts.firstWhere((a) => a.id != id).id;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -339,10 +546,11 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
               ? money(accountBalance(account, workspaceTx))
               : K.masked);
 
-    final primaryAccount = _fromAccountId != null
+    final changed = _kind != t.kind;
+    final primaryAccount = _fromAccountId != null || changed
         ? accountsById[_fromAccountId]
         : t.postings.map((p) => accountsById[p.accountId]).nonNulls.firstOrNull;
-    final secondaryAccount = _toAccountId != null
+    final secondaryAccount = _toAccountId != null || changed
         ? accountsById[_toAccountId]
         : t.postings
               .where((p) => p.amountPaise > 0)
@@ -352,32 +560,22 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     final accountIndex = primaryAccount == null
         ? -1
         : financial.indexWhere((a) => a.id == primaryAccount.id);
-    final bar = accountIndex < 0
-        ? K.transfer
-        : accountTileColor(financial[accountIndex], accountIndex);
 
+    // Money lent, borrowed or paid back moves one account only.
+    final oneSided =
+        transfer &&
+        !changed &&
+        !adjustment &&
+        (primaryAccount == null) != (secondaryAccount == null);
+    final leaves = primaryAccount != null;
     final canEditAccountPickers =
         _canEditAccounts &&
         activeFinancial.isNotEmpty &&
-        (!transfer || activeFinancial.length >= 2);
-    final canToggleIncomeRepayment =
-        !widget.copy &&
-        !shared &&
-        !adjustment &&
-        t.refundOf == null &&
-        t.postings.length == 2 &&
-        t.settlesDebtId == null &&
-        t.settlesListPaymentId == null &&
-        (t.kind == TransactionKind.income ||
-            t.kind == TransactionKind.repayment);
+        (!transfer || oneSided || activeFinancial.length >= 2);
+    final canChangeKind = _canChangeKind(app, accountsById.keys.toSet());
     final debtCandidates = !widget.copy && t.status == RecordStatus.needsReview
         ? app.lentDebtCandidatesForTransaction(t)
         : const [];
-
-    final used = {
-      for (final r in app.transactions)
-        if (r.kind == _kind && r.category.trim().isNotEmpty) r.category.trim(),
-    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
     final refundable =
         !widget.copy &&
@@ -409,23 +607,25 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         ? 'Balance adjustment'
         : t.refundOf != null
         ? 'Refund'
-        : transfer
+        : transfer && !oneSided
         ? 'Transfer'
         : (title.text.trim().isNotEmpty
               ? title.text.trim()
               : (effectiveCategory.isNotEmpty
                     ? effectiveCategory
                     : recordHeading(t)));
-    final heroRoute = transfer && !adjustment
-        ? '${primaryAccount?.name ?? t.accountLabel} → ${secondaryAccount?.name ?? ''}'
+    final heroRoute = oneSided
+        ? (primaryAccount ?? secondaryAccount)!.name
+        : transfer && !adjustment
+        ? '${primaryAccount?.name ?? (changed ? 'Choose' : t.accountLabel)} → '
+              '${secondaryAccount?.name ?? (changed ? 'Choose' : '')}'
         : (primaryAccount?.name ?? t.accountLabel);
 
-    final actions = <(String, IconData, Tone, VoidCallback)>[
+    final actions = <(String, IconData, VoidCallback)>[
       if (t.status == RecordStatus.needsReview)
         (
-          'Confirm transaction',
+          'Confirm record',
           Icons.check_circle_outline_rounded,
-          K.sage,
           () {
             app.revise(t, t.revised(status: RecordStatus.verified));
             Navigator.pop(context);
@@ -435,7 +635,6 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         (
           'Record refund',
           Icons.replay_rounded,
-          K.blue,
           () async {
             final p = await amountDialog(
               context,
@@ -448,11 +647,16 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
             }
           },
         ),
+      if (canSaveAsTemplate(t, app))
+        (
+          'Save as template',
+          Icons.bookmark_add_outlined,
+          () => _saveTemplate(app),
+        ),
       if (canCloneRecord(t, app))
         (
-          'Duplicate transaction',
+          'Duplicate record',
           Icons.copy_rounded,
-          K.lilac,
           () {
             Navigator.of(context).pushReplacement(
               SnappyPageRoute<void>(
@@ -471,418 +675,405 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                     .abs()
               : (livePaise * split.myShareBps + 5000) ~/ 10000);
 
-    return Scaffold(
-      backgroundColor: K.canvas,
-      appBar: AppBar(
-        backgroundColor: transactionHeaderColor(bar),
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        surfaceTintColor: Colors.transparent,
-        titleTextStyle: const TextStyle(
-          color: Colors.white,
-          fontSize: 20,
-          fontWeight: FontWeight.w500,
-        ),
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close_rounded),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(widget.copy ? 'Duplicate record' : 'Record detail'),
-        actions: [
-          if (!widget.copy)
-            IconButton(
-              tooltip: 'Delete transaction',
-              icon: const Icon(Icons.delete_outline_rounded),
-              onPressed: () => _delete(app),
+    final fixedAmount = t.postings.length != 2 || adjustment;
+    final foreignAllowed = !shared && !transfer && !fixedAmount;
+    EditRow account(
+      String label,
+      LedgerAccount? account, {
+      required bool destination,
+      bool pair = false,
+    }) => EditRow(
+      label,
+      account?.name ?? (changed ? 'Choose' : t.accountLabel),
+      note: accountBalanceText(account),
+      leading: account == null
+          ? null
+          : AccountBadge(account, size: 26, cornerMarker: false),
+      onTap: canEditAccountPickers
+          ? () => _chooseAccount(
+              app,
+              activeFinancial,
+              label,
+              destination: destination,
+              pair: pair,
+            )
+          : null,
+    );
+
+    final arrow = switch (_kind) {
+      _ when t.refundOf != null => Icons.north_west_rounded,
+      _ when adjustment => null,
+      TransactionKind.transfer => null,
+      TransactionKind.expense => Icons.south_east_rounded,
+      _ => Icons.north_west_rounded,
+    };
+
+    return PageTint.scope(
+      color: shared
+          ? PageTint.together
+          : accountIndex < 0
+          ? PageTint.slate
+          : accountTileColor(financial[accountIndex], accountIndex),
+      child: Builder(
+        builder: (context) {
+          _page = context;
+          return Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                tooltip: 'Close',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => Navigator.pop(context),
+              ),
+              title: PageTitle(
+                widget.copy ? 'Duplicate record' : 'Record detail',
+              ),
+              // Out of thumb reach, so it is never tapped by mistake.
+              actions: [
+                if (!widget.copy)
+                  IconButton(
+                    tooltip: 'Delete record',
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    onPressed: () => _delete(app),
+                  ),
+              ],
             ),
-          IconButton(
-            tooltip: widget.copy ? 'Save copy' : 'Save transaction',
-            icon: const Icon(Icons.check_rounded),
-            onPressed: () => _save(app),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Form(
-          key: form,
-          child: ListView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(K.pad, K.pad, K.pad, 32),
-            children: [
-              TransactionHeroCard(
-                kind: _kind,
-                category: effectiveCategory,
-                heading: heroHeading,
-                accounts: [
-                  ?primaryAccount,
-                  if (transfer && !adjustment) ?secondaryAccount,
-                ],
-                route: heroRoute,
-                amountText: heroAmountText,
-                amountColor: _kind == TransactionKind.repayment
-                    ? K.positive
-                    : recordAmountColor(t),
-                status: status,
-                isAdjustment: adjustment,
-                isShared: shared,
-                foreignDisplay: !shared && !transfer && !adjustment
-                    ? foreignAmount?.display
-                    : null,
-              ),
-              if (debtCandidates.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                KCard(
-                  color: K.notice.bg,
-                  borderColor: K.notice.fg.withValues(alpha: .25),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Is this a repayment for ${debtCandidates.first.person}?',
-                        style: K.title,
+            bottomNavigationBar: SaveBar(
+              label: widget.copy ? 'Save copy' : 'Save changes',
+              tooltip: widget.copy ? 'Save copy' : 'Save record',
+              onSave: () => _save(app),
+            ),
+            body: SafeArea(
+              top: false,
+              child: Form(
+                key: form,
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.only(bottom: 32),
+                  children: [
+                    HeaderBlock(
+                      child: _Hero(
+                        category: effectiveCategory,
+                        icon: adjustment
+                            ? Icons.tune_rounded
+                            : transfer
+                            ? Icons.swap_horiz_rounded
+                            : null,
+                        heading: heroHeading,
+                        route: transfer ? heroRoute : null,
+                        amount: heroAmountText,
+                        arrow: arrow,
+                        foreign: foreignAllowed ? foreignAmount?.display : null,
+                        onTap: fixedAmount ? null : _editAmount,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        debtCandidates.first.isClosed
-                            ? 'Matched by name on your debt history. Repayments do not count as income.'
-                            : '${money(debtCandidates.first.remainingPaise)} still open · Repayments update your net worth without counting as income.',
-                        style: K.small.copyWith(color: K.muted),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(K.pad, 0, K.pad, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          FilledButton(
-                            onPressed: () {
-                              app.resolveTransactionAsDebtRepayment(
-                                t,
-                                debtCandidates.first,
-                              );
-                              Navigator.pop(context);
-                            },
-                            child: Text(
-                              'Mark as repayment (${debtCandidates.first.person})',
-                            ),
-                          ),
-                          OutlinedButton(
-                            onPressed: () {
-                              app.revise(
-                                t,
-                                t.revised(status: RecordStatus.verified),
-                              );
-                              Navigator.pop(context);
-                            },
-                            child: Text(
-                              t.kind == TransactionKind.income
-                                  ? 'Keep as Income'
-                                  : 'Keep as Transfer',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              const Eyebrow('DETAILS'),
-              const SizedBox(height: 8),
-              KCard(
-                borderColor: K.border,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TransactionKindStrip(
-                      selected: _kind,
-                      onlyIncomeAndRepayment: canToggleIncomeRepayment,
-                      onChanged: canToggleIncomeRepayment
-                          ? (next) => setState(() {
-                              _kind = next;
-                              if (next == TransactionKind.repayment &&
-                                  category.text.trim() == 'Income') {
-                                category.text = 'Repayment';
-                              } else if (next == TransactionKind.income &&
-                                  (category.text.trim() == 'Repayment' ||
-                                      category.text.trim() == 'Debt repayment')) {
-                                category.text = 'Income';
-                              }
-                            })
-                          : null,
-                    ),
-                    const SizedBox(height: 14),
-                    if (!transfer && !adjustment) ...[
-                      TextFormField(
-                        controller: category,
-                        textCapitalization: TextCapitalization.sentences,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          labelText: 'Category',
-                          hintText: _kind == TransactionKind.repayment
-                              ? 'Repayment'
-                              : _kind == TransactionKind.income
-                              ? 'Income'
-                              : 'Other',
-                          suffixIcon: used.isEmpty
-                              ? null
-                              : PopupMenuButton<String>(
-                                  tooltip: 'Choose category',
-                                  icon: Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    color: K.muted,
+                          if (debtCandidates.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            KCard(
+                              color: K.notice.bg,
+                              borderColor: K.notice.fg.withValues(alpha: .25),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    'Is this a repayment for ${debtCandidates.first.person}?',
+                                    style: K.title,
                                   ),
-                                  color: K.surface,
-                                  onSelected: (v) =>
-                                      setState(() => category.text = v),
-                                  itemBuilder: (_) => [
-                                    for (final c in used)
-                                      PopupMenuItem(value: c, child: Text(c)),
-                                  ],
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ] else if (adjustment) ...[
-                      const TransactionPickerRow(
-                        label: 'Category',
-                        value: 'Not income or spending',
-                        enabled: false,
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    if (transfer && !adjustment) ...[
-                      TransactionPickerRow(
-                        label: 'From account',
-                        value: primaryAccount?.name ?? t.accountLabel,
-                        account: primaryAccount,
-                        trailingText: accountBalanceText(primaryAccount),
-                        enabled: canEditAccountPickers,
-                        onTap: !canEditAccountPickers
-                            ? null
-                            : () async {
-                                final id = await showTransactionAccountSheet(
-                                  context,
-                                  accounts: activeFinancial,
-                                  transactions: workspaceTx,
-                                  showBalance: app.showBalance,
-                                  title: 'From account',
-                                  selectedId: _fromAccountId,
-                                );
-                                if (id != null && mounted) {
-                                  setState(() {
-                                    _fromAccountId = id;
-                                    if (_toAccountId == id) {
-                                      _toAccountId = activeFinancial
-                                          .firstWhere((a) => a.id != id)
-                                          .id;
-                                    }
-                                  });
-                                }
-                              },
-                      ),
-                      const SizedBox(height: 12),
-                      TransactionPickerRow(
-                        label: 'To account',
-                        value: secondaryAccount?.name ?? t.accountLabel,
-                        account: secondaryAccount,
-                        trailingText: accountBalanceText(secondaryAccount),
-                        enabled: canEditAccountPickers,
-                        onTap: !canEditAccountPickers
-                            ? null
-                            : () async {
-                                final id = await showTransactionAccountSheet(
-                                  context,
-                                  accounts: activeFinancial,
-                                  transactions: workspaceTx,
-                                  showBalance: app.showBalance,
-                                  title: 'To account',
-                                  selectedId: _toAccountId,
-                                  excludeId: _fromAccountId,
-                                );
-                                if (id != null && mounted) {
-                                  setState(() => _toAccountId = id);
-                                }
-                              },
-                      ),
-                    ] else
-                      TransactionPickerRow(
-                        label: 'Account',
-                        value: primaryAccount?.name ?? t.accountLabel,
-                        account: primaryAccount,
-                        trailingText: accountBalanceText(primaryAccount),
-                        enabled: canEditAccountPickers,
-                        onTap: !canEditAccountPickers
-                            ? null
-                            : () async {
-                                final id = await showTransactionAccountSheet(
-                                  context,
-                                  accounts: activeFinancial,
-                                  transactions: workspaceTx,
-                                  showBalance: app.showBalance,
-                                  title: 'Account',
-                                  selectedId: _fromAccountId,
-                                );
-                                if (id != null && mounted) {
-                                  setState(() => _fromAccountId = id);
-                                }
-                              },
-                      ),
-                    const SizedBox(height: 12),
-                    _pair(
-                      AmountField(
-                        controller: amount,
-                        enabled: t.postings.length == 2 && !adjustment,
-                        labelText: 'Amount',
-                        onChanged: (_) => setState(() {}),
-                        validator: (s) {
-                          if (t.postings.length != 2 || adjustment) return null;
-                          return parseRupees(s ?? '') == null
-                              ? 'Enter a positive amount'
-                              : null;
-                        },
-                      ),
-                      !shared &&
-                              !transfer &&
-                              !adjustment &&
-                              t.postings.length == 2
-                          ? TransactionPickerRow(
-                              label: 'Currency',
-                              value: foreignAmount?.display ?? 'INR',
-                              onTap: _editCurrency,
-                            )
-                          : TransactionPickerRow(
-                              label: 'Currency',
-                              value: foreignAmount?.display ?? 'INR',
-                              enabled: false,
-                            ),
-                    ),
-                    const SizedBox(height: 12),
-                    _pair(
-                      TransactionPickerRow(
-                        label: 'Date',
-                        value: recordDateLabel(date),
-                        leadingIcon: Icons.calendar_today_outlined,
-                        onTap: _pickDate,
-                      ),
-                      TransactionPickerRow(
-                        label: 'Time',
-                        value: time,
-                        leadingIcon: Icons.schedule_rounded,
-                        onTap: _pickTime,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Eyebrow('MORE DETAILS'),
-              const SizedBox(height: 8),
-              KCard(
-                borderColor: K.border,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextFormField(
-                      controller: title,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        labelText: 'Note',
-                        hintText: 'Add a note',
-                        suffixIcon: transfer || adjustment
-                            ? null
-                            : ContactPickerIconButton(
-                                onPressed: () async {
-                                  final picked = await pickContactName(
-                                    context,
-                                    ref.read(deviceServicesProvider),
-                                  );
-                                  if (picked != null && mounted) {
-                                    setState(() => title.text = picked);
-                                  }
-                                },
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    debtCandidates.first.isClosed
+                                        ? 'Matched by name on your debt history. Repayments do not count as income.'
+                                        : '${money(debtCandidates.first.remainingPaise)} still open · Repayments update your net worth without counting as income.',
+                                    style: K.small.copyWith(color: K.muted),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      FilledButton(
+                                        onPressed: () {
+                                          app.resolveTransactionAsDebtRepayment(
+                                            t,
+                                            debtCandidates.first,
+                                          );
+                                          Navigator.pop(context);
+                                        },
+                                        child: Text(
+                                          'Mark as repayment (${debtCandidates.first.person})',
+                                        ),
+                                      ),
+                                      OutlinedButton(
+                                        onPressed: () {
+                                          app.revise(
+                                            t,
+                                            t.revised(
+                                              status: RecordStatus.verified,
+                                            ),
+                                          );
+                                          Navigator.pop(context);
+                                        },
+                                        child: Text(
+                                          t.kind == TransactionKind.income
+                                              ? 'Keep as Income'
+                                              : 'Keep as Transfer',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
-                      ),
-                      onChanged: (_) => setState(() {}),
-                      validator: (s) =>
-                          (s ?? '').trim().isEmpty ? 'Enter a note' : null,
-                    ),
-                    const SizedBox(height: 14),
-                    TransactionLabelsField(
-                      labels: labels,
-                      onRemove: (label) => setState(
-                        () => labels = [
-                          for (final item in labels)
-                            if (item != label) item,
+                            ),
+                          ],
+                          const SizedBox(height: K.s2),
+                          const SectionTitle('Details'),
+                          ...divided([
+                            if (adjustment)
+                              const EditRow(
+                                'Category',
+                                'Not income or spending',
+                              )
+                            else if (!transfer)
+                              EditRow(
+                                'Category',
+                                effectiveCategory,
+                                onTap: () => _chooseCategory(app),
+                              ),
+                            if (oneSided)
+                              account(
+                                leaves ? 'Paid from' : 'Received in',
+                                primaryAccount ?? secondaryAccount,
+                                destination: !leaves,
+                              )
+                            else if (transfer && !adjustment) ...[
+                              account(
+                                'From account',
+                                primaryAccount,
+                                destination: false,
+                                pair: true,
+                              ),
+                              account(
+                                'To account',
+                                secondaryAccount,
+                                destination: true,
+                                pair: true,
+                              ),
+                            ] else
+                              account(
+                                adjustment
+                                    ? 'Account'
+                                    : _kind == TransactionKind.expense &&
+                                          t.refundOf == null
+                                    ? 'Paid from'
+                                    : 'Received in',
+                                primaryAccount,
+                                destination: false,
+                              ),
+                            EditRow(
+                              'Amount',
+                              money(livePaise),
+                              onTap: fixedAmount ? null : _editAmount,
+                            ),
+                            if (foreignAllowed || foreignAmount != null)
+                              EditRow(
+                                'Currency',
+                                foreignAmount?.display ?? 'INR',
+                                onTap: foreignAllowed ? _editCurrency : null,
+                              ),
+                            EditRow(
+                              'Date',
+                              recordDateLabel(date),
+                              onTap: _pickDate,
+                            ),
+                            EditRow('Time', time, onTap: _pickTime),
+                            EditRow(
+                              'Status',
+                              recordStatusLabel(status),
+                              onTap: () async {
+                                final picked = await _choose('Status', status, {
+                                  for (final s in const [
+                                    RecordStatus.verified,
+                                    RecordStatus.provisional,
+                                    RecordStatus.needsReview,
+                                  ])
+                                    s: recordStatusLabel(s),
+                                });
+                                if (picked != null) {
+                                  setState(() => status = picked);
+                                }
+                              },
+                            ),
+                            if (!adjustment)
+                              EditRow(
+                                'Type',
+                                kindLabel(_kind),
+                                onTap: canChangeKind
+                                    ? () => _chooseKind(
+                                        transfer || activeFinancial.length >= 2,
+                                        t.kind != TransactionKind.expense &&
+                                            t.kind != TransactionKind.transfer,
+                                      )
+                                    : null,
+                              ),
+                          ]),
+                          const SizedBox(height: K.s3),
+                          const SectionTitle('More details'),
+                          TextFormField(
+                            controller: title,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: InputDecoration(
+                              labelText: 'Note',
+                              hintText: 'Add a note',
+                              suffixIcon: transfer || adjustment
+                                  ? null
+                                  : ContactPickerIconButton(
+                                      onPressed: () async {
+                                        final picked = await pickContactName(
+                                          context,
+                                          ref.read(deviceServicesProvider),
+                                        );
+                                        if (picked != null && mounted) {
+                                          setState(() => title.text = picked);
+                                        }
+                                      },
+                                    ),
+                            ),
+                            onChanged: (_) => setState(() {}),
+                            validator: (s) => (s ?? '').trim().isEmpty
+                                ? 'Enter a note'
+                                : null,
+                          ),
+                          const SizedBox(height: K.s2),
+                          TransactionLabelsField(
+                            labels: labels,
+                            onRemove: (label) => setState(
+                              () => labels = [
+                                for (final item in labels)
+                                  if (item != label) item,
+                              ],
+                            ),
+                            onAdd: () => _addLabel(app),
+                            suggestions: labelSuggestions(
+                              app.transactions,
+                              tags: app.tags,
+                              category: category.text,
+                              chosen: labels,
+                              limit: 3,
+                            ),
+                            onSuggestion: (label) =>
+                                setState(() => labels = [...labels, label]),
+                          ),
+                          if (shared || split != null) ...[
+                            const SizedBox(height: K.s3),
+                            const SectionTitle('Together'),
+                            TransactionTogetherCard(
+                              partnerName: partner,
+                              showSplitDetails: split != null,
+                              paidByMe: paidByMe,
+                              onPaidByChanged:
+                                  split != null && t.refundOf == null
+                                  ? (v) => setState(() => paidByMe = v)
+                                  : null,
+                              shareBps: split?.myShareBps ?? 5000,
+                              yourSharePaise: yourSharePaise,
+                            ),
+                          ],
+                          if (!widget.copy && actions.isNotEmpty) ...[
+                            const SizedBox(height: K.s3),
+                            const SectionTitle('Actions'),
+                            for (final (label, icon, onTap) in actions)
+                              ListTile(
+                                leading: Icon(icon, color: K.text),
+                                title: Text(label),
+                                trailing: Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: K.muted,
+                                ),
+                                onTap: onTap,
+                              ),
+                          ],
                         ],
                       ),
-                      onAdd: () => _addLabel(app),
-                    ),
-                    const SizedBox(height: 14),
-                    TransactionStatusField(
-                      value: status,
-                      onChanged: (next) => setState(() => status = next),
                     ),
                   ],
                 ),
               ),
-              if (shared || split != null) ...[
-                const SizedBox(height: 18),
-                const Eyebrow('TOGETHER'),
-                const SizedBox(height: 8),
-                TransactionTogetherCard(
-                  partnerName: partner,
-                  showSplitDetails: split != null,
-                  paidByMe: paidByMe,
-                  onPaidByChanged: split != null && t.refundOf == null
-                      ? (v) => setState(() => paidByMe = v)
-                      : null,
-                  shareBps: split?.myShareBps ?? 5000,
-                  yourSharePaise: yourSharePaise,
-                ),
-              ],
-              if (!widget.copy && actions.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                const Eyebrow('ACTIONS'),
-                const SizedBox(height: 8),
-                KCard(
-                  padding: EdgeInsets.zero,
-                  borderColor: K.border,
-                  child: Column(
-                    children: [
-                      for (final (i, (label, icon, tone, onTap))
-                          in actions.indexed) ...[
-                        if (i > 0) const Divider(),
-                        ListTile(
-                          leading: IconSquare(icon, tone: tone, size: 36),
-                          title: Text(label, style: K.bodyStrong),
-                          trailing: Icon(
-                            Icons.chevron_right_rounded,
-                            color: K.muted,
-                          ),
-                          onTap: onTap,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: () => _save(app),
-                icon: const Icon(Icons.check_rounded),
-                label: Text(
-                  widget.copy ? 'Save copy' : 'Save changes',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
+}
+
+/// The category, title and amount in the middle of the coloured top.
+class _Hero extends StatelessWidget {
+  const _Hero({
+    required this.category,
+    required this.heading,
+    required this.amount,
+    required this.onTap,
+    this.icon,
+    this.route,
+    this.arrow,
+    this.foreign,
+  });
+  final String category, heading, amount;
+  final IconData? icon, arrow;
+  final String? route, foreign;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      if (icon == null)
+        CategoryCircle(category, size: 58)
+      else
+        CircleAvatar(
+          radius: 29,
+          backgroundColor: K.onTintFill,
+          child: Icon(icon, color: K.onTint, size: 30),
+        ),
+      const SizedBox(height: K.s2),
+      Text(
+        heading,
+        textAlign: TextAlign.center,
+        style: K.title.copyWith(color: K.onTint),
+      ),
+      if (route != null)
+        Text(route!, textAlign: TextAlign.center, style: K.headerNote),
+      PressInk(
+        borderRadius: BorderRadius.circular(K.rSm),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: K.s3),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (arrow != null) ...[
+                  Icon(arrow, size: 34, color: K.onTint),
+                  const SizedBox(width: K.s1),
+                ],
+                Text(
+                  arrow == null
+                      ? amount
+                      : amount.replaceFirst(RegExp('^[−+]'), ''),
+                  semanticsLabel: amount,
+                  style: K.heroAmount,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      if (foreign != null) Text(foreign!, style: K.headerNote),
+    ],
+  );
 }

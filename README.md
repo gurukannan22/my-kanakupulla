@@ -35,10 +35,11 @@ flowchart TD
     signin --> book
     book --> setup["Start with Cash or add bank and card accounts"]
     setup --> home["Home: balances, spending, and savings"]
-    home --> activity["Activity<br/>Search, edit, label, and refund"]
+    home --> records["Records<br/>Search, edit, label, and refund"]
     home --> add["Add a transaction<br/>Income, expense, or transfer"]
-    home --> goals["Goals<br/>Create and contribute"]
-    home --> more["More<br/>Reviews, planning, Together, and settings"]
+    home --> plan["Plan<br/>Goals, budgets, payments, subscriptions, debts, and lists"]
+    home --> together["Together<br/>Shared expenses, budgets, and goals"]
+    home --> more["More<br/>Accounts, reviews, statistics, backup, and settings"]
 ```
 
 ### 2. Log activity and reconcile at month-end
@@ -73,17 +74,17 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    more["More"] --> planning["Planning tools<br/>Accounts, budgets, bills, reports, receipts, cards, debt, and investments"]
-    more --> pair{"Use Together?"}
+    planTab["Plan"] --> planning["Planning tools<br/>Goals, budgets, bills, subscriptions, debts, lists, and receipts"]
+    tab["Together"] --> pair{"Use Together?"}
     pair -->|No| private["Stay in your personal book"]
     pair -->|Yes| invite["Sign in and create or enter an invite code"]
     invite --> shared["Together<br/>Shared expenses, splits, budgets, and goals"]
     shared --> settle["Record a repayment or share a monthly summary"]
     shared --> leave["Leave Together"]
     leave --> private
-    more --> prefs["Settings & privacy"]
+    more["More"] --> prefs["Settings & privacy"]
     prefs --> device["Hide balances, use device unlock, or sign out"]
-    prefs --> data["Export activity CSV or view transaction history"]
+    prefs --> data["Export records as CSV or view transaction history"]
 ```
 
 ## What works today
@@ -95,14 +96,17 @@ flowchart TD
 | Statements | Preview supported files; link exact candidates, including each side of an existing transfer; correct a same-day private expense with SMS evidence when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances and issuer layouts, and more Android coverage |
 | Planning | Categories, reports, goals, budgets, bills, templates, and additional planning tools | Validate the routine on real devices with synthetic test data first |
 | Together | Opt-in pairing, shared expenses and splits, partial settlements, shared budgets and goals, and optional summaries | Two-device pairing, access and unlinking checks before relying on live sharing |
-| Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV export stay available; personal backup and sync controls are hidden | Verify on Android and decide the storage and security model before retiring device persistence |
+| Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV export stay available. While signed in, More shows when your records were last backed up | Verify on Android and decide the storage and security model before retiring device persistence |
 | MCP | A no-hosting-cost [local companion is available on a separate development branch](https://github.com/gurukannan22/my-kanakupulla/blob/dot/local-mcp/docs/mcp.md) | Not on `main`. It does not provide live phone access, Together access, or automatic SMS capture |
 
 ### Add records and accounts
 
-Tap **+** on Home or Records to choose an expense, income, transfer, template,
-account or goal. Shared expenses appear after pairing. On Goals, **+** opens
-goal creation directly. When adding a bank account, choose **Add optional bank
+Tap **+** at the bottom right of any tab to choose an expense, income, transfer or
+refund, or to start something new such as an account, budget, goal or list. It
+stays in place while you scroll. **Add again** lists what you add often; tap one
+to open it filled in. To keep an entry for later, choose **Save as template**
+while editing a record. Shared expenses appear after pairing. Inside a feature,
+the button in the same place adds that thing, such as **Budget** or **Goal**. When adding a bank account, choose **Add optional bank
 details** to enter the account number, IFSC or other identifiers.
 
 Choose **Investment** for deposits, gold, mutual funds, ELSS, shares, ETFs,
@@ -110,6 +114,60 @@ bonds, government securities, REITs, InvITs, PPF, EPF, NPS and post office
 savings schemes. The product determines which optional fields appear, such as
 scheme and folio, company and trading symbol, or post office and certificate
 reference. These details can be edited after creating the account.
+
+### Correct or delete a record
+
+Open a record from **Records** to edit it, including its type. A record linked to
+a debt, list, refund or Together keeps its type. After you delete a record that nothing else depends on, tap
+**Undo** in the message to bring it back. Records linked to a debt, list, goal,
+bill, refund or captured payment have no Undo.
+
+### See where your money goes
+
+Open **More → Statistics** and pick a tab. **Spending**, **Cash flow** and
+**Report** show where money went and what was left. **Balance** and **Assets**
+show what you have, what you owe and how that moved. **Outlook** estimates your
+bank and cash balance from planned payments and usual spending. **Credit** shows
+how much of your card limit and income goes to debt. Tap a category to see its
+records.
+
+### Check your backup
+
+Sign in with Google to back up your private book and use it on more than one
+phone. The account card in **More** shows the last backup, and you can tap it
+to try again if one failed. A change on one phone shows on the other within
+about 15 seconds while both have the app open, or when the other next opens it.
+Changes made on both phones are put together, including changes made offline.
+
+**More > Signed-in devices** lists the phones that use your book. Sign out one
+of them, or all the others. A phone you sign out sends its last changes first
+and keeps its records on it.
+
+**More > Earlier copies** keeps your book as it was on recent days. Open one to
+go back to it. The book you had is kept too, so you can undo it.
+
+**Sign out** is at the bottom of **More** and leaves your records on the phone.
+
+### Your own categories and labels
+
+Open **More > Categories & labels** to add your own categories and labels and choose their icon and colour. A new name also changes the records, budgets and plans that used the old one. Ready-made categories keep their name, but you can recolour or hide them. **Edit** in the category picker opens the same page.
+
+### Payments your bank does not text about
+
+Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app shows a payment mail from a listed bank, the payment appears in **More > Payments to save** and on Home. Pick a category and tap **Save**, or save all ready ones together. **Save small payments for me** saves familiar payees up to your limit and lists each one with Undo. Your mail app's notifications must be on and show the message preview.
+
+### Subscriptions and refills
+
+Open **Plan → Subscriptions and refills** to track OTT and app subscriptions,
+memberships, mobile and DTH recharges, documents that expire, medicines and
+daily supplies. Choose a known service by its logo or type a name; a website or
+logo link of your own is optional. The four tiles filter the page by kind, and
+**Next 30 days** shows what is coming up. If you do not know the
+renewal date, leave it empty; the app suggests one from your records when it
+finds the last payment, and lists the item under **Needs attention** until you
+add it. Medicines and supplies count down from what is left and the daily use,
+and remind you before they finish. **Mark as paid** records the expense and
+moves the date. Regular payments found in your records can be added in one tap.
 
 ### Plan bills, purchases and savings
 
@@ -134,7 +192,7 @@ select an account at that bank. A payment schedule records activity in the book.
   **Investments → Gold**. In Account Detail, apply all or part of the balance
   to the purchase and enter any extra amount paid.
 
-When recording a personal payment, you can select an existing Activity entry
+When recording a personal payment, you can select an existing record
 for the matching amount near the due date. A reminder applies to the selected
 due date and can be set again after a repeating payment advances.
 
@@ -163,12 +221,12 @@ Home flags the earliest projected shortfall among overdue payments and those due
    amount, and first due date. An FD only offers one funding date. Saved
    schedules appear in **Planned payments** and on Account Detail. You can
    also start or edit a schedule from Account Detail, then link a goal from
-   the plan editor. Confirm each transfer or match it in Activity.
+   the plan editor. Confirm each transfer or match it in Records.
 4. Open **Plan → Goals → Reached** after the target is met to see the date reached,
    contribution history, and funding accounts. An already-recorded purchase
    can also be linked from the goal.
 5. Open **Accounts → Matured** to see the deposit and its payout status. On
-   receipt, record the actual amount or match an existing Activity credit.
+   receipt, record the actual amount or match an existing credit in Records.
    Only the amount above the deposit's ledger balance counts as interest
    income. The saved annual rate is for reference. The payout leaves goal
    progress unchanged.
@@ -197,6 +255,19 @@ and rollovers need manual reconciliation.
 - On Goal Detail, tap the pencil to edit the name, target, date or note.
   Saved progress and investment links stay on the goal. A reached goal reopens
   if you raise its target above its saved progress.
+
+### Look at one account
+
+Tap an account at the top of **Home** or **Records**. The page takes that
+account's colour and shows only its balance and records. Tap **All** to see
+everything again. In **Records**, use the arrows to change the month, or tap its
+name for another period. Filters, including the record type, open from the search bar.
+
+### Find a feature
+
+Tap **Find any feature** at the bottom of **Home**, **Plan** or **More**, or **All features** on Home, to list everything
+the app can do. Search with everyday words such as "EMI" or "Netflix". Plan and
+More show the same features as tiles with what is due or saved in each.
 
 ### Use lists
 
@@ -233,7 +304,7 @@ account with recorded activity or other links to keep its history. The default C
 ### Correct an account balance
 
 Open an everyday account from **Home** or **More → Accounts** and tap **Adjust**
-next to the balance. The amount field starts blank. Enter the correct current
+under the balance. The amount field starts blank. Enter the correct current
 balance and review the preview.
 
 - **Record balance adjustment** adds a dated entry for the difference without
@@ -353,6 +424,7 @@ flutter build apk --debug
 # On a disposable database, install all migrations first.
 # Then verify with:
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_finance.sql
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/lists_sync.sql
 ```
 
 This is a private, low-maintenance project for two people. Use synthetic data

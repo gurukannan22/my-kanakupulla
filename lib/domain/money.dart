@@ -16,6 +16,13 @@ int? parseRupees(String input, {bool allowZero = false}) {
   return paise > 0 || allowZero ? paise : null;
 }
 
+/// Paise as text for an amount field: `1200` or `1200.50`.
+String editableRupees(int paise) {
+  final rupees = paise ~/ 100;
+  final rem = paise % 100;
+  return rem == 0 ? '$rupees' : '$rupees.${rem.toString().padLeft(2, '0')}';
+}
+
 /// Groups whole-rupee digits without changing their value or leading zeroes.
 String groupIndianDigits(String digits) {
   final last = digits.length > 3 ? digits.substring(digits.length - 3) : digits;
@@ -192,7 +199,10 @@ String formatExchangeRateMicros(int micros) {
   final whole = micros ~/ 1000000;
   final frac = micros % 1000000;
   if (frac == 0) return '$whole';
-  final trimmed = frac.toString().padLeft(6, '0').replaceFirst(RegExp(r'0+$'), '');
+  final trimmed = frac
+      .toString()
+      .padLeft(6, '0')
+      .replaceFirst(RegExp(r'0+$'), '');
   return '$whole.$trimmed';
 }
 

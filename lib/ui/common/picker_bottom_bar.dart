@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'page_tint.dart';
 import '../theme.dart';
 
 /// Compact category pills for bottom-sheet pickers: quiet tint until chosen,
@@ -47,11 +48,11 @@ class PickerCategoryChips extends StatelessWidget {
                       ? Duration.zero
                       : const Duration(milliseconds: 160),
                   curve: Curves.easeOut,
-                  height: 32,
+                  height: 36,
                   padding: const EdgeInsets.symmetric(horizontal: K.s3),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: on ? K.text : K.soft,
+                    color: on ? context.tint : K.soft,
                     borderRadius: BorderRadius.circular(K.rPill),
                   ),
                   child: Text(
@@ -59,7 +60,7 @@ class PickerCategoryChips extends StatelessWidget {
                     style: K.small.copyWith(
                       fontSize: 13,
                       fontWeight: on ? FontWeight.w600 : FontWeight.w500,
-                      color: on ? K.surface : K.text,
+                      color: on ? K.onTint : K.text,
                     ),
                   ),
                 ),
@@ -135,11 +136,7 @@ class _PickerSearchFieldState extends State<PickerSearchField> {
 
 /// Bottom thumb-zone dock holding category chips above the search bar.
 class PickerBottomDock extends StatelessWidget {
-  const PickerBottomDock({
-    super.key,
-    this.chips,
-    this.searchField,
-  });
+  const PickerBottomDock({super.key, this.chips, this.searchField});
 
   final Widget? chips;
   final Widget? searchField;
@@ -220,7 +217,8 @@ class PickerSheetScaffold extends StatelessWidget {
             children: [
               ?title,
               if (expand) Expanded(child: body) else Flexible(child: body),
-              bottomDock ?? const SafeArea(top: false, child: SizedBox.shrink()),
+              bottomDock ??
+                  const SafeArea(top: false, child: SizedBox.shrink()),
             ],
           );
           return expand

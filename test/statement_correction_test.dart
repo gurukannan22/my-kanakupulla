@@ -67,8 +67,8 @@ void main() {
     Future<void> chooseOriginal() async {
       await tap(find.text('Correct existing expense'));
       await tap(find.textContaining('SMS debit ·'));
-      expect(find.textContaining('Recorded SMS: ₹640.00'), findsOneWidget);
-      expect(find.textContaining('Posted statement: ₹620.00'), findsOneWidget);
+      expect(find.text('₹640.00'), findsOneWidget);
+      expect(find.text('₹620.00'), findsNWidgets(2));
     }
 
     await chooseOriginal();
@@ -85,7 +85,7 @@ void main() {
     expect(summarize(entries, DateTime(2026, 11)).expensePaise, 62000);
 
     await tap(find.text('Choose statement'));
-    expect(find.text('Already imported'), findsOneWidget);
+    expect(find.textContaining('Already imported'), findsOneWidget);
     expect(find.text('Correct existing expense'), findsNothing);
     expect(find.text('Approve'), findsNothing);
     expect(app.ledger.transactionsFor('me').single.amountPaise, 62000);

@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/soft_button.dart';
+import '../../common/press_scale.dart';
+import '../../common/row_actions.dart';
+import '../../common/segment_gap.dart';
+import '../../common/detail_row.dart';
+import '../../common/adaptive_pair.dart';
+import '../../common/category_circle.dart';
+import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
 import '../../../application/device_services.dart';
 import '../../../domain/ledger.dart' hide Visibility;
@@ -14,12 +22,19 @@ import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../add_account/add_account_screen.dart';
+import '../../common/control_animation.dart';
+import '../../common/page_tint.dart';
+import '../../common/dialog_actions.dart';
 
-class ImportReview extends ConsumerStatefulWidget {
+class ImportReview extends ConsumerStatefulWidget implements TintedPage {
   const ImportReview({super.key, this.sms = false, this.loadStatement});
   final bool sms;
   final Future<({List<StatementLine> lines, String source})?> Function()?
   loadStatement;
+  @override
+  Color pageTint(BuildContext context) =>
+      (sms ? AppFeature.smsReview : AppFeature.statementImport).color;
+
   @override
   ConsumerState<ImportReview> createState() => _ImportReviewState();
 }
@@ -150,7 +165,7 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     _StatementPreview previewToken,
   ) async {
     if (!_canUsePreview(app, account.id, previewToken)) return;
-    final record = await showDialog<LedgerTransaction>(
+    final record = await showSnappyDialog<LedgerTransaction>(
       context: context,
       builder: (context) => SimpleDialog(
         title: const Text('Correct existing expense'),
@@ -178,26 +193,49 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
         !_canUsePreview(app, account.id, previewToken)) {
       return;
     }
-    final approved = await showDialog<bool>(
+    final approved = await showSnappyDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
         insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         title: const Text('Confirm amount correction'),
-        content: Text(
-          '${line.description} · ${dayMonth(line.date)}\n'
-          'Recorded SMS: ${money(record.amountPaise, showPaise: true)}\n'
-          'Posted statement: ${money(-line.signed, showPaise: true)}\n\n'
-          'The existing expense will be updated. No new expense will be added.',
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...divided([
+                _DialogRow(line.description, dayMonth(line.date)),
+                _DialogRow(
+                  'Recorded SMS',
+                  money(record.amountPaise, showPaise: true),
+                ),
+                _DialogRow(
+                  'Posted statement',
+                  money(-line.signed, showPaise: true),
+                ),
+              ]),
+              const SizedBox(height: K.s3),
+              Text(
+                'The existing expense will be updated. No new expense will be added.',
+                style: K.small,
+              ),
+            ],
+          ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Confirm correction'),
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Confirm correction'),
+              ),
+            ],
           ),
         ],
       ),
@@ -244,15 +282,29 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     final shown = widget.sms
         ? app.smsCandidates
         : current?.lines ?? const <StatementLine>[];
+    final fileReady = !widget.sms && !busy && selectedAccount != null;
     return SubPage(
       title: widget.sms ? 'Review bank messages' : 'Review a statement',
+      bottom: widget.sms
+          ? null
+          : current == null
+          ? FilledButton(
+              onPressed: fileReady ? read : null,
+              child: Text(busy ? 'Reading…' : 'Choose statement'),
+            )
+          : SoftButton(
+              onPressed: fileReady ? read : null,
+              label: busy ? 'Reading…' : 'Choose statement',
+            ),
       children: [
-        if (widget.sms) ...[
-          const Text(
-            'Scan up to 250 bank alerts from the last 30 days. Match each HDFC alert to its bank account during review.',
+        if (widget.sms)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(K.rowPad, 0, K.rowPad, K.s3),
+            child: Text(
+              'Scan up to 250 bank alerts from the last 30 days. Match each HDFC alert to its bank account during review.',
+              style: K.small,
+            ),
           ),
-          const SizedBox(height: K.s3),
-        ],
         SheetSelectField<String>(
           key: ValueKey(selectedAccount?.id),
           value: selectedAccount?.id,
@@ -287,7 +339,7 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                   account = v;
                 }),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: K.s3),
         if (!widget.sms && accounts.isEmpty)
           Align(
             alignment: Alignment.centerLeft,
@@ -298,32 +350,13 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
               label: const Text('Add an account'),
             ),
           ),
-        FilledButton(
-          onPressed: busy || (!widget.sms && selectedAccount == null)
-              ? null
-              : read,
-          child: Text(
-            busy
-                ? 'Reading…'
-                : widget.sms
-                ? 'Allow and scan messages'
-                : 'Choose statement',
+        if (widget.sms) ...[
+          FilledButton.icon(
+            onPressed: busy ? null : read,
+            icon: const Icon(Icons.sms_rounded, size: 20),
+            label: Text(busy ? 'Reading…' : 'Allow and scan messages'),
           ),
-        ),
-        if (!widget.sms)
-          const ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text('Supported file formats'),
-            children: [
-              Padding(
-                padding: EdgeInsets.only(bottom: K.s3),
-                child: Text(
-                  'CSV and first-sheet XLSX need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per row. Match refunds and transfers to existing records during review.',
-                ),
-              ),
-            ],
-          ),
-        if (widget.sms)
+          const SizedBox(height: K.s2),
           SwitchListTile(
             title: const Text('Check for new alerts when I open the app'),
             value: app.autoSms,
@@ -338,20 +371,33 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                     if (context.mounted && ok) app.setSmsReview(true, lines);
                   },
           ),
+        ],
         if (error != null)
-          Semantics(
-            liveRegion: true,
-            child: Notice(error!, tone: K.noticeWarn),
+          Padding(
+            padding: const EdgeInsets.only(bottom: K.s3),
+            child: Semantics(
+              liveRegion: true,
+              child: Notice(error!, tone: K.noticeWarn),
+            ),
           ),
-        if (!widget.sms && current != null) ...[
-          const SizedBox(height: 14),
-          SectionTitle(
-            'Statement preview',
-            subtitle:
-                '$source · ${shown.length} row${shown.length == 1 ? '' : 's'}'
-                '\nAccount: ${selectedAccount!.name}',
+        if (!widget.sms && current == null) ...[
+          _FileArea(onTap: fileReady ? read : null),
+          const SizedBox(height: K.s4),
+          const SectionTitle('Supported file formats'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+            child: Text(
+              'CSV and first-sheet XLSX need Date (YYYY-MM-DD), Description and Amount columns. Use negative amounts for spending. Text PDFs need one date, description and signed amount per row. Match refunds and transfers to existing records during review.',
+              style: K.small,
+            ),
           ),
         ],
+        if (!widget.sms && current != null)
+          SectionTitle(
+            'Statement preview',
+            subtitle: '$source · Account: ${selectedAccount!.name}',
+            note: '${shown.length} row${shown.length == 1 ? '' : 's'}',
+          ),
         if (widget.sms)
           for (final suffix
               in shown
@@ -360,7 +406,7 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                   .nonNulls
                   .toSet())
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: K.s2),
               child: SheetSelectField<String>(
                 key: ValueKey('hdfc-$suffix-${app.hdfcSmsAccount(suffix)?.id}'),
                 value: app.hdfcSmsAccount(suffix)?.id,
@@ -385,322 +431,387 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
               ),
             ),
         if (widget.sms || selectedAccount != null)
-          for (final line in shown)
-            Builder(
-              builder: (_) {
-                final suffix = widget.sms ? line.hdfcLastFour : null;
-                final selected = suffix == null
-                    ? selectedAccount
-                    : app.hdfcSmsAccount(suffix);
-                final seenSms = widget.sms && app.smsRecorded(line);
-                if (selected == null) {
-                  return Card(
-                    child: ListTile(
-                      title: Text(line.description),
-                      subtitle: Text(
-                        seenSms
-                            ? 'Already imported'
-                            : suffix == null
-                            ? 'Choose an account for this alert above.'
-                            : 'Choose a bank account for HDFC •$suffix.',
-                      ),
-                    ),
-                  );
-                }
-                final tx = line.entry(
-                  'me',
-                  selected,
-                  widget.sms ? 'SMS' : source,
-                );
-                final referenceConflict =
-                    !widget.sms &&
-                    app.hasStatementReferenceConflict(line, selected);
-                final exact = seenSms || app.hasImportedRecord(tx.id);
-                final corrections = widget.sms || exact
-                    ? const <LedgerTransaction>[]
-                    : app.statementCorrectionCandidates(line, selected);
-                final candidates = app.exactImportCandidates(
-                  line,
-                  selected,
-                  sms: widget.sms,
-                );
-                final possible = candidates.isNotEmpty;
-                final overlap =
-                    !widget.sms &&
-                    !exact &&
-                    app.hasStatementOverlap(line, selected);
-                final debtCandidates =
-                    !widget.sms &&
-                        !exact &&
-                        !referenceConflict &&
-                        line.signed > 0
-                    ? app.lentDebtCandidatesForInflow(
-                        line.signed,
-                        title: line.description,
-                      )
-                    : const [];
-                final splitCandidates =
-                    !widget.sms &&
-                        !exact &&
-                        !referenceConflict &&
-                        line.signed > 0
-                    ? app.openSplitRepaymentCandidates(
-                        line.signed,
-                        title: line.description,
-                      )
-                    : const [];
-                return Card(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ListTile(
-                        title: Text(line.description),
-                        subtitle: Text(
-                          '${dayMonth(line.date)} · ${money(line.signed, showPaise: true)}${overlap
-                              ? ' · Possible overlap with an earlier statement'
-                              : possible && !exact
-                              ? ' · Possible match'
-                              : ''}',
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: referenceConflict
-                            ? Text(
-                                'Transaction ID already imported with a different amount. No changes made.',
-                                style: K.small,
-                              )
-                            : exact
-                            ? Text('Already imported', style: K.small)
-                            : Wrap(
-                                spacing: 6,
-                                runSpacing: 2,
-                                children: [
-                                  if (possible)
-                                    TextButton(
-                                      onPressed: busy
-                                          ? null
-                                          : () async {
-                                              if (!widget.sms &&
-                                                  !_canUsePreview(
-                                                    app,
-                                                    selected.id,
-                                                    current,
-                                                  )) {
-                                                return;
-                                              }
-                                              final chosen =
-                                                  await showDialog<String>(
-                                                    context: context,
-                                                    builder: (c) => SimpleDialog(
-                                                      title: const Text(
-                                                        'Match existing record',
-                                                      ),
-                                                      children: [
-                                                        for (final t
-                                                            in candidates)
-                                                          SimpleDialogOption(
-                                                            onPressed: () =>
-                                                                Navigator.pop(
-                                                                  c,
-                                                                  t.id,
-                                                                ),
-                                                            child: Text(
-                                                              '${t.title} · ${t.category}',
-                                                            ),
-                                                          ),
-                                                      ],
-                                                    ),
-                                                  );
-                                              final match = candidates
-                                                  .where((e) => e.id == chosen)
-                                                  .firstOrNull;
-                                              if (match != null &&
-                                                  context.mounted &&
-                                                  (widget.sms ||
-                                                      _canUsePreview(
-                                                        app,
-                                                        selected.id,
-                                                        current,
-                                                      ))) {
-                                                final linked = app
-                                                    .matchImportLine(
-                                                      line,
-                                                      selected,
-                                                      match,
-                                                      widget.sms
-                                                          ? 'SMS'
-                                                          : source,
-                                                      sms: widget.sms,
-                                                    );
-                                                if (!linked) {
-                                                  ScaffoldMessenger.of(context)
-                                                      .showSnackBar(
-                                                        const SnackBar(
-                                                          content: Text(
-                                                            'This record is no longer available to match.',
-                                                          ),
-                                                        ),
-                                                      );
-                                                }
-                                              }
-                                            },
-                                      child: const Text(
-                                        'Match existing record',
-                                      ),
-                                    ),
-                                  if (corrections.isNotEmpty)
-                                    TextButton(
-                                      onPressed: busy
-                                          ? null
-                                          : () => _reviewCorrection(
-                                              app,
-                                              line,
-                                              selected,
-                                              corrections,
-                                              source,
-                                              current!,
-                                            ),
-                                      child: const Text(
-                                        'Correct existing expense',
-                                      ),
-                                    ),
-                                  if (debtCandidates.isNotEmpty)
-                                    TextButton(
-                                      onPressed: busy
-                                          ? null
-                                          : () {
-                                              if (!_canUsePreview(
-                                                app,
-                                                selected.id,
-                                                current,
-                                              )) {
-                                                return;
-                                              }
-                                              app.addStatementLineAsDebtRepayment(
-                                                line,
-                                                selected,
-                                                source,
-                                                debtCandidates.first,
-                                              );
-                                            },
-                                      child: Text(
-                                        'Repayment from ${debtCandidates.first.person}?',
-                                      ),
-                                    ),
-                                  if (splitCandidates.isNotEmpty)
-                                    TextButton(
-                                      onPressed: busy
-                                          ? null
-                                          : () {
-                                              if (!_canUsePreview(
-                                                app,
-                                                selected.id,
-                                                current,
-                                              )) {
-                                                return;
-                                              }
-                                              final c = splitCandidates.first;
-                                              app.addStatementLineAsSplitRepayment(
-                                                line,
-                                                selected,
-                                                source,
-                                                list: c.list,
-                                                fromMember: c.fromMember,
-                                                toMe: c.toMe,
-                                              );
-                                            },
-                                      child: Text(
-                                        'Repayment from ${splitCandidates.first.fromMember.name} (${splitCandidates.first.list.name})?',
-                                      ),
-                                    ),
-                                  TextButton(
-                                    onPressed: busy
-                                        ? null
-                                        : () async {
-                                            if (!widget.sms &&
-                                                !_canUsePreview(
-                                                  app,
-                                                  selected.id,
-                                                  current,
-                                                )) {
-                                              return;
-                                            }
-                                            if (overlap) {
-                                              final confirmed =
-                                                  await showDialog<bool>(
-                                                    context: context,
-                                                    builder: (dialog) =>
-                                                        AlertDialog(
-                                                          scrollable: true,
-                                                          title: const Text(
-                                                            'Add as a separate purchase?',
-                                                          ),
-                                                          content: const Text(
-                                                            'An earlier statement contains a row with the same date, description and amount. Add this only if it is a different transaction.',
-                                                          ),
-                                                          actions: [
-                                                            TextButton(
-                                                              onPressed: () =>
-                                                                  Navigator.pop(
-                                                                    dialog,
-                                                                    false,
-                                                                  ),
-                                                              child: const Text(
-                                                                'Cancel',
-                                                              ),
-                                                            ),
-                                                            FilledButton(
-                                                              onPressed: () =>
-                                                                  Navigator.pop(
-                                                                    dialog,
-                                                                    true,
-                                                                  ),
-                                                              child: const Text(
-                                                                'Add this row',
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                  );
-                                              if (confirmed != true ||
-                                                  !context.mounted) {
-                                                return;
-                                              }
-                                            }
-                                            if (widget.sms) {
-                                              app.addSmsLine(line, selected);
-                                            } else if (_canUsePreview(
-                                              app,
-                                              selected.id,
-                                              current,
-                                            )) {
-                                              app.addStatementLine(
-                                                line,
-                                                selected,
-                                                source,
-                                              );
-                                            }
-                                          },
-                                    child: Text(
-                                      overlap ||
-                                              possible ||
-                                              corrections.isNotEmpty
-                                          ? 'Add separately'
-                                          : tx.kind == TransactionKind.income
-                                          ? 'Add as income'
-                                          : 'Add as expense',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+          ...divided([
+            for (final line in shown)
+              _lineRow(app, line, selectedAccount, source, current),
+          ]),
       ],
     );
   }
+
+  Widget _lineRow(
+    AppController app,
+    StatementLine line,
+    LedgerAccount? account,
+    String source,
+    _StatementPreview? token,
+  ) {
+    final sms = widget.sms;
+    final suffix = sms ? line.hdfcLastFour : null;
+    final selected = suffix == null ? account : app.hdfcSmsAccount(suffix);
+    final seenSms = sms && app.smsRecorded(line);
+    if (selected == null) {
+      return _LineRow(
+        line,
+        category: '',
+        note: seenSms
+            ? 'Already imported'
+            : suffix == null
+            ? 'Choose an account for this alert above.'
+            : 'Choose a bank account for HDFC •$suffix.',
+      );
+    }
+    final tx = line.entry('me', selected, sms ? 'SMS' : source);
+    if (!sms && app.hasStatementReferenceConflict(line, selected)) {
+      return _LineRow(
+        line,
+        category: tx.category,
+        note: 'Transaction ID already imported with a different amount. No changes made.',
+      );
+    }
+    if (seenSms || app.hasImportedRecord(tx.id)) {
+      return _LineRow(line, category: tx.category, note: 'Already imported');
+    }
+    final corrections = sms
+        ? const <LedgerTransaction>[]
+        : app.statementCorrectionCandidates(line, selected);
+    final candidates = app.exactImportCandidates(line, selected, sms: sms);
+    final overlap = !sms && app.hasStatementOverlap(line, selected);
+    final incoming = !sms && line.signed > 0;
+    final debt = !incoming
+        ? null
+        : app
+              .lentDebtCandidatesForInflow(line.signed, title: line.description)
+              .firstOrNull;
+    final split = !incoming
+        ? null
+        : app
+              .openSplitRepaymentCandidates(
+                line.signed,
+                title: line.description,
+              )
+              .firstOrNull;
+    bool usable() => sms || _canUsePreview(app, selected.id, token);
+    VoidCallback? when(VoidCallback run) => busy
+        ? null
+        : () {
+            if (usable()) run();
+          };
+    return _LineRow(
+      line,
+      category: tx.category,
+      note: overlap
+          ? 'Possible overlap with an earlier statement'
+          : candidates.isNotEmpty
+          ? 'Possible match'
+          : null,
+      actions: [
+        if (candidates.isNotEmpty)
+          TextButton(
+            onPressed: when(
+              () => _match(app, line, selected, candidates, source, usable),
+            ),
+            child: const Text('Match existing record'),
+          ),
+        if (corrections.isNotEmpty)
+          TextButton(
+            onPressed: when(
+              () => _reviewCorrection(
+                app,
+                line,
+                selected,
+                corrections,
+                source,
+                token!,
+              ),
+            ),
+            child: const Text('Correct existing expense'),
+          ),
+        if (debt != null)
+          TextButton(
+            onPressed: when(
+              () => app.addStatementLineAsDebtRepayment(
+                line,
+                selected,
+                source,
+                debt,
+              ),
+            ),
+            child: Text('Repayment from ${debt.person}?'),
+          ),
+        if (split != null)
+          TextButton(
+            onPressed: when(
+              () => app.addStatementLineAsSplitRepayment(
+                line,
+                selected,
+                source,
+                list: split.list,
+                fromMember: split.fromMember,
+                toMe: split.toMe,
+              ),
+            ),
+            child: Text(
+              'Repayment from ${split.fromMember.name} (${split.list.name})?',
+            ),
+          ),
+        TextButton(
+          onPressed: when(
+            () => _add(app, line, selected, source, overlap, usable),
+          ),
+          child: Text(
+            overlap || candidates.isNotEmpty || corrections.isNotEmpty
+                ? 'Add separately'
+                : tx.kind == TransactionKind.income
+                ? 'Add as income'
+                : 'Add as expense',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _match(
+    AppController app,
+    StatementLine line,
+    LedgerAccount account,
+    List<LedgerTransaction> candidates,
+    String source,
+    bool Function() usable,
+  ) async {
+    final chosen = await showSnappyDialog<String>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: const Text('Match existing record'),
+        children: [
+          for (final t in candidates)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, t.id),
+              child: Text('${t.title} · ${t.category}'),
+            ),
+        ],
+      ),
+    );
+    final match = candidates.where((e) => e.id == chosen).firstOrNull;
+    if (match == null || !mounted || !usable()) return;
+    final linked = app.matchImportLine(
+      line,
+      account,
+      match,
+      widget.sms ? 'SMS' : source,
+      sms: widget.sms,
+    );
+    if (linked) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('This record is no longer available to match.'),
+      ),
+    );
+  }
+
+  Future<void> _add(
+    AppController app,
+    StatementLine line,
+    LedgerAccount account,
+    String source,
+    bool overlap,
+    bool Function() usable,
+  ) async {
+    if (overlap) {
+      final confirmed = await showSnappyDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          scrollable: true,
+          title: const Text('Add as a separate purchase?'),
+          content: const Text(
+            'An earlier statement contains a row with the same date, description and amount. Add this only if it is a different transaction.',
+          ),
+          actions: [
+            DialogActions(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const Text('Add this row'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    if (widget.sms) {
+      app.addSmsLine(line, account);
+    } else if (usable()) {
+      app.addStatementLine(line, account, source);
+    }
+  }
+}
+
+/// A large place to tap for choosing the statement file.
+class _FileArea extends StatelessWidget {
+  const _FileArea({required this.onTap});
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    foregroundPainter: _DashedEdge(context.tintInk),
+    child: PressInk(
+      borderRadius: BorderRadius.circular(K.rLg),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 34, horizontal: K.s4),
+        child: Column(
+          children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: context.tint,
+                borderRadius: BorderRadius.circular(K.rMd),
+              ),
+              child: const Icon(
+                Icons.upload_file_rounded,
+                size: 38,
+                color: K.onTint,
+              ),
+            ),
+            const SizedBox(height: K.s4),
+            Text('Pick a file', style: K.h3),
+            const SizedBox(height: K.s1),
+            Text('PDF, Excel or CSV', style: K.small),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _DashedEdge extends CustomPainter {
+  const _DashedEdge(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final edge = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(1),
+          const Radius.circular(K.rLg),
+        ),
+      );
+    for (final line in edge.computeMetrics()) {
+      for (var at = 0.0; at < line.length; at += 11) {
+        canvas.drawPath(line.extractPath(at, at + 6), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedEdge old) => old.color != color;
+}
+
+/// One found row: what it is, when and how much, then what can be done.
+class _LineRow extends StatelessWidget {
+  const _LineRow(
+    this.line, {
+    required this.category,
+    this.note,
+    this.actions = const [],
+  });
+  final StatementLine line;
+  final String category;
+  final String? note;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final incoming = line.signed > 0;
+    final ink = incoming ? K.positive : K.text;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: K.rowPad, vertical: K.s3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CategoryCircle(category),
+          const SizedBox(width: K.s3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AdaptivePair(
+                  primary: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(line.description, style: K.title),
+                      const SizedBox(height: 2),
+                      Text(
+                        [dayMonth(line.date), ?note].join(' · '),
+                        style: K.small,
+                      ),
+                    ],
+                  ),
+                  secondary: Semantics(
+                    label: money(line.signed, showPaise: true),
+                    excludeSemantics: true,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          incoming
+                              ? Icons.north_west_rounded
+                              : Icons.south_east_rounded,
+                          size: 17,
+                          color: ink,
+                        ),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: Text(
+                            money(line.signed.abs(), showPaise: true),
+                            style: K.amount.copyWith(color: ink),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: K.s1),
+                  RowActions(strong: true, children: actions),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A label and its value in a dialog. They wrap when the text is large; a
+/// [DetailRow] cannot be measured inside a dialog.
+class _DialogRow extends StatelessWidget {
+  const _DialogRow(this.label, this.value);
+  final String label, value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: K.s3),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: K.s2,
+      children: [
+        Text(label, style: K.body),
+        Text(value, style: K.bodyStrong),
+      ],
+    ),
+  );
 }

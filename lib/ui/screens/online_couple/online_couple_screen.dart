@@ -1,22 +1,30 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../explore/feature_tile.dart';
+import '../explore/app_features.dart';
+import '../../common/category_circle.dart';
+import '../../common/press_scale.dart';
+import '../../common/row_actions.dart';
+import '../../common/soft_button.dart';
+import '../../common/person_circle.dart';
 import '../../../application/together_repository.dart';
 import '../../../domain/couple_link.dart';
-import '../../../domain/ledger.dart' show summarize;
+import '../../../domain/categories.dart';
+import '../../../domain/ledger.dart' show TransactionKind, summarize;
+import '../../../domain/list_split_engine.dart' show ListMember;
 import '../../../domain/lists.dart';
 import '../../../domain/shared_finances.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
-import '../../common/eyebrow.dart';
 import '../../common/full_date.dart';
-import '../../common/icon_square.dart';
-import '../../common/k_badge.dart';
+import '../../common/confirm_removal.dart';
 import '../../common/k_card.dart';
 import '../../common/k_progress.dart';
 import '../../common/menu_group.dart';
@@ -26,13 +34,25 @@ import '../../common/notice.dart';
 import '../../common/push_page.dart';
 import '../../common/section_title.dart';
 import '../../theme.dart';
+import '../../common/header_block.dart';
+import '../../shell/tab_page.dart';
 import '../lists/lists_screen.dart';
 import 'shared_amount_form.dart';
+import '../../common/animated_money.dart';
+import '../../common/page_tint.dart';
+import '../../common/dialog_actions.dart';
 
-class OnlineCoupleScreen extends ConsumerStatefulWidget {
+/// The first day of [date]'s month, as shared totals name it.
+String isoMonth(DateTime date) =>
+    DateTime(date.year, date.month).toIso8601String().substring(0, 10);
+
+class OnlineCoupleScreen extends ConsumerStatefulWidget implements TintedPage {
   const OnlineCoupleScreen({super.key, required this.repository});
 
   final TogetherRepository repository;
+  @override
+  Color pageTint(BuildContext context) => PageTint.together;
+
   @override
   ConsumerState<OnlineCoupleScreen> createState() => _OnlineCoupleScreenState();
 }
@@ -44,6 +64,10 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   String? error;
   bool _togetherListsReady = false;
   String? _migrationNotice;
+  final _expensesKey = GlobalKey();
+  final _budgetsKey = GlobalKey();
+  final _goalsKey = GlobalKey();
+  final _totalsKey = GlobalKey();
 
   @override
   void initState() {
@@ -75,7 +99,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     if (next!.expenses.isNotEmpty || next.repayments.isNotEmpty) {
       final result = app.migrateLegacyTogetherSplits(
         myUserId: next.memberId,
-        myName: app.profileName,
+        myName: app.ownName ?? ListMember.unnamedMe,
         partnerUserId: next.partnerId ?? 'partner',
         partnerName: next.partnerName ?? 'Partner',
         expenses: next.expenses,
@@ -122,7 +146,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   Future<String?> _askPartnerCode() async {
     var input = '';
     var validation = '';
-    return showDialog<String>(
+    return showSnappyDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
@@ -174,11 +198,15 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
               ],
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
+              DialogActions(
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(onPressed: submit, child: const Text('Join')),
+                ],
               ),
-              FilledButton(onPressed: submit, child: const Text('Join')),
             ],
           );
         },
@@ -232,14 +260,11 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     final app = ref.read(bookControllerProvider);
     final now = DateTime.now();
     final summary = summarize(app.ledger.transactionsFor('me'), now);
-    final month = DateTime(
-      now.year,
-      now.month,
-    ).toIso8601String().substring(0, 10);
+    final month = isoMonth(now);
     final replacing = current.summaries.any(
       (total) => total.ownerId == current.memberId && total.month == month,
     );
-    final ok = await showDialog<bool>(
+    final ok = await showSnappyDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
@@ -250,13 +275,17 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
           '${monthYear(now)} income ${money(summary.incomePaise)} and spending ${money(summary.expensePaise)} will be shared with your partner as monthly totals only.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(replacing ? 'Update totals' : 'Share totals'),
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(replacing ? 'Update totals' : 'Share totals'),
+              ),
+            ],
           ),
         ],
       ),
@@ -284,6 +313,65 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     await run(() => repository.addGoal(space, entry.name, entry.paise));
   }
 
+  Future<void> _editBudget(SharedBudget budget) async {
+    final entry = await showSharedAmountForm(
+      context,
+      SharedEntry.budget,
+      edit: (
+        name: budget.title,
+        paise: budget.limitPaise,
+        minPaise: 1,
+        onDelete: () => unawaited(_deleteBudget(budget)),
+      ),
+    );
+    if (entry == null || !mounted) return;
+    await run(
+      () => repository.updateBudget(budget.id, entry.name, entry.paise),
+    );
+  }
+
+  Future<void> _deleteBudget(SharedBudget budget) async {
+    if (!await confirmRemoval(
+          context,
+          title: 'Delete ${budget.title}?',
+          message: 'It is removed for both of you. Shared expenses stay.',
+        ) ||
+        !mounted) {
+      return;
+    }
+    await run(() => repository.removeBudget(budget.id));
+  }
+
+  Future<void> _editGoal(SharedGoal goal) async {
+    final entry = await showSharedAmountForm(
+      context,
+      SharedEntry.goal,
+      edit: (
+        name: goal.title,
+        paise: goal.targetPaise,
+        minPaise: goal.savedPaise < 1 ? 1 : goal.savedPaise,
+        onDelete: () => unawaited(_deleteGoal(goal)),
+      ),
+    );
+    if (entry == null || !mounted) return;
+    await run(() => repository.updateGoal(goal.id, entry.name, entry.paise));
+  }
+
+  Future<void> _deleteGoal(SharedGoal goal) async {
+    if (!await confirmRemoval(
+          context,
+          title: 'Delete ${goal.title}?',
+          message: goal.savedPaise > 0
+              ? 'It is removed for both of you, with the '
+                    '${money(goal.savedPaise)} progress you added.'
+              : 'It is removed for both of you.',
+        ) ||
+        !mounted) {
+      return;
+    }
+    await run(() => repository.removeGoal(goal.id));
+  }
+
   Future<void> _contribute(SharedGoal goal) async {
     final remaining = goal.targetPaise - goal.savedPaise;
     if (remaining <= 0) return;
@@ -297,7 +385,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   }
 
   Future<void> _leaveSpace(String partnerLabel) async {
-    final ok = await showDialog<bool>(
+    final ok = await showSnappyDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
@@ -306,14 +394,20 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
           'Closing this shared space stops sharing for both you and $partnerLabel. Your personal book stays intact.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: K.destructive),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Leave'),
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: K.destructiveFill,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Leave'),
+              ),
+            ],
           ),
         ],
       ),
@@ -342,182 +436,175 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
 
   Widget _buildSolo(TogetherOverview? current) {
     final code = current?.inviteCode;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (code != null) ...[
-          KCard(
-            color: K.navy,
-            borderColor: K.border,
-            padding: const EdgeInsets.all(20),
+    final shared = MenuGroup(
+      title: 'What gets shared',
+      children: const [
+        MenuRow(
+          icon: Icons.receipt_long_rounded,
+          title: 'Shared expenses & settlements',
+          subtitle: 'Split bills and track who owes whom.',
+        ),
+        MenuRow(
+          icon: Icons.bar_chart_rounded,
+          title: 'Monthly totals (optional)',
+          subtitle: 'Share aggregate income and spending totals only.',
+        ),
+        MenuRow(
+          icon: Icons.savings_rounded,
+          title: 'Joint budgets & goals',
+          subtitle: 'Plan household limits and shared savings targets.',
+        ),
+      ],
+    );
+    if (code == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const TogetherHero(
+            title: 'Link with a partner',
+            message: 'Pair once to split expenses, track joint budgets, and save toward shared goals.',
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(K.pad, K.s4, K.pad, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    const Eyebrow('INVITATION CODE'),
-                    KBadge('Active', tone: K.badgeAmber),
-                  ],
+                FilledButton.icon(
+                  onPressed: busy ? null : () => run(repository.createInvite),
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
+                  label: const Text('Generate invitation'),
                 ),
-                const SizedBox(height: 14),
-                SelectableText(
-                  formatPairingCode(code),
-                  textAlign: TextAlign.center,
-                  style: K.h1.copyWith(letterSpacing: 3),
+                const SizedBox(height: K.s2),
+                SoftButton(
+                  onPressed: busy ? null : _joinPartner,
+                  icon: Icons.vpn_key_rounded,
+                  label: 'Join partner',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: K.s4),
+                shared,
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    Widget pair(Widget a, Widget b) => Row(
+      children: [
+        Expanded(child: a),
+        const SizedBox(width: K.s2),
+        Expanded(child: b),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(K.pad, K.s3, K.pad, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionTitle('Invitation code', note: 'Active'),
+          Container(
+            decoration: BoxDecoration(
+              color: context.tint,
+              borderRadius: BorderRadius.circular(K.rMd),
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: K.s4,
+              vertical: K.s5,
+            ),
+            child: Column(
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SelectableText(
+                    formatPairingCode(code),
+                    style: K.heroAmount.copyWith(letterSpacing: 4),
+                  ),
+                ),
+                const SizedBox(height: K.s1),
                 Text(
                   'One-time use · ${_expiryLabel(current?.inviteExpiresAt)}',
                   textAlign: TextAlign.center,
-                  style: K.small,
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () => _copyInvite(formatPairingCode(code)),
-                      icon: const Icon(Icons.copy_rounded, size: 18),
-                      label: const Text('Copy code'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () => run(repository.createInvite),
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('New code'),
-                    ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => run(() => repository.cancelInvite(code)),
-                      child: const Text('Cancel invitation'),
-                    ),
-                  ],
+                  style: K.headerNote,
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: K.s3),
+          pair(
+            FilledButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => _copyInvite(formatPairingCode(code)),
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Copy code'),
+              ),
+            ),
+            SoftButton(
+              onPressed: busy ? null : () => run(repository.createInvite),
+              icon: Icons.refresh_rounded,
+              label: 'New code',
+            ),
+          ),
+          const SizedBox(height: K.s2),
+          pair(
+            SoftButton(
+              onPressed: busy ? null : () => run(() async {}),
+              label: 'Check status',
+            ),
+            SoftButton(
+              onPressed: busy
+                  ? null
+                  : () => run(() => repository.cancelInvite(code)),
+              label: 'Cancel invitation',
+            ),
+          ),
+          const SizedBox(height: K.s3),
+          shared,
+          const SizedBox(height: K.s3),
           KCard(
-            borderColor: K.border,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Have a code from your partner instead?', style: K.h3),
-                const SizedBox(height: 6),
+                Text('Have a code from your partner instead?', style: K.title),
+                const SizedBox(height: 2),
                 Text(
                   'Joining replaces your pending invite and opens your shared space.',
-                  style: K.body,
+                  style: K.small,
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : _joinPartner,
-                      icon: const Icon(Icons.vpn_key_outlined, size: 18),
-                      label: const Text('Join partner'),
-                    ),
-                    TextButton.icon(
-                      onPressed: busy ? null : () => run(() async {}),
-                      icon: const Icon(Icons.sync_rounded, size: 18),
-                      label: const Text('Check status'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ] else ...[
-          KCard(
-            borderColor: K.border,
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    IconSquare(
-                      Icons.people_outline_rounded,
-                      size: 46,
-                      tone: K.blue,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Link with a partner', style: K.h2),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Pair once to split expenses, track joint budgets, and save toward shared goals.',
-                            style: K.body,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: busy ? null : () => run(repository.createInvite),
-                  icon: const Icon(Icons.qr_code_2_rounded, size: 20),
-                  label: const Text('Generate invitation'),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
+                const SizedBox(height: K.s3),
+                SoftButton(
                   onPressed: busy ? null : _joinPartner,
-                  icon: const Icon(Icons.vpn_key_outlined, size: 18),
-                  label: const Text('Join partner'),
+                  label: 'Join partner',
                 ),
               ],
             ),
           ),
         ],
-        const SizedBox(height: 20),
-        MenuGroup(
-          title: 'What gets shared',
-          borderColor: K.border,
-          children: [
-            MenuRow(
-              icon: Icons.receipt_long_outlined,
-              tone: K.peach,
-              title: 'Shared expenses & settlements',
-              subtitle: 'Split bills and track who owes whom.',
-            ),
-            MenuRow(
-              icon: Icons.calendar_month_outlined,
-              tone: K.blue,
-              title: 'Monthly totals (optional)',
-              subtitle: 'Share aggregate income and spending totals only.',
-            ),
-            MenuRow(
-              icon: Icons.flag_outlined,
-              tone: K.sage,
-              title: 'Joint budgets & goals',
-              subtitle: 'Plan household limits and shared savings targets.',
-            ),
-          ],
-        ),
-      ],
+      ),
+    );
+  }
+
+  void _showSection(GlobalKey key) {
+    final at = key.currentContext;
+    if (at == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        at,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      ),
     );
   }
 
   Widget _buildLinked(TogetherOverview current, String space) {
     final app = ref.watch(bookStateProvider).controller;
-    final togetherLists = app.listsFor('together');
-    final togetherSplitLists =
-        togetherLists.where((l) => l.isSplit && !l.isArchived).toList();
+    final splitLists = app
+        .listsFor('together')
+        .where((l) => l.isSplit && !l.isArchived)
+        .toList();
     final net = _togetherListsReady
         ? app.togetherSplitNetPaise
         : current.balancePaise;
@@ -526,495 +613,344 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         ? 'Partner'
         : partnerName;
     final now = DateTime.now();
-    final monthlySpent = current.spendingIn(now);
-    final partnerInitial = partnerLabel[0].toUpperCase();
-
+    final spent = current.spendingIn(now);
+    final left =
+        current.budgets.fold(0, (sum, b) => sum + b.limitPaise) -
+        spent * current.budgets.length;
+    void openLists() => pushPage(
+      context,
+      const ListsScreen(initialVisibility: ListVisibility.together),
+    );
+    final thisMonth = isoMonth(now);
+    final sharesNow = current.summaries.any(
+      (s) => s.ownerId == current.memberId && s.month == thisMonth,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_migrationNotice != null) ...[
-          Notice(_migrationNotice!, tone: K.noticeWarn),
-          const SizedBox(height: 12),
-        ],
-        KCard(
-          borderColor: K.border,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: K.blue.bg,
-                child: Text(
-                  partnerInitial,
-                  style: TextStyle(
-                    color: K.blue.fg,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        Text('With $partnerLabel', style: K.h3),
-                        KBadge('Linked', tone: K.badgeGreen),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      current.linkedAt == null
-                          ? 'Shared household space'
-                          : 'Linked since ${fullDate(current.linkedAt!)}',
-                      style: K.small,
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Refresh shared space',
-                onPressed: busy ? null : () => run(() async {}),
-                icon: const Icon(Icons.refresh_rounded, size: 20),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        KCard(
-          color: K.navy,
-          borderColor: K.border,
-          padding: const EdgeInsets.all(20),
+        _balance(current, net, partnerLabel, app.ownName),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(K.pad, K.s4, K.pad, 0),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Eyebrow('SHARED BALANCE'),
-              const SizedBox(height: 8),
-              Text(
-                net == 0
-                    ? 'All settled'
-                    : net > 0
-                    ? '$partnerLabel owes you'
-                    : 'You owe $partnerLabel',
-                style: K.h3.copyWith(
-                  color: net == 0
-                      ? K.text
-                      : net > 0
-                      ? K.positive
-                      : K.expense,
-                ),
-              ),
-              const SizedBox(height: 4),
-              MoneyLabel(
-                money(net.abs(), showPaise: true),
-                style: K.h1.copyWith(
-                  color: net == 0
-                      ? K.text
-                      : net > 0
-                      ? K.positive
-                      : K.expense,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                net == 0
-                    ? 'No pending settlement between you and $partnerLabel.'
-                    : 'Recording a settlement updates this balance without altering budgets.',
-                style: K.small,
-              ),
-              if (_togetherListsReady) ...[
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: () => pushPage(
-                    context,
-                    const ListsScreen(initialVisibility: ListVisibility.together),
-                  ),
-                  icon: const Icon(Icons.checklist_rounded, size: 18),
-                  label: const Text('Open Shared Split Lists'),
-                ),
-              ] else if (net != 0) ...[
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: busy ? null : () => _settleBalance(net),
-                  icon: const Icon(Icons.handshake_outlined, size: 18),
-                  label: const Text('Record settlement'),
-                ),
+              if (_migrationNotice != null) ...[
+                Notice(_migrationNotice!, tone: K.noticeWarn),
+                const SizedBox(height: K.s3),
               ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (_togetherListsReady)
-              FilledButton.icon(
-                onPressed: () => pushPage(
-                  context,
-                  const ListsScreen(initialVisibility: ListVisibility.together),
+              TileGrid([
+                if (_togetherListsReady)
+                  ColorTile(
+                    color: PageTint.together,
+                    icon: Icons.call_split_rounded,
+                    title: 'Shared split lists',
+                    status: splitLists.isEmpty
+                        ? 'Split bills together'
+                        : '${splitLists.length} active',
+                    onTap: openLists,
+                  )
+                else
+                  ColorTile(
+                    color: const Color(0xff5a3d8a),
+                    icon: Icons.receipt_long_rounded,
+                    title: 'Shared expenses',
+                    status: current.expenses.isEmpty
+                        ? 'None yet'
+                        : '${current.expenses.length} recorded',
+                    onTap: () => _showSection(_expensesKey),
+                  ),
+                ColorTile(
+                  color: AppFeature.budgets.color,
+                  icon: Icons.pie_chart_rounded,
+                  title: 'Shared budgets',
+                  status: current.budgets.isEmpty
+                      ? 'None yet'
+                      : left < 0
+                      ? 'Over ${money(-left)}'
+                      : '${money(left)} left',
+                  onTap: () => _showSection(_budgetsKey),
                 ),
-                icon: const Icon(Icons.checklist_rounded, size: 18),
-                label: const Text('Shared split lists'),
-              )
-            else
-              FilledButton.icon(
-                onPressed: busy ? null : _addExpense,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Add shared expense'),
+                ColorTile(
+                  color: AppFeature.goals.color,
+                  icon: Icons.savings_rounded,
+                  title: 'Shared goals',
+                  status: switch (current.goals) {
+                    [] => 'None yet',
+                    [final g] => '${g.title} ${_percent(g)}%',
+                    final all => '${all.length} goals',
+                  },
+                  onTap: () => _showSection(_goalsKey),
+                ),
+                ColorTile(
+                  color: AppFeature.statistics.color,
+                  icon: Icons.bar_chart_rounded,
+                  title: 'Monthly totals',
+                  status: sharesNow ? 'You share yours' : 'Yours are private',
+                  onTap: () => _showSection(_totalsKey),
+                ),
+              ]),
+              const SizedBox(height: K.s3),
+              if (!_togetherListsReady) ...[
+                SectionTitle(
+                  'Shared expenses',
+                  key: _expensesKey,
+                  action: 'Add expense',
+                  onAction: busy ? null : _addExpense,
+                ),
+                if (current.expenses.isEmpty)
+                  const _Quiet('Shared bills appear here for both partners.')
+                else
+                  for (final t in current.expenses)
+                    _expenseRow(t, current.memberId, partnerLabel),
+                const SizedBox(height: K.s3),
+              ],
+              SectionTitle(
+                'Shared budgets',
+                key: _budgetsKey,
+                action: 'Add budget',
+                onAction: busy ? null : () => _addBudget(space),
               ),
-            OutlinedButton.icon(
-              onPressed: busy ? null : () => _shareTotals(current),
-              icon: const Icon(Icons.bar_chart_rounded, size: 18),
-              label: const Text('Share personal monthly totals'),
-            ),
-            OutlinedButton.icon(
-              onPressed: busy ? null : () => _addBudget(space),
-              icon: const Icon(Icons.pie_chart_outline_rounded, size: 18),
-              label: const Text('Add shared budget'),
-            ),
-            OutlinedButton.icon(
-              onPressed: busy ? null : () => _addGoal(space),
-              icon: const Icon(Icons.flag_outlined, size: 18),
-              label: const Text('Add shared goal'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        const SectionTitle(
-          'Monthly totals',
-          subtitle: 'Aggregate income and spending shared by each partner',
-        ),
-        const SizedBox(height: 10),
-        if (current.summaries.isEmpty)
-          KCard(
-            borderColor: K.border,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('No monthly totals shared yet', style: K.bodyStrong),
-                const SizedBox(height: 4),
-                Text(
+              if (current.budgets.isEmpty)
+                const _Quiet('Add one to watch joint spending this month.')
+              else
+                for (final b in current.budgets) _budgetRow(b, spent),
+              const SizedBox(height: K.s3),
+              SectionTitle(
+                'Shared goals',
+                key: _goalsKey,
+                action: 'Add goal',
+                onAction: busy ? null : () => _addGoal(space),
+              ),
+              if (current.goals.isEmpty)
+                const _Quiet('Add one to save together.')
+              else
+                for (final g in current.goals) _goalRow(g, current.memberId),
+              const SizedBox(height: K.s3),
+              SectionTitle('Monthly totals', key: _totalsKey),
+              if (current.summaries.isEmpty)
+                _Quiet(
                   'Share your ${monthYear(now)} totals when you are ready to compare.',
-                  style: K.small,
                 ),
-              ],
-            ),
-          )
-        else
-          for (final s in current.summaries) ...[
-            KCard(
-              borderColor: K.border,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${s.ownerId == current.memberId ? 'Your' : '$partnerLabel\'s'} totals · ${_formatMonth(s.month)}',
-                          style: K.bodyStrong,
-                        ),
-                      ),
-                      if (s.ownerId == current.memberId)
-                        IconButton(
-                          tooltip: 'Stop sharing totals',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: busy
-                              ? null
-                              : () => run(
-                                  () => repository.removeTotals(space, s.month),
-                                ),
-                          icon: const Icon(
-                            Icons.visibility_off_outlined,
-                            size: 19,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  AdaptivePair(
-                    primary: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Income', style: K.small),
-                        MoneyLabel(
-                          money(s.incomePaise),
-                          style: K.amount.copyWith(color: K.income),
-                        ),
-                      ],
-                    ),
-                    secondary: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Spending', style: K.small),
-                        MoneyLabel(
-                          money(s.expensePaise),
-                          style: K.amount.copyWith(color: K.expense),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-        const SizedBox(height: 16),
-        SectionTitle(
-          'Shared budgets',
-          subtitle: '${monthYear(now)} shared household spending',
-        ),
-        const SizedBox(height: 10),
-        if (current.budgets.isEmpty)
-          KCard(
-            borderColor: K.border,
-            child: Text(
-              'No shared budgets yet. Add one to watch joint spending this month.',
-              style: K.small,
-            ),
-          )
-        else
-          for (final b in current.budgets) ...[
-            Builder(
-              builder: (context) {
-                final ratio = b.limitPaise <= 0
-                    ? 1.0
-                    : (monthlySpent / b.limitPaise).clamp(0.0, 1.0);
-                final over = monthlySpent > b.limitPaise;
-                return KCard(
-                  borderColor: K.border,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          Text(b.title, style: K.bodyStrong),
-                          KBadge(
-                            over
-                                ? 'Over ${money(monthlySpent - b.limitPaise)}'
-                                : '${money(b.limitPaise - monthlySpent)} left',
-                            tone: over ? K.badgeRed : K.badgeGreen,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${money(monthlySpent)} of ${money(b.limitPaise)}',
-                        style: K.small,
-                      ),
-                      const SizedBox(height: 10),
-                      KProgress(ratio, fill: over ? K.destructive : K.positive),
-                    ],
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-          ],
-        const SizedBox(height: 16),
-        const SectionTitle(
-          'Shared goals',
-          subtitle: 'Save together and track progress toward shared targets',
-        ),
-        const SizedBox(height: 10),
-        if (current.goals.isEmpty)
-          KCard(
-            borderColor: K.border,
-            child: Text(
-              'No shared goals yet. Add one to save together.',
-              style: K.small,
-            ),
-          )
-        else
-          for (final g in current.goals) ...[
-            Builder(
-              builder: (context) {
-                final remaining = g.targetPaise - g.savedPaise;
-                final reached = remaining <= 0;
-                final ratio = g.targetPaise <= 0
-                    ? 1.0
-                    : (g.savedPaise / g.targetPaise).clamp(0.0, 1.0);
-                return KCard(
-                  borderColor: K.border,
-                  onTap: busy || reached ? null : () => _contribute(g),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(child: Text(g.title, style: K.bodyStrong)),
-                          const SizedBox(width: 8),
-                          KBadge(
-                            reached ? 'Reached' : '${(ratio * 100).round()}%',
-                            tone: reached ? K.badgeGreen : K.blue,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${money(g.savedPaise)} of ${money(g.targetPaise)}',
-                        style: K.small,
-                      ),
-                      const SizedBox(height: 10),
-                      KProgress(ratio, fill: K.positive),
-                      if (!reached) ...[
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: busy ? null : () => _contribute(g),
-                            icon: const Icon(Icons.add_rounded, size: 17),
-                            label: const Text('Contribute'),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-          ],
-        const SizedBox(height: 16),
-        if (_togetherListsReady) ...[
-          SectionTitle(
-            'Shared split lists',
-            subtitle: togetherSplitLists.isEmpty
-                ? 'Split bills and track settlements together'
-                : '${togetherSplitLists.length} active',
-          ),
-          const SizedBox(height: 10),
-          KCard(
-            borderColor: K.border,
-            onTap: () => pushPage(
-              context,
-              const ListsScreen(initialVisibility: ListVisibility.together),
-            ),
-            child: Row(
-              children: [
-                IconSquare(Icons.call_split_rounded, tone: K.lilac),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Shared split lists', style: K.bodyStrong),
-                      const SizedBox(height: 2),
-                      Text(
-                        togetherSplitLists.isEmpty
-                            ? 'Tap to create a shared split or shopping list'
-                            : togetherSplitLists
-                                  .take(2)
-                                  .map((l) => l.name)
-                                  .join(' · '),
-                        style: K.small,
-                      ),
-                    ],
-                  ),
+              for (final month in {for (final s in current.summaries) s.month})
+                _monthTotals(current, space, month, partnerLabel),
+              if (!sharesNow)
+                SoftButton(
+                  onPressed: busy ? null : () => _shareTotals(current),
+                  icon: Icons.bar_chart_rounded,
+                  label: 'Share my monthly totals',
                 ),
-                Icon(Icons.arrow_forward_rounded, size: 18, color: K.muted),
-              ],
-            ),
-          ),
-        ] else ...[
-          SectionTitle(
-            'Shared expenses',
-            subtitle: current.expenses.isEmpty
-                ? 'Shared bills appear here for both partners'
-                : '${current.expenses.length} recorded',
-          ),
-          const SizedBox(height: 10),
-          if (current.expenses.isEmpty)
-            KCard(
-              borderColor: K.border,
-              child: Text(
-                'No shared expenses yet. Tap Add shared expense to log one.',
-                style: K.small,
+              const SizedBox(height: K.s4),
+              SectionTitle(
+                'Close shared space',
+                subtitle:
+                    'Ends Together for both you and $partnerLabel. Your personal book remains intact.',
               ),
-            )
-          else
-            KCard(
-              padding: EdgeInsets.zero,
-              borderColor: K.border,
-              child: Column(
-                children: [
-                  for (final (i, t) in current.expenses.indexed) ...[
-                    if (i > 0) const Divider(height: 1, indent: 64),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 13,
-                      ),
-                      child: Row(
-                        children: [
-                          IconSquare(Icons.receipt_long_outlined, tone: K.peach),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: AdaptivePair(
-                              primary: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(t.title, style: K.bodyStrong),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _expenseSubtitle(
-                                      t,
-                                      current.memberId,
-                                      partnerLabel,
-                                    ),
-                                    style: K.small,
-                                  ),
-                                ],
-                              ),
-                              secondary: MoneyLabel(
-                                money(t.amountPaise, showPaise: true),
-                                style: K.amount,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-        ],
-        const SizedBox(height: 24),
-        KCard(
-          borderColor: K.border,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Close shared space', style: K.bodyStrong),
-              const SizedBox(height: 4),
-              Text(
-                'Ends Together for both you and $partnerLabel. Your personal book remains intact.',
-                style: K.small,
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  style: TextButton.styleFrom(foregroundColor: K.destructive),
-                  onPressed: busy ? null : () => _leaveSpace(partnerLabel),
-                  child: const Text('Leave shared space'),
-                ),
+              const SizedBox(height: K.s3),
+              OutlinedButton.icon(
+                onPressed: busy ? null : () => _leaveSpace(partnerLabel),
+                icon: const Icon(Icons.logout_rounded, size: 20),
+                label: const Text('Leave shared space'),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _balance(
+    TogetherOverview current,
+    int net,
+    String partner,
+    String? ownName,
+  ) {
+    final settle = !_togetherListsReady && net != 0
+        ? FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: K.onTint,
+              foregroundColor: context.tint,
+              minimumSize: const Size(48, 46),
+              padding: const EdgeInsets.symmetric(horizontal: K.s3),
+              textStyle: K.small.copyWith(fontWeight: FontWeight.w600),
+            ),
+            onPressed: busy ? null : () => _settleBalance(net),
+            child: const Text('Record settlement'),
+          )
+        : null;
+    final who = Row(
+      children: [
+        SizedBox(
+          width: 68,
+          height: 40,
+          child: Stack(
+            children: [
+              PersonCircle(ownName ?? 'You', index: 0, size: 40),
+              Positioned(
+                left: 28,
+                child: PersonCircle(partner, index: 2, size: 40),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: K.s2),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('With $partner', style: K.title.copyWith(color: K.onTint)),
+              Text(
+                current.linkedAt == null
+                    ? 'Shared household space'
+                    : 'Linked since ${fullDate(current.linkedAt!)}',
+                style: K.headerNote,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return HeaderBlock(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (settle == null)
+            who
+          else
+            AdaptivePair(primary: who, secondary: settle),
+          const SizedBox(height: K.s3),
+          HeaderFigure(
+            label: net == 0
+                ? 'All settled'
+                : net > 0
+                ? '$partner owes you'
+                : 'You owe $partner',
+            figure: AnimatedMoney(net.abs(), style: K.heroAmount),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _expenseRow(SharedExpense t, String memberId, String partner) =>
+      MenuRow(
+        icon: Icons.receipt_long_rounded,
+        leading: CategoryCircle(
+          categoryForTitle(t.title, TransactionKind.expense, const []) ?? '',
+        ),
+        title: t.title,
+        subtitle: _expenseSubtitle(t, memberId, partner),
+        value: MoneyLabel(
+          money(t.amountPaise, showPaise: true),
+          style: K.amount,
+        ),
+      );
+
+  Widget _budgetRow(SharedBudget b, int spent) {
+    final over = spent > b.limitPaise;
+    return _MeterRow(
+      title: b.title,
+      figure: over
+          ? 'Over ${money(spent - b.limitPaise)}'
+          : '${money(b.limitPaise - spent)} left',
+      note: '${money(spent)} of ${money(b.limitPaise)}',
+      value: b.limitPaise <= 0 ? 1 : spent / b.limitPaise,
+      warn: over,
+      hint: 'Edit budget',
+      onTap: busy ? null : () => _editBudget(b),
+    );
+  }
+
+  static int _percent(SharedGoal g) => g.targetPaise <= 0
+      ? 100
+      : (g.savedPaise * 100 / g.targetPaise).clamp(0, 100).round();
+
+  Widget _goalRow(SharedGoal g, String memberId) {
+    final reached = g.savedPaise >= g.targetPaise;
+    return _MeterRow(
+      title: g.title,
+      figure: reached ? 'Reached' : '${_percent(g)}%',
+      note: '${money(g.savedPaise)} of ${money(g.targetPaise)}',
+      value: _percent(g) / 100,
+      actions: [
+        if (!reached)
+          TextButton(
+            onPressed: busy ? null : () => _contribute(g),
+            child: const Text('Contribute'),
+          ),
+        if (g.ownerId == memberId)
+          TextButton(
+            onPressed: busy ? null : () => _editGoal(g),
+            child: Text('Edit', semanticsLabel: 'Edit ${g.title}'),
+          ),
+      ],
+      strong: !reached,
+    );
+  }
+
+  Widget _monthTotals(
+    TogetherOverview current,
+    String space,
+    String month,
+    String partner,
+  ) {
+    final totals = current.summaries.where((s) => s.month == month).toList();
+    final mine = totals.any((s) => s.ownerId == current.memberId);
+    final most = totals.fold(
+      1,
+      (most, s) => math.max(most, math.max(s.incomePaise, s.expensePaise)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: K.s4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+            child: Text(_formatMonth(month), style: K.small),
+          ),
+          const SizedBox(height: K.s2),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final s in totals)
+                Expanded(
+                  child: _PersonTotals(
+                    name: s.ownerId == current.memberId ? 'You' : partner,
+                    income: s.incomePaise,
+                    spending: s.expensePaise,
+                    most: most,
+                  ),
+                ),
+            ],
+          ),
+          if (mine) ...[
+            const SizedBox(height: K.s3),
+            Row(
+              children: [
+                if (month == isoMonth(DateTime.now())) ...[
+                  Expanded(
+                    child: SoftButton(
+                      onPressed: busy ? null : () => _shareTotals(current),
+                      icon: Icons.refresh_rounded,
+                      label: 'Update totals',
+                    ),
+                  ),
+                  const SizedBox(width: K.s2),
+                ],
+                Expanded(
+                  child: SoftButton(
+                    onPressed: busy
+                        ? null
+                        : () =>
+                              run(() => repository.removeTotals(space, month)),
+                    label: 'Stop sharing totals',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -1034,90 +970,290 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   Widget build(BuildContext context) {
     final current = overview;
     final space = current?.workspaceId;
-    return Column(
-      children: [
-        SnappySize(
-          child: busy
-              ? const LinearProgressIndicator(minHeight: 3)
-              : const SizedBox.shrink(),
-        ),
-        SnappySize(
-          child: error != null
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: K.badgeRed.bg,
-                      borderRadius: BorderRadius.circular(K.rSm),
+    return TabPage(
+      title: 'Together',
+      action: IconButton(
+        tooltip: 'Refresh shared space',
+        color: K.onTint,
+        onPressed: busy ? null : () => run(() async {}),
+        icon: const Icon(Icons.refresh_rounded),
+      ),
+      body: Column(
+        children: [
+          SnappySize(
+            child: busy
+                ? const LinearProgressIndicator(minHeight: 3)
+                : const SizedBox.shrink(),
+          ),
+          SnappySize(
+            child: error != null
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: K.badgeRed.bg,
+                        borderRadius: BorderRadius.circular(K.rSm),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Notice(
+                              error!,
+                              tone: K.badgeRed,
+                              icon: Icons.error_outline_rounded,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Dismiss',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(() => error = null),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: K.badgeRed.fg,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Notice(
-                            error!,
-                            tone: K.badgeRed,
-                            icon: Icons.error_outline_rounded,
+                  )
+                : const SizedBox.shrink(),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => run(() async {}),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: K.s8),
+                children: [
+                  SnappySwitcher(
+                    child: current == null
+                        ? Padding(
+                            key: const ValueKey('together-loading'),
+                            padding: const EdgeInsets.all(20),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.sync_rounded,
+                                  color: context.tintInk,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    'Loading your shared space…',
+                                    style: K.body,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : space == null
+                        ? KeyedSubtree(
+                            key: ValueKey(
+                              'together-solo-${current.inviteCode != null}',
+                            ),
+                            child: _buildSolo(current),
+                          )
+                        : KeyedSubtree(
+                            key: ValueKey('together-linked-$space'),
+                            child: _buildLinked(current, space),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Dismiss',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => setState(() => error = null),
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: K.badgeRed.fg,
-                          ),
-                        ),
-                      ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The coloured top before two people are linked.
+class TogetherHero extends StatelessWidget {
+  const TogetherHero({
+    super.key,
+    required this.title,
+    required this.message,
+    this.icon = Icons.person_rounded,
+    this.second = Icons.person_add_alt_1_rounded,
+  });
+  final String title, message;
+  final IconData icon;
+  final IconData? second;
+
+  @override
+  Widget build(BuildContext context) => HeaderBlock(
+    padding: const EdgeInsets.fromLTRB(K.s8, K.s2, K.s8, K.s6),
+    child: Column(
+      children: [
+        SizedBox(
+          width: second == null ? 76 : 134,
+          height: 76,
+          child: Stack(
+            children: [
+              if (second case final second?)
+                Positioned(
+                  right: 0,
+                  child: CircleAvatar(
+                    radius: 38,
+                    backgroundColor: K.onTintFill,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: K.s2),
+                      child: Icon(second, size: 34, color: K.onTint),
                     ),
                   ),
-                )
-              : const SizedBox.shrink(),
-        ),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: () => run(() async {}),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 92),
-              children: [
-                SnappySwitcher(
-                  child: current == null
-                      ? KCard(
-                          key: const ValueKey('together-loading'),
-                          borderColor: K.border,
-                          padding: const EdgeInsets.all(20),
-                          child: Row(
-                            children: [
-                              IconSquare(Icons.sync_rounded, tone: K.blue),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Text(
-                                  'Loading your shared space…',
-                                  style: K.body,
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : space == null
-                      ? KeyedSubtree(
-                          key: ValueKey(
-                            'together-solo-${current.inviteCode != null}',
-                          ),
-                          child: _buildSolo(current),
-                        )
-                      : KeyedSubtree(
-                          key: ValueKey('together-linked-$space'),
-                          child: _buildLinked(current, space),
-                        ),
                 ),
+              CircleAvatar(
+                radius: 38,
+                backgroundColor: K.onTint,
+                child: Icon(icon, size: 38, color: context.tint),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: K.s3),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: K.h2.copyWith(color: K.onTint),
+        ),
+        const SizedBox(height: K.s2),
+        Text(message, textAlign: TextAlign.center, style: K.headerNote),
+      ],
+    ),
+  );
+}
+
+class _Quiet extends StatelessWidget {
+  const _Quiet(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(K.rowPad, 0, K.rowPad, K.s3),
+    child: Text(text, style: K.small),
+  );
+}
+
+/// A shared budget or goal: its name, how far along it is and a meter.
+class _MeterRow extends StatelessWidget {
+  const _MeterRow({
+    required this.title,
+    required this.figure,
+    required this.note,
+    required this.value,
+    this.warn = false,
+    this.strong = false,
+    this.actions = const [],
+    this.hint,
+    this.onTap,
+  });
+  final String title, figure, note;
+  final double value;
+  final bool warn, strong;
+  final List<Widget> actions;
+  final String? hint;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Padding(
+      padding: const EdgeInsets.fromLTRB(K.rowPad, K.s2, K.rowPad, K.s2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AdaptivePair(
+            primary: Text(title, style: K.title),
+            secondary: Text(
+              figure,
+              style: K.title.copyWith(color: warn ? K.destructive : K.text),
+            ),
+          ),
+          const SizedBox(height: K.s2),
+          KProgress(
+            value,
+            fill: warn ? K.destructive : context.tintInk,
+            label: title,
+          ),
+          const SizedBox(height: K.s1),
+          if (actions.isEmpty)
+            Text(note, style: K.small)
+          else
+            AdaptivePair(
+              primary: Text(note, style: K.small),
+              secondary: RowActions(strong: strong, children: actions),
+            ),
+        ],
+      ),
+    );
+    if (onTap == null) return row;
+    return Semantics(
+      button: true,
+      hint: hint,
+      child: PressInk(
+        borderRadius: BorderRadius.circular(K.rSm),
+        onTap: onTap,
+        child: row,
+      ),
+    );
+  }
+}
+
+/// One partner's month: income beside spending, as bars and as figures.
+class _PersonTotals extends StatelessWidget {
+  const _PersonTotals({
+    required this.name,
+    required this.income,
+    required this.spending,
+    required this.most,
+  });
+  final String name;
+  final int income, spending, most;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(int paise, Color color) => Container(
+      width: 16,
+      height: 6 + 90 * paise.clamp(0, most) / most,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(K.rXs),
+      ),
+    );
+    Widget figure(IconData arrow, int paise, String label, Color color) =>
+        Semantics(
+          label: '$label ${money(paise)}',
+          excludeSemantics: true,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              children: [
+                Icon(arrow, size: 16, color: color),
+                const SizedBox(width: 2),
+                Text(money(paise), style: K.bodyStrong),
               ],
             ),
           ),
+        );
+    return Column(
+      children: [
+        ExcludeSemantics(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              bar(income, K.income),
+              const SizedBox(width: K.s1),
+              bar(spending, K.expense),
+            ],
+          ),
         ),
+        const SizedBox(height: K.s2),
+        Text(name, style: K.title, textAlign: TextAlign.center),
+        figure(Icons.north_west_rounded, income, 'Income', K.income),
+        figure(Icons.south_east_rounded, spending, 'Spending', K.expense),
       ],
     );
   }

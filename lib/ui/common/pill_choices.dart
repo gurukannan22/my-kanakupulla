@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import 'control_animation.dart';
+import 'header_block.dart';
+import 'page_tint.dart';
+import 'press_scale.dart';
 
-/// One row of 32px pill choices inside 44px touch targets; scrolls sideways.
+/// One row of 40px pill choices inside 48px touch targets; scrolls sideways.
 class PillChoices extends StatelessWidget {
   const PillChoices({
     super.key,
@@ -18,6 +21,7 @@ class PillChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final header = OnHeader.of(context);
     final reduced = MediaQuery.disableAnimationsOf(context);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -27,7 +31,7 @@ class PillChoices extends StatelessWidget {
             Semantics(
               button: true,
               selected: o == selected,
-              child: InkWell(
+              child: PressInk(
                 borderRadius: BorderRadius.circular(K.rPill),
                 onTap: () {
                   if (o == selected) return;
@@ -35,33 +39,34 @@ class PillChoices extends StatelessWidget {
                   onSelected(o);
                 },
                 child: SizedBox(
-                  height: 44,
+                  height: 48,
                   child: Padding(
-                    padding: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.only(right: K.s2),
                     child: Center(
                       child: AnimatedContainer(
                         duration: reduced ? Duration.zero : kSnapDuration,
                         curve: kSnapCurve,
-                        height: 32,
-                        padding: const EdgeInsets.symmetric(horizontal: 13),
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: o == selected
-                              ? K.pick(const Color(0xff27344d), K.navy)
-                              : K.surface,
+                              ? (header ? K.onTint : context.tint)
+                              : (header ? K.onTintFill : K.soft),
                           borderRadius: BorderRadius.circular(K.rPill),
-                          border: Border.all(
-                            color: o == selected ? K.button : K.border,
-                          ),
                         ),
-                        child: Text(
-                          o,
+                        child: AnimatedDefaultTextStyle(
+                          duration: kSnapDuration,
+                          curve: Curves.ease,
                           style: K.small.copyWith(
                             fontWeight: o == selected
                                 ? FontWeight.w600
                                 : FontWeight.w500,
-                            color: o == selected ? K.text : K.muted,
+                            color: o == selected
+                                ? (header ? context.tint : K.onTint)
+                                : (header ? K.onTint : K.text),
                           ),
+                          child: Text(o),
                         ),
                       ),
                     ),

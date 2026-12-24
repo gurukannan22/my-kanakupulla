@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'page_tint.dart';
 import '../theme.dart';
 import 'control_animation.dart';
 import 'picker_bottom_bar.dart';
+import 'press_scale.dart';
 
 /// An option shown inside [SheetSelectField] and its bottom sheet.
 class SheetSelectOption<T> {
@@ -110,19 +112,13 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
   Future<void> _openSheet() async {
     if (!_interactive || _widget.options.isEmpty) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    final picked = await showModalBottomSheet<SheetSelectOption<T>>(
-      context: context,
-      sheetAnimationStyle: sheetStyleOf(context),
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (sheetContext) => _SelectOptionsSheet<T>(
-        title: _widget.sheetTitle ?? _widget.labelText ?? 'Choose an option',
-        options: _widget.options,
-        selected: _selectedOption,
-        searchable: _widget.searchable ?? _widget.options.length >= 8,
-        searchHintText: _widget.searchHintText ?? 'Search options',
-      ),
+    final picked = await showOptionsSheet<T>(
+      context,
+      title: _widget.sheetTitle ?? _widget.labelText ?? 'Choose an option',
+      options: _widget.options,
+      selected: _selectedOption,
+      searchable: _widget.searchable,
+      searchHintText: _widget.searchHintText,
     );
     if (!mounted || picked == null) return;
     HapticFeedback.selectionClick();
@@ -134,9 +130,8 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
     final selected = _selectedOption;
     if (!_interactive && selected == null && _widget.disabledHint != null) {
       return DefaultTextStyle.merge(
-        style: Theme.of(
-          context,
-        ).textTheme.bodyLarge?.copyWith(color: Theme.of(context).disabledColor),
+        style: Theme.of(context).textTheme.bodyLarge
+            ?.copyWith(color: Theme.of(context).disabledColor),
         child: _widget.disabledHint!,
       );
     }
@@ -179,9 +174,8 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
       style: _widget.plain
           ? (_widget.plainHintStyle ??
                 K.body.copyWith(fontSize: 17, color: K.faint))
-          : Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(color: Theme.of(context).hintColor),
+          : Theme.of(context).textTheme.bodyLarge
+                ?.copyWith(color: Theme.of(context).hintColor),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
@@ -201,7 +195,7 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
         value: semanticValue,
         onTap: _interactive ? _openSheet : null,
         child: ExcludeSemantics(
-          child: InkWell(
+          child: PressInk(
             borderRadius: BorderRadius.circular(K.rSm),
             onFocusChange: (focused) {
               if (mounted) setState(() => _focused = focused);
@@ -232,7 +226,7 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
       value: semanticValue,
       onTap: _interactive ? _openSheet : null,
       child: ExcludeSemantics(
-        child: InkWell(
+        child: PressInk(
           borderRadius: BorderRadius.circular(K.rSm),
           onFocusChange: (focused) {
             if (mounted) setState(() => _focused = focused);
@@ -262,6 +256,29 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
     );
   }
 }
+
+/// The list of choices on its own, for a row that is not a form field.
+Future<SheetSelectOption<T>?> showOptionsSheet<T>(
+  BuildContext context, {
+  required String title,
+  required List<SheetSelectOption<T>> options,
+  SheetSelectOption<T>? selected,
+  bool? searchable,
+  String? searchHintText,
+}) => showModalBottomSheet<SheetSelectOption<T>>(
+  context: context,
+  sheetAnimationStyle: sheetStyleOf(context),
+  isScrollControlled: true,
+  showDragHandle: true,
+  useSafeArea: true,
+  builder: (_) => _SelectOptionsSheet<T>(
+    title: title,
+    options: options,
+    selected: selected,
+    searchable: searchable ?? options.length >= 8,
+    searchHintText: searchHintText ?? 'Search options',
+  ),
+);
 
 class _SelectOptionsSheet<T> extends StatefulWidget {
   const _SelectOptionsSheet({
@@ -300,7 +317,9 @@ class _SelectOptionsSheetState<T> extends State<_SelectOptionsSheet<T>> {
     final hasChips = categories.length > 2;
     final chosen = categories.contains(_category) ? _category : _allCategories;
     final filtered = widget.options.where((o) {
-      if (hasChips && chosen != _allCategories && o.category?.trim() != chosen) {
+      if (hasChips &&
+          chosen != _allCategories &&
+          o.category?.trim() != chosen) {
         return false;
       }
       return _query.trim().isEmpty || o.matches(_query);
@@ -335,10 +354,10 @@ class _SelectOptionsSheetState<T> extends State<_SelectOptionsSheet<T>> {
                   option.value == widget.selected!.value;
               return Material(
                 color: isSelected
-                    ? K.button.withValues(alpha: .10)
+                    ? context.tintInk.withValues(alpha: .10)
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(K.rMd),
-                child: InkWell(
+                child: PressInk(
                   borderRadius: BorderRadius.circular(K.rMd),
                   onTap: () => Navigator.pop(context, option),
                   child: ConstrainedBox(
@@ -365,7 +384,7 @@ class _SelectOptionsSheetState<T> extends State<_SelectOptionsSheet<T>> {
                                       option.label,
                                       style: isSelected
                                           ? K.bodyStrong.copyWith(
-                                              color: K.button,
+                                              color: context.tintInk,
                                               fontSize: 15,
                                             )
                                           : K.bodyStrong.copyWith(
@@ -385,7 +404,7 @@ class _SelectOptionsSheetState<T> extends State<_SelectOptionsSheet<T>> {
                             Icon(
                               Icons.check_rounded,
                               size: 20,
-                              color: K.button,
+                              color: context.tintInk,
                             ),
                           ],
                         ],

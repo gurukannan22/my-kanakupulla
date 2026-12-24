@@ -48,7 +48,7 @@ void main() {
     expect(motion(tester).value.dx, allOf(greaterThan(0), lessThan(first)));
     await tester.pumpAndSettle();
     expect(motion(tester).value, Offset.zero);
-    final search = find.widgetWithText(TextField, 'Search transactions');
+    final search = find.widgetWithText(TextField, 'Search records');
     await tester.enterText(search, 'saved search');
 
     await choose(tester, 'Plan');
@@ -62,7 +62,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(TransactionsScreen), findsNothing);
-    expect(find.widgetWithText(TabBar, 'Accounts'), findsOneWidget);
+    expect(find.text('Bank and cash'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

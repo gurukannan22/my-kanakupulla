@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 
+import 'card_catalogue_picker.dart';
+import 'adaptive_pair.dart';
 import 'control_animation.dart';
 
 import '../../domain/finance_providers.dart' show ProviderKind;
@@ -18,6 +20,7 @@ import 'calendar_date_field.dart';
 import 'card_brand.dart';
 import 'picker_bottom_bar.dart';
 import 'sheet_select_field.dart';
+import 'press_scale.dart';
 
 /// An unsaved form draft; caller commits it only after successful validation.
 class CardDetailsDraft {
@@ -161,7 +164,7 @@ class CardFields extends StatelessWidget {
     children: [
       Text('Credit card details', style: K.h3),
       const SizedBox(height: 8),
-      InkWell(
+      PressInk(
         key: const ValueKey('provider-bank-picker'),
         borderRadius: BorderRadius.circular(K.rMd),
         onTap: () => _pickProvider(context),
@@ -211,7 +214,7 @@ class CardFields extends StatelessWidget {
         ),
       ],
       const SizedBox(height: 12),
-      InkWell(
+      PressInk(
         key: const ValueKey('card-cobrand-picker'),
         borderRadius: BorderRadius.circular(K.rMd),
         onTap: () => _pickCoBrand(context),
@@ -258,62 +261,60 @@ class CardFields extends StatelessWidget {
         ),
       ],
       const SizedBox(height: 12),
-      Text('Card network (optional)', style: K.label),
-      const SizedBox(height: 6),
-      Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        children: [
-          for (final net in cardNetworks)
-            ChoiceChip(
-              showCheckmark: false,
-              avatar: ExcludeSemantics(
-                child: PaymentNetworkLogo(
-                  net,
-                  height: 14,
-                  placeholder: Icon(
-                    Icons.credit_card_rounded,
-                    size: 14,
-                    color: K.muted,
+      AdaptivePair(
+        top: true,
+        primary: SheetSelectField<String>(
+          key: const ValueKey('card-network'),
+          value: draft.network ?? '',
+          labelText: 'Card network',
+          searchable: false,
+          options: [
+            const SheetSelectOption(value: '', label: 'Not set'),
+            for (final net in cardNetworks)
+              SheetSelectOption(
+                value: net,
+                label: net,
+                leading: ExcludeSemantics(
+                  child: SizedBox(
+                    width: 26,
+                    child: PaymentNetworkLogo(
+                      net,
+                      height: 14,
+                      placeholder: Icon(
+                        Icons.credit_card_rounded,
+                        size: 16,
+                        color: K.muted,
+                      ),
+                    ),
                   ),
                 ),
               ),
-              avatarBoxConstraints: const BoxConstraints.tightFor(
-                width: 21,
-                height: 14,
-              ),
-              label: Text(net),
-              selected: draft.network == net,
-              onSelected: (selected) {
-                draft.network = selected ? net : null;
-                onChanged();
-              },
-            ),
-        ],
-      ),
-      const SizedBox(height: 12),
-      TextFormField(
-        key: const ValueKey('card-last-four'),
-        initialValue: draft.lastFour,
-        keyboardType: TextInputType.number,
-        textInputAction: TextInputAction.done,
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(4),
-        ],
-        decoration: const InputDecoration(
-          labelText: 'Last 4 digits (optional)',
-          hintText: 'e.g. 4821',
+          ],
+          onChanged: (value) {
+            draft.network = value == null || value.isEmpty ? null : value;
+            onChanged();
+          },
         ),
-        onChanged: (value) {
-          draft.lastFour = value;
-          onChanged();
-        },
-        validator: (value) {
-          final v = value?.trim() ?? '';
-          if (v.isEmpty) return null;
-          return v.length == 4 ? null : 'Enter 4 digits';
-        },
+        secondary: TextFormField(
+          key: const ValueKey('card-last-four'),
+          initialValue: draft.lastFour,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(4),
+          ],
+          decoration: const InputDecoration(labelText: 'Last 4 digits'),
+          onChanged: (value) {
+            draft.lastFour = value;
+            onChanged();
+          },
+          validator: (value) {
+            final v = value?.trim() ?? '';
+            if (v.isEmpty) return null;
+            return v.length == 4 ? null : 'Enter 4 digits';
+          },
+        ),
       ),
       const SizedBox(height: 12),
       Text('Card colour', style: K.label),
@@ -337,7 +338,7 @@ class CardFields extends StatelessWidget {
               label: '$label card colour',
               selected: draft.colorValue == swatch.toARGB32(),
               button: true,
-              child: InkWell(
+              child: PressInk(
                 key: ValueKey('card-color-${swatch.toARGB32()}'),
                 borderRadius: BorderRadius.circular(K.rLg),
                 onTap: () {
@@ -368,49 +369,43 @@ class CardFields extends StatelessWidget {
         ],
       ),
       const SizedBox(height: 12),
-      BillingDayField(
-        value: draft.billingDay,
-        onSelected: (value) {
-          draft.billingDay = value;
-          onChanged();
-        },
-      ),
-      const SizedBox(height: 12),
-      AmountField(
-        key: const ValueKey('credit-limit'),
-        labelText: 'Credit limit (optional)',
-        initialValue: draft.limit,
-        onChanged: (value) {
-          draft.limit = value;
-          onChanged();
-        },
-        validator: (value) =>
-            value != null &&
-                value.trim().isNotEmpty &&
-                parseRupees(value) == null
-            ? 'Enter a positive credit limit in INR'
-            : null,
-      ),
-      const SizedBox(height: 12),
-      AmountField(
-        key: const ValueKey('low-available-credit'),
-        labelText: 'Low available credit (optional)',
-        initialValue: draft.low,
-        helperText: 'Shows a warning in Account Detail.',
-        onChanged: (value) {
-          draft.low = value;
-          onChanged();
-        },
-        validator: (value) {
-          if (value == null || value.trim().isEmpty) return null;
-          final low = parseRupees(value, allowZero: true);
-          final limit = parseRupees(draft.limit);
-          if (low == null) return 'Enter a valid INR amount';
-          if (limit == null) return 'Enter a credit limit first';
-          return low > limit
-              ? 'Threshold cannot exceed the credit limit'
-              : null;
-        },
+      AdaptivePair(
+        top: true,
+        primary: AmountField(
+          key: const ValueKey('credit-limit'),
+          labelText: 'Credit limit',
+          initialValue: draft.limit,
+          onChanged: (value) {
+            draft.limit = value;
+            onChanged();
+          },
+          validator: (value) =>
+              value != null &&
+                  value.trim().isNotEmpty &&
+                  parseRupees(value) == null
+              ? 'Enter a positive credit limit in INR'
+              : null,
+        ),
+        secondary: AmountField(
+          key: const ValueKey('low-available-credit'),
+          labelText: 'Warn below',
+          initialValue: draft.low,
+
+          onChanged: (value) {
+            draft.low = value;
+            onChanged();
+          },
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) return null;
+            final low = parseRupees(value, allowZero: true);
+            final limit = parseRupees(draft.limit);
+            if (low == null) return 'Enter a valid INR amount';
+            if (limit == null) return 'Enter a credit limit first';
+            return low > limit
+                ? 'Threshold cannot exceed the credit limit'
+                : null;
+          },
+        ),
       ),
       const SizedBox(height: 12),
       SheetSelectField<bool>(
@@ -429,18 +424,28 @@ class CardFields extends StatelessWidget {
             : null,
       ),
       const SizedBox(height: 8),
-      CalendarDateField(
-        label: 'Next payment due',
-        value: draft.due,
-        onSelected: (value) {
-          draft.due = value;
-          onChanged();
-        },
-        onClear: () {
-          draft.due = null;
-          onChanged();
-        },
-        clearTooltip: 'Clear payment due date',
+      AdaptivePair(
+        top: true,
+        primary: BillingDayField(
+          value: draft.billingDay,
+          onSelected: (value) {
+            draft.billingDay = value;
+            onChanged();
+          },
+        ),
+        secondary: CalendarDateField(
+          label: 'Next payment due',
+          value: draft.due,
+          onSelected: (value) {
+            draft.due = value;
+            onChanged();
+          },
+          onClear: () {
+            draft.due = null;
+            onChanged();
+          },
+          clearTooltip: 'Clear payment due date',
+        ),
       ),
     ],
   );
@@ -509,4 +514,40 @@ class _CoBrandPickerState extends State<_CoBrandPicker> {
       ),
     );
   }
+}
+
+/// Opens the card list. Shows the card the typed details match.
+class CardListField extends StatelessWidget {
+  const CardListField({super.key, required this.card, required this.onPick});
+  final CatalogueCard? card;
+  final VoidCallback onPick;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: PressInk(
+      key: const ValueKey('card-catalogue-picker'),
+      borderRadius: BorderRadius.circular(K.rSm),
+      onTap: onPick,
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'Choose from card list',
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          prefixIcon: card?.artworkUrl == null
+              ? const Icon(Icons.style_outlined)
+              : Padding(
+                  padding: const EdgeInsets.all(K.s2),
+                  child: CardArtwork(card!, width: 42, radius: 5),
+                ),
+          suffixIcon: const Icon(Icons.expand_more_rounded),
+        ),
+        child: Text(
+          card?.name ?? 'Not chosen',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: K.body.copyWith(color: card == null ? K.muted : K.text),
+        ),
+      ),
+    ),
+  );
 }

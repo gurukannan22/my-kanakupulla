@@ -64,6 +64,9 @@ class BookSession {
       _lastSavedRevision = loaded.controller.durableRevision;
       loaded.controller.addListener(save);
       _setStatus(BookSessionStatus.ready);
+      // Only now, because a restored cloud copy must reach [save].
+      final backup = loaded.controller.cloudBackup;
+      if (backup != null) unawaited(backup.sync());
     } catch (_) {
       _setStatus(BookSessionStatus.openFailed);
     } finally {

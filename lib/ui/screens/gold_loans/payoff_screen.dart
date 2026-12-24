@@ -1,8 +1,11 @@
 part of 'gold_loans_screen.dart';
 
-class _PayoffScreen extends ConsumerStatefulWidget {
+class _PayoffScreen extends ConsumerStatefulWidget implements TintedPage {
   const _PayoffScreen(this.ids);
   final List<String> ids;
+  @override
+  Color pageTint(BuildContext context) => AppFeature.goldLoans.color;
+
   @override
   ConsumerState<_PayoffScreen> createState() => _PayoffState();
 }
@@ -45,22 +48,26 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
     );
     if (day == null || !mounted) return;
     var input = '';
-    final value = await showDialog<int>(
+    final value = await showSnappyDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Payment on ${calendarDate(day)}'),
-        content: _field('Amount (₹)', (s) => input = s, numeric: true),
+        title: Text('Payment on ${fullDate(day)}'),
+        content: _field('Amount', (s) => input = s, amount: true),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              final value = parseRupees(input);
-              if (value != null) Navigator.pop(context, value);
-            },
-            child: const Text('Add payment'),
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final value = parseRupees(input);
+                  if (value != null) Navigator.pop(context, value);
+                },
+                child: const Text('Add payment'),
+              ),
+            ],
           ),
         ],
       ),
@@ -134,8 +141,11 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
       final coversInterest =
           pay * (isWeekly ? 52 : 12) * 10000 > balance.principal * rate;
       cards.add(
-        KCard(
-          borderColor: K.border,
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: K.rowPad,
+            vertical: K.s3,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -145,19 +155,19 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
                   ProductBadge.pledge(l.lender, size: 32),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: _ResponsivePair(
+                    child: AdaptivePair(
                       primary: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(l.title, style: K.title),
                           const SizedBox(height: 2),
                           Text(
-                            'Next renewal · ${calendarDate(l.terms.last.renewal)}',
+                            'Next renewal · ${fullDate(l.terms.last.renewal)}',
                             style: K.small,
                           ),
                         ],
                       ),
-                      secondaryBuilder: (_) => MoneyLabel(
+                      secondary: MoneyLabel(
                         _value(app, balance.principal + balance.interest),
                         style: K.amount,
                       ),
@@ -169,11 +179,11 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
                   recent > 0 ||
                   (bonus > 0 && faster != null) ||
                   target != null)
-                const Divider(height: 20),
+                const SizedBox(height: K.s2),
               if (hasEstimate)
                 Text(
                   base != null
-                      ? 'Estimated payoff · ${calendarDate(base.day)} · Interest ${_value(app, base.interest)}'
+                      ? 'Estimated payoff · ${fullDate(base.day)} · Interest ${_value(app, base.interest)}'
                       : !coversInterest
                       ? 'Payment does not cover ongoing interest.'
                       : 'No payoff within 50 years.',
@@ -184,14 +194,14 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
               if (recent > 0) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Recent pace · ${_value(app, recent)}/month · ${observed == null ? 'No payoff within 50 years' : calendarDate(observed.day)}',
+                  'Recent pace · ${_value(app, recent)}/month · ${observed == null ? 'No payoff within 50 years' : fullDate(observed.day)}',
                   style: K.small,
                 ),
               ],
               if (bonus > 0 && faster != null) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Extra payment here · ${calendarDate(faster.day)}${base == null ? '' : ' · ${base.day.difference(faster.day).inDays} days earlier · ${_value(app, math.max(0, base.interest - faster.interest))} interest saved'}',
+                  'Extra payment here · ${fullDate(faster.day)}${base == null ? '' : ' · ${base.day.difference(faster.day).inDays} days earlier · ${_value(app, math.max(0, base.interest - faster.interest))} interest saved'}',
                   style: K.body.copyWith(color: K.positive),
                 ),
               ],
@@ -214,20 +224,31 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
         .where((e) => e.key.isAfter(today))
         .toList();
 
+    void savePlan() {
+      if (app.saveGoldSchedule(
+        selected,
+        PayoffSchedule(anchor, entered, weekly, dated),
+      )) {
+        _message(context, 'Repayment plan saved');
+      }
+    }
+
     return SubPage(
       title: 'Payoff planner',
+      bottom: FilledButton(
+        onPressed: selected.isNotEmpty && (entered > 0 || dated.isNotEmpty)
+            ? savePlan
+            : null,
+        child: const Text('Save plan'),
+      ),
       children: [
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('SELECTED PLEDGES'),
-        ),
+        const SectionTitle('Selected pledges'),
         Wrap(
-          spacing: 8,
-          runSpacing: 6,
+          spacing: K.s2,
+          runSpacing: K.s1,
           children: [
             for (final l in loans)
               FilterChip(
-                avatar: ProductBadge.pledge(l.lender, size: 20),
                 label: Text(l.title),
                 selected: selected.contains(l.id),
                 onSelected: (v) => setState(() {
@@ -240,128 +261,92 @@ class _PayoffState extends ConsumerState<_PayoffScreen> {
               ),
           ],
         ),
-        const SizedBox(height: 20),
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('REPAYMENT PLAN'),
+        const SizedBox(height: K.s3),
+        const SectionTitle('Repayment plan'),
+        _field(
+          'Regular payment per selected pledge',
+          (s) => setState(() {
+            edited = true;
+            amount = s;
+          }),
+          initial: amount,
+          amount: true,
         ),
-        KCard(
-          borderColor: K.border,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _field(
-                'Regular payment per selected pledge (₹)',
-                (s) => setState(() {
-                  edited = true;
-                  amount = s;
-                }),
-                initial: amount,
-                numeric: true,
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(weekly ? 'Pay weekly' : 'Pay monthly'),
-                value: weekly,
-                onChanged: (v) => setState(() {
-                  edited = true;
-                  weekly = v;
-                  anchor = today;
-                }),
-              ),
-              if (upcomingDated.isNotEmpty) const Divider(height: 16),
-              for (final e in upcomingDated)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${calendarDate(e.key)} · ${_value(app, e.value)}',
-                          style: K.bodyStrong,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Remove dated payment',
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () => setState(() {
-                          edited = true;
-                          dated.remove(e.key);
-                        }),
-                      ),
-                    ],
-                  ),
-                ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: addDated,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add a dated payment'),
-                ),
-              ),
-              if (selected.isNotEmpty && (entered > 0 || dated.isNotEmpty)) ...[
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: () {
-                    if (app.saveGoldSchedule(
-                      selected,
-                      PayoffSchedule(anchor, entered, weekly, dated),
-                    )) {
-                      _message(context, 'Repayment plan saved');
-                    }
-                  },
-                  child: const Text('Save plan for selected pledges'),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: PillChoices(
+            options: const ['Pay weekly', 'Pay monthly'],
+            selected: weekly ? 'Pay weekly' : 'Pay monthly',
+            onSelected: (v) => setState(() {
+              edited = true;
+              weekly = v == 'Pay weekly';
+              anchor = today;
+            }),
+          ),
+        ),
+        for (final e in upcomingDated)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: K.rowPad),
+            child: Row(
+              children: [
+                Icon(Icons.event_outlined, size: 22, color: K.text),
+                const SizedBox(width: K.s3),
+                Expanded(child: Text(fullDate(e.key), style: K.title)),
+                MoneyLabel(_value(app, e.value), style: K.title),
+                IconButton(
+                  tooltip: 'Remove dated payment',
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: () => setState(() {
+                    edited = true;
+                    dated.remove(e.key);
+                  }),
                 ),
               ],
-            ],
+            ),
+          ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: addDated,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add a dated payment'),
           ),
         ),
-        const SizedBox(height: 20),
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('COMPARE SCENARIOS'),
-        ),
-        KCard(
-          borderColor: K.border,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _field(
-                'Compare one extra payment today (₹)',
-                (s) => setState(() => extra = s),
-                numeric: true,
-              ),
-              _dateField(
-                context,
-                'Target closure date',
-                target ?? today,
-                (d) => setState(() => target = d),
-                first: today,
-              ),
-            ],
+        const SizedBox(height: K.s2),
+        const SectionTitle('Compare scenarios'),
+        _pair(
+          _field(
+            'Extra payment',
+            (s) => setState(() => extra = s),
+            amount: true,
+          ),
+          CalendarDateField(
+            label: 'Finish by',
+            value: target,
+            onSelected: (d) =>
+                setState(() => target = d.isBefore(today) ? today : d),
+            onClear: () => setState(() => target = null),
+            clearTooltip: 'Clear target date',
           ),
         ),
-        const SizedBox(height: 20),
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('FORECAST'),
-        ),
+        const SizedBox(height: K.s2),
+        const SectionTitle('Forecast'),
         if (all && last != null) ...[
           Notice(
-            'All selected pledges cleared by ${calendarDate(last)}',
+            'All selected pledges cleared by ${fullDate(last)}',
             tone: K.badgeGreen,
             icon: Icons.event_available_rounded,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: K.s2),
         ],
-        for (var i = 0; i < cards.length; i++) ...[
-          if (i > 0) const SizedBox(height: 12),
-          cards[i],
-        ],
-        const SizedBox(height: 16),
-        const Notice(
-          'Estimates assume the current rate continues, simple daily interest, and weekly or monthly payments from the plan’s start date. Recent pace uses recorded payments over up to 90 days. Renewal fees are excluded.',
+        ...divided(cards),
+        const SizedBox(height: K.s3),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+          child: Text(
+            'Estimates assume the current rate continues, simple daily interest, and weekly or monthly payments from the plan’s start date. Recent pace uses recorded payments over up to 90 days. Renewal fees are excluded.',
+            style: K.small,
+          ),
         ),
       ],
     );

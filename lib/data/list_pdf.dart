@@ -106,11 +106,15 @@ Future<Uint8List> buildSplitListPdfBytes(
   Uint8List? logoBytes,
 }) async {
   final fontSet = fonts ?? await loadReportFonts();
-  final svgLogo =
-      logoBytes == null ? await _loadAssetString('assets/brand/logo.svg') : null;
+  final svgLogo = logoBytes == null
+      ? await _loadAssetString('assets/brand/logo.svg')
+      : null;
   final rawWatermark = await _loadAssetString('assets/brand/logo_mark.svg');
-  final watermarkSvg = rawWatermark == null ? null : _softWatermarkSvg(rawWatermark);
-  final pngLogo = logoBytes ?? (svgLogo == null ? await _loadBrandLogoPng() : null);
+  final watermarkSvg = rawWatermark == null
+      ? null
+      : _softWatermarkSvg(rawWatermark);
+  final pngLogo =
+      logoBytes ?? (svgLogo == null ? await _loadBrandLogoPng() : null);
 
   final doc = pw.Document(
     title: report.title,
@@ -223,10 +227,7 @@ Future<Uint8List> buildSplitListPdfBytes(
             pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.center,
               children: [
-                if (emblem != null) ...[
-                  emblem,
-                  pw.SizedBox(width: 9),
-                ],
+                if (emblem != null) ...[emblem, pw.SizedBox(width: 9)],
                 pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
@@ -417,7 +418,10 @@ Future<Uint8List> buildSplitListPdfBytes(
         if (report.transfers.isEmpty)
           pw.Container(
             width: double.infinity,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const pw.EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
             decoration: pw.BoxDecoration(
               color: _positiveBg,
               borderRadius: _radius(8),
@@ -497,7 +501,10 @@ Future<Uint8List> buildSplitListPdfBytes(
                     ),
                     child: pw.Text(
                       t.amountText,
-                      style: numBold.copyWith(color: _brandTile, fontSize: 10.5),
+                      style: numBold.copyWith(
+                        color: _brandTile,
+                        fontSize: 10.5,
+                      ),
                     ),
                   ),
                 ],
@@ -707,7 +714,9 @@ Future<Uint8List> buildSplitListPdfBytes(
                       child: pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
-                          for (final part in report.entries[i].sharesText.split(' · '))
+                          for (final part in report.entries[i].sharesText.split(
+                            ' · ',
+                          ))
                             pw.Text(part, style: smallMuted),
                         ],
                       ),
@@ -835,10 +844,7 @@ pw.Widget _kpiTile({
       pw.SizedBox(height: 2),
       pw.Text(
         value,
-        style: boldStyle.copyWith(
-          fontSize: 10.2,
-          color: valueColor ?? _ink,
-        ),
+        style: boldStyle.copyWith(fontSize: 10.2, color: valueColor ?? _ink),
       ),
     ],
   ),
@@ -855,7 +861,14 @@ pw.Widget _sectionHeader(
   children: [
     pw.Row(
       children: [
-        pw.Container(width: 6, height: 6, decoration: const pw.BoxDecoration(color: _brandTile, shape: pw.BoxShape.circle)),
+        pw.Container(
+          width: 6,
+          height: 6,
+          decoration: const pw.BoxDecoration(
+            color: _brandTile,
+            shape: pw.BoxShape.circle,
+          ),
+        ),
         pw.SizedBox(width: 6),
         pw.Text(
           title,

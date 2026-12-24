@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
+import '../../common/animated_money.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
+import '../../common/page_tint.dart';
 import '../../theme.dart';
 
 class NetWorthCard extends ConsumerWidget {
@@ -13,6 +15,7 @@ class NetWorthCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ink = context.tintInk;
     final app = ref.watch(bookStateProvider).controller;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final accounts = app.accounts;
@@ -50,13 +53,13 @@ class NetWorthCard extends ConsumerWidget {
           ),
         ),
     ];
-    final low = balances.reduce(math.min), high = balances.reduce(math.max);
-    final trend = [
-      for (final v in balances)
-        high == low ? 0.5 : 0.15 + 0.7 * (v - low) / (high - low),
-    ];
+    final trend = trendHeights(balances);
     final hidden = !app.showBalance;
     final pct = before == 0 ? null : (change * 100 / before.abs()).round();
+    final figureStyle = K.h1.copyWith(
+      fontSize: 28,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -69,17 +72,24 @@ class NetWorthCard extends ConsumerWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               child: SnappySwitcher(
-                child: Text(
-                  hidden ? '₹ ••••••' : money(now),
-                  key: ValueKey((hidden, now)),
-                  style: K.h1.copyWith(fontSize: 24),
-                ),
+                child: hidden
+                    ? Text(
+                        '₹ ••••••',
+                        key: const ValueKey(true),
+                        style: figureStyle,
+                      )
+                    : AnimatedMoney(
+                        now,
+                        key: const ValueKey(false),
+                        style: figureStyle,
+                        fit: false,
+                      ),
               ),
             ),
             if (!hidden && pct != null) ...[
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: pct >= 0 ? K.badgeGreen.bg : K.badgeRed.bg,
+                  color: change >= 0 ? K.badgeGreen.bg : K.badgeRed.bg,
                   borderRadius: BorderRadius.circular(K.rSm),
                 ),
                 child: Padding(
@@ -88,10 +98,15 @@ class NetWorthCard extends ConsumerWidget {
                     vertical: 4,
                   ),
                   child: Text(
-                    '${pct >= 0 ? '+' : '−'}${pct.abs()}% this month',
+                    switch ((change, pct)) {
+                      (0, _) => 'No change this month',
+                      (_, 0) =>
+                        '${change > 0 ? 'Up' : 'Down'} under 1% this month',
+                      _ => '${pct > 0 ? '+' : '−'}${pct.abs()}% this month',
+                    },
                     style: K.small.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: pct >= 0 ? K.badgeGreen.fg : K.badgeRed.fg,
+                      color: change >= 0 ? K.badgeGreen.fg : K.badgeRed.fg,
                     ),
                   ),
                 ),
@@ -107,13 +122,13 @@ class NetWorthCard extends ConsumerWidget {
                 height: 110,
                 width: double.infinity,
                 child: reduced
-                    ? CustomPaint(painter: _SparklinePainter(trend, 1))
+                    ? CustomPaint(painter: _SparklinePainter(trend, 1, ink))
                     : TweenAnimationBuilder<double>(
                         tween: Tween<double>(begin: 0, end: 1),
-                        duration: const Duration(milliseconds: 360),
-                        curve: kSnapCurve,
+                        duration: const Duration(milliseconds: 280),
+                        curve: kEnterCurve,
                         builder: (_, progress, _) => CustomPaint(
-                          painter: _SparklinePainter(trend, progress),
+                          painter: _SparklinePainter(trend, progress, ink),
                         ),
                       ),
               ),
@@ -156,8 +171,20 @@ class NetWorthCard extends ConsumerWidget {
   }
 }
 
+/// Where each balance sits in the chart, from 0 (bottom) to 1 (top). The chart
+/// spans at least a tenth of the largest balance, so a small change stays a
+/// gentle slope instead of filling the whole height.
+List<double> trendHeights(List<int> balances) {
+  final low = balances.reduce(math.min), high = balances.reduce(math.max);
+  final span = math.max(high - low, math.max(high.abs(), low.abs()) / 10);
+  if (span == 0) return [for (final _ in balances) 0.5];
+  final middle = (high + low) / 2;
+  return [for (final v in balances) 0.5 + 0.7 * (v - middle) / span];
+}
+
 class _SparklinePainter extends CustomPainter {
-  _SparklinePainter(this.values, this.progress);
+  _SparklinePainter(this.values, this.progress, this.color);
+  final Color color;
   final List<double> values;
   final double progress;
 
@@ -197,22 +224,19 @@ class _SparklinePainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            K.button.withValues(alpha: .35),
-            K.button.withValues(alpha: 0),
-          ],
+          colors: [color.withValues(alpha: .22), color.withValues(alpha: 0)],
         ).createShader(Offset.zero & size),
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = K.button
+        ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round,
     );
     if (p > 0.94) {
-      canvas.drawCircle(pts.last, 3.5, Paint()..color = K.button);
+      canvas.drawCircle(pts.last, 3.5, Paint()..color = color);
     }
     if (p < 1.0) {
       canvas.restore();
@@ -221,5 +245,5 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SparklinePainter old) =>
-      old.values != values || old.progress != progress;
+      old.values != values || old.progress != progress || old.color != color;
 }

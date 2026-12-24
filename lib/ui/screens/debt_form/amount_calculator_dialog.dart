@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../common/page_tint.dart';
 import '../../../domain/amount_calculator.dart';
 import '../../theme.dart';
+import '../../common/control_animation.dart';
+import '../../common/press_scale.dart';
 
 /// Calculator dialog for entering an amount. Returns paise, or null on cancel.
 Future<int?> showAmountCalculator(BuildContext context, int initialPaise) =>
-    showDialog<int>(
+    showSnappyDialog<int>(
       context: context,
       builder: (_) => _CalculatorDialog(initialPaise: initialPaise),
     );
@@ -77,7 +80,7 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
           child: Material(
             color: K.keypad,
             borderRadius: BorderRadius.circular(K.rXs),
-            child: InkWell(
+            child: PressInk(
               borderRadius: BorderRadius.circular(K.rXs),
               onTap: () => _press(key),
               child: SizedBox(
@@ -127,14 +130,14 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
                         style: TextStyle(
                           fontSize: 32,
                           fontWeight: FontWeight.w400,
-                          color: K.button,
+                          color: context.tintInk,
                         ),
                       ),
                     ),
                   ),
                   IconButton(
                     tooltip: 'Delete digit',
-                    icon: Icon(Icons.backspace, color: K.button),
+                    icon: Icon(Icons.backspace, color: context.tintInk),
                     onPressed: () => _press('⌫'),
                   ),
                 ],
@@ -169,12 +172,16 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
                   ),
                   const Spacer(),
                   TextButton(
-                    style: TextButton.styleFrom(foregroundColor: K.button),
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.tintInk,
+                    ),
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text('Cancel'),
                   ),
                   TextButton(
-                    style: TextButton.styleFrom(foregroundColor: K.button),
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.tintInk,
+                    ),
                     onPressed: _insert,
                     child: const Text('Insert'),
                   ),
