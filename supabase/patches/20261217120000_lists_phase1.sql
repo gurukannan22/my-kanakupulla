@@ -56,6 +56,8 @@ alter table public.list_items enable row level security;
 
 revoke all on public.lists, public.list_items from public, anon, authenticated;
 
+-- Upserts set every column they send, including keys, so each insertable
+-- column also needs UPDATE. RLS still limits which rows can be written.
 grant select,
   insert (
     id, workspace_id, local_id, name, type, visibility, currency, status,
@@ -63,8 +65,9 @@ grant select,
     created_at, updated_at
   ),
   update (
-    local_id, name, type, visibility, currency, status, locked_at,
-    bill_total_paise, linked_transaction_ids, migrated_from, updated_at
+    id, workspace_id, local_id, name, type, visibility, currency, status,
+    locked_at, bill_total_paise, linked_transaction_ids, migrated_from,
+    created_at, updated_at
   ),
   delete on public.lists to authenticated;
 
@@ -74,8 +77,8 @@ grant select,
     actual_paise, state, carried_from_list_id, sort_order, updated_at
   ),
   update (
-    local_id, name, quantity_milli, unit, estimated_paise, actual_paise,
-    state, carried_from_list_id, sort_order, updated_at
+    id, list_id, local_id, name, quantity_milli, unit, estimated_paise,
+    actual_paise, state, carried_from_list_id, sort_order, updated_at
   ),
   delete on public.list_items to authenticated;
 
