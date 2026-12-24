@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import '../theme.dart';
+import 'keyboard_motion.dart';
 import 'page_tint.dart';
 
 /// Shared spring for interactive press & slider physics.
@@ -249,7 +250,9 @@ class SnappyPageRoute<T> extends MaterialPageRoute<T> {
     final color = page is TintedPage
         ? (page as TintedPage).pageTint(context)
         : tint;
-    return color == null ? page : PageTint.scope(color: color, child: page);
+    return KeyboardStill(
+      child: color == null ? page : PageTint.scope(color: color, child: page),
+    );
   }
 
   /// Forces Reduce Motion; when null the navigator's setting is used.

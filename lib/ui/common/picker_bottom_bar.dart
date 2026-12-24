@@ -1,8 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'keyboard_motion.dart';
 import 'page_tint.dart';
 import '../theme.dart';
 
@@ -202,33 +201,24 @@ class PickerSheetScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final targetMax = MediaQuery.sizeOf(context).height * heightFactor;
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final maxHeight = constraints.maxHeight.isFinite
-              ? math.min(targetMax, constraints.maxHeight)
-              : targetMax;
-          final content = Column(
-            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ?title,
-              if (expand) Expanded(child: body) else Flexible(child: body),
-              bottomDock ??
-                  const SafeArea(top: false, child: SizedBox.shrink()),
-            ],
-          );
-          return expand
-              ? SizedBox(height: maxHeight, child: content)
-              : ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: maxHeight),
-                  child: content,
-                );
-        },
-      ),
+    // The sheet's own limit is smaller while the keyboard is open.
+    final height = MediaQuery.sizeOf(context).height * heightFactor;
+    final content = Column(
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?title,
+        if (expand) Expanded(child: body) else Flexible(child: body),
+        bottomDock ?? const SafeArea(top: false, child: SizedBox.shrink()),
+      ],
+    );
+    return KeyboardPadding(
+      child: expand
+          ? SizedBox(height: height, child: content)
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: height),
+              child: content,
+            ),
     );
   }
 }

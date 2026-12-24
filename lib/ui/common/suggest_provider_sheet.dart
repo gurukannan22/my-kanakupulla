@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/provider_directory.dart';
 import '../../domain/finance_providers.dart';
 import '../theme.dart';
+import 'keyboard_motion.dart';
 import 'app_services.dart';
 import 'control_animation.dart';
 import 'sheet_select_field.dart';
@@ -175,8 +176,7 @@ class _SuggestProviderSheetState extends ConsumerState<_SuggestProviderSheet> {
   Widget build(BuildContext context) {
     final kind = widget.kind;
     final categories = kind.categories;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    return KeyboardPadding(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s6),
         child: Column(

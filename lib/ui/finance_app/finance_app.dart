@@ -11,6 +11,7 @@ import '../common/app_language.dart';
 import '../common/app_services.dart';
 import '../common/app_update_state.dart';
 import '../common/book_scope.dart';
+import '../common/keyboard_motion.dart';
 import '../common/screenshot_gesture_guard.dart';
 import '../screens/app_update/update_gate.dart';
 import '../screens/sign_in/auth_gate.dart';
@@ -136,8 +137,10 @@ class _FinanceViewState extends ConsumerState<_FinanceView>
       debugShowCheckedModeBanner: false,
       theme: buildTheme(brightness),
       themeAnimationDuration: Duration.zero,
-      home: UpdateGate(
-        child: auth == null ? const Shell() : const AuthGate(child: Shell()),
+      home: KeyboardStill(
+        child: UpdateGate(
+          child: auth == null ? const Shell() : const AuthGate(child: Shell()),
+        ),
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../common/add_action.dart';
 import '../common/book_scope.dart';
 import '../common/chosen_account.dart';
 import '../common/control_animation.dart';
+import '../common/keyboard_motion.dart';
 import '../common/page_tint.dart';
 import '../common/press_scale.dart';
 import '../common/push_page.dart';
@@ -152,10 +153,13 @@ class _ShellState extends ConsumerState<Shell>
                         enabled: _tab == i,
                         child: ExcludeFocus(
                           excluding: _tab != i,
-                          child: RepaintBoundary(
-                            child: PageTint.scope(
-                              color: tintOf(i),
-                              child: _bodyFor(i),
+                          child: HiddenHold(
+                            hidden: _tab != i,
+                            child: RepaintBoundary(
+                              child: PageTint.scope(
+                                color: tintOf(i),
+                                child: _bodyFor(i),
+                              ),
                             ),
                           ),
                         ),
@@ -228,58 +232,68 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      if (showFind)
-        MediaQuery.removePadding(
-          context: context,
-          removeBottom: true,
-          child: ThumbZone(
-            child: Row(
-              children: [
-                const Expanded(child: FindField()),
-                const SizedBox(width: K.s2),
-                AddAction(
-                  label: 'Add',
-                  tooltip: 'Add record',
-                  onPressed: onAdd,
-                ),
-              ],
+      if (showFind) _FindBar(onAdd: onAdd),
+      KeyboardFree(
+        behind: true,
+        child: RepaintBoundary(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: K.canvas,
+              border: Border(top: BorderSide(color: K.divider)),
+            ),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // The longest label, "Together", sets the size: it follows
+                // large text only as far as its fifth of the screen allows.
+                final slot = box.maxWidth / destinations.length;
+                final scale = MediaQuery.textScalerOf(context).scale(1);
+                final size = math.min(12.5 * scale, slot / 4.6);
+                return MediaQuery.withNoTextScaling(
+                  child: NavigationBar(
+                    selectedIndex: selectedIndex,
+                    onDestinationSelected: onDestinationSelected,
+                    animationDuration: animationDuration,
+                    labelTextStyle: WidgetStateProperty.resolveWith((s) {
+                      final on = s.contains(WidgetState.selected);
+                      return TextStyle(
+                        fontFamily: K.font,
+                        fontSize: size,
+                        height: 1.1,
+                        fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+                        color: on ? context.tintInk : K.muted,
+                      );
+                    }),
+                    destinations: destinations,
+                  ),
+                );
+              },
             ),
           ),
         ),
-      DecoratedBox(
-        decoration: BoxDecoration(
-          color: K.canvas,
-          border: Border(top: BorderSide(color: K.divider)),
-        ),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            // The longest label, "Together", sets the size: it follows large
-            // text only as far as its fifth of the screen allows.
-            final slot = box.maxWidth / destinations.length;
-            final scale = MediaQuery.textScalerOf(context).scale(1);
-            final size = math.min(12.5 * scale, slot / 4.6);
-            return MediaQuery.withNoTextScaling(
-              child: NavigationBar(
-                selectedIndex: selectedIndex,
-                onDestinationSelected: onDestinationSelected,
-                animationDuration: animationDuration,
-                labelTextStyle: WidgetStateProperty.resolveWith((s) {
-                  final on = s.contains(WidgetState.selected);
-                  return TextStyle(
-                    fontFamily: K.font,
-                    fontSize: size,
-                    height: 1.1,
-                    fontWeight: on ? FontWeight.w600 : FontWeight.w500,
-                    color: on ? context.tintInk : K.muted,
-                  );
-                }),
-                destinations: destinations,
-              ),
-            );
-          },
-        ),
       ),
     ],
+  );
+}
+
+/// Find and Add, above the tabs. It reads the screen's padding by itself, so
+/// a moving keyboard never rebuilds the tabs below it.
+class _FindBar extends StatelessWidget {
+  const _FindBar({required this.onAdd});
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.removePadding(
+    context: context,
+    removeBottom: true,
+    child: ThumbZone(
+      child: Row(
+        children: [
+          const Expanded(child: FindField()),
+          const SizedBox(width: K.s2),
+          AddAction(label: 'Add', tooltip: 'Add record', onPressed: onAdd),
+        ],
+      ),
+    ),
   );
 }
 

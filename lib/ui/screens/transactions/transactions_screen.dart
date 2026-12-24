@@ -412,20 +412,22 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       slivers: [
         if (!selecting)
           SliverToBoxAdapter(
-            child: RecordsHeader(
-              records: list,
-              period: period,
-              today: today,
-              hidden: !app.showBalance,
-              accountRecords: pill == null ? null : own,
-              previous: previous,
-              next: next,
-              onSelect: list.isEmpty ? null : _startSelecting,
-              onMonth: (m) => setState(() => _period = RecordPeriod.month(m)),
-              onPickPeriod: () async {
-                final p = await pickRecordPeriod(context, current: period);
-                if (p != null && mounted) setState(() => _period = p);
-              },
+            child: RepaintBoundary(
+              child: RecordsHeader(
+                records: list,
+                period: period,
+                today: today,
+                hidden: !app.showBalance,
+                accountRecords: pill == null ? null : own,
+                previous: previous,
+                next: next,
+                onSelect: list.isEmpty ? null : _startSelecting,
+                onMonth: (m) => setState(() => _period = RecordPeriod.month(m)),
+                onPickPeriod: () async {
+                  final p = await pickRecordPeriod(context, current: period);
+                  if (p != null && mounted) setState(() => _period = p);
+                },
+              ),
             ),
           ),
         if (!selecting)
