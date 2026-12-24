@@ -261,9 +261,36 @@ class RecordList extends UnmodifiableListView<LedgerTransaction> {
     _expenseCategories(this),
   );
 
+  RecordList? _today;
+  DateTime? _todayIs;
+
+  /// These records without the ones dated after today.
+  RecordList get today {
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1);
+    if (_todayIs != next) {
+      _todayIs = next;
+      _today = every((t) => t.date.isBefore(next))
+          ? this
+          : RecordList([
+              for (final t in this)
+                if (t.date.isBefore(next)) t,
+            ]);
+    }
+    return _today!;
+  }
+
   /// Everything posted to [accountId], added up.
   int changeOf(String accountId) => _changes[accountId] ?? 0;
 }
+
+/// What a balance shown as current counts: records dated up to today. Later
+/// ones count from their own date.
+RecordList recordsToday(Iterable<LedgerTransaction> transactions) =>
+    (transactions is RecordList
+            ? transactions
+            : RecordList(transactions.toList()))
+        .today;
 
 /// [transactions] in a form that can be read more than once.
 Iterable<LedgerTransaction> rereadable(

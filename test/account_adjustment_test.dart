@@ -9,6 +9,9 @@ import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/record_presentation.dart';
 import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
 import 'package:finance_app/ui/screens/account_detail/edit_account_screen.dart';
+import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
+import 'package:finance_app/ui/screens/home/home_screen.dart';
+import 'package:finance_app/ui/screens/reports/reports_screen.dart';
 import 'package:finance_app/ui/screens/transactions/records_header.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -255,6 +258,48 @@ void main() {
       expect(_saved(app, 'a').openingPaise, account.openingPaise);
     });
   }
+
+  test('records up to today are worked out again after a change', () {
+    final app = _book(_account('a', opening: 100000));
+    List<LedgerTransaction> all() => app.ledger.transactionsFor('me');
+    expect(recordsToday(all()), same(all()));
+    _spend(app, 'a', 20000, _day(1));
+    _spend(app, 'a', 5000, DateTime.now());
+    expect(all(), hasLength(2));
+    expect(recordsToday(all()).single.amountPaise, 5000);
+    expect(accountBalance(_saved(app, 'a'), recordsToday(all())), 95000);
+  });
+
+  for (final (name, page) in [
+    ('Home', HomeScreen(onTab: (_) {}, onAdd: () {})),
+    ('Accounts', const AccountsScreen()),
+    (
+      'an account page',
+      const AccountDetailScreen(accountId: 'a', workspaceId: 'me'),
+    ),
+  ]) {
+    testWidgets('$name leaves out records dated after today', (tester) async {
+      final app = _book(_account('a', opening: 777700));
+      if (!app.showBalance) app.toggleBalance();
+      _spend(app, 'a', 222200, _day(3));
+      await _show(tester, app, page);
+      expect(find.textContaining('7,777'), findsWidgets);
+      expect(find.text('₹5,555'), findsNothing);
+    });
+  }
+
+  testWidgets('Statistics leaves out records dated after today', (
+    tester,
+  ) async {
+    final app = _book(_account('a', opening: 777700));
+    if (!app.showBalance) app.toggleBalance();
+    _spend(app, 'a', 222200, _day(3));
+    for (final tab in [StatTab.balance, StatTab.assets]) {
+      await _show(tester, app, ReportsScreen(key: ValueKey(tab), tab: tab));
+      expect(find.textContaining('7,777'), findsWidgets);
+      expect(find.textContaining('5,555'), findsNothing);
+    }
+  });
 
   testWidgets('a new amount on an empty card is owed, as of today', (
     tester,

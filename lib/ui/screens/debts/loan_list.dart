@@ -45,7 +45,7 @@ class _Loans {
   bool get isEmpty => accounts.isEmpty && entries.isEmpty && pledges.isEmpty;
 
   int owedOn(LedgerAccount account) =>
-      math.max(0, -accountBalance(account, app.transactions));
+      math.max(0, -accountBalance(account, recordsToday(app.transactions)));
 
   int get owed =>
       accounts.fold<int>(0, (sum, a) => sum + owedOn(a)) +

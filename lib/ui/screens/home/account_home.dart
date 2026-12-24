@@ -66,7 +66,12 @@ class _AccountHome extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Current balance', style: K.headerNote),
-                          _HeroMoney(accountBalance(account, app.transactions)),
+                          _HeroMoney(
+                            accountBalance(
+                              account,
+                              recordsToday(app.transactions),
+                            ),
+                          ),
                         ],
                       ),
               ),
@@ -161,7 +166,7 @@ class _CardFigure extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    final balance = accountBalance(account, app.transactions);
+    final balance = accountBalance(account, recordsToday(app.transactions));
     final owed = balance < 0 ? -balance : 0;
     final limit = account.cardDetails?.limitPaise ?? 0;
     final due = account.cardDetails?.paymentDue;

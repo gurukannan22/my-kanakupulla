@@ -1165,7 +1165,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
 
   String _balanceText(AppController app, LedgerAccount account) => _shown(
     app,
-    accountBalance(account, app.ledger.transactionsFor(_space(app))),
+    accountBalance(
+      account,
+      recordsToday(app.ledger.transactionsFor(_space(app))),
+    ),
   );
 
   /// The owner's part of a shared expense of [paise].

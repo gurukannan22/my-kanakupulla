@@ -19,7 +19,7 @@ class NetWorthCard extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final accounts = app.accounts;
-    final tx = app.transactions;
+    final tx = recordsToday(app.transactions);
     final now = netWorth(accounts, tx);
     final month = app.month;
     int worthBefore(DateTime day) =>
