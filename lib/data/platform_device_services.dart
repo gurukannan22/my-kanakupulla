@@ -18,6 +18,9 @@ import 'reminders.dart' as reminders;
 import 'sms_review.dart';
 import 'statements.dart';
 
+/// Far more than a lifetime of records.
+const _largestBackup = 60000000;
+
 class PlatformDeviceServices implements DeviceServices {
   const PlatformDeviceServices();
 
@@ -112,6 +115,30 @@ class PlatformDeviceServices implements DeviceServices {
       bytes: utf8.encode(ledgerCsv(records)),
     );
     return uri != null;
+  }
+
+  @override
+  Future<bool> saveBackupFile({
+    required String fileName,
+    required String text,
+  }) async =>
+      await FilePicker.saveFile(
+        fileName: fileName,
+        mimeType: 'application/json',
+        bytes: utf8.encode(text),
+      ) !=
+      null;
+
+  @override
+  Future<String?> pickBackupFile() async {
+    // Any type: file managers do not agree on what a JSON file is.
+    final file = await FilePicker.pickFile();
+    if (file == null) return null;
+    if ((await file.length() ?? _largestBackup) >= _largestBackup) {
+      throw const FormatException('Not a backup file');
+    }
+    // A file that is not text is not a backup either.
+    return utf8.decode(await file.readAsBytes());
   }
 
   @override

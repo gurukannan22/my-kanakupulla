@@ -11,9 +11,11 @@ import '../../common/notice.dart';
 import '../../theme.dart';
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.auth, required this.onSkip});
+  const SignInScreen({super.key, required this.auth, this.recordsHere = false});
   final AuthService auth;
-  final VoidCallback onSkip;
+
+  /// This phone holds records from before signing in was required.
+  final bool recordsHere;
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
@@ -32,7 +34,7 @@ class _SignInScreenState extends State<SignInScreen> {
     } catch (e) {
       _error = e is GoogleNotConfigured
           ? e.toString()
-          : 'Could not sign in with Google. Please try again.';
+          : 'Could not sign in. Check your internet connection and try again.';
       if (kDebugMode) debugPrint('Google sign-in failed (${e.runtimeType}).');
     }
     if (mounted) setState(() => _busy = false);
@@ -69,6 +71,14 @@ class _SignInScreenState extends State<SignInScreen> {
                                 style: K.h1.copyWith(color: K.onTint),
                               ),
                             ),
+                            const SizedBox(height: K.s3),
+                            Text(
+                              widget.recordsHere
+                                  ? 'The records on this phone are safe. After you sign in, you can add them to your account.'
+                                  : 'Your records are saved to your account, so they are there on any phone.',
+                              textAlign: TextAlign.center,
+                              style: K.headerNote,
+                            ),
                           ],
                         ),
                       ),
@@ -97,15 +107,6 @@ class _SignInScreenState extends State<SignInScreen> {
                           )
                         : const Icon(Icons.login_rounded),
                     label: const Text('Continue with Google'),
-                  ),
-                  const SizedBox(height: K.s2),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: K.onTintFill,
-                      foregroundColor: K.onTint,
-                    ),
-                    onPressed: _busy ? null : widget.onSkip,
-                    child: const Text('Continue without an account'),
                   ),
                 ],
               ),

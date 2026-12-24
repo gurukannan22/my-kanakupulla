@@ -88,6 +88,21 @@ another phone while it is open; a closed app catches up when it opens. A
 failed upload is tried again at the next check or opening. A copy that cannot
 be read, or that a newer app wrote, is left alone.
 
+**Signing in is required.** Signed out, only the sign-in screen is shown and no
+book is open. Signed in, the book opens from the phone without internet. If
+Supabase cannot start, `LastOwner` names the last signed-in book, which opens
+without its cloud copy until the next normal start. A signed-in book that
+cannot be opened asks to try again instead of showing an empty one.
+
+**Records from before.** The old book without an account (`offline`) is only
+ever read. `DeviceBookTransfer` offers its records after sign-in and adds them
+only when the owner agrees, because the account may belong to someone else or
+already hold them. They count as moved once the account's own database has them.
+
+**Backup file.** An optional JSON file with the exact copy, sealed with AES-GCM
+when the owner sets a password. Reading one adds its records like a merge
+without a shared sync point, after keeping an earlier copy.
+
 **Limits.** The check and the upload are separate requests. If two phones
 upload at the same moment, the later copy replaces the earlier one, and the
 earlier phone adds its records back at its next check because the mark no

@@ -28,10 +28,9 @@ call out planned paths.
 ```mermaid
 flowchart TD
     open([Open Kanakupulla]) --> unlock["Unlock if device lock is on"]
-    unlock --> entry{"How will you start?"}
-    entry -->|Offline| offline["Continue without an account"]
-    entry -->|Online| signin["Sign in with Google"]
-    offline --> book["Your private book"]
+    unlock --> entry{"Signed in?"}
+    entry -->|No| signin["Sign in with Google"]
+    entry -->|Yes, also without internet| book["Your private book"]
     signin --> book
     book --> setup["Start with Cash or add bank and card accounts"]
     setup --> home["Home: balances, spending, and savings"]
@@ -77,7 +76,7 @@ flowchart TD
     planTab["Plan"] --> planning["Planning tools<br/>Goals, budgets, bills, subscriptions, debts, lists, and receipts"]
     tab["Together"] --> pair{"Use Together?"}
     pair -->|No| private["Stay in your personal book"]
-    pair -->|Yes| invite["Sign in and create or enter an invite code"]
+    pair -->|Yes| invite["Create or enter an invite code"]
     invite --> shared["Together<br/>Shared expenses, splits, budgets, and goals"]
     shared --> settle["Record a repayment or share a monthly summary"]
     shared --> leave["Leave Together"]
@@ -91,12 +90,12 @@ flowchart TD
 
 | Area | Implemented | Still to verify or build |
 | --- | --- | --- |
-| Personal book | Android offline mode, Google sign-in code, device storage, manual entries, accounts, transaction filters, labels, and refunds | End-to-end sign-in and device persistence on the intended phones; durable replacement before removing the device book |
+| Personal book | Google sign-in, use without internet once signed in, automatic cloud copy, optional backup file, device storage, manual entries, accounts, transaction filters, labels, and refunds | End-to-end sign-in and device persistence on the intended phones; durable replacement before removing the device book |
 | SMS | On-device scan, review queue, and optional scan on app open. Recognized HDFC UPI debits and credits use the printed bank date and are grouped by masked account. Detected entries still need approval or matching | Automatically save eligible alerts without routine confirmation, assign them to the right account, and test permission and duplicate handling on both phones |
 | Statements | Preview supported files; link exact candidates, including each side of an existing transfer; correct a same-day private expense with SMS evidence when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances and issuer layouts, and more Android coverage |
 | Planning | Categories, reports, goals, budgets, bills, templates, and additional planning tools | Validate the routine on real devices with synthetic test data first |
 | Together | Opt-in pairing, shared expenses and splits, partial settlements, shared budgets and goals, and optional summaries | Two-device pairing, access and unlinking checks before relying on live sharing |
-| Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV export stay available. While signed in, More shows when your records were last backed up | Verify on Android and decide the storage and security model before retiring device persistence |
+| Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV and backup file export stay available. While signed in, More shows when your records were last backed up | Verify on Android and decide the storage and security model before retiring device persistence |
 | MCP | A no-hosting-cost [local companion is available on a separate development branch](https://github.com/gurukannan22/my-kanakupulla/blob/dot/local-mcp/docs/mcp.md) | Not on `main`. It does not provide live phone access, Together access, or automatic SMS capture |
 
 ### Add records and accounts
@@ -133,8 +132,9 @@ records.
 
 ### Check your backup
 
-Sign in with Google to back up your private book and use it on more than one
-phone. The account card in **More** shows the last backup, and you can tap it
+You sign in with Google once, and every change is then saved to your account by
+itself. The app keeps working without internet and sends your changes when it is
+back. Home tells you if they have waited for more than a day. The account card in **More** shows the last backup, and you can tap it
 to try again if one failed. A change on one phone shows on the other within
 about 15 seconds while both have the app open, or when the other next opens it.
 Changes made on both phones are put together, including changes made offline.
@@ -145,6 +145,13 @@ and keeps its records on it.
 
 **More > Earlier copies** keeps your book as it was on recent days. Open one to
 go back to it. The book you had is kept too, so you can undo it.
+
+**More > Backup file** saves an extra copy of all your records wherever you
+choose, with a password if you like. **Add records from a file** brings them
+back without removing anything you have now.
+
+If you used the app before without an account, your records stay on the phone.
+After you sign in, Home offers to add them to your account.
 
 **Sign out** is at the bottom of **More** and leaves your records on the phone.
 
@@ -397,8 +404,7 @@ flutter devices
 flutter run -d <device-id>
 ```
 
-Choose **Continue without account** to try the private book without setting
-up Google sign-in. To test authenticated features, apply the SQL migrations
+The app needs Google sign-in. Apply the SQL migrations
 in order to a development Supabase project and configure its Google provider.
 The Android OAuth client must match the app package and the signing
 fingerprint. Pass the development Supabase URL, publishable key and web

@@ -6,7 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/bank_logo_cache.dart';
 import '../data/device_book_store.dart';
-import '../data/device_offline_choice.dart';
+import '../data/last_owner.dart';
 import '../data/platform_device_services.dart';
 import '../data/supabase_auth.dart';
 import '../data/supabase_config.dart';
@@ -15,12 +15,14 @@ import '../data/supabase_together_repository.dart';
 import '../ui/common/app_services.dart';
 import '../ui/device_session/device_session.dart';
 import '../ui/finance_app/finance_app.dart';
+import '../ui/screens/sign_in/sign_in_app.dart';
 
 Future<Widget> openKanakupulla({
   Future<void> Function()? initializeBackend,
 }) async {
   const services = PlatformDeviceServices();
   final logos = BankLogoCache();
+  const lastOwner = LastOwner();
 
   try {
     if (initializeBackend != null) {
@@ -32,10 +34,18 @@ Future<Widget> openKanakupulla({
       );
     }
   } catch (_) {
+    // The last signed-in book still opens. Its changes are sent once the app
+    // starts normally again.
+    final last = await lastOwner.read();
+    if (last == null) {
+      return StartProblem(
+        retry: () => openKanakupulla(initializeBackend: initializeBackend),
+      );
+    }
     return DeviceSession(
-      key: const ValueKey('offline'),
+      key: ValueKey(last.id),
       openBook: () =>
-          const DeviceBookStore().open(owner: 'offline', name: 'there'),
+          const DeviceBookStore().open(owner: last.id, name: last.name),
       services: services,
       builder: (controller) => FinanceApp(
         controller: controller,
@@ -53,33 +63,35 @@ Future<Widget> openKanakupulla({
     onSignedOut: auth.signOut,
   );
   final providers = SupabaseProviderDirectory(client);
-  final offline = await DeviceOfflineChoice.load();
   String? previousUserId;
   SupabaseTogetherRepository? together;
+  Future<bool>? recordsHere;
   return ProviderScope(
-    overrides: [
-      authServiceProvider.overrideWithValue(auth),
-      offlineChoiceProvider.overrideWithValue(offline),
-    ],
+    overrides: [authServiceProvider.overrideWithValue(auth)],
     child: Consumer(
       builder: (context, ref, _) {
         ref.watch(authChangesProvider);
         final userId = auth.userId;
-        if (userId != null) unawaited(offline.forget());
+        if (userId == null) {
+          if (previousUserId != null) unawaited(lastOwner.forget());
+          previousUserId = null;
+          together = null;
+          return SignInApp(
+            auth: auth,
+            recordsHere: recordsHere ??= store.hasRecordsWithoutAccount(),
+          );
+        }
+        final given = auth.displayName?.trim() ?? '';
+        final name = given.isEmpty ? 'there' : given;
         if (userId != previousUserId) {
           previousUserId = userId;
-          together = userId == null
-              ? null
-              : SupabaseTogetherRepository(client, userId);
+          recordsHere = null;
+          together = SupabaseTogetherRepository(client, userId);
+          unawaited(lastOwner.remember(userId, name));
         }
-        final id = userId ?? 'offline';
-        final name = auth.displayName?.trim();
         return DeviceSession(
-          key: ValueKey(id),
-          openBook: () => store.open(
-            owner: id,
-            name: name == null || name.isEmpty ? 'there' : name,
-          ),
+          key: ValueKey(userId),
+          openBook: () => store.open(owner: userId, name: name),
           services: services,
           builder: (controller) => FinanceApp(
             together: together,

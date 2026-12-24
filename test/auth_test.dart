@@ -4,12 +4,8 @@ import 'package:finance_app/application/app_controller.dart';
 import 'dart:async';
 
 import 'package:finance_app/application/auth_service.dart';
-import 'package:finance_app/data/device_offline_choice.dart';
 import 'package:finance_app/main.dart';
-import 'package:finance_app/ui/common/app_services.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:finance_app/ui/screens/sign_in/sign_in_app.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeAuth implements AuthService {
@@ -85,45 +81,25 @@ void main() {
     expect(find.textContaining('GOOGLE_WEB_CLIENT_ID'), findsOneWidget);
   });
 
-  testWidgets('continue without an account', (tester) async {
+  testWidgets('signing in is the only way in', (tester) async {
     await tester.pumpWidget(
       FinanceApp(
         controller: AppController(repo: DemoRepository()),
         auth: FakeAuth(),
       ),
     );
-    await tester.tap(find.text('Continue without an account'));
-    await tester.pumpAndSettle();
-    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Continue without an account'), findsNothing);
+    expect(find.text('Home'), findsNothing);
   });
 
-  testWidgets('the choice to stay offline is kept until a sign-in', (
+  testWidgets('a phone with earlier records says they are safe', (
     tester,
   ) async {
-    FlutterSecureStorage.setMockInitialValues({});
-    final choice = await DeviceOfflineChoice.load();
-    Widget app(Key key) => ProviderScope(
-      key: key,
-      overrides: [
-        authServiceProvider.overrideWithValue(FakeAuth()),
-        offlineChoiceProvider.overrideWithValue(choice),
-      ],
-      child: FinanceApp(controller: AppController(repo: DemoRepository())),
+    await tester.pumpWidget(
+      SignInApp(auth: FakeAuth(), recordsHere: Future.value(true)),
     );
-    await tester.pumpWidget(app(const ValueKey(1)));
-    await tester.tap(find.text('Continue without an account'));
     await tester.pumpAndSettle();
-    expect((await DeviceOfflineChoice.load()).chosen, isTrue);
-
-    await tester.pumpWidget(app(const ValueKey(2)));
-    await tester.pumpAndSettle();
-    expect(find.text('Continue without an account'), findsNothing);
-    expect(find.text('Home'), findsOneWidget);
-
-    await choice.forget();
-    expect((await DeviceOfflineChoice.load()).chosen, isFalse);
-    await tester.pumpWidget(app(const ValueKey(3)));
-    await tester.pumpAndSettle();
-    expect(find.text('Continue without an account'), findsOneWidget);
+    expect(find.textContaining('records on this phone are safe'), findsOne);
+    expect(find.text('Continue with Google'), findsOneWidget);
   });
 }

@@ -130,6 +130,7 @@ class _EarlierCopiesScreenState extends ConsumerState<EarlierCopiesScreen> {
                     CopyReason.phone => Icons.sync_rounded,
                     CopyReason.cloud => Icons.cloud_rounded,
                     CopyReason.restore => Icons.history_rounded,
+                    CopyReason.added => Icons.library_add_rounded,
                   },
                   size: 22,
                   color: K.onTint,
@@ -142,6 +143,7 @@ class _EarlierCopiesScreenState extends ConsumerState<EarlierCopiesScreen> {
                     CopyReason.phone => 'Before changes from another device',
                     CopyReason.cloud => 'From another device',
                     CopyReason.restore => 'Before you went back',
+                    CopyReason.added => 'Before you added records',
                   }} · ${_count(c.records, 'record')} · '
                   '${_count(c.accounts, 'account')}',
               trailing: Padding(

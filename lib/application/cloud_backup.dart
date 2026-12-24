@@ -197,6 +197,15 @@ class CloudBackup {
 
   BackupStatus get status => _status;
   DateTime? get savedAt => _savedAt;
+
+  /// Changes have waited on this phone for long enough to tell the owner. A
+  /// short time without internet is normal.
+  bool get late {
+    final at = _savedAt;
+    return _status == BackupStatus.failed &&
+        (at == null || now().difference(at) > const Duration(days: 1));
+  }
+
   bool get busy =>
       _status == BackupStatus.checking || _status == BackupStatus.saving;
   String? get thisDeviceId => copy.thisDevice?.id;

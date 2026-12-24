@@ -26,6 +26,9 @@ enum CopyReason {
 
   /// The book as it was before an earlier copy was brought back.
   restore,
+
+  /// The book as it was before records from another book were added.
+  added,
 }
 
 /// Copies this phone keeps so that a mistake can be undone.

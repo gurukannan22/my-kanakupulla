@@ -68,6 +68,12 @@ abstract interface class DeviceServices {
   Future<List<StatementLine>> readSms({required bool askPermission});
   Future<PickedStatement?> pickStatement();
   Future<bool> exportActivity(Iterable<LedgerTransaction> records);
+
+  /// Saves a backup file where the owner chooses. False when they cancel.
+  Future<bool> saveBackupFile({required String fileName, required String text});
+
+  /// The text of a file the owner picks, or null when they cancel.
+  Future<String?> pickBackupFile();
   Future<bool> exportSplitListPdf({
     required String fileName,
     required ListPdfReport report,
