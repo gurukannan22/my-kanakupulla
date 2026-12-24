@@ -24,6 +24,7 @@ concurrency:
 
 env:
   WEBSITE_REPO: gurukannan22/kanakupulla-web
+  WEBSITE_URL: https://kanakupulla-web.vercel.app
 
 jobs:
   test:
@@ -119,7 +120,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.WEBSITE_TOKEN }}
           PUBLISH_TOKEN: ${{ secrets.APP_RELEASE_TOKEN }}
-          WEBSITE_URL: ${{ vars.WEBSITE_URL }}
         run: tool/publish_release.sh "$CODE" "$NAME" website
       - name: Tag the released commit
         if: steps.ready.outputs.ok

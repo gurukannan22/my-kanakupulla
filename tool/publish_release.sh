@@ -2,7 +2,8 @@
 # Puts the built APK on the website and tells installed apps about it. Safe to
 # run again for the same version if a step failed.
 # Usage: tool/publish_release.sh <version code> <version name> <website folder>
-# Needs GH_TOKEN (writes to the website repo), WEBSITE_REPO and PUBLISH_TOKEN.
+# Needs GH_TOKEN (writes to the website repo), WEBSITE_REPO, WEBSITE_URL
+# and PUBLISH_TOKEN.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 code=$1 name=$2 site=$3
@@ -44,7 +45,7 @@ url=$(sed -nE "s/.*defaultValue: '(https:[^']*supabase\.co)'.*/\1/p" lib/data/su
 key=$(sed -nE "s/.*defaultValue: '(sb_publishable_[^']*)'.*/\1/p" lib/data/supabase_config.dart)
 jq -n --arg token "$PUBLISH_TOKEN" --argjson code "$code" --arg name "$name" \
   --rawfile notes build/release/notes \
-  --arg page "${WEBSITE_URL:-https://github.com/$WEBSITE_REPO/releases/latest}" \
+  --arg page "$WEBSITE_URL" \
   '{p_token: $token, p_code: $code, p_name: $name,
     p_notes: ($notes | rtrimstr("\n")), p_download_url: $page}' |
   curl --silent --show-error --fail-with-body --retry 3 \

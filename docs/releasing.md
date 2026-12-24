@@ -20,7 +20,8 @@ Until the secrets below exist, a merge runs the tests and makes no release.
 3. Make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for `kanakupulla-web` only, with **Contents: Read and write**. Save it in this repo as the secret `WEBSITE_TOKEN`. Releases stop when it expires.
 4. In Google Cloud, in the project that holds the web client, add an **Android** OAuth client with package `com.kanakupulla.app` and the printed SHA-1. Google sign-in fails in released builds without it.
 5. After the `app_release` migration is applied, run the printed SQL in Supabase.
-6. Import `kanakupulla-web` in Vercel, then save its address in this repo as the Actions variable `WEBSITE_URL`. Until then, the app opens the GitHub release page.
+
+The page is on Vercel at https://kanakupulla-web.vercel.app. If its address changes, update `WEBSITE_URL` in `release.yml`.
 
 ## Make an update required
 
