@@ -24,11 +24,17 @@ class PaymentNotificationListener : NotificationListenerService() {
                 notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             )
         ) return
-        val text = notificationText(notification) ?: return
-        // A bank also mails offers and statements; keep only payments.
-        if (mail && PaymentPromptText.debitPaise(text) == null) return
+        var text = notificationText(notification) ?: return
+        val postedAt = posted.postTime.takeIf { it > 0 } ?: System.currentTimeMillis()
+        var receivedAt = postedAt
+        if (mail) {
+            // A bank also mails offers and statements; keep only money.
+            text = PaymentPromptText.withoutAdvice(text)
+            if (!PaymentPromptText.isMoneyMail(text)) return
+            receivedAt = MailRepeat.mailTime(notification.`when`, postedAt)
+            if (!PendingCaptureStore.isNewMail(this, text, receivedAt)) return
+        }
         val source = if (mail) "mail" else "notification"
-        val receivedAt = posted.postTime.takeIf { it > 0 } ?: System.currentTimeMillis()
         val key = PendingCaptureStore.append(
             this,
             source,

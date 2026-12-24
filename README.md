@@ -169,7 +169,7 @@ If you installed the app from a downloaded file and Android says **Restricted se
 
 ### Payments your bank does not text about
 
-Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app shows a payment mail from a listed bank, the payment appears in **More > Payments to save** and on Home. Pick a category and tap **Save**, or save all ready ones together. **Save small payments for me** saves familiar payees up to your limit and lists each one with Undo. Your mail app's notifications must be on and show the message preview.
+Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app shows a payment mail from a listed bank, the payment appears in **More > Payments to save** and on Home. Pick a category and tap **Save**, or save all ready ones together. **Save small payments for me** saves familiar payees up to your limit and lists each one with Undo. Your mail app's notifications must be on and show the message preview. If a filter moves bank mail out of your inbox, turn on notifications for that label. Payment pop-up shows the last mail read from each bank.
 
 ### Subscriptions and refills
 

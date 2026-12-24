@@ -18,6 +18,7 @@ internal object PendingCaptureStore {
     private const val PREFS = "kanakupulla.capture"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_MAIL = "mail"
+    private const val KEY_MAIL_MARKS = "mail_marks"
     private const val KEY_OVER_APPS = "over_apps"
     private const val CHOICES = "kanakupulla.capture.choices"
     private const val FILE_NAME = "pending_captures.json"
@@ -35,6 +36,16 @@ internal object PendingCaptureStore {
     fun setMailEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_MAIL, enabled).apply()
+    }
+
+    /** False when the mail app is showing a mail that was already read. */
+    fun isNewMail(context: Context, text: String, at: Long): Boolean = synchronized(lock) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val marks = prefs.getString(KEY_MAIL_MARKS, null)
+            ?.split(',')?.filter { it.isNotEmpty() } ?: emptyList()
+        val next = MailRepeat.add(marks, MailRepeat.mark(text, at)) ?: return false
+        prefs.edit().putString(KEY_MAIL_MARKS, next.joinToString(",")).commit()
+        true
     }
 
     fun setEnabled(context: Context, enabled: Boolean) {

@@ -17,6 +17,7 @@ import '../../common/notice.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../../common/page_tint.dart';
+import '../../common/transaction_form_parts.dart' show recordDateLabel;
 
 /// Settings > Payment pop-up: turns payment capture on and checks each
 /// permission it needs. Every permission is asked for only after a short
@@ -110,7 +111,7 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
         points: const [
           (
             Icons.mail_rounded,
-            'Catches small UPI payments when your bank sends mail but no SMS.',
+            'Catches small payments when your bank sends mail but no SMS.',
           ),
           (
             Icons.notifications_rounded,
@@ -131,6 +132,30 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
     }
     await device.setMailCaptureEnabled(on);
   });
+
+  Future<void> _mailHelp() => _disclose(
+    title: 'If bank mail does not show here',
+    points: const [
+      (
+        Icons.notifications_active_rounded,
+        'In Gmail, open Settings, tap your account and set Notifications to All.',
+      ),
+      (
+        Icons.label_rounded,
+        'If a filter moves bank mail out of your inbox, open Manage labels there, tap the label, and turn on Label notifications and Notify for every message.',
+      ),
+      (
+        Icons.alternate_email_rounded,
+        'Check that your bank has your email address and that mail alerts are on.',
+      ),
+      (
+        Icons.history_rounded,
+        'Only new mail is read. Add earlier payments from a statement.',
+      ),
+    ],
+    action: 'Got it',
+    dismiss: null,
+  );
 
   /// Android blocks this access for apps installed from a downloaded file.
   static const _restricted = (
@@ -285,6 +310,7 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
     required String title,
     required List<(IconData, String)> points,
     required String action,
+    String? dismiss = 'Not now',
   }) async {
     final agreed = await showModalBottomSheet<bool>(
       context: context,
@@ -324,10 +350,11 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
               const SizedBox(height: K.s1),
               DialogActions(
                 children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Not now'),
-                  ),
+                  if (dismiss != null)
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: Text(dismiss),
+                    ),
                   FilledButton(
                     onPressed: () => Navigator.pop(context, true),
                     child: Text(action),
@@ -345,7 +372,9 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
   @override
   Widget build(BuildContext context) {
     final access = _access;
-    final limit = ref.watch(bookStateProvider).controller.captureAutoSaveLimit;
+    final app = ref.watch(bookStateProvider).controller;
+    final limit = app.captureAutoSaveLimit;
+    final bankMail = app.lastBankMail;
     final device = ref.watch(deviceServicesProvider);
     return SubPage(
       title: 'Payment pop-up',
@@ -376,6 +405,22 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
               value: access.mail,
               onChanged: _busy ? null : _setMail,
             ),
+            if (access.mail)
+              MenuRow(
+                icon: Icons.mail_rounded,
+                color: bankMail.isEmpty ? PageTint.quiet : context.tint,
+                title: bankMail.isEmpty
+                    ? 'No bank mail read yet'
+                    : 'Last bank mail read',
+                subtitle: bankMail.isEmpty
+                    ? 'What to check in Gmail'
+                    : [
+                        for (final MapEntry(key: bank, value: at)
+                            in bankMail.entries)
+                          '$bank ${recordDateLabel(at)}',
+                      ].join(' · '),
+                onTap: _mailHelp,
+              ),
             SwitchListTile(
               title: const Text('Show over other apps'),
               subtitle: Text(
