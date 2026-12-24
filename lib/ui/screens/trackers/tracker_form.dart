@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../explore/app_features.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
@@ -18,6 +19,9 @@ import '../../common/pill_choices.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
 import 'tracker_presentation.dart';
+import '../../common/page_tint.dart';
+import '../../common/adaptive_pair.dart';
+import '../../common/section_title.dart';
 
 const _cadences = {
   'Every month': (1, 0),
@@ -39,11 +43,14 @@ const _reminders = {
 };
 
 /// Adds or edits one tracked subscription, recharge, refill or renewal.
-class TrackerForm extends ConsumerStatefulWidget {
+class TrackerForm extends ConsumerStatefulWidget implements TintedPage {
   const TrackerForm({super.key, this.existing, this.service, this.found});
   final PlannerItem? existing;
   final TrackedService? service;
   final FoundPayment? found;
+
+  @override
+  Color pageTint(BuildContext context) => AppFeature.trackers.color;
 
   @override
   ConsumerState<TrackerForm> createState() => _TrackerFormState();
@@ -74,6 +81,9 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
   late DateTime? _date = old != null
       ? (old!.payment.dateUnknown ? null : old!.date)
       : widget.found?.next;
+  late final _logo = TextEditingController(
+    text: old?.payment.logoUrl?.replaceFirst('https://', ''),
+  );
   late var _autoPay = old?.payment.autoPay ?? false;
   late int? _remind = old == null ? 3 : old!.payment.remindDays;
   late final _left = TextEditingController(
@@ -119,7 +129,16 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
 
   @override
   void dispose() {
-    for (final c in [_title, _amount, _days, _left, _use, _pack, _unit]) {
+    for (final c in [
+      _title,
+      _amount,
+      _days,
+      _logo,
+      _left,
+      _use,
+      _pack,
+      _unit,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -134,6 +153,19 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
   };
 
   bool _edited = false;
+
+  /// The brand picked or saved, unless the name now says another one.
+  TrackedService? get _brand {
+    final picked = widget.service;
+    return serviceForTitle(_title.text) ??
+        serviceByKey(old?.payment.service) ??
+        (picked != null && picked.isBrand ? picked : null);
+  }
+
+  /// The link whose logo is on screen. It follows the field only when typing
+  /// ends, so half a website address is never looked up.
+  late String? _shownLink = old?.payment.logoUrl;
+  void _showLink() => setState(() => _shownLink = parseLogoLink(_logo.text));
 
   SupplyStock? get _stock {
     final left = parseQuantity(_left.text),
@@ -195,6 +227,8 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
         remindDays: _remind,
         dateUnknown: unknown,
         stock: stock,
+        service: _brand?.key,
+        logoUrl: parseLogoLink(_logo.text),
       ),
     );
     app.saveItem(item);
@@ -227,7 +261,6 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
     final expires = _kind == TrackerKind.renewal || _cadence == 'One time';
     return FormPage(
       formKey: _form,
-      eyebrow: null,
       title: old == null ? 'Track ${_title.text}'.trim() : 'Edit',
       subtitle: null,
       saveLabel: 'Save',
@@ -235,51 +268,71 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
       hasEdits: _edited,
       onChanged: () => setState(() => _edited = true),
       children: [
-        TextFormField(
-          controller: _title,
-          textCapitalization: TextCapitalization.words,
-          maxLength: 120,
-          decoration: const InputDecoration(labelText: 'Name', counterText: ''),
-          validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a name.' : null,
-        ),
-        const SizedBox(height: K.s3),
-        SheetSelectField<PaymentPreset>(
-          value: preset,
-          labelText: 'Type',
-          options: [
-            for (final p in PaymentPreset.values)
-              if (trackerKindOf(p) case final kind?)
-                SheetSelectOption(
-                  value: p,
-                  label: p == PaymentPreset.ott ? 'Video or music' : p.label,
-                  category: kind.label,
-                  leading: Icon(trackerIcon(p), size: 20),
+        Row(
+          children: [
+            ServiceLogo(
+              preset: preset,
+              service: _brand,
+              logoUrl: _shownLink,
+              size: 52,
+            ),
+            const SizedBox(width: K.s3),
+            Expanded(
+              child: TextFormField(
+                controller: _title,
+                textCapitalization: TextCapitalization.words,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Name',
+                  counterText: '',
                 ),
+                validator: (v) =>
+                    (v ?? '').trim().isEmpty ? 'Enter a name.' : null,
+              ),
+            ),
           ],
-          onChanged: (v) => setState(() {
-            _edited = true;
-            preset = v ?? preset;
-          }),
         ),
         const SizedBox(height: K.s3),
-        AmountField(
-          controller: _amount,
-          labelText: _refill ? 'Cost of one refill' : 'Amount',
-          helperText: _kind == TrackerKind.renewal
-              ? 'Leave empty if it is free'
-              : null,
-          validator: (v) {
-            final value = parseRupees(
-              v ?? '',
-              allowZero: _kind == TrackerKind.renewal,
-            );
-            if ((v ?? '').trim().isEmpty) {
-              return _kind == TrackerKind.renewal || _refill
-                  ? null
-                  : 'Enter the amount.';
-            }
-            return value == null || value < 0 ? 'Enter a valid amount.' : null;
-          },
+        AdaptivePair(
+          top: true,
+          primary: SheetSelectField<PaymentPreset>(
+            value: preset,
+            labelText: 'Type',
+            options: [
+              for (final p in PaymentPreset.values)
+                if (trackerKindOf(p) case final kind?)
+                  SheetSelectOption(
+                    value: p,
+                    label: p == PaymentPreset.ott ? 'Video or music' : p.label,
+                    category: kind.label,
+                  ),
+            ],
+            onChanged: (v) => setState(() {
+              _edited = true;
+              preset = v ?? preset;
+            }),
+          ),
+          secondary: AmountField(
+            controller: _amount,
+            labelText: _refill ? 'Cost of one refill' : 'Amount',
+            helperText: _kind == TrackerKind.renewal
+                ? 'Leave empty if it is free'
+                : null,
+            validator: (v) {
+              final value = parseRupees(
+                v ?? '',
+                allowZero: _kind == TrackerKind.renewal,
+              );
+              if ((v ?? '').trim().isEmpty) {
+                return _kind == TrackerKind.renewal || _refill
+                    ? null
+                    : 'Enter the amount.';
+              }
+              return value == null || value < 0
+                  ? 'Enter a valid amount.'
+                  : null;
+            },
+          ),
         ),
         const SizedBox(height: K.s3),
         SheetSelectField<String>(
@@ -300,8 +353,9 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
             _account = v ?? '';
           }),
         ),
-        const SizedBox(height: K.s5),
+        const SizedBox(height: K.s2),
         if (_refill) ...[
+          const SectionTitle('Stock'),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -338,8 +392,7 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
             ),
           ],
         ] else ...[
-          Text('How often you pay', style: K.label),
-          const SizedBox(height: K.s2),
+          const SectionTitle('How often you pay'),
           PillChoices(
             options: _cadences.keys.toList(),
             selected: _cadence,
@@ -405,7 +458,6 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
           ],
           const SizedBox(height: K.s3),
           SwitchListTile(
-            contentPadding: EdgeInsets.zero,
             title: const Text('Charged automatically'),
             subtitle: const Text('UPI AutoPay, card or bank mandate'),
             value: _autoPay,
@@ -416,20 +468,44 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
           ),
         ],
         const SizedBox(height: K.s4),
-        Text(_refill ? 'Remind me to buy' : 'Remind me', style: K.label),
-        const SizedBox(height: K.s2),
-        PillChoices(
-          options: _reminders.keys.toList(),
-          selected:
-              _reminders.entries
-                  .where((e) => e.value == _remind)
-                  .firstOrNull
-                  ?.key ??
-              '$_remind days before',
-          onSelected: (v) => setState(() {
+        SheetSelectField<int>(
+          value: _remind ?? -1,
+          labelText: _refill ? 'Remind me to buy' : 'Remind me',
+          searchable: false,
+          options: [
+            for (final MapEntry(key: label, value: days) in _reminders.entries)
+              SheetSelectOption(value: days ?? -1, label: label),
+            if (!_reminders.containsValue(_remind))
+              SheetSelectOption(value: _remind!, label: '$_remind days before'),
+          ],
+          onChanged: (v) => setState(() {
             _edited = true;
-            _remind = _reminders[v];
+            _remind = v == null || v < 0 ? null : v;
           }),
+        ),
+        const SizedBox(height: K.s3),
+        TextFormField(
+          controller: _logo,
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+          decoration: InputDecoration(
+            labelText: 'Website or logo link',
+            suffixIcon: Icon(Icons.link_rounded, color: K.muted),
+            hintText: 'example.com',
+            helperText: _brand == null
+                ? 'Optional. Shows its logo here. The website address is '
+                      'sent to a logo service once.'
+                : 'Optional. Leave empty to use the ${_brand!.name} logo.',
+          ),
+          onFieldSubmitted: (_) => _showLink(),
+          onTapOutside: (_) {
+            FocusManager.instance.primaryFocus?.unfocus();
+            _showLink();
+          },
+          validator: (v) =>
+              (v ?? '').trim().isEmpty || parseLogoLink(v!) != null
+              ? null
+              : 'Enter a website such as example.com.',
         ),
       ],
     );

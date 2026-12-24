@@ -7,13 +7,15 @@ import '../theme.dart';
 import 'app_services.dart';
 import 'book_scope.dart';
 import 'confirm_removal.dart';
-import 'k_card.dart';
 import 'menu_group.dart';
 import 'menu_row.dart';
 
 /// Settings group that offers Google sign-in while signed out.
 class AccountGroup extends ConsumerWidget {
-  const AccountGroup({super.key});
+  const AccountGroup({super.key, this.button = false});
+
+  /// A full-width button where signing in is the point of the page.
+  final bool button;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,33 +23,44 @@ class AccountGroup extends ConsumerWidget {
     if (auth == null) return const SizedBox.shrink();
     ref.watch(authChangesProvider);
     if (auth.signedIn) return const SizedBox.shrink();
+    Future<void> signIn() async {
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await auth.signInWithGoogle();
+      } catch (e) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              e is GoogleNotConfigured
+                  ? e.toString()
+                  : 'Could not sign in with Google.',
+            ),
+          ),
+        );
+      }
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 22),
-      child: MenuGroup(
-        title: 'Account',
-        children: [
-          MenuRow(
-            icon: Icons.login_rounded,
-            title: 'Sign in with Google',
-            onTap: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              try {
-                await auth.signInWithGoogle();
-              } catch (e) {
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      e is GoogleNotConfigured
-                          ? e.toString()
-                          : 'Could not sign in with Google.',
-                    ),
-                  ),
-                );
-              }
-            },
-          ),
-        ],
-      ),
+      child: button
+          ? SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: signIn,
+                icon: const Icon(Icons.login_rounded, size: 20),
+                label: const Text('Sign in with Google'),
+              ),
+            )
+          : MenuGroup(
+              title: 'Account',
+              children: [
+                MenuRow(
+                  icon: Icons.login_rounded,
+                  title: 'Sign in with Google',
+                  onTap: signIn,
+                ),
+              ],
+            ),
     );
   }
 }
@@ -63,8 +76,8 @@ class SignOutGroup extends ConsumerWidget {
     if (auth?.signedIn != true) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 22),
-      child: KCard(
-        padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
         child: MenuRow(
           icon: Icons.logout_rounded,
           tone: K.peach,
@@ -83,6 +96,7 @@ class SignOutGroup extends ConsumerWidget {
                   'Your records stay on this phone and come back when you sign in again.'
                   '${behind ? ' Your latest changes aren\'t backed up yet.' : ''}',
               action: 'Sign out',
+              destructive: false,
             );
             if (!sure) return;
             try {

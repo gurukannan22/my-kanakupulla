@@ -6,6 +6,8 @@ import '../../domain/investment_product.dart';
 import '../../domain/ledger.dart';
 import '../../domain/loan_type.dart';
 import '../theme.dart';
+import 'menu_row.dart' show menuTileFill;
+import 'tag_looks.dart';
 
 IconData investmentProductIcon(InvestmentProduct product) => switch (product) {
   InvestmentProduct.mutualFund => Icons.pie_chart_outline_rounded,
@@ -87,7 +89,13 @@ IconData goalIcon(String key) => switch (key) {
   _ => Icons.flag_outlined,
 };
 
-IconData categoryIcon(String category) => switch (category) {
+/// The owner's icon for [category], or the app's own.
+IconData categoryIcon(String category) =>
+    tagIcon(tagsInUse.category(category)?.icon ?? '') ??
+    usualCategoryIcon(category);
+
+/// The icon [category] has until the owner chooses one.
+IconData usualCategoryIcon(String category) => switch (category) {
   'Groceries' => Icons.shopping_basket_outlined,
   'Dining out' => Icons.restaurant_outlined,
   'Food delivery' => Icons.delivery_dining_outlined,
@@ -135,7 +143,7 @@ IconData categoryIcon(String category) => switch (category) {
   'Hobbies' => Icons.sports_esports_outlined,
   'Education' => Icons.school_outlined,
   'Work expenses' => Icons.work_outline_rounded,
-  'Salary' => Icons.south_west_rounded,
+  'Salary' => Icons.north_west_rounded,
   'Bonus' => Icons.stars_outlined,
   'Freelance' => Icons.laptop_mac_rounded,
   'Business income' => Icons.storefront_outlined,
@@ -151,12 +159,17 @@ IconData categoryIcon(String category) => switch (category) {
   'Debt repayment' => Icons.payments_outlined,
   'Repayment' => Icons.call_received_rounded,
   _ => switch (categoryLike(category)?.name) {
-    final like? when like != category => categoryIcon(like),
+    final like? when like != category => usualCategoryIcon(like),
     _ => Icons.receipt_long_outlined,
   },
 };
 
-Tone categoryTone(String category) => switch (category) {
+/// The owner's colour for [category], or the app's own.
+Tone categoryTone(String category) =>
+    tagColors[tagsInUse.category(category)?.color]?.tone ??
+    usualCategoryTone(category);
+
+Tone usualCategoryTone(String category) => switch (category) {
   'Card repayment' => K.blue,
   'Debt' => K.peach,
   'Debt repayment' || 'Repayment' => K.sage,
@@ -180,3 +193,14 @@ String kindLabel(TransactionKind kind) => switch (kind) {
   TransactionKind.transfer => 'Transfer',
   TransactionKind.repayment => 'Repayment',
 };
+
+/// [tone] as a full colour, deep enough for a white icon on it.
+Color solidTone(Tone tone) {
+  final hsl = HSLColor.fromColor(tone.fg);
+  return menuTileFill(
+    hsl
+        .withSaturation((hsl.saturation * 1.15).clamp(0.0, .8))
+        .withLightness(.46)
+        .toColor(),
+  );
+}

@@ -45,14 +45,18 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> openEditor() async {
-      await tester.tap(find.text('Sample person → Me : Lent - Sample person'));
+      await tester.tap(find.text('Sample person → Me'));
       await tester.pumpAndSettle();
     }
 
     await openEditor();
-    final amount = find.widgetWithText(TextFormField, 'Amount');
-    await tester.ensureVisible(amount);
-    await tester.enterText(amount, '250');
+    await tester.ensureVisible(find.text('Amount'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Amount'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, '250');
+    await tester.tap(find.text('Change amount'));
+    await tester.pumpAndSettle();
     final save = find.byTooltip('Save record');
     final revision = app.durableRevision;
     await tester.tap(save);

@@ -4,28 +4,9 @@ import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
 import '../../common/full_date.dart';
 import '../../theme.dart';
+import '../planner/plan_presentation.dart';
 
-IconData trackerIcon(PaymentPreset preset) => switch (preset) {
-  PaymentPreset.ott => Icons.live_tv_outlined,
-  PaymentPreset.app => Icons.auto_awesome_outlined,
-  PaymentPreset.membership => Icons.card_membership_outlined,
-  PaymentPreset.gym => Icons.fitness_center_rounded,
-  PaymentPreset.mobile => Icons.smartphone_rounded,
-  PaymentPreset.dth => Icons.tv_rounded,
-  PaymentPreset.internet => Icons.wifi_rounded,
-  PaymentPreset.medicine => Icons.medication_outlined,
-  PaymentPreset.supply => Icons.inventory_2_outlined,
-  PaymentPreset.insurance => Icons.health_and_safety_outlined,
-  PaymentPreset.document => Icons.badge_outlined,
-  _ => Icons.autorenew_rounded,
-};
-
-Tone trackerTone(TrackerKind kind) => switch (kind) {
-  TrackerKind.subscription => K.lilac,
-  TrackerKind.recharge => K.blue,
-  TrackerKind.refill => K.sage,
-  TrackerKind.renewal => K.sand,
-};
+export '../../common/service_logo.dart';
 
 /// "today", "tomorrow", "in 5 days" or "5 days ago".
 String relativeDays(int days) => switch (days) {
@@ -38,10 +19,6 @@ String relativeDays(int days) => switch (days) {
 
 String quantityWithUnit(int quantity, String unit) =>
     unit.isEmpty ? quantityText(quantity) : '${quantityText(quantity)} $unit';
-
-/// Paise as text for an amount field, without needless zeros.
-String rupeeInput(int paise) =>
-    paise % 100 == 0 ? '${paise ~/ 100}' : (paise / 100).toStringAsFixed(2);
 
 /// The one line that answers "when does this need me?".
 String trackerHeadline(PlannerItem item, DateTime today) {
@@ -82,3 +59,20 @@ Color trackerStatusColor(TrackerStatus status) => switch (status) {
   TrackerStatus.soon || TrackerStatus.dateNeeded => K.badgeAmber.fg,
   _ => K.muted,
 };
+
+/// An amount, or dots while balances are hidden.
+String trackerAmount(int paise, {required bool show}) =>
+    show ? planAmount(paise) : K.masked;
+
+/// Paise rounded to whole rupees, for estimates.
+int wholeRupees(int paise) => (paise / 100).round() * 100;
+
+/// "Today", "Tomorrow", then "Fri 26 Dec".
+String comingDayLabel(DateTime date, DateTime today) {
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return switch (paymentDay(date).difference(paymentDay(today)).inDays) {
+    0 => 'Today',
+    1 => 'Tomorrow',
+    _ => '${days[date.weekday - 1]} ${dayMonth(date)}',
+  };
+}

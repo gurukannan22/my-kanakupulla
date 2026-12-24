@@ -7,6 +7,7 @@ import 'package:finance_app/domain/tracked_plan.dart';
 import 'package:finance_app/domain/tracked_services.dart';
 import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/screens/trackers/tracker_form.dart';
 import 'package:finance_app/ui/screens/trackers/trackers_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -244,13 +245,14 @@ void main() {
     addTearDown(tester.view.reset);
     final app = book();
     await tester.pumpWidget(host(app, const TrackersScreen()));
-    await tap(tester, find.text('Track something'));
+    await tap(tester, find.byTooltip('Track something'));
     await tester.enterText(find.byType(TextField).first, 'Netflix');
     await tester.pumpAndSettle();
-    await tap(tester, find.widgetWithText(ActionChip, 'Netflix'));
+    await tap(tester, find.text('Netflix').hitTestable().first);
     await tester.enterText(find.widgetWithText(TextFormField, 'Amount'), '199');
     await tap(tester, find.text('Save'));
     expect(app.items.single.payment.dateUnknown, isTrue);
+    expect(app.items.single.payment.service, 'netflix');
     expect(find.text('Needs attention'), findsOneWidget);
     expect(find.text('Add the renewal date'), findsOneWidget);
 
@@ -269,7 +271,7 @@ void main() {
     app.saveItem(plan());
     final before = app.transactions.length;
     await tester.pumpWidget(host(app, const TrackersScreen()));
-    await tap(tester, find.text('Netflix'));
+    await tap(tester, find.text('Netflix').last);
     await tap(tester, find.text('Mark as paid'));
     await tap(tester, find.text('Save payment'));
     expect(app.transactions.length, before + 1);
@@ -277,4 +279,191 @@ void main() {
     expect(find.text('Payments'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  test('coming payments repeat, count overdue once and leave out refills '
+      'bought', () {
+    final day = DateTime(2027, 1, 10);
+    final coming = comingPayments([
+      plan(date: DateTime(2027, 1, 20)),
+      plan(id: 'late', title: 'Late', date: DateTime(2026, 11, 5)),
+      plan(
+        id: 'weekly',
+        title: 'Water',
+        date: DateTime(2027, 1, 12),
+        interval: 0,
+        payment: const PlannedPayment(preset: PaymentPreset.ott, everyDays: 14),
+      ),
+      plan(id: 'stopped', done: true, date: day),
+      plan(id: 'free', amount: 0, date: day),
+      plan(id: 'far', date: DateTime(2027, 2, 9)),
+    ], today: day);
+    expect(coming.map((c) => (c.item.id, c.date)), [
+      ('late', day),
+      ('weekly', DateTime(2027, 1, 12)),
+      ('p1', DateTime(2027, 1, 20)),
+      ('weekly', DateTime(2027, 1, 26)),
+      ('late', DateTime(2027, 2, 5)),
+    ]);
+  });
+
+  test('logo links are https websites or images only', () {
+    expect(parseLogoLink(' Example.com '), 'https://example.com');
+    expect(
+      parseLogoLink('http://example.com/a.png#x'),
+      'https://example.com/a.png',
+    );
+    for (final bad in [
+      '',
+      'milk',
+      'ftp://example.com',
+      'https://me:pw@example.com',
+      'https://example.com:8080',
+      'http://127.0.0.1/a.png',
+      'javascript:alert(1)',
+      'https://example.com/${'a' * 200}',
+    ]) {
+      expect(parseLogoLink(bad), isNull, reason: bad);
+    }
+  });
+
+  test('names find their brand without guessing', () {
+    expect(serviceForTitle('Netflix')?.key, 'netflix');
+    expect(serviceForTitle('My tablets'), isNull);
+    for (final s in trackedServices.where((s) => s.isBrand)) {
+      expect(BankLogoCache.urlFor('service:${s.key}'), startsWith('https://'));
+    }
+    final keys = [for (final s in trackedServices) s.key];
+    expect(keys.toSet().length, keys.length);
+  });
+
+  test('one missing brand logo asks for all, so none stands out', () async {
+    final asked = <String>[];
+    final cache = BankLogoCache.test(MemoryStore(), (slug) async {
+      asked.add(slug);
+      return null;
+    });
+    await cache.load('service:netflix');
+    await pumpEventQueue(times: 400);
+    final brands = trackedServices.where((s) => s.isBrand);
+    expect(asked.toSet(), {for (final s in brands) 'service:${s.key}'});
+    expect(asked.length, brands.length);
+
+    asked.clear();
+    await cache.load('link:https://example.com');
+    expect(asked, ['link:https://example.com']);
+  });
+
+  testWidgets('every kind has a tile that filters or adds the first', (
+    tester,
+  ) async {
+    phone(tester);
+    final app = book()
+      ..saveItem(plan())
+      ..saveItem(medicine());
+    await tester.pumpWidget(host(app, const TrackersScreen()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 · ₹'), findsNWidgets(2));
+    expect(find.text('Add the first'), findsNWidgets(2));
+
+    await tap(tester, find.text('Refills'));
+    expect(find.text('Netflix'), findsNothing);
+    expect(find.text('Tablets'), findsWidgets);
+    await tap(tester, find.text('Refills'));
+    expect(find.text('Netflix'), findsWidgets);
+
+    await tap(tester, find.text('Recharges'));
+    expect(find.text('What do you want to track?'), findsOneWidget);
+    expect(find.text('Recharges and internet'), findsOneWidget);
+    expect(find.text('Medicines and supplies'), findsNothing);
+  });
+
+  testWidgets('hidden balances hide every amount', (tester) async {
+    phone(tester);
+    final app = book()..saveItem(plan());
+    if (app.showBalance) app.toggleBalance();
+    await tester.pumpWidget(host(app, const TrackersScreen()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('199'), findsNothing);
+    await tap(tester, find.text('Netflix').last);
+    expect(find.textContaining('199'), findsNothing);
+  });
+
+  testWidgets('editing keeps the brand, and a link is saved', (tester) async {
+    phone(tester);
+    final app = book()
+      ..saveItem(
+        plan(
+          title: 'Family plan',
+          payment: const PlannedPayment(
+            preset: PaymentPreset.ott,
+            service: 'netflix',
+          ),
+        ),
+      );
+    await tester.pumpWidget(host(app, TrackerForm(existing: app.items.single)));
+    final link = find.widgetWithText(TextFormField, 'Website or logo link');
+    await tester.ensureVisible(link);
+    await tester.enterText(link, 'nonsense');
+    await tap(tester, find.text('Save'));
+    expect(find.text('Enter a website such as example.com.'), findsOneWidget);
+    await tester.enterText(link, 'example.com');
+    await tap(tester, find.text('Save'));
+    expect(app.items.single.payment.service, 'netflix');
+    expect(app.items.single.payment.logoUrl, 'https://example.com');
+  });
+
+  testWidgets('screens fit a small phone with large text', (tester) async {
+    phone(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = book();
+    await tester.pumpWidget(host(app, const TrackersScreen()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    app
+      ..saveItem(plan(title: 'A very long subscription name for testing'))
+      ..saveItem(medicine());
+    await tester.pumpAndSettle();
+    Future<void> scrollTo(Finder target) async {
+      for (var i = 0; i < 12 && target.evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    }
+
+    final row = find.textContaining('used each day');
+    await scrollTo(row);
+    await tap(tester, row);
+    await scrollTo(find.text('Correct the count'));
+    expect(find.text('Correct the count'), findsOneWidget);
+    await tap(tester, find.byTooltip('Delete'));
+    expect(find.text('Delete Tablets?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
+
+void phone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(360, 780);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+PlannerItem medicine() => plan(
+  id: 'm1',
+  title: 'Tablets',
+  amount: 24000,
+  interval: 0,
+  date: DateTime(today.year, today.month, today.day + 12),
+  payment: PlannedPayment(
+    preset: PaymentPreset.medicine,
+    remindDays: 3,
+    stock: SupplyStock(
+      left: 15000,
+      perDay: 1000,
+      pack: 30000,
+      countedOn: today,
+      unit: 'tablets',
+    ),
+  ),
+);

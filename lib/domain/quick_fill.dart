@@ -1,4 +1,5 @@
 import 'ledger.dart';
+import 'record_tags.dart';
 
 /// An expense the owner keeps adding, filled in the way it was last time.
 typedef UsualExpense = ({
@@ -10,11 +11,13 @@ typedef UsualExpense = ({
 });
 
 /// Labels worth offering first: those used with [category], then the ones used
-/// most, then the newest.
+/// most, then the newest, then the owner's labels no record uses yet. Labels
+/// hidden in [tags] are left out.
 List<String> labelSuggestions(
   Iterable<LedgerTransaction> history, {
   String category = '',
   Iterable<String> chosen = const [],
+  RecordTags? tags,
   int? limit,
 }) {
   final skip = {for (final l in chosen) l.trim().toLowerCase()};
@@ -26,6 +29,7 @@ List<String> labelSuggestions(
       final name = raw.trim();
       final key = name.toLowerCase();
       if (name.isEmpty || skip.contains(key)) continue;
+      if (tags?.hidesLabel(name) ?? false) continue;
       final seen = found[key];
       final newer = seen == null || t.date.isAfter(seen.last);
       found[key] = (
@@ -43,7 +47,16 @@ List<String> labelSuggestions(
       final last = b.last.compareTo(a.last);
       return last != 0 ? last : a.name.compareTo(b.name);
     });
-  return [for (final l in ranked.take(limit ?? ranked.length)) l.name];
+  final names = [
+    for (final l in ranked) l.name,
+    if (tags != null)
+      for (final name in tags.ownNames(TagKind.label))
+        if (!found.containsKey(tagKey(name)) &&
+            !skip.contains(tagKey(name)) &&
+            !tags.hidesLabel(name))
+          name,
+  ];
+  return names.take(limit ?? names.length).toList();
 }
 
 /// Everyday expenses added at least three times in the last 60 days.

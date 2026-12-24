@@ -1,171 +1,99 @@
 part of 'debts_screen.dart';
 
-class _DebtList extends StatelessWidget {
-  const _DebtList({
-    required this.debts,
-    required this.emptyTitle,
-    required this.emptyBody,
-    required this.onRepay,
-    required this.onForgive,
-    required this.onDelete,
-    required this.showBalance,
-  });
-  final List<Debt> debts;
-  final String emptyTitle, emptyBody;
-  final ValueChanged<Debt>? onRepay, onForgive;
-  final ValueChanged<Debt> onDelete;
+/// One debt: who, how much is left, when it is due and what to do next.
+class _DebtTile extends StatelessWidget {
+  const _DebtTile(this.debt, {required this.showBalance, this.onRepay});
+  final Debt debt;
   final bool showBalance;
+  final VoidCallback? onRepay;
 
   @override
   Widget build(BuildContext context) {
-    if (debts.isEmpty) {
-      return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(
-                child: Container(
-                  width: 168,
-                  height: 168,
-                  decoration: BoxDecoration(
-                    color: K.surface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.volunteer_activism,
-                    size: 76,
-                    color: K.button,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              Text(emptyTitle, style: K.h2, textAlign: TextAlign.center),
-              const SizedBox(height: 8),
-              Text(emptyBody, style: K.body, textAlign: TextAlign.center),
-            ],
-          ),
-        ),
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(K.pad, 14, K.pad, 104),
-      itemCount: debts.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, i) {
-        final d = debts[i];
-        final header = d.kind == DebtKind.lent
-            ? '${d.person.toUpperCase()} OWES ME'
-            : 'I OWE ${d.person.toUpperCase()}';
-        final statusLabel = switch (d.status) {
-          DebtStatus.active => showBalance ? money(d.remainingPaise) : K.masked,
-          DebtStatus.repaid => 'Repaid',
-          DebtStatus.forgiven => 'Forgiven',
-        };
-        final displayDate = d.closedDate ?? d.date;
-        return KCard(
-          onTap: () => Navigator.of(context).push(
-            SnappyPageRoute<void>(
-              builder: (_) => DebtRecordsPage(debtId: d.id),
-            ),
+    String shown(int paise) => showBalance ? money(paise) : K.masked;
+    final due = debtDue(debt, DateTime.now());
+    final active = debt.status == DebtStatus.active;
+    final when = due?.text ?? 'On ${fullDate(debt.closedDate ?? debt.date)}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: K.s2),
+      child: PressInk(
+        borderRadius: BorderRadius.circular(K.rSm),
+        onTap: () => pushPage(context, DebtRecordsPage(debtId: debt.id)),
+        child: Ink(
+          padding: EdgeInsets.fromLTRB(14, 14, 14, onRepay == null ? 14 : K.s1),
+          decoration: BoxDecoration(
+            color: K.soft,
+            borderRadius: BorderRadius.circular(K.rSm),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(header, style: K.eyebrow),
-              const SizedBox(height: 8),
               Row(
                 children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: K.soft,
-                    child: Icon(Icons.person_outline, color: K.muted),
-                  ),
-                  const SizedBox(width: 12),
+                  PersonCircle(debt.person, size: 44),
+                  const SizedBox(width: K.s3),
                   Expanded(
                     child: AdaptivePair(
                       primary: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(d.person, style: K.title),
-                          Text(
-                            d.note.isEmpty
-                                ? (d.kind == DebtKind.lent
-                                      ? 'Lent'
-                                      : 'Borrowed')
-                                : d.note,
-                            style: K.body,
-                          ),
-                          if (debtDue(d, DateTime.now()) case final due?)
-                            Text(
-                              due.text,
-                              style: K.small.copyWith(
-                                color: due.overdue ? K.destructive : K.muted,
-                              ),
-                            ),
+                          Text(debt.sentence, style: K.label),
+                          MoneyLabel(switch (debt.status) {
+                            DebtStatus.active => shown(debt.remainingPaise),
+                            DebtStatus.repaid => 'Repaid',
+                            DebtStatus.forgiven => 'Forgiven',
+                          }, style: K.h3),
+                          if (debt.note.isNotEmpty)
+                            Text(debt.note, style: K.small),
                         ],
                       ),
-                      secondary: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          MoneyLabel(
-                            statusLabel,
-                            style: K.amount.copyWith(
-                              color: d.status == DebtStatus.active
-                                  ? (d.kind == DebtKind.lent
-                                        ? K.positive
-                                        : K.destructive)
-                                  : K.muted,
-                            ),
-                          ),
-                          Text(fullDate(displayDate), style: K.small),
-                        ],
+                      secondary: Text(
+                        when,
+                        style: K.small.copyWith(
+                          color: due?.overdue ?? false
+                              ? K.destructive
+                              : K.muted,
+                          fontWeight: due?.overdue ?? false
+                              ? FontWeight.w600
+                              : null,
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
-              if (d.status == DebtStatus.active && d.repaidPaise > 0) ...[
-                const SizedBox(height: 10),
-                LinearProgressIndicator(
-                  value: (d.repaidPaise / d.amountPaise).clamp(0.0, 1.0),
-                  backgroundColor: K.soft,
-                  color: K.green,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Repaid ${showBalance ? money(d.repaidPaise) : K.masked} of ${showBalance ? money(d.amountPaise) : K.masked}',
-                  style: K.small,
+              if (active) ...[
+                const SizedBox(height: K.s3),
+                KProgress(
+                  debt.repaidPaise / debt.amountPaise,
+                  track: K.canvas,
+                  label: 'Repaid',
                 ),
               ],
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 4,
-                children: [
-                  if (onRepay != null)
-                    TextButton(
-                      onPressed: () => onRepay!(d),
-                      child: const Text('Record repayment'),
-                    ),
-                  if (onForgive != null)
-                    TextButton(
-                      onPressed: () => onForgive!(d),
-                      child: const Text('Forgive'),
-                    ),
-                  TextButton(
-                    onPressed: () => onDelete(d),
+              if (active || onRepay != null)
+                AdaptivePair(
+                  primary: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: K.s2),
                     child: Text(
-                      'Delete debt',
-                      style: TextStyle(color: K.destructive),
+                      'Repaid ${shown(debt.repaidPaise)} of ${shown(debt.amountPaise)}',
+                      style: K.small,
                     ),
                   ),
-                ],
-              ),
+                  secondary: onRepay == null
+                      ? const SizedBox.shrink()
+                      : TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: K.s1,
+                            ),
+                          ),
+                          onPressed: onRepay,
+                          child: const Text('Record repayment'),
+                        ),
+                ),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

@@ -15,7 +15,6 @@ import '../../common/control_animation.dart';
 import '../../common/full_date.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
-import 'tracker_presentation.dart';
 
 /// Records one payment for a tracked item. Returns true when it was saved.
 Future<bool> payTracked(BuildContext context, PlannerItem item) async =>
@@ -167,7 +166,6 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
               ),
               for (final m in matches.take(3))
                 ListTile(
-                  contentPadding: EdgeInsets.zero,
                   title: Text(
                     m.title,
                     maxLines: 1,

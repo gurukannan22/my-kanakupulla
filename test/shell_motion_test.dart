@@ -62,7 +62,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(TransactionsScreen), findsNothing);
-    expect(find.widgetWithText(TabBar, 'Accounts'), findsOneWidget);
+    expect(find.text('Bank and cash'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

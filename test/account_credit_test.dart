@@ -3,7 +3,6 @@ import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/ui/common/account_tile_color.dart';
 import 'package:finance_app/ui/common/bank_logo.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
-import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/card_brand.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/account_credit.dart';
@@ -30,6 +29,11 @@ const sampleCard = LedgerAccount(
     showAvailableFirst: true,
   ),
 );
+Finder get _vertical => find
+    .byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    )
+    .first;
 const limitKey = ValueKey('credit-limit');
 const thresholdKey = ValueKey('low-available-credit');
 
@@ -130,10 +134,10 @@ void main() {
     }
 
     expect(find.text('₹7,000.00'), findsOneWidget);
-    await see('Amount owed: ₹3,000.00');
+    await see('30.0% used');
+    await see('₹3,000.00');
     await see('Low available credit');
     await see('No bank-to-card payments recorded yet.');
-    await see('30.0% used');
     expect(accountBalance(card, app.transactions), -150000);
 
     pay(
@@ -142,7 +146,7 @@ void main() {
       DateTime(now.year, now.month, now.day, 23, 59, 59),
     );
     await tester.pumpAndSettle();
-    await see('Last bill paid amount: ₹500.00', -140);
+    await see('₹500.00', -140);
     await see('₹7,500.00', -140);
     expect(find.text('Low available credit'), findsNothing);
     await see('25.0% used');
@@ -150,7 +154,7 @@ void main() {
 
     app.toggleBalance();
     await tester.pumpAndSettle();
-    await see('Last bill paid amount: ₹ ••••', -140);
+    await see('Last bill paid', -140);
     expect(find.text('₹7,500.00'), findsNothing);
     expect(find.text('25.0% used'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -234,11 +238,13 @@ void main() {
         ),
       );
     await show(tester, app, const AccountsScreen());
-    final headings = ['CREDIT CARDS', 'INVESTMENTS', 'LOANS'];
+    final headings = ['Credit cards', 'Investments', 'Loans'];
     for (final heading in headings) {
-      expect(find.text(heading), findsOneWidget);
+      expect(find.text(heading), findsWidgets);
     }
-    final tops = [for (final h in headings) tester.getTopLeft(find.text(h)).dy];
+    final tops = [
+      for (final h in headings) tester.getTopLeft(find.text(h).first).dy,
+    ];
     expect(tops, orderedEquals([...tops]..sort()));
     // Each row sits under its own heading.
     expect(tester.getTopLeft(find.text('Car loan')).dy, greaterThan(tops.last));
@@ -257,10 +263,10 @@ void main() {
       archived: true,
     );
     await show(tester, app, const AccountsScreen());
-    expect(find.text('ARCHIVED'), findsOneWidget);
+    expect(find.text('Archived'), findsOneWidget);
     await tap(tester, find.text(sampleCard.name));
     expect(find.text('Available credit (est.)'), findsOneWidget);
-    expect(find.text('Amount owed: ₹515.00'), findsOneWidget);
+    expect(find.text('₹515.00'), findsOneWidget);
   });
 
   test(
@@ -372,7 +378,7 @@ void main() {
         const AccountDetailScreen(accountId: 'card-sample', workspaceId: 'me'),
       );
       expect(find.text('₹1,19,485.00'), findsOneWidget);
-      expect(find.text('Amount owed: ₹515.00'), findsOneWidget);
+      expect(find.text('₹515.00'), findsOneWidget);
       expect(find.text('Low available credit'), findsOneWidget);
       await tap(tester, find.byTooltip('Edit account'));
       await tester.ensureVisible(find.byKey(limitKey));
@@ -424,10 +430,10 @@ void main() {
     await show(tester, app, const AccountsScreen());
     await tap(tester, find.text(sampleCard.name));
     await tap(tester, find.byTooltip('Edit account'));
-    await tap(tester, find.text('Delete account'));
+    await tap(tester, find.byTooltip('Delete account'));
     await tap(tester, find.text('Cancel'));
     expect(app.accounts, contains(sampleCard));
-    await tap(tester, find.text('Delete account'));
+    await tap(tester, find.byTooltip('Delete account'));
     await tap(tester, find.text('Delete'));
 
     expect(find.text('Accounts'), findsOneWidget);
@@ -471,13 +477,13 @@ void main() {
         app,
         const AccountDetailScreen(accountId: 'card-sample', workspaceId: 'me'),
       );
-      expect(find.text('"Earlier expense"'), findsOneWidget);
+      expect(find.text('Earlier expense'), findsOneWidget);
       expect(find.text('Net account movement: −₹1.00'), findsOneWidget);
       await tap(tester, find.text('7D'));
-      expect(find.text('"Earlier expense"'), findsNothing);
+      expect(find.text('Earlier expense'), findsNothing);
       expect(find.text('No records in this date range.'), findsOneWidget);
       await tap(tester, find.text('30D'));
-      expect(find.text('"Earlier expense"'), findsOneWidget);
+      expect(find.text('Earlier expense'), findsOneWidget);
       expect(accountBalance(app.accounts.last, app.transactions), -51600);
     },
   );
@@ -530,7 +536,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
-      expect(find.text('-25%'), findsOneWidget);
+      expect(find.textContaining('−25%'), findsOneWidget);
       expect(
         find.text('Ledger balance includes future-dated records.'),
         findsOneWidget,
@@ -555,7 +561,7 @@ void main() {
         await tester.scrollUntilVisible(summary, -160, scrollable: list);
       }
       expect(find.text('Last 30 days'), findsNothing);
-      expect(find.text('-25%'), findsNothing);
+      expect(find.textContaining('−25%'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -565,8 +571,7 @@ void main() {
     (tester) async {
       final app = decodeBook(null, 'Fixture');
       await show(tester, app, const AddAccountScreen());
-      await tap(tester, find.byType(AccountTypeField));
-      await tap(tester, find.text('Credit card').last);
+      await tap(tester, find.text('Credit card'));
       await tester.enterText(
         find.byType(TextFormField).at(0),
         'Synthetic card',
@@ -631,8 +636,7 @@ void main() {
       final app = decodeBook(null, 'Fixture');
       addTearDown(app.dispose);
       await show(tester, app, const AddAccountScreen());
-      await tap(tester, find.byType(AccountTypeField));
-      await tap(tester, find.text('Credit card').last);
+      await tap(tester, find.text('Credit card'));
 
       await tester.enterText(
         find.byType(TextFormField).at(0),
@@ -649,7 +653,8 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.text('ICICI Bank'));
 
-      await tap(tester, find.text('Visa'));
+      await tap(tester, find.text('Card network'));
+      await tap(tester, find.text('Visa').last);
       await tester.ensureVisible(find.byKey(const ValueKey('card-last-four')));
       await tester.enterText(
         find.byKey(const ValueKey('card-last-four')),
@@ -735,7 +740,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('Credit cards'),
         120,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: _vertical,
       );
       await tester.pumpAndSettle();
       expect(find.text('Credit cards'), findsOneWidget);
@@ -744,7 +749,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('••1234'),
         120,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: _vertical,
       );
       await tester.pumpAndSettle();
       expect(find.byType(CoBrandLogo), findsOneWidget);
@@ -760,7 +765,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('••4821'),
         120,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: _vertical,
       );
       await tester.pumpAndSettle();
       expect(find.byType(BankLogo), findsOneWidget);
@@ -802,7 +807,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('My accounts'), findsOneWidget);
-      expect(find.text('Total ₹0 · 1 active'), findsOneWidget);
+      expect(find.text('1 active'), findsOneWidget);
       expect(find.text('Credit cards'), findsNothing);
       expect(find.byTooltip('Add credit card'), findsNothing);
 
@@ -839,14 +844,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Total ₹0 · 1 active'), findsOneWidget);
+      expect(find.text('1 active'), findsOneWidget);
       expect(find.text('Credit cards'), findsOneWidget);
       expect(find.text('Owed ₹5,700 · 2 cards'), findsOneWidget);
       expect(find.text('Add account'), findsOneWidget);
 
       app.toggleBalance();
       await tester.pumpAndSettle();
-      expect(find.text('Total ₹ •••• · 1 active'), findsOneWidget);
+      expect(find.text('1 active'), findsOneWidget);
       expect(find.text('Owed ₹ •••• · 2 cards'), findsOneWidget);
 
       await tap(tester, find.byTooltip('Add credit card'));

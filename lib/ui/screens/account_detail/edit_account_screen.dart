@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../theme.dart';
+import '../../common/chosen_account.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
 import '../../../domain/earlier_instalments.dart';
@@ -28,6 +30,8 @@ import '../../common/gold_investment_fields.dart';
 import '../../common/paid_instalments_field.dart';
 import 'investment_payments_card.dart';
 import '../../common/control_animation.dart';
+import '../../common/page_tint.dart';
+import '../../common/dialog_actions.dart';
 
 String _formatOpeningRupees(int paise) {
   if (paise == 0) return '';
@@ -39,10 +43,13 @@ String _formatOpeningRupees(int paise) {
       : '$whole.${fraction.toString().padLeft(2, '0')}';
 }
 
-class EditAccountScreen extends ConsumerStatefulWidget {
+class EditAccountScreen extends ConsumerStatefulWidget implements TintedPage {
   const EditAccountScreen({super.key, required this.account});
 
   final LedgerAccount account;
+
+  @override
+  Color pageTint(BuildContext context) => accountTintById(context, account.id);
 
   @override
   ConsumerState<EditAccountScreen> createState() => _EditAccountScreenState();
@@ -265,13 +272,20 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
           'Delete ${account.name} and its opening balance permanently?$planNotice',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Delete'),
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: K.destructiveFill,
+                ),
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Delete'),
+              ),
+            ],
           ),
         ],
       ),
@@ -335,26 +349,41 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
       formKey: _form,
       hasEdits: _hasEdits,
       onChanged: _markEdited,
-      eyebrow: 'Account details',
       title: 'Edit account',
-      subtitle: 'Update the details for this account.',
+      subtitle: null,
+      actions: [
+        IconButton(
+          tooltip: 'Delete account',
+          icon: const Icon(Icons.delete_outline_rounded),
+          onPressed: reason == null
+              ? _delete
+              : () =>
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(reason))),
+        ),
+      ],
       saveLabel: 'Save',
       onSave: _save,
       children: [
+        if (_icon == 'card') ...[
+          CardListField(card: matchedCard, onPick: _pickCatalogueCard),
+          const SizedBox(height: 12),
+        ],
+        if (account.kind == AccountKind.asset && _icon == 'bank') ...[
+          BankFields(
+            draft: _bank,
+            bankOnly: true,
+            label: legacyDeposit ? null : 'Bank',
+            onChanged: () => _edit(() {}),
+          ),
+          const SizedBox(height: 12),
+        ],
         TextFormField(
           controller: _nameField,
           onChanged: (value) => _edit(() => _name = value),
           decoration: InputDecoration(
             labelText: _icon == 'card' ? 'Card name' : 'Account name',
             hintText: _suggestedName,
-            suffixIcon: _icon == 'card'
-                ? IconButton(
-                    key: const ValueKey('card-catalogue-picker'),
-                    tooltip: 'Choose from card list',
-                    icon: const Icon(Icons.style_outlined),
-                    onPressed: _pickCatalogueCard,
-                  )
-                : null,
             prefixIcon: matchedCard?.artworkUrl != null
                 ? Padding(
                     padding: const EdgeInsets.all(8),
@@ -489,10 +518,12 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
           CardFields(draft: _card, onChanged: () => _edit(() {})),
           const SizedBox(height: 14),
         ],
-        if (account.kind == AccountKind.asset && _icon == 'bank') ...[
+        if (account.kind == AccountKind.asset &&
+            _icon == 'bank' &&
+            !legacyDeposit) ...[
           BankFields(
             draft: _bank,
-            bankOnly: legacyDeposit,
+            detailsOnly: true,
             onChanged: () => _edit(() {}),
           ),
           const SizedBox(height: 14),
@@ -518,23 +549,11 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
           const SizedBox(height: 14),
         ],
         SwitchListTile(
-          contentPadding: EdgeInsets.zero,
           title: const Text('Archive account'),
           subtitle: const Text('Keep history; hide from new records.'),
           value: _archived,
           onChanged: (value) => _edit(() => _archived = value),
         ),
-        const SizedBox(height: 24),
-        const Divider(),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.error,
-          ),
-          onPressed: reason == null ? _delete : null,
-          icon: const Icon(Icons.delete_outline),
-          label: const Text('Delete account'),
-        ),
-        if (reason != null) Text(reason),
       ],
     );
   }

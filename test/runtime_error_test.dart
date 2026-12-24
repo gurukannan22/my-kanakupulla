@@ -176,6 +176,7 @@ void main() {
     await _page(tester, app, RecordEditor(record));
     final calendarButton = find.text('31 Dec 1899');
     await tester.ensureVisible(calendarButton);
+    await tester.pump();
     await tester.tap(calendarButton);
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
@@ -186,20 +187,18 @@ void main() {
   ) async {
     final app = _book();
     await _page(tester, app, const DebtsScreen());
-    await tester.tap(find.byType(FloatingActionButton));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('I Lent'));
+    await tester.tap(find.byTooltip('Add a debt'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('No, skip'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Test partner');
-    await tester.tap(find.text('Amount in INR'));
+    await tester.tap(find.byTooltip('Calculator'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('6'));
     await tester.tap(find.text('0').last);
     await tester.tap(find.text('Insert'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Save'));
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(app.debts.single.amountPaise, 6000);
     expect(app.debts.single.person, 'Test partner');
@@ -209,9 +208,7 @@ void main() {
     await tester.tap(find.text('Record'));
     await tester.pumpAndSettle();
     expect(app.debts.single.repaidPaise, 2000);
-    await tester.tap(find.byType(FloatingActionButton));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('I Borrowed'));
+    await tester.tap(find.byTooltip('Add a debt'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
@@ -232,7 +229,7 @@ void main() {
       ('Budgets', 'Budgets'),
       ('Planned payments', 'Planned payments'),
       ('SMS review', 'Review bank messages'),
-      ('Import bank statement', 'Review a statement'),
+      ('Import statement', 'Review a statement'),
       ('Statistics', 'Statistics'),
       ('Lists', 'Lists'),
       for (final e in planLabels.entries.where(

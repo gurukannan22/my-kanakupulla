@@ -27,13 +27,10 @@ class Notice extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        leading ?? Icon(icon, size: 17, color: _tone.fg),
+        leading ?? Icon(icon, size: 20, color: _tone.fg),
         const SizedBox(width: 10),
         Expanded(
-          child: Text(
-            text,
-            style: TextStyle(fontSize: 12.5, height: 1.45, color: _tone.fg),
-          ),
+          child: Text(text, style: K.small.copyWith(color: _tone.fg)),
         ),
       ],
     ),

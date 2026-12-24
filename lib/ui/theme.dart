@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 export '../domain/money.dart' show money;
 import 'common/control_animation.dart';
+import 'common/page_tint.dart';
 import 'common/press_scale.dart';
 import 'common/screenshot_gesture_guard.dart';
 
@@ -17,93 +18,55 @@ class Tone {
   final Color bg, fg;
 }
 
-/// Design tokens: grouped neutrals, emerald accents, and tabular figures.
+/// Design tokens: white or near-black pages, cool grey fields and tabular
+/// figures. Action colours are not here: they come from the page's own colour
+/// through `context.tint` and `context.tintInk` (`common/page_tint.dart`).
 abstract final class K {
   /// True while the light palette is in use. Set by [buildTheme].
   static bool light = false;
 
-  static Color get canvas =>
-      light ? const Color(0xfff4f6fa) : const Color(0xff0e1014);
-  static Color get surface =>
-      light ? const Color(0xffffffff) : const Color(0xff191c22);
-  static Color get appBar =>
-      light ? const Color(0xfff4f6fa) : const Color(0xff0e1014);
-  static Color get text =>
-      light ? const Color(0xff14171f) : const Color(0xfff1f3f7);
-  static Color get muted =>
-      light ? const Color(0xff5a6070) : const Color(0xffa3a9b6);
-  static Color get faint =>
-      light ? const Color(0xff6f7584) : const Color(0xff8b92a0);
-  static Color get green =>
-      light ? const Color(0xff2a62d8) : const Color(0xff85aef6);
-  static Color get button =>
-      light ? const Color(0xff2f68e0) : const Color(0xff4a7cec);
-  static Color get navy =>
-      light ? const Color(0xffe3ebfd) : const Color(0xff1d2a49);
-  static Color get positive =>
-      light ? const Color(0xff1e8a47) : const Color(0xff4cc26f);
-  static Color get border =>
-      light ? const Color(0xffe6e9f0) : const Color(0xff282c35);
-  static Color get divider =>
-      light ? const Color(0xffedeff4) : const Color(0xff23272f);
-  static Color get sageBg =>
-      light ? const Color(0xffe6f4ea) : const Color(0xff1f2a22);
-  static Color get soft =>
-      light ? const Color(0xfff1f3f8) : const Color(0xff22262e);
-  static Color get hover =>
-      light ? const Color(0xffe8ebf2) : const Color(0xff2a2f39);
-  static Color get eyebrowColor =>
-      light ? const Color(0xff656b7a) : const Color(0xff9aa0ae);
-  static Color get accentDot =>
-      light ? const Color(0xff2f68e0) : const Color(0xff6f9df5);
-  static Color get destructive =>
-      light ? const Color(0xffd32f2f) : const Color(0xffef5b5b);
-  static Color get netWorth =>
-      light ? const Color(0xffe3ebfd) : const Color(0xff1d2a49);
-  static Color get navActive =>
-      light ? const Color(0xff2f68e0) : const Color(0xff7ea8f8);
-  static Color get navInactive =>
-      light ? const Color(0xff666c7b) : const Color(0xff959cab);
-  static Color get expense =>
-      light ? const Color(0xffd36a1c) : const Color(0xffe8833a);
-  static Color get income =>
-      light ? const Color(0xff2e8b57) : const Color(0xff3fa66a);
-  static Color get transfer =>
-      light ? const Color(0xff3a6fc4) : const Color(0xff4a7fd4);
+  static Color _c(int day, int night) => Color(light ? day : night);
 
-  /// Outline for chips, outlined buttons and inputs.
-  static Color get outline =>
-      light ? const Color(0xffcfd4df) : const Color(0xff434956);
+  static Color get canvas => _c(0xffffffff, 0xff10161e);
+  static Color get surface => _c(0xffffffff, 0xff18202a);
+  static Color get text => _c(0xff17202b, 0xffeef2f7);
+  static Color get muted => _c(0xff5a6675, 0xffa3afbd);
+  static Color get faint => _c(0xff667282, 0xff919dab);
+  static Color get positive => _c(0xff12693b, 0xff7fdca4);
+  static Color get border => _c(0xffe3e8ee, 0xff2a3440);
+  static Color get divider => _c(0xffe9edf2, 0xff242e39);
+
+  /// Fields, quiet chips and grouped notes.
+  static Color get soft => _c(0xffeff3f8, 0xff1d2630);
+  static Color get hover => _c(0xffe3e8ee, 0xff2a3440);
+  static Color get eyebrowColor => muted;
+  static Color get accentDot => muted;
+
+  /// Under white text on a button that deletes.
+  static const destructiveFill = Color(0xffa3300f);
+  static Color get destructive => _c(0xffa3300f, 0xffffb199);
+  static Color get expense => _c(0xffb4521a, 0xfff0925a);
+  static Color get income => _c(0xff12693b, 0xff3fa66a);
+  static Color get transfer => _c(0xff2f62b5, 0xff8fb4f2);
+
+  /// Text, icons and quiet fills on a coloured header.
+  static const onTint = Color(0xffffffff);
+  static const onTintMuted = Color(0xe0ffffff);
+  static const onTintFill = Color(0x2effffff);
+
+  /// Outline for chips and outlined buttons.
+  static Color get outline => _c(0xffc7d0da, 0xff3c4855);
 
   /// Empty part of progress bars and meters.
-  static Color get track =>
-      light ? const Color(0xffe4e8f0) : const Color(0xff2e333d);
+  static Color get track => _c(0xffe3e8ee, 0xff2a3440);
 
-  /// Navigation bar, menus and anything that floats over the page.
-  static Color get raised =>
-      light ? const Color(0xffffffff) : const Color(0xff20242c);
-
-  /// Soft depth under cards. Dark surfaces separate by tone instead.
-  static List<BoxShadow> get cardShadow => light
-      ? const [
-          BoxShadow(
-            color: Color(0x0a1b2a4e),
-            blurRadius: 14,
-            offset: Offset(0, 4),
-          ),
-          BoxShadow(
-            color: Color(0x081b2a4e),
-            blurRadius: 2,
-            offset: Offset(0, 1),
-          ),
-        ]
-      : const [];
+  /// Menus and anything that floats over the page.
+  static Color get raised => _c(0xffffffff, 0xff202a35);
 
   /// Picks [dark] or [lightValue] for one-off colours outside the palette.
   static Color pick(Color dark, Color lightValue) => light ? lightValue : dark;
 
-  static Color get keypad =>
-      light ? const Color(0xffe8ebf2) : const Color(0xff22262e);
+  static Color get keypad => soft;
 
   static Tone get sage => light
       ? const Tone(Color(0xffe3f4e8), Color(0xff1e7a43))
@@ -132,21 +95,25 @@ abstract final class K {
       : const Tone(Color(0xff3d1f1f), Color(0xffff8a80));
 
   static Tone get notice => light
-      ? const Tone(Color(0xffe6eefb), Color(0xff2f5fb3))
-      : const Tone(Color(0xff1e2a40), Color(0xffa9c4f2));
+      ? const Tone(Color(0xffeff3f8), Color(0xff17202b))
+      : const Tone(Color(0xff1d2630), Color(0xffeef2f7));
   static Tone get noticeWarn => light
-      ? const Tone(Color(0xfffdf1dc), Color(0xff8a5a10))
-      : const Tone(Color(0xff3a2e1a), Color(0xfff0c27a));
+      ? const Tone(Color(0xfffff1cc), Color(0xff6b4a00))
+      : const Tone(Color(0xff3a2f12), Color(0xffffd98a));
 
-  static const pad = 16.0;
+  static const pad = 14.0;
+
+  /// Space between a row's content and its own edge, so that text lines up
+  /// 20 from the screen while cards and fields sit at [pad].
+  static const rowPad = 6.0;
 
   /// Corner radius scale. Cards use [radius]; pick the nearest step instead of
   /// a one-off value so surfaces read as one family.
   static const rBar = 3.0;
   static const rXs = 6.0;
-  static const rSm = 12.0;
-  static const rMd = 18.0;
-  static const rLg = 22.0;
+  static const rSm = 16.0;
+  static const rMd = 20.0;
+  static const rLg = 28.0;
   static const rXl = 28.0;
   static const rPill = 999.0;
   static const radius = rMd;
@@ -163,6 +130,12 @@ abstract final class K {
   /// Shared masked figure shown while balances are hidden.
   static const masked = '₹ ••••';
 
+  /// Hanken Grotesk, bundled. Null under Google Fonts.
+  static String? get font => kUseGoogleFonts ? null : 'HankenGrotesk';
+
+  /// Hanken has no ₹, so that one glyph comes from the phone's own font.
+  static const fontFallback = ['Roboto', 'sans-serif'];
+
   static TextStyle _s(
     double size,
     FontWeight weight, {
@@ -170,6 +143,8 @@ abstract final class K {
     double tracking = 0,
     Color? color,
   }) => TextStyle(
+    fontFamily: font,
+    fontFamilyFallback: fontFallback,
     fontSize: size,
     fontWeight: weight,
     height: height,
@@ -179,40 +154,122 @@ abstract final class K {
   );
 
   static TextStyle get h1 =>
-      _s(32, FontWeight.w700, height: 1.12, tracking: -.9);
+      _s(29, FontWeight.w600, height: 1.12, tracking: -.5);
   static TextStyle get h2 =>
-      _s(21, FontWeight.w700, height: 1.2, tracking: -.4);
+      _s(20, FontWeight.w600, height: 1.2, tracking: -.3);
   static TextStyle get h3 =>
-      _s(15.5, FontWeight.w600, height: 1.25, tracking: -.2);
-  static TextStyle get title => _s(15, FontWeight.w600, tracking: -.1);
+      _s(18, FontWeight.w600, height: 1.25, tracking: -.2);
+  static TextStyle get title => _s(16, FontWeight.w600, height: 1.3);
   static TextStyle get body =>
-      _s(14, FontWeight.w400, height: 1.45, color: muted);
-  static TextStyle get bodyStrong => _s(14, FontWeight.w600);
-  static TextStyle get small => _s(12, FontWeight.w400, color: muted);
-  static TextStyle get label => _s(12, FontWeight.w500, color: muted);
-  static TextStyle get eyebrow =>
-      _s(11, FontWeight.w700, tracking: 1.6, color: eyebrowColor);
-  static TextStyle get amount => _s(15, FontWeight.w600, tracking: -.2);
+      _s(14.5, FontWeight.w400, height: 1.4, color: muted);
+  static TextStyle get bodyStrong => _s(15, FontWeight.w600);
+  static TextStyle get small => _s(13.5, FontWeight.w400, color: muted);
+  static TextStyle get label => _s(13, FontWeight.w500, color: muted);
+  static TextStyle get eyebrow => _s(17, FontWeight.w600, tracking: -.2);
+  static TextStyle get amount => _s(16.5, FontWeight.w600, tracking: -.2);
   static TextStyle get metric =>
-      _s(24, FontWeight.w600, height: 1.1, tracking: -.6);
-  static TextStyle get hero =>
-      _s(40, FontWeight.w600, height: 1.04, tracking: -1.3);
+      _s(27, FontWeight.w600, height: 1.1, tracking: -.8);
+  static TextStyle get heroAmount =>
+      _s(48, FontWeight.w600, height: 1.1, tracking: -1.6, color: onTint);
+
+  /// Captions on the coloured header.
+  static TextStyle get headerNote =>
+      _s(14.5, FontWeight.w400, color: onTintMuted);
 }
+
+/// A filled field's rounded edge, with the label inside above its value.
+class SoftFieldBorder extends OutlineInputBorder {
+  const SoftFieldBorder({super.borderSide, super.borderRadius});
+
+  @override
+  bool get isOutline => false;
+
+  @override
+  SoftFieldBorder copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+  }) => SoftFieldBorder(
+    borderSide: borderSide ?? this.borderSide,
+    borderRadius: borderRadius ?? this.borderRadius,
+  );
+
+  /// A whole ring: the label sits inside, so no gap is cut for it.
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0,
+    double gapPercentage = 0,
+    TextDirection? textDirection,
+  }) => super.paint(canvas, rect, textDirection: textDirection);
+
+  @override
+  SoftFieldBorder scale(double t) => SoftFieldBorder(
+    borderSide: borderSide.scale(t),
+    borderRadius: borderRadius * t,
+  );
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => a is SoftFieldBorder
+      ? SoftFieldBorder(
+          borderSide: BorderSide.lerp(a.borderSide, borderSide, t),
+          borderRadius: BorderRadius.lerp(a.borderRadius, borderRadius, t)!,
+        )
+      : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) => b is SoftFieldBorder
+      ? SoftFieldBorder(
+          borderSide: BorderSide.lerp(borderSide, b.borderSide, t),
+          borderRadius: BorderRadius.lerp(borderRadius, b.borderRadius, t)!,
+        )
+      : super.lerpTo(b, t);
+}
+
+/// Buttons round off a little less while a finger is on them.
+WidgetStateProperty<OutlinedBorder> morphingShape({
+  double rest = K.rSm,
+  double pressed = K.s3,
+}) => WidgetStateProperty.resolveWith(
+  (s) => RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(
+      s.contains(WidgetState.pressed) ? pressed : rest,
+    ),
+  ),
+);
 
 TextTheme _textTheme(TextTheme base) => kUseGoogleFonts
     ? base.apply(fontFamily: GoogleFonts.dmSans().fontFamily)
     : base;
 
-ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
+final _tinted = <(Brightness, Color, bool), ThemeData>{};
+
+/// The theme with buttons, switches, links and app bar in [tint], a colour
+/// already deep enough for white text.
+ThemeData tintedTheme(Brightness brightness, Color tint) =>
+    _tinted[(brightness, tint, kUseGoogleFonts)] ??= buildTheme(
+      brightness,
+      tint,
+    );
+
+ThemeData buildTheme([
+  Brightness brightness = Brightness.dark,
+  Color tint = PageTint.slate,
+]) {
   K.light = brightness == Brightness.light;
   final dark = !K.light;
+  final ink = dark ? paleTint(tint) : tint;
   final base = ThemeData(
     useMaterial3: true,
+    fontFamily: K.font,
+    fontFamilyFallback: K.fontFallback,
     brightness: brightness,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: K.button,
+      seedColor: tint,
       brightness: brightness,
-      primary: K.button,
+      primary: tint,
       onPrimary: Colors.white,
       surface: K.surface,
       onSurface: K.text,
@@ -230,80 +287,72 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
         TargetPlatform.fuchsia: SnappyPageTransitionsBuilder(),
       },
     ),
-    cupertinoOverrideTheme: CupertinoThemeData(primaryColor: K.button),
+    cupertinoOverrideTheme: CupertinoThemeData(primaryColor: ink),
   );
-  final buttonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(K.rSm),
+  final buttonText = TextStyle(
+    fontFamily: K.font,
+    fontFamilyFallback: K.fontFallback,
+    fontSize: 16.5,
+    fontWeight: FontWeight.w600,
   );
-  const buttonText = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
-  OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
+  SoftFieldBorder field(Color c, [double w = 1]) => SoftFieldBorder(
     borderRadius: BorderRadius.circular(K.rSm),
     borderSide: BorderSide(color: c, width: w),
   );
   return base.copyWith(
     textTheme: _textTheme(base.textTheme)
-        .apply(bodyColor: K.text, displayColor: K.text),
+        .apply(bodyColor: K.text, displayColor: K.text)
+        // What fields hold.
+        .copyWith(bodyLarge: K.title.copyWith(fontWeight: FontWeight.w500)),
     appBarTheme: AppBarTheme(
-      backgroundColor: K.appBar,
-      foregroundColor: K.text,
+      backgroundColor: tint,
+      foregroundColor: K.onTint,
       surfaceTintColor: Colors.transparent,
-      systemOverlayStyle: dark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleTextStyle: K.h2.copyWith(fontWeight: FontWeight.w600),
+      centerTitle: false,
+      titleSpacing: 0,
+      titleTextStyle: K.h1.copyWith(fontSize: 23, color: K.onTint),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 68,
-      backgroundColor: K.light ? K.surface : const Color(0xff14171c),
+      height: 64,
+      elevation: 0,
+      backgroundColor: K.canvas,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: K.navy,
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      indicatorColor: Colors.transparent,
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
-          color: s.contains(WidgetState.selected) ? K.navActive : K.navInactive,
+          color: s.contains(WidgetState.selected) ? ink : K.muted,
           size: 24,
-        ),
-      ),
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (s) => TextStyle(
-          fontSize: 11.5,
-          fontWeight: s.contains(WidgetState.selected)
-              ? FontWeight.w600
-              : FontWeight.w500,
-          color: s.contains(WidgetState.selected) ? K.navActive : K.navInactive,
         ),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: K.button,
+        backgroundColor: tint,
         foregroundColor: Colors.white,
-        minimumSize: const Size(0, 48),
+        minimumSize: const Size(0, 52),
         textStyle: buttonText,
-        shape: buttonShape,
         foregroundBuilder: pressLabelBuilder,
-      ),
+      ).copyWith(shape: morphingShape()),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: K.text,
         backgroundColor: Colors.transparent,
-        minimumSize: const Size(0, 48),
+        minimumSize: const Size(0, 52),
         side: BorderSide(color: K.outline),
         textStyle: buttonText,
-        shape: buttonShape,
         foregroundBuilder: pressLabelBuilder,
-      ),
+      ).copyWith(shape: morphingShape()),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: K.green,
+        foregroundColor: ink,
         textStyle: buttonText,
-        shape: buttonShape,
         foregroundBuilder: pressLabelBuilder,
-      ),
+      ).copyWith(shape: morphingShape()),
     ),
     iconButtonTheme: const IconButtonThemeData(
       style: ButtonStyle(foregroundBuilder: pressIconBuilder),
@@ -313,22 +362,47 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       helperMaxLines: 3,
       filled: true,
       fillColor: K.soft,
-      labelStyle: K.label,
-      hintStyle: K.label,
-      border: field(K.border),
-      enabledBorder: field(K.outline),
-      focusedBorder: field(K.green, 1.5),
+      labelStyle: K.body,
+      floatingLabelStyle: K.body.copyWith(fontSize: 16.5),
+      hintStyle: K.title.copyWith(fontWeight: FontWeight.w400, color: K.muted),
+      border: field(Colors.transparent, 0),
+      enabledBorder: field(Colors.transparent, 0),
+      focusedBorder: field(ink, 2),
       errorBorder: field(K.destructive),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      helperStyle: K.small,
+      errorStyle: K.small.copyWith(color: K.destructive),
+      prefixStyle: K.title.copyWith(fontWeight: FontWeight.w500),
+      contentPadding: const EdgeInsets.fromLTRB(K.s4, 9, K.s3, 9),
+    ),
+    listTileTheme: ListTileThemeData(
+      titleTextStyle: K.title,
+      subtitleTextStyle: K.small,
+      contentPadding: const EdgeInsets.symmetric(horizontal: K.rowPad),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? Colors.white : K.navInactive,
+        (s) => s.contains(WidgetState.selected) ? Colors.white : K.muted,
       ),
       trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? K.button : K.hover,
+        (s) => s.contains(WidgetState.selected) ? tint : K.hover,
       ),
       trackOutlineColor: WidgetStatePropertyAll(K.border),
+    ),
+    chipTheme: ChipThemeData(
+      color: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? tint : K.soft,
+      ),
+      labelStyle: K.label.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? Colors.white : K.text,
+        ),
+      ),
+      showCheckmark: false,
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: K.s2, vertical: 10),
     ),
     dividerTheme: DividerThemeData(color: K.divider, space: 1),
     drawerTheme: DrawerThemeData(
@@ -338,35 +412,33 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       width: 300,
     ),
     tabBarTheme: TabBarThemeData(
-      labelColor: K.text,
-      unselectedLabelColor: K.muted,
-      indicatorColor: K.button,
+      // Tabs sit on the page's coloured top.
+      labelColor: K.onTint,
+      unselectedLabelColor: K.onTintMuted,
       indicatorSize: TabBarIndicatorSize.label,
       indicatorAnimation: TabIndicatorAnimation.elastic,
-      indicator: UnderlineTabIndicator(
-        borderSide: BorderSide(color: K.button, width: 3),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(K.rBar)),
+      indicator: const UnderlineTabIndicator(
+        borderSide: BorderSide(color: K.onTint, width: 3),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
       ),
-      splashBorderRadius: BorderRadius.circular(K.rSm),
+      splashBorderRadius: BorderRadius.circular(K.rLg),
       dividerColor: Colors.transparent,
-      labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-      unselectedLabelStyle: const TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
+      labelStyle: TextStyle(
+        fontFamily: K.font,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
       ),
-    ),
-    floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: K.button,
-      foregroundColor: Colors.white,
-      elevation: 3,
-      highlightElevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rLg)),
+      unselectedLabelStyle: TextStyle(
+        fontFamily: K.font,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: K.raised,
       surfaceTintColor: Colors.transparent,
       elevation: 6,
-      shadowColor: const Color(0x401b2a4e),
+      shadowColor: const Color(0x401c2433),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rMd)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
@@ -380,14 +452,21 @@ ThemeData buildTheme([Brightness brightness = Brightness.dark]) {
       ),
     ),
     dialogTheme: DialogThemeData(
+      titleTextStyle: K.h2,
+      contentTextStyle: K.body,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rXl)),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: dark ? const Color(0xff2b303a) : const Color(0xff1f2430),
-      contentTextStyle: const TextStyle(color: Color(0xfff2f2f2)),
+      backgroundColor: dark ? const Color(0xff2f3b48) : const Color(0xff1f2a36),
+      contentTextStyle: TextStyle(
+        fontFamily: K.font,
+        fontSize: 15,
+        color: const Color(0xfff2f4f7),
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rSm)),
     ),
   );

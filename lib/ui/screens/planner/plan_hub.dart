@@ -7,44 +7,35 @@ import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
 import '../../common/book_scope.dart';
 import '../../common/full_date.dart';
-import '../../common/menu_group.dart';
-import '../../common/menu_row.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart';
-import '../add_goal/add_goal_screen.dart';
-import '../budgets/budgets_screen.dart';
+import 'upcoming_bill.dart';
+import '../../shell/tab_page.dart';
+import '../explore/app_features.dart';
+import '../explore/feature_tile.dart';
 import '../goals/goals_screen.dart';
-import '../lists/lists_screen.dart';
-import '../trackers/trackers_screen.dart';
-import 'plan_presentation.dart';
 import 'planner_screen.dart';
 import '../../common/reveal.dart';
+import '../../common/section_title.dart';
+import '../../common/workspace_switch.dart';
 
-void openGoals(BuildContext context) => pushPage(
-  context,
-  Scaffold(
-    appBar: AppBar(title: const Text('Goals')),
-    body: const GoalsScreen(),
-    floatingActionButton: FloatingActionButton(
-      tooltip: 'Add goal',
-      onPressed: () => openAddGoal(context),
-      child: const Icon(Icons.add),
-    ),
-  ),
-);
+void openGoals(BuildContext context) => pushPage(context, const GoalsScreen());
+
+/// Tracked plans that are due, late or missing a date.
+int trackersWaiting(AppController app, DateTime today) =>
+    app.items.where((i) => i.isTracked).where((i) {
+      final status = i.trackerStatus(today);
+      return status != TrackerStatus.active && status != TrackerStatus.stopped;
+    }).length;
 
 /// What the tracker needs from the user, or what comes next.
 String trackerSummary(AppController app, DateTime today) {
   final tracked = app.items.where((i) => i.isTracked);
   if (tracked.isEmpty) return 'Renewals, recharges and medicines';
-  final waiting = tracked.where((i) {
-    final status = i.trackerStatus(today);
-    return status != TrackerStatus.active && status != TrackerStatus.stopped;
-  }).length;
-  return switch (waiting) {
+  return switch (trackersWaiting(app, today)) {
     0 => 'Nothing due soon',
     1 => '1 needs attention',
-    _ => '$waiting need attention',
+    final waiting => '$waiting need attention',
   };
 }
 
@@ -73,29 +64,42 @@ String goalSummary(AppController app) {
   ].join(', ');
 }
 
-/// Which budgets need a look now. Finished one-time budgets are left out.
-String budgetSummary(AppController app, DateTime now) {
+/// Budgets running today. Finished one-time budgets are left out.
+List<Budget> _currentBudgets(AppController app, DateTime today) => app.budgets
+    .where(
+      (b) =>
+          !b.oneTime ||
+          !DateUtils.dateOnly(b.startDate!).isAfter(today) &&
+              !DateUtils.dateOnly(b.endDate!).isBefore(today),
+    )
+    .toList();
+
+int budgetsOver(AppController app, DateTime now) {
   final today = DateUtils.dateOnly(now);
-  final current = app.budgets
+  final transactions = app.transactions;
+  return _currentBudgets(app, today)
       .where(
         (b) =>
-            !b.oneTime ||
-            !DateUtils.dateOnly(b.startDate!).isAfter(today) &&
-                !DateUtils.dateOnly(b.endDate!).isBefore(today),
+            budgetSpent(b, transactions, today, through: today) > b.limitPaise,
       )
-      .toList();
+      .length;
+}
+
+/// Which budgets need a look now.
+String budgetSummary(AppController app, DateTime now) {
+  final today = DateUtils.dateOnly(now);
+  final current = _currentBudgets(app, today);
   if (current.isEmpty) return 'Set a limit for what you spend';
-  final transactions = app.transactions;
-  var over = 0, near = 0;
-  for (final budget in current) {
-    final spent = budgetSpent(budget, transactions, today, through: today);
-    if (spent > budget.limitPaise) {
-      over++;
-    } else if (spent * 10 >= budget.limitPaise * 9) {
-      near++;
-    }
-  }
+  final over = budgetsOver(app, today);
   if (over > 0) return '$over over the limit';
+  final transactions = app.transactions;
+  final near = current
+      .where(
+        (b) =>
+            budgetSpent(b, transactions, today, through: today) * 10 >=
+            b.limitPaise * 9,
+      )
+      .length;
   if (near > 0) return '$near close to the limit';
   return current.length == 1
       ? 'Within the limit'
@@ -113,81 +117,69 @@ String? savedSummary(AppController app, PlanType type) {
   return count == 0 ? null : '$count saved';
 }
 
+/// The next few dated payments and renewals, soonest first.
+List<PlannerItem> comingUp(AppController app, {int limit = 3}) {
+  final items =
+      app.items
+          .where(
+            (i) =>
+                i.type == PlanType.bill &&
+                !i.done &&
+                !i.payment.dateUnknown &&
+                i.date != null &&
+                !app.planPastMaturity(i),
+          )
+          .toList()
+        ..sort((a, b) => a.date!.compareTo(b.date!));
+  return items.take(limit).toList();
+}
+
 class PlanHub extends ConsumerWidget {
   const PlanHub({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    final today = DateUtils.dateOnly(DateTime.now());
-    return RevealGroup(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 92),
-        children: revealAll([
-          MenuGroup(
-            title: 'Money planning',
-            borderColor: K.border,
-            children: [
-              MenuRow(
-                icon: Icons.flag_outlined,
-                color: const Color(0xffd44d7a),
-                title: 'Goals',
-                subtitle: goalSummary(app),
-                onTap: () => openGoals(context),
+    final next = comingUp(app);
+    const first = [
+      AppFeature.budgets,
+      AppFeature.goals,
+      AppFeature.bills,
+      AppFeature.trackers,
+      AppFeature.debts,
+      AppFeature.loans,
+      AppFeature.lists,
+      AppFeature.goldLoans,
+    ];
+    const groups = [FeatureGroup.plan, FeatureGroup.owed, FeatureGroup.keep];
+    return TabPage(
+      title: 'Plan',
+      body: RevealGroup(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(K.pad, K.s3, K.pad, K.s8),
+          children: revealAll([
+            const WorkspaceSwitch(),
+            const FeatureGrid(first),
+            const SizedBox(height: K.s5),
+            if (next.isNotEmpty) ...[
+              SectionTitle(
+                'Coming up',
+                action: 'See all',
+                onAction: () =>
+                    pushPage(context, const PlannerScreen(PlanType.bill)),
               ),
-              MenuRow(
-                icon: Icons.pie_chart_outline,
-                color: const Color(0xffcc8824),
-                title: 'Budgets',
-                subtitle: budgetSummary(app, today),
-                onTap: () => pushPage(context, const BudgetsScreen()),
-              ),
-              for (final type in [PlanType.bill])
-                MenuRow(
-                  icon: planIcons[type]!,
-                  color: planColors[type],
-                  title: planLabels[type]!,
-                  subtitle: billSummary(app),
-                  onTap: () => pushPage(context, PlannerScreen(type)),
-                ),
-              MenuRow(
-                icon: Icons.event_repeat_rounded,
-                color: K.lilac.fg,
-                title: 'Subscriptions and refills',
-                subtitle: trackerSummary(app, today),
-                onTap: () => pushPage(context, const TrackersScreen()),
-              ),
+              for (final item in next) UpcomingBill(item),
+              const SizedBox(height: K.s5),
             ],
-          ),
-          const SizedBox(height: 22),
-          MenuGroup(
-            title: 'Lists and records',
-            borderColor: K.border,
-            children: [
-              MenuRow(
-                icon: Icons.checklist_rounded,
-                color: K.sage.fg,
-                title: 'Lists',
-                subtitle: listSummary(app),
-                onTap: () => pushPage(context, const ListsScreen()),
-              ),
-              for (final type in [
-                PlanType.warranty,
-                PlanType.receipt,
-                PlanType.loan,
-                PlanType.card,
-                PlanType.investment,
-              ])
-                MenuRow(
-                  icon: planIcons[type]!,
-                  color: planColors[type],
-                  title: planLabels[type]!,
-                  subtitle: savedSummary(app, type),
-                  onTap: () => pushPage(context, PlannerScreen(type)),
-                ),
-            ],
-          ),
-        ]),
+            FeatureRows(
+              title: 'Also here',
+              features: [
+                for (final f in AppFeature.values)
+                  if (groups.contains(f.group) && !first.contains(f)) f,
+              ],
+            ),
+          ]),
+        ),
       ),
     );
   }

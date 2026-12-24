@@ -79,6 +79,6 @@ void main() {
     expect(find.textContaining('20 Dec'), findsOneWidget);
     await tester.pumpWidget(row(showDate: false));
     expect(find.textContaining('20 Dec'), findsNothing);
-    expect(find.text('"Lunch"'), findsOneWidget);
+    expect(find.text('Lunch'), findsOneWidget);
   });
 }

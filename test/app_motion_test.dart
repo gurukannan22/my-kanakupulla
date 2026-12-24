@@ -165,14 +165,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
       final indicator = tester.widget<LinearProgressIndicator>(
-        find.byType(LinearProgressIndicator),
+        find.byType(LinearProgressIndicator).first,
       );
       expect(indicator.value, inInclusiveRange(0.01, 0.59));
       await tester.pumpAndSettle();
       expect(
         tester
             .widget<LinearProgressIndicator>(
-              find.byType(LinearProgressIndicator),
+              find.byType(LinearProgressIndicator).first,
             )
             .value,
         closeTo(0.6, .001),
@@ -184,7 +184,7 @@ void main() {
   );
 
   testWidgets(
-    'Shell uses NavigationBar selectedIcons and animates FAB visibility',
+    'Shell uses NavigationBar selectedIcons and keeps Add on every tab',
     (tester) async {
       kUseGoogleFonts = false;
       final app = AppController(repo: DemoRepository());
@@ -208,7 +208,7 @@ void main() {
 
       await tester.tap(find.text('Plan'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Add record'), findsNothing);
+      expect(find.byTooltip('Add record'), findsOneWidget);
 
       await tester.tap(find.text('Records'));
       await tester.pumpAndSettle();

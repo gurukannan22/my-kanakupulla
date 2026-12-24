@@ -87,6 +87,8 @@ void main() {
     await tester.pumpAndSettle();
     final choose = find.text('Choose statement');
     await tester.scrollUntilVisible(choose, 120);
+    await tester.ensureVisible(choose);
+    await tester.pump();
     await tester.tap(choose);
     await tester.pumpAndSettle();
     final notice = find.textContaining('Activity export, not a bank statement');

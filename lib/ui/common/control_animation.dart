@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
+import '../theme.dart';
+import 'page_tint.dart';
+
 /// Shared spring for interactive press & slider physics.
 const controlSpring = SpringDescription(mass: 1, stiffness: 500, damping: 39);
 
@@ -234,7 +237,20 @@ class SnappyPageRoute<T> extends MaterialPageRoute<T> {
     super.settings,
     super.fullscreenDialog,
     this.reducedMotion,
+    this.tint,
   });
+
+  /// The opener's colour, kept unless the page is a [TintedPage].
+  final Color? tint;
+
+  @override
+  Widget buildContent(BuildContext context) {
+    final page = super.buildContent(context);
+    final color = page is TintedPage
+        ? (page as TintedPage).pageTint(context)
+        : tint;
+    return color == null ? page : PageTint.scope(color: color, child: page);
+  }
 
   /// Forces Reduce Motion; when null the navigator's setting is used.
   final bool? reducedMotion;
@@ -303,12 +319,32 @@ Future<T?> showSnappyDialog<T>({
   return navigator.push<T>(
     _SnappyDialogRoute<T>(
       context: context,
-      builder: builder,
+      builder: (context) =>
+          _SoftDialogButtons(child: Builder(builder: builder)),
       barrierDismissible: barrierDismissible,
       barrierColor: DialogTheme.of(context).barrierColor ?? Colors.black54,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       reduced: MediaQuery.disableAnimationsOf(context),
     ),
+  );
+}
+
+/// Gives a dialog's quiet button a soft fill beside the main one.
+class _SoftDialogButtons extends StatelessWidget {
+  const _SoftDialogButtons({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TextButtonTheme(
+    data: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        backgroundColor: K.soft,
+        foregroundColor: K.text,
+        minimumSize: const Size(0, 52),
+        padding: const EdgeInsets.symmetric(horizontal: K.s5),
+      ).merge(TextButtonTheme.of(context).style),
+    ),
+    child: child,
   );
 }
 

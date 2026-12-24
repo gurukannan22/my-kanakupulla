@@ -1,5 +1,6 @@
 import '../domain/finance_providers.dart';
 import '../domain/gold_plan_jewellers.dart';
+import '../domain/tracked_services.dart';
 
 /// IFSC prefixes used by the pinned Indian Banks logo collection, by bank slug.
 const bankLogoCodes = <String, String>{
@@ -89,17 +90,13 @@ const providerLogoUrlsByDomain = <String, String>{
       'https://www.adityabirlacapital.com/apple-touch-icon.png',
   'amazon.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/78/2c/c9/782cc9e7-3a6f-13bc-4525-ada44233ecf3/AppIcon-0-0-1x_U007epad-0-1-0-0-85-220.png/180x180bb.jpg',
   'augmont.com': 'https://www.augmont.com/assets/logos/apple-touch-icon.png',
-  'avrswarnamahal.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/a7/d3/dd/a7d3dd06-e2a7-888c-84b7-5e2db6f658c8/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
+  'avrswarnamahal.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/a7/d3/dd/a7d3dd06-e2a7-888c-84b7-5e2db6f658c8/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
   'bajajfinserv.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/1f/85/2c/1f852c23-f029-7572-35db-5de5b959a232/AppIcon-0-1x_U007emarketing-0-11-0-85-220-0.png/180x180bb.jpg',
   'bajajhousingfinance.in': 'https://www.bajajhousingfinance.in/documents/37350/13113820/favicon/c503a26b-ae00-cd64-f325-a8c00ce71ff9',
   'bharatpe.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/eb/5a/65/eb5a659b-0088-654e-6fb2-af6d671eae58/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/180x180bb.jpg',
-  'bhimagold.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5d/4e/99/5d4e998e-ecb6-bc4c-c1c3-c87ace82725d/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
-  'bluestone.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/03/d4/ae/03d4ae2b-fd63-f355-1193-ae42718da394/AppIcon-production-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
-  'caratlane.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/30/12/72/3012721c-13ce-5efa-5a16-e4f90a227a47/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
+  'bhimagold.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5d/4e/99/5d4e998e-ecb6-bc4c-c1c3-c87ace82725d/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
+  'bluestone.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/03/d4/ae/03d4ae2b-fd63-f355-1193-ae42718da394/AppIcon-production-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
+  'caratlane.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/30/12/72/3012721c-13ce-5efa-5a16-e4f90a227a47/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
   'cashe.co.in': 'https://www.cashe.co.in/wp-content/uploads/2023/12/cropped-favicon_cashe-192x192.png',
   'cholamandalam.com':
       'https://www.cholamandalam.com/apple-touch-icon-144x144.png',
@@ -112,8 +109,7 @@ const providerLogoUrlsByDomain = <String, String>{
       'https://www.flexiloans.com/_astro/apple-touch-icon.B2kQmGZb.png',
   'freo.money': 'https://play-lh.googleusercontent.com/fgbFJXBfkl93274oiGOuZumiZ4mUVG5eowpt6UbFa1ASpURD1bGToHZ6sT3N2E152ZiecXYPAn9o9C7H9N79RA=s180',
   'groww.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/fc/11/8a/fc118a23-5516-e621-edcf-26cf61eb16ab/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/180x180bb.jpg',
-  'grtjewels.com':
-      'https://play-lh.googleusercontent.com/gVxooswoJl-YdT7LkXydmSJGPk5dHJEgKU_iQXhBJet_uESrbV4EhB0944fupqOJ9GOHHpNAfE003FxjTzj10A=s256',
+  'grtjewels.com': 'https://play-lh.googleusercontent.com/gVxooswoJl-YdT7LkXydmSJGPk5dHJEgKU_iQXhBJet_uESrbV4EhB0944fupqOJ9GOHHpNAfE003FxjTzj10A=s256',
   'gullak.money': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/a5/74/29/a5742935-531a-4794-74ba-75fcdef79267/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/180x180bb.jpg',
   'hdbfs.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/98/8f/31/988f315c-a13e-1754-af32-7f26dde5e253/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/180x180bb.jpg',
   'herofincorp.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/04/e9/2d/04e92d92-c827-a91a-862d-b78eb11fd808/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/180x180bb.jpg',
@@ -122,17 +118,13 @@ const providerLogoUrlsByDomain = <String, String>{
   'iifl.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/ea/14/51/ea1451bc-d55b-3222-97c3-0bf0280bdc6e/AppIcon-1x_U007emarketing-0-6-0-85-220-0.png/180x180bb.jpg',
   'incred.com': 'https://www.incred.com/icons/icon-192x192.png?v=fbfa2d46ff4e31f565932f0aca4be9f6',
   'jiofinance.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/fc/ee/76/fcee763f-5dba-0898-31be-814c8f663c14/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/180x180bb.jpg',
-  'josalukkas.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/c6/fc/b9/c6fcb9f2-bb12-fb5f-4179-93ee77032bae/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
-  'joyalukkas.in':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/91/98/ff/9198ff2d-f964-abf0-229b-ff34cdad28ea/AppIcon-0-0-1x_U007epad-0-11-0-85-220.png/256x256bb.jpg',
+  'josalukkas.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/c6/fc/b9/c6fcb9f2-bb12-fb5f-4179-93ee77032bae/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
+  'joyalukkas.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/91/98/ff/9198ff2d-f964-abf0-229b-ff34cdad28ea/AppIcon-0-0-1x_U007epad-0-11-0-85-220.png/256x256bb.jpg',
   'jupiter.money':
       'https://jupiter.money/content/images/size/w256h256/2021/07/Frame-10.png',
   'kalyanjewellers.net': 'https://www.kalyanjewellers.net/images/logo-icon.svg',
-  'khazanajewellery.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/09/0b/f3/090bf384-7594-6473-ee75-de0d3667bc2f/appicon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
-  'kirtilals.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple112/v4/86/9f/9b/869f9b95-2325-0adf-4b5b-c5cdcf737a84/AppIcon-0-0-1x_U007emarketing-0-0-0-10-0-0-sRGB-0-0-0-GLES2_U002c0-512MB-85-220-0-0.png/256x256bb.jpg',
+  'khazanajewellery.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/09/0b/f3/090bf384-7594-6473-ee75-de0d3667bc2f/appicon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
+  'kirtilals.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple112/v4/86/9f/9b/869f9b95-2325-0adf-4b5b-c5cdcf737a84/AppIcon-0-0-1x_U007emarketing-0-0-0-10-0-0-sRGB-0-0-0-GLES2_U002c0-512MB-85-220-0-0.png/256x256bb.jpg',
   'kissht.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/21/9d/1c/219d1c07-35f3-5469-7672-ac7c3e8984e7/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/180x180bb.jpg',
   'kreditbee.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/3d/b6/3d/3db63d27-9b85-9adb-49d4-4692be912e6c/AppIcon-0-0-1x_U007emarketing-0-8-0-sRGB-85-220.png/180x180bb.jpg',
   'lalithaajewellery.com':
@@ -143,56 +135,41 @@ const providerLogoUrlsByDomain = <String, String>{
   'loantap.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/e5/69/84/e5698456-791d-2bc2-e867-ad0f8d2e9525/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/180x180bb.jpg',
   'ltfs.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/ef/f6/67/eff6674a-29f5-d214-f01f-b7d5be3f7751/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/180x180bb.jpg',
   'mahindrafinance.com': 'https://play-lh.googleusercontent.com/1UkU-12LJYdH4HnGGGGH8FHVVugR8yExi42fChMsLzMG_Uz7tsgIy3SdzR-lWnYymLLduLVm2JcbAepdRuRu=s180',
-  'malabargoldanddiamonds.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/dd/79/28/dd79286f-0337-8fea-c394-0963e55aa5c6/AppIcon-1x_U007ephone-0-11-0-85-220-0.png/256x256bb.jpg',
+  'malabargoldanddiamonds.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/dd/79/28/dd79286f-0337-8fea-c394-0963e55aa5c6/AppIcon-1x_U007ephone-0-11-0-85-220-0.png/256x256bb.jpg',
   'manappuram.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/74/f7/78/74f7781d-8390-a091-a11b-0d72bdb4e9ca/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/180x180bb.jpg',
   'moneyview.in': 'https://www.moneyview.in/favicon/apple-icon-180x180.png',
   'muthootfinance.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/46/8d/8b/468d8b73-1b89-4736-87ba-f9d28d49c233/AppIcon-0-0-1x_U007emarketing-0-8-0-sRGB-85-220.png/180x180bb.jpg',
   'muthootfincorp.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/04/b3/61/04b36121-60aa-2c82-c276-101afde8c2f4/AppIcon-0-0-1x_U007ephone-0-1-0-sRGB-85-220.png/180x180bb.jpg',
   'myjar.app': 'https://www.myjar.app/wp-content/uploads/2025/08/jar_logo_512_2-1-150x150.png',
-  'nacjewellers.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/8d/9f/cd/8d9fcd9b-0f9d-6ae4-e40e-6645a601656e/AppIcon-0-0-1x_U007epad-0-1-85-220.png/256x256bb.jpg',
+  'nacjewellers.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/8d/9f/cd/8d9fcd9b-0f9d-6ae4-e40e-6645a601656e/AppIcon-0-0-1x_U007epad-0-1-85-220.png/256x256bb.jpg',
   'navi.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/db/39/6e/db396ee5-6032-23ec-29b7-34a8aca3c2c1/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/180x180bb.jpg',
   'pay.google.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/83/42/2b/83422b98-3e75-83d3-2f25-82e9511f444b/GPayAppIcon-0-0-1x_U007ephone-0-0-0-1-0-0-0-85-220.png/180x180bb.jpg',
   'paytm.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/b4/a5/d0/b4a5d0a8-aaa0-da43-e8bf-13c5dd23c090/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/180x180bb.jpg',
   'pcjeweller.com': 'https://www.pcjeweller.com/img/home/pcjPicks.svg',
   'phonepe.com': 'https://www.phonepe.com/webstatic/15908/icons/icon-192x192.png?v=1e5c98f168b1aeec4e1d02c0739fa229',
   'pnbhousing.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple112/v4/8c/0f/af/8c0faffb-35ba-4760-6d56-d282be3b0ed3/AppIcon-0-0-1x_U007emarketing-0-0-0-7-0-0-sRGB-0-0-0-GLES2_U002c0-512MB-85-220-0-0.png/180x180bb.jpg',
-  'pngjewellers.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/44/43/43/4443436b-d19f-7086-1966-4840a2598e40/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/256x256bb.jpg',
+  'pngjewellers.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/44/43/43/4443436b-d19f-7086-1966-4840a2598e40/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/256x256bb.jpg',
   'poonawallafincorp.com':
       'https://poonawallafincorp.com/o/pfl-theme/images/favicon.png',
-  'pothysswarnamahal.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/aa/26/e4/aa26e415-8423-1ea4-8bf7-41a1221a94e0/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
-  'princejewellery.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1b/19/3d/1b193d47-55ac-7d85-95b6-7fcb75f7ec65/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
+  'pothysswarnamahal.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/aa/26/e4/aa26e415-8423-1ea4-8bf7-41a1221a94e0/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
+  'princejewellery.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1b/19/3d/1b193d47-55ac-7d85-95b6-7fcb75f7ec65/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
   'safegold.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/26/f1/65/26f16507-5eb2-d63a-274b-9ee3279b9821/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/180x180bb.jpg',
-  'saravanaelite.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ef/90/ea/ef90ea30-9df2-e188-cb48-c1ea55300764/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
-  'saravanaonline.com':
-      'https://play-lh.googleusercontent.com/rzi-uIt-yBMIAtIA2WPa4Dzs1Sh1dCb64iMdn0hFsPi9f0vuPzBZqvP972-3uOfqfZlcFHS6p9C61Vp8y11PdQ=s256',
-  'saravanastoreslegend.co.in':
-      'https://play-lh.googleusercontent.com/mHtEJLK2CDoMjXbx2HyKtSz5VEIbWSYhHwb8XXN1AJL-pzbPHcpTf5Z2fc-K7calDOmeTFVvdY_5ET7ar59I=s256',
-  'sencogoldanddiamonds.com':
-      'https://play-lh.googleusercontent.com/o9RT_CJBx44Y8bkHeVBLgR2-JR0ogiglD0npA-gzKrnsjEkeflbONUaJjnm1JD0n5aq0D3GRY-_ThPufX5rgNlc=s256',
+  'saravanaelite.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ef/90/ea/ef90ea30-9df2-e188-cb48-c1ea55300764/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
+  'saravanaonline.com': 'https://play-lh.googleusercontent.com/rzi-uIt-yBMIAtIA2WPa4Dzs1Sh1dCb64iMdn0hFsPi9f0vuPzBZqvP972-3uOfqfZlcFHS6p9C61Vp8y11PdQ=s256',
+  'saravanastoreslegend.co.in': 'https://play-lh.googleusercontent.com/mHtEJLK2CDoMjXbx2HyKtSz5VEIbWSYhHwb8XXN1AJL-pzbPHcpTf5Z2fc-K7calDOmeTFVvdY_5ET7ar59I=s256',
+  'sencogoldanddiamonds.com': 'https://play-lh.googleusercontent.com/o9RT_CJBx44Y8bkHeVBLgR2-JR0ogiglD0npA-gzKrnsjEkeflbONUaJjnm1JD0n5aq0D3GRY-_ThPufX5rgNlc=s256',
   'shriramfinance.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/28/b4/03/28b40381-7938-07d3-73fe-5d5d5f2f3fc2/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/180x180bb.jpg',
-  'sktm.in':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/80/88/05/808805da-181e-d9c6-e9ce-42c197ac7170/AppIcon-0-0-1x_U007epad-0-1-85-220.png/256x256bb.jpg',
+  'sktm.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/80/88/05/808805da-181e-d9c6-e9ce-42c197ac7170/AppIcon-0-0-1x_U007epad-0-1-85-220.png/256x256bb.jpg',
   'smfgindiacredit.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ca/04/7f/ca047f30-43cb-f32f-0c30-a1e303968a28/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/180x180bb.jpg',
   'stoex.in': 'https://play-lh.googleusercontent.com/pcsb/AEecpha1-4yfqnyVvx2DCEAsvyyxeLU5OObe6RxwY47LTvxjs7hE1asHFwmZ4CyZBcb9kthRMuskpLiquFFhdf4AR-Q1GbxXzbM=s180',
   'sundaramfinance.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1d/fb/01/1dfb01c2-9721-4e1c-9f35-695d79d94f1a/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/180x180bb.jpg',
-  'tanishq.co.in':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/12/03/f7/1203f7c2-b10c-dd36-46b0-26cf0cc94b59/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
+  'tanishq.co.in': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/12/03/f7/1203f7c2-b10c-dd36-46b0-26cf0cc94b59/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
   'tatacapital.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/73/84/23/738423d7-eea0-d9ee-9c98-c20aae697a81/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/180x180bb.jpg',
-  'tbzoriginal.com':
-      'https://upload.wikimedia.org/wikipedia/en/b/b1/Tribhovandas_Bhimji_Zaveri.svg',
-  'tbztheoriginal.com':
-      'https://upload.wikimedia.org/wikipedia/en/b/b1/Tribhovandas_Bhimji_Zaveri.svg',
-  'thangamayil.com':
-      'https://play-lh.googleusercontent.com/LBjl53LD7JpWKpZwm16q_t6O9LMBaMlzp1GfSSHd3SrfzxG67ea6SX9Bh0h6QUVzt0Wmt76Dp4ib5cpe4oLZZA=s256',
+  'tbzoriginal.com': 'https://upload.wikimedia.org/wikipedia/en/b/b1/Tribhovandas_Bhimji_Zaveri.svg',
+  'tbztheoriginal.com': 'https://upload.wikimedia.org/wikipedia/en/b/b1/Tribhovandas_Bhimji_Zaveri.svg',
+  'thangamayil.com': 'https://play-lh.googleusercontent.com/LBjl53LD7JpWKpZwm16q_t6O9LMBaMlzp1GfSSHd3SrfzxG67ea6SX9Bh0h6QUVzt0Wmt76Dp4ib5cpe4oLZZA=s256',
   'tvscredit.com': 'https://play-lh.googleusercontent.com/1Mp5SS0bUytNWVhy7PU3rjllUsZWQM-28S5oG0615QFjiQZcK-mGJr_ltmDfxzwmqpX4g8cIH5zBWClM0EtAbw=s180',
-  'vummidi.com':
-      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5a/23/be/5a23be3b-d4f5-b9ce-304a-bd4375bb4595/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
+  'vummidi.com': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5a/23/be/5a23be3b-d4f5-b9ce-304a-bd4375bb4595/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg',
 };
 
 final _jewellerLogos = {
@@ -298,13 +275,70 @@ final upgradedLogoSlugs = {
     if (_jewellerLogos[providerKey(j.name)] != j.logoUrl) providerKey(j.name),
 };
 
-final _jewellerSlugs = {
-  for (final j in goldPlanJewellers) providerKey(j.name),
-};
+final _jewellerSlugs = {for (final j in goldPlanJewellers) providerKey(j.name)};
 
 /// Disk cache key for [slug]; upgraded jeweller icons use `hd2:` so older
 /// cached entries (or missed favicons) refresh on next display.
 String logoStoreKey(String slug) {
   if (_jewellerSlugs.contains(slug)) return 'hd2:$slug';
   return upgradedLogoSlugs.contains(slug) ? 'hd1:$slug' : slug;
+}
+
+/// Publisher app icons for tracked services, by service key. A service that is
+/// not here uses its site's icon.
+const serviceLogoUrls = <String, String>{
+  'adobe-acrobat': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/9d/8d/6b/9d8d6ba6-f370-de26-ea09-5faa796f8523/ReleaseAppIcon-0-0-1x_U007emarketing-0-8-0-sRGB-85-220.png/180x180bb.jpg',
+  'airtel-recharge': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/1c/90/a9/1c90a967-6dc8-23ff-a38e-bcd03e8e583d/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/180x180bb.jpg',
+  'amazon-prime': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/72/40/2a/72402a2e-2d1c-3fdc-8df0-cf763901294a/AppIcon-0-0-1x_U007epad-0-1-0-0-85-220.png/180x180bb.jpg',
+  'apple-music': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ef/cf/1e/efcf1ef2-c20a-0363-c9eb-4f1de6bad7ec/musicValkyrie-0-0-1x_U007epad-0-1-0-85-220.png/180x180bb.jpg',
+  'apple-tv': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/a2/74/61/a274610a-1537-0429-df1b-afacfad5a478/tvCalistoga-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/180x180bb.jpg',
+  'audible': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/bd/a9/97/bda997d5-5805-21dd-7023-946bdcbfc7bf/AppIcon-0-0-1x_U007emarketing-0-0-0-8-0-0-0-85-220.png/180x180bb.jpg',
+  'canva': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/a2/0e/67/a20e67d1-f489-26da-9adf-dc6aafae93df/AppIcon-0-0-1x_U007epad-0-11-0-85-220.png/180x180bb.jpg',
+  'chatgpt': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/79/d5/73/79d57389-3bdc-2667-60a5-bdbfe128f6a5/AppIcon-0-0-1x_U007epad-0-0-0-1-0-0-85-220.png/180x180bb.jpg',
+  'claude': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/7e/d9/86/7ed986b9-62b5-3bb9-46ab-ad8729af801b/AppIcon-0-0-1x_U007epad-0-0-0-1-0-0-85-220.png/180x180bb.jpg',
+  'crunchyroll': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/8c/1a/2c/8c1a2c0c-e2d3-b1f4-125d-9130f284825c/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/180x180bb.jpg',
+  'dropbox': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/e1/9d/6d/e19d6d33-1136-9099-83b5-671a270a9bf2/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/180x180bb.jpg',
+  'gemini': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6b/0f/0c/6b0f0cc0-8996-e680-a9f7-f6dc48ff9f4a/AppIcon-0-0-1x_U007epad-0-0-0-1-0-0-0-0-85-220.png/180x180bb.jpg',
+  'github': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/d3/8f/75/d38f75d4-f768-5449-ac01-1578f6ee7c54/AppIcon-0-0-1x_U007epad-0-1-85-220.png/180x180bb.jpg',
+  'google-one': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/45/06/53/45065320-559d-85df-0ca4-855168e98fc4/logo_one_color-0-0-1x_U007emarketing-0-0-0-7-0-0-0-0-85-220.png/180x180bb.jpg',
+  'jio-recharge': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/f3/80/6c/f3806c00-f72e-21a1-7b7d-42d9ed11bd2d/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/180x180bb.jpg',
+  'jiohotstar': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ef/3d/a9/ef3da9f1-30ff-ef8c-5d5b-4e417ced0c6d/AppIcon-IN-0-0-1x_U007epad-0-1-0-85-220.png/180x180bb.jpg',
+  'linkedin-premium': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/8d/8e/e7/8d8ee7e0-5de7-7991-77c6-d1cd93c919f1/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/180x180bb.jpg',
+  'netflix': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/e0/ae/ba/e0aebafc-ce8d-c03a-24e2-4170b869db28/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-0-85-220.png/180x180bb.jpg',
+  'notion': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/07/76/b9/0776b948-de2f-a297-6382-c6f48362e57d/AppIconProd-0-0-1x_U007epad-0-0-0-1-0-0-85-220.png/180x180bb.jpg',
+  'sonyliv': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/11/1d/5d/111d5d32-39bb-6b44-2037-a0b2cc34c076/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/180x180bb.jpg',
+  'spotify': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/b6/7e/e9/b67ee97c-2d08-5e8d-b010-730e05436421/AppIcon-0-0-1x_U007epad-0-1-0-0-85-220.png/180x180bb.jpg',
+  'sun-nxt': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/ee/75/b7/ee75b769-4749-db75-ff49-9fb2b2526e97/AppIcon-0-0-1x_U007emarketing-0-11-0-sRGB-85-220.png/180x180bb.jpg',
+  'swiggy-one': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/e0/38/5b/e0385b91-7f91-75f5-a391-e92da2d187d0/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/180x180bb.jpg',
+  'tata-play': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/c6/64/95/c664959e-6521-889f-95d6-bc46f7dbb199/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/180x180bb.jpg',
+  'youtube-music': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/94/06/7f/94067f8a-66ba-d58a-607b-9a7deb1e5532/logo_youtube_music_2024_q4_color-0-0-1x_U007emarketing-0-0-0-7-0-0-0-85-220.png/180x180bb.jpg',
+  'youtube-premium': 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/cf/ba/d3/cfbad38b-4063-8c53-7905-955799cb51fa/logo_youtube_2024_q4_color-0-0-1x_U007emarketing-0-0-0-7-0-0-0-85-220.png/180x180bb.jpg',
+  'zee5': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/5b/ac/8e/5bac8eb7-7003-ce10-6a88-be3edca1bd9d/AppIcon-0-0-1x_U007emarketing-0-11-0-0-85-220.png/180x180bb.jpg',
+  'zomato-gold': 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/5a/f7/39/5af739b7-dca6-b663-9c2d-8fd0af45d44e/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/180x180bb.jpg',
+};
+
+/// Prefixes of [BankLogoSource] slugs for subscriptions: a known service, and
+/// a link the owner typed.
+const serviceLogoPrefix = 'service:';
+const linkLogoPrefix = 'link:';
+
+/// Every service that has a logo. They are fetched together, so the logo host
+/// cannot tell which ones the owner pays for.
+final serviceLogoSlugs = [
+  for (final s in trackedServices)
+    if (s.isBrand) '$serviceLogoPrefix${s.key}',
+];
+
+String? trackedLogoUrl(String slug) {
+  if (slug.startsWith(serviceLogoPrefix)) {
+    final key = slug.substring(serviceLogoPrefix.length);
+    final service = serviceByKey(key);
+    if (service == null || !service.isBrand) return null;
+    return serviceLogoUrls[key] ?? siteIconUrl(service.domain);
+  }
+  if (!slug.startsWith(linkLogoPrefix)) return null;
+  final link = parseLogoLink(slug.substring(linkLogoPrefix.length));
+  if (link == null) return null;
+  final uri = Uri.parse(link);
+  return uri.path.isEmpty ? siteIconUrl(uri.host) : link;
 }

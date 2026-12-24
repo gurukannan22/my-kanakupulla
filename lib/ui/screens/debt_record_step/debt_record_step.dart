@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../common/thumb_bar.dart';
+import '../../common/sub_page.dart';
+import '../../common/soft_button.dart';
+import '../explore/app_features.dart';
+import '../../common/page_tint.dart';
 import '../../common/control_animation.dart';
 
 import '../../../domain/debt.dart';
@@ -8,22 +13,29 @@ import '../../theme.dart';
 import '../debt_form/debt_form_page.dart';
 import '../debt_record_picker/debt_record_picker.dart';
 
-part 'records_illustration.dart';
-
 /// Full-screen step: does a record for this debt already exist?
-class DebtRecordStep extends StatelessWidget {
+class DebtRecordStep extends StatelessWidget implements TintedPage {
   const DebtRecordStep({super.key, required this.kind});
   final DebtKind kind;
 
   Future<void> _select(BuildContext context) async {
     final record = await Navigator.of(context).push<LedgerTransaction>(
-      SnappyPageRoute(builder: (_) => const DebtRecordPicker()),
+      SnappyPageRoute(
+        tint: AppFeature.debts.color,
+        builder: (_) => const DebtRecordPicker(),
+      ),
     );
     if (record == null || !context.mounted) return;
     await Navigator.of(context).pushReplacement(
       SnappyPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => DebtFormPage(kind: kind, record: record),
+        builder: (_) => DebtFormPage(
+          // Money that came in was borrowed; the form can still switch it.
+          kind: record.kind == TransactionKind.income
+              ? DebtKind.borrowed
+              : kind,
+          record: record,
+        ),
       ),
     );
   }
@@ -37,75 +49,72 @@ class DebtRecordStep extends StatelessWidget {
       );
 
   @override
+  Color pageTint(BuildContext context) => AppFeature.debts.color;
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: K.canvas,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Close',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: const PageTitle('New debt'),
+      ),
+      bottomNavigationBar: ThumbBar(
+        child: Row(
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                tooltip: 'Close',
-                icon: Icon(Icons.close, color: K.text),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ),
             Expanded(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    children: [
-                      const _RecordsIllustration(),
-                      const SizedBox(height: 36),
-                      Text(
-                        kind == DebtKind.lent
-                            ? 'Is this loan already in your records?'
-                            : 'Is this borrowing already in your records?',
-                        style: K.h2,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Select a record to define your debt. If you do not have any record, you can create it later.',
-                        style: K.body,
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
+              child: SoftButton(
+                label: 'No, skip',
+                onPressed: () => _skip(context),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: K.button,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size.fromHeight(52),
-                      shape: const StadiumBorder(),
-                    ),
-                    onPressed: () => _select(context),
-                    child: const Text('Yes, select record'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: K.button,
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    onPressed: () => _skip(context),
-                    child: const Text('No, skip'),
-                  ),
-                ],
+            const SizedBox(width: K.s2),
+            Expanded(
+              child: FilledButton(
+                onPressed: () => _select(context),
+                child: const FittedBox(child: Text('Yes, select record')),
               ),
             ),
           ],
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(K.s8),
+          child: Column(
+            children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: 112,
+                  height: 112,
+                  decoration: BoxDecoration(
+                    color: context.tint,
+                    borderRadius: BorderRadius.circular(K.rXl),
+                  ),
+                  child: const Icon(
+                    Icons.receipt_long_rounded,
+                    size: 56,
+                    color: K.onTint,
+                  ),
+                ),
+              ),
+              const SizedBox(height: K.s5),
+              Text(
+                'Is this debt already in your records?',
+                style: K.h2,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: K.s3),
+              Text(
+                'Select a record to define your debt. If you do not have any record, you can create it later.',
+                style: K.body.copyWith(color: K.muted),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
     );

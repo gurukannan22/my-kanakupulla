@@ -97,6 +97,7 @@ const _units = <String, Set<String>>{
   },
   'listPayments': {'fromMemberId', 'toMemberId', 'amountPaise'},
   'goldLoans': {'terms', 'opening', 'unpaid', 'collected', 'schedule'},
+  'tags': {'kind'},
 };
 
 const _entryItems = 'listEntryItems', _entryShares = 'listEntryShares';

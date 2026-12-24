@@ -39,49 +39,54 @@ class _CashFlowCardState extends State<_CashFlowCard> {
     final change = kept - (s.before.income - s.before.expense);
     final compared = s.before.incomeCount + s.before.expenseCount > 0;
     final when = _at == null ? s.periodLabel : s.slots[_at!].full;
-    return _StatCard('Cash flow', 'Am I spending less than I earn?', [
-      _Headline(
-        kept < 0 ? 'Spent more than earned · $when' : 'Left over · $when',
-        s.amount(kept.abs()),
-        note: !s.shown || _at != null || !compared
-            ? null
-            : change == 0
-            ? 'Same as ${s.beforeLabel}'
-            : '${planAmount(change.abs())} ${change > 0 ? 'better' : 'worse'} '
-                  'than ${s.beforeLabel}',
-      ),
-      if (s.shown) ...[
-        StatChart(
-          slots: s.slots,
-          bars: true,
-          eachLabel: s.range.byMonth,
-          series: [
-            StatSeries('Income', ChartColors.moneyIn, [
-              for (final f in flows) f.income,
-            ]),
-            StatSeries('Spending', ChartColors.moneyOut, [
-              for (final f in flows) f.expense,
-            ], below: true),
-          ],
-          selected: _at,
-          onSelected: (i) => setState(() => _at = i),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Hero(
+          kept < 0 ? 'Spent more than earned · $when' : 'Left over · $when',
+          s.amount(kept.abs()),
+          note: !s.shown || _at != null || !compared
+              ? null
+              : change == 0
+              ? 'Same as ${s.beforeLabel}'
+              : '${planAmount(change.abs())} ${change > 0 ? 'better' : 'worse'} '
+                    'than ${s.beforeLabel}',
         ),
-        const SizedBox(height: K.s4),
+        _StatCard('Cash flow', 'Am I spending less than I earn?', [
+          if (s.shown) ...[
+            StatChart(
+              slots: s.slots,
+              bars: true,
+              eachLabel: s.range.byMonth,
+              series: [
+                StatSeries('Income', ChartColors.moneyIn, [
+                  for (final f in flows) f.income,
+                ]),
+                StatSeries('Spending', ChartColors.moneyOut, [
+                  for (final f in flows) f.expense,
+                ], below: true),
+              ],
+              selected: _at,
+              onSelected: (i) => setState(() => _at = i),
+            ),
+            const SizedBox(height: K.s4),
+          ],
+          _AmountBar(
+            label: 'Income',
+            amount: s.amount(flow.income),
+            part: s.part(flow.income, _larger(flow)),
+            color: ChartColors.moneyIn,
+          ),
+          const SizedBox(height: K.s3),
+          _AmountBar(
+            label: 'Spending',
+            amount: s.amount(flow.expense),
+            part: s.part(flow.expense, _larger(flow)),
+            color: ChartColors.moneyOut,
+          ),
+        ]),
       ],
-      _AmountBar(
-        label: 'Income',
-        amount: s.amount(flow.income),
-        part: s.part(flow.income, _larger(flow)),
-        color: ChartColors.moneyIn,
-      ),
-      const SizedBox(height: K.s3),
-      _AmountBar(
-        label: 'Spending',
-        amount: s.amount(flow.expense),
-        part: s.part(flow.expense, _larger(flow)),
-        color: ChartColors.moneyOut,
-      ),
-    ]);
+    );
   }
 
   static int _larger(Flow f) => f.income > f.expense ? f.income : f.expense;

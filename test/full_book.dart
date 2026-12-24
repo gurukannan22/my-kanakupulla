@@ -15,6 +15,8 @@ import 'package:finance_app/domain/lists.dart';
 import 'package:finance_app/domain/money.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/domain/record_tags.dart';
+import 'package:finance_app/domain/supply_stock.dart';
 
 /// An empty book, as on a phone that was just set up.
 AppController emptyBook() =>
@@ -193,6 +195,57 @@ AppController fullBook() {
     );
   }
 
+  // One plan for each tracker table, using every field they have.
+  app
+    ..restorePlanItem(
+      PlannerItem(
+        id: 'subscription',
+        workspace: 'me',
+        type: PlanType.bill,
+        title: 'Family music',
+        amount: 17900,
+        date: DateTime(2027, 1, 9),
+        note: 'Subscriptions',
+        account: 'bank',
+        interval: 1,
+        anchorDay: 9,
+        payment: PlannedPayment(
+          preset: PaymentPreset.ott,
+          autoPay: true,
+          remindDays: 3,
+          paymentsLeft: 6,
+          endDate: DateTime(2027, 6, 9),
+          service: 'spotify',
+          logoUrl: 'https://example.com/logo.png',
+        ),
+      ),
+    )
+    ..restorePlanItem(
+      PlannerItem(
+        id: 'refill',
+        workspace: 'me',
+        type: PlanType.bill,
+        title: 'Vitamin tablets',
+        amount: 24000,
+        date: DateTime(2027, 1, 20),
+        note: 'Health',
+        account: 'bank',
+        anchorDay: 20,
+        payment: PlannedPayment(
+          preset: PaymentPreset.medicine,
+          remindDays: 3,
+          stock: SupplyStock(
+            left: 12500,
+            perDay: 500,
+            pack: 30000,
+            countedOn: DateTime(2027, 1, 1),
+            unit: 'tablets',
+            refills: 2,
+          ),
+        ),
+      ),
+    );
+
   app
     ..addDebt(
       Debt(
@@ -293,6 +346,17 @@ AppController fullBook() {
     ..setAppearance('dark')
     ..setHomeOrder(const ['budgets', 'accounts'])
     ..setHidden('goals', true)
+    ..saveTag(
+      const RecordTag(
+        kind: TagKind.expense,
+        name: 'Temple trip',
+        icon: 'temple',
+        color: 'amber',
+      ),
+    )
+    ..saveTag(
+      const RecordTag(kind: TagKind.label, name: 'office', color: 'teal'),
+    )
     ..setCaptureAutoSaveLimit(20000)
     ..autoSms = true;
   return app;

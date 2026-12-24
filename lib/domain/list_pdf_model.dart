@@ -181,9 +181,7 @@ ListPdfReport buildSplitListPdfReport({
         paidText: money(b.paidPaise),
         shareText: money(b.sharePaise),
         settledText: money(b.settledNetPaise, signed: b.settledNetPaise != 0),
-        netText: b.netPaise == 0
-            ? money(0)
-            : money(b.netPaise, signed: true),
+        netText: b.netPaise == 0 ? money(0) : money(b.netPaise, signed: true),
         netPaise: b.netPaise,
         tags: [
           if (b.member.isMe) 'You',
@@ -225,9 +223,7 @@ ListPdfReport buildSplitListPdfReport({
         payerName: payer?.name ?? 'Payer needed',
         needsPayer: payer == null,
         isRefund: e.isRefund,
-        inrText: e.isRefund
-            ? '-${money(e.amountPaise)}'
-            : money(e.amountPaise),
+        inrText: e.isRefund ? '-${money(e.amountPaise)}' : money(e.amountPaise),
         foreignDetail: foreign,
         sharesText: shareParts.isEmpty ? 'Pending' : shareParts.join(' · '),
         itemDetails: itemLines,

@@ -256,155 +256,168 @@ void main() {
       expect(summary.suggestedTransfers.single.amountPaise, 10000);
     });
 
-    test('kitty surplus and overspend fold to 0 and keep zero-sum member balances', () {
-      final m1 = member('m1', 'Leo', sortOrder: 0, isMe: true);
-      final m2 = member('m2', 'Arun', sortOrder: 1);
-      final kitty = member('k1', 'Trip Kitty', sortOrder: 2, isKitty: true);
-      final list = splitList();
+    test(
+      'kitty surplus and overspend fold to 0 and keep zero-sum member balances',
+      () {
+        final m1 = member('m1', 'Leo', sortOrder: 0, isMe: true);
+        final m2 = member('m2', 'Arun', sortOrder: 1);
+        final kitty = member('k1', 'Trip Kitty', sortOrder: 2, isKitty: true);
+        final list = splitList();
 
-      // Each contributes ₹500 to kitty (kitty has ₹1,000), kitty pays ₹600 -> ₹400 surplus.
-      final p1 = ListPayment(
-        id: 'p1',
-        listId: list.id,
-        fromMemberId: m1.id,
-        toMemberId: kitty.id,
-        amountPaise: 50000,
-        date: now,
-        updatedAt: now,
-      );
-      final p2 = ListPayment(
-        id: 'p2',
-        listId: list.id,
-        fromMemberId: m2.id,
-        toMemberId: kitty.id,
-        amountPaise: 50000,
-        date: now,
-        updatedAt: now,
-      );
-      final e1 = ListEntry(
-        id: 'e1',
-        listId: list.id,
-        title: 'Snacks',
-        date: now,
-        payerMemberId: kitty.id,
-        originalMinor: 60000,
-        amountPaise: 60000,
-        updatedAt: now,
-      );
-      final shares1 = computeEntryShares(
-        entryId: e1.id,
-        totalPaise: 60000,
-        mode: SplitMode.equal,
-        participants: [m1, m2],
-        payerMemberId: kitty.id,
-      );
-      final surplusSummary = summarizeSplitList(
-        list: list,
-        members: [m1, m2, kitty],
-        entries: [e1],
-        shares: shares1,
-        payments: [p1, p2],
-      );
-      final kittySum = surplusSummary.memberBalances
-          .firstWhere((b) => b.member.id == kitty.id);
-      expect(kittySum.netPaise, 0);
-      expect(
-        surplusSummary.memberBalances.fold<int>(0, (s, b) => s + b.netPaise),
-        0,
-      );
+        // Each contributes ₹500 to kitty (kitty has ₹1,000), kitty pays ₹600 -> ₹400 surplus.
+        final p1 = ListPayment(
+          id: 'p1',
+          listId: list.id,
+          fromMemberId: m1.id,
+          toMemberId: kitty.id,
+          amountPaise: 50000,
+          date: now,
+          updatedAt: now,
+        );
+        final p2 = ListPayment(
+          id: 'p2',
+          listId: list.id,
+          fromMemberId: m2.id,
+          toMemberId: kitty.id,
+          amountPaise: 50000,
+          date: now,
+          updatedAt: now,
+        );
+        final e1 = ListEntry(
+          id: 'e1',
+          listId: list.id,
+          title: 'Snacks',
+          date: now,
+          payerMemberId: kitty.id,
+          originalMinor: 60000,
+          amountPaise: 60000,
+          updatedAt: now,
+        );
+        final shares1 = computeEntryShares(
+          entryId: e1.id,
+          totalPaise: 60000,
+          mode: SplitMode.equal,
+          participants: [m1, m2],
+          payerMemberId: kitty.id,
+        );
+        final surplusSummary = summarizeSplitList(
+          list: list,
+          members: [m1, m2, kitty],
+          entries: [e1],
+          shares: shares1,
+          payments: [p1, p2],
+        );
+        final kittySum = surplusSummary.memberBalances.firstWhere(
+          (b) => b.member.id == kitty.id,
+        );
+        expect(kittySum.netPaise, 0);
+        expect(
+          surplusSummary.memberBalances.fold<int>(0, (s, b) => s + b.netPaise),
+          0,
+        );
 
-      // Overspend: kitty pays another ₹700 (deficit ₹300).
-      final e2 = ListEntry(
-        id: 'e2',
-        listId: list.id,
-        title: 'Cab',
-        date: now,
-        payerMemberId: kitty.id,
-        originalMinor: 70000,
-        amountPaise: 70000,
-        updatedAt: now,
-      );
-      final shares2 = computeEntryShares(
-        entryId: e2.id,
-        totalPaise: 70000,
-        mode: SplitMode.equal,
-        participants: [m1, m2],
-        payerMemberId: kitty.id,
-      );
-      final deficitSummary = summarizeSplitList(
-        list: list,
-        members: [m1, m2, kitty],
-        entries: [e1, e2],
-        shares: [...shares1, ...shares2],
-        payments: [p1, p2],
-      );
-      expect(
-        deficitSummary.memberBalances
-            .firstWhere((b) => b.member.id == kitty.id)
-            .netPaise,
-        0,
-      );
-      expect(
-        deficitSummary.memberBalances.fold<int>(0, (s, b) => s + b.netPaise),
-        0,
-      );
-    });
+        // Overspend: kitty pays another ₹700 (deficit ₹300).
+        final e2 = ListEntry(
+          id: 'e2',
+          listId: list.id,
+          title: 'Cab',
+          date: now,
+          payerMemberId: kitty.id,
+          originalMinor: 70000,
+          amountPaise: 70000,
+          updatedAt: now,
+        );
+        final shares2 = computeEntryShares(
+          entryId: e2.id,
+          totalPaise: 70000,
+          mode: SplitMode.equal,
+          participants: [m1, m2],
+          payerMemberId: kitty.id,
+        );
+        final deficitSummary = summarizeSplitList(
+          list: list,
+          members: [m1, m2, kitty],
+          entries: [e1, e2],
+          shares: [...shares1, ...shares2],
+          payments: [p1, p2],
+        );
+        expect(
+          deficitSummary.memberBalances
+              .firstWhere((b) => b.member.id == kitty.id)
+              .netPaise,
+          0,
+        );
+        expect(
+          deficitSummary.memberBalances.fold<int>(0, (s, b) => s + b.netPaise),
+          0,
+        );
+      },
+    );
 
-    test('couple units merge balances and suppress internal couple transfers', () {
-      final spouseA = member(
+    test(
+      'couple units merge balances and suppress internal couple transfers',
+      () {
+        final spouseA = member(
+          'm1',
+          'Leo',
+          sortOrder: 0,
+          isMe: true,
+          coupleUnitId: 'leo-maya',
+          upiId: 'leo@okaxis',
+        );
+        final spouseB = member(
+          'm2',
+          'Maya',
+          sortOrder: 1,
+          coupleUnitId: 'leo-maya',
+        );
+        final friend = member('m3', 'Arun', sortOrder: 2);
+        final list = splitList();
+
+        // Spouse A pays ₹1,500 split 3 ways (₹500 each): A +₹1000, B -₹500, Arun -₹500.
+        // Household unit nets +₹500; Arun owes ₹500 directly to unit, zero A<->B transfer.
+        final e1 = ListEntry(
+          id: 'e1',
+          listId: list.id,
+          title: 'Villa',
+          date: now,
+          payerMemberId: spouseA.id,
+          originalMinor: 150000,
+          amountPaise: 150000,
+          updatedAt: now,
+        );
+        final shares = computeEntryShares(
+          entryId: e1.id,
+          totalPaise: 150000,
+          mode: SplitMode.equal,
+          participants: [spouseA, spouseB, friend],
+          payerMemberId: spouseA.id,
+        );
+        final summary = summarizeSplitList(
+          list: list,
+          members: [spouseA, spouseB, friend],
+          entries: [e1],
+          shares: shares,
+          payments: const [],
+        );
+        expect(summary.suggestedTransfers, hasLength(1));
+        final t = summary.suggestedTransfers.single;
+        expect(t.fromMemberId, friend.id);
+        expect(t.toMemberId, spouseA.id);
+        expect(t.toLabel, 'Leo & Maya');
+        expect(t.toUpiId, 'leo@okaxis');
+        expect(t.amountPaise, 50000);
+      },
+    );
+
+    test('join/left dates filter eligible members for new entries without mutating old entries', () {
+      final m1 = member(
         'm1',
         'Leo',
         sortOrder: 0,
         isMe: true,
-        coupleUnitId: 'leo-maya',
-        upiId: 'leo@okaxis',
+        joinedAt: DateTime(2026, 12, 1),
       );
-      final spouseB = member(
-        'm2',
-        'Maya',
-        sortOrder: 1,
-        coupleUnitId: 'leo-maya',
-      );
-      final friend = member('m3', 'Arun', sortOrder: 2);
-      final list = splitList();
-
-      // Spouse A pays ₹1,500 split 3 ways (₹500 each): A +₹1000, B -₹500, Arun -₹500.
-      // Household unit nets +₹500; Arun owes ₹500 directly to unit, zero A<->B transfer.
-      final e1 = ListEntry(
-        id: 'e1',
-        listId: list.id,
-        title: 'Villa',
-        date: now,
-        payerMemberId: spouseA.id,
-        originalMinor: 150000,
-        amountPaise: 150000,
-        updatedAt: now,
-      );
-      final shares = computeEntryShares(
-        entryId: e1.id,
-        totalPaise: 150000,
-        mode: SplitMode.equal,
-        participants: [spouseA, spouseB, friend],
-        payerMemberId: spouseA.id,
-      );
-      final summary = summarizeSplitList(
-        list: list,
-        members: [spouseA, spouseB, friend],
-        entries: [e1],
-        shares: shares,
-        payments: const [],
-      );
-      expect(summary.suggestedTransfers, hasLength(1));
-      final t = summary.suggestedTransfers.single;
-      expect(t.fromMemberId, friend.id);
-      expect(t.toMemberId, spouseA.id);
-      expect(t.toLabel, 'Leo & Maya');
-      expect(t.toUpiId, 'leo@okaxis');
-      expect(t.amountPaise, 50000);
-    });
-
-    test('join/left dates filter eligible members for new entries without mutating old entries', () {
-      final m1 = member('m1', 'Leo', sortOrder: 0, isMe: true, joinedAt: DateTime(2026, 12, 1));
       final m2 = member(
         'm2',
         'Arun',
@@ -413,15 +426,24 @@ void main() {
         leftAt: DateTime(2026, 12, 5),
       );
       expect(
-        eligibleMembersForDate([m1, m2], DateTime(2026, 12, 2)).map((m) => m.id),
+        eligibleMembersForDate([
+          m1,
+          m2,
+        ], DateTime(2026, 12, 2)).map((m) => m.id),
         ['m1'],
       );
       expect(
-        eligibleMembersForDate([m1, m2], DateTime(2026, 12, 4)).map((m) => m.id),
+        eligibleMembersForDate([
+          m1,
+          m2,
+        ], DateTime(2026, 12, 4)).map((m) => m.id),
         ['m1', 'm2'],
       );
       expect(
-        eligibleMembersForDate([m1, m2], DateTime(2026, 12, 6)).map((m) => m.id),
+        eligibleMembersForDate([
+          m1,
+          m2,
+        ], DateTime(2026, 12, 6)).map((m) => m.id),
         ['m1'],
       );
     });

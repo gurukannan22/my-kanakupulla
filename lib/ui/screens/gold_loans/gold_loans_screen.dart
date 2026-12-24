@@ -4,6 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/dialog_actions.dart';
+import '../../common/form_page.dart';
+import '../../common/segment_gap.dart';
+import '../../common/edit_row.dart';
+import '../../common/menu_row.dart';
+import '../../common/section_title.dart';
+import '../../common/header_block.dart';
+import '../../common/soft_button.dart';
+import '../../common/picker_field.dart';
+import '../../common/adaptive_pair.dart';
+import '../../common/amount_field.dart';
+import '../../common/color_strip.dart';
+import '../../common/calendar_date_field.dart';
+import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/gold_loan.dart';
 import '../../../domain/gold_weight.dart';
@@ -11,15 +25,13 @@ import '../../../domain/ledger.dart';
 import '../../../domain/loan_type.dart';
 import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
+import '../../common/add_action.dart';
 import '../../common/account_identity.dart';
 import '../../common/app_services.dart';
 import '../../common/bank_fields.dart';
 import '../../common/book_scope.dart';
 import '../../common/detail_row.dart';
 import '../../common/empty_state.dart';
-import '../../common/eyebrow.dart';
-import '../../common/k_badge.dart';
-import '../../common/k_card.dart';
 import '../../common/loan_fields.dart';
 import '../../common/money_label.dart';
 import '../../common/notice.dart';
@@ -27,12 +39,13 @@ import '../../common/pill_choices.dart';
 import '../../common/push_page.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
-import '../../theme.dart' show K;
+import '../../theme.dart';
 import '../planner/payment_shortfall.dart';
 import '../planner/plan_presentation.dart';
 import '../../common/full_date.dart';
 import '../../common/press_scale.dart';
 import '../../common/control_animation.dart';
+import '../../common/page_tint.dart';
 
 part 'pledge_form.dart';
 part 'pledge_payment_form.dart';
@@ -56,39 +69,25 @@ Widget _dateField(
   DateTime? first,
   DateTime? last,
 }) {
-  return PressInk(
-    borderRadius: BorderRadius.circular(K.rSm),
-    onTap: () async {
-      final min = first ?? DateTime(1900), max = last ?? DateTime(2200);
-      final picked = await showDatePicker(
-        context: context,
-        firstDate: min,
-        lastDate: max,
-        initialDate: value.isBefore(min)
-            ? min
-            : value.isAfter(max)
-            ? max
-            : value,
-      );
-      if (picked != null && context.mounted) change(picked);
-    },
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: K.label),
-                const SizedBox(height: 2),
-                Text(fullDate(value), style: K.bodyStrong),
-              ],
-            ),
-          ),
-          Icon(Icons.calendar_today_outlined, size: 18, color: K.muted),
-        ],
-      ),
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: PickerField(
+      label: label,
+      value: fullDate(value),
+      onOpen: () async {
+        final min = first ?? DateTime(1900), max = last ?? DateTime(2200);
+        final picked = await showDatePicker(
+          context: context,
+          firstDate: min,
+          lastDate: max,
+          initialDate: value.isBefore(min)
+              ? min
+              : value.isAfter(max)
+              ? max
+              : value,
+        );
+        if (picked != null && context.mounted) change(picked);
+      },
     ),
   );
 }
@@ -98,17 +97,24 @@ Widget _field(
   ValueChanged<String> change, {
   String initial = '',
   bool numeric = false,
+  bool amount = false,
 }) => Padding(
   padding: const EdgeInsets.only(bottom: 12),
-  child: TextFormField(
-    initialValue: initial,
-    keyboardType: numeric
-        ? const TextInputType.numberWithOptions(decimal: true)
-        : TextInputType.text,
-    decoration: InputDecoration(labelText: label),
-    onChanged: change,
-  ),
+  child: amount
+      ? AmountField(labelText: label, initialValue: initial, onChanged: change)
+      : TextFormField(
+          initialValue: initial,
+          keyboardType: numeric
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : TextInputType.text,
+          decoration: InputDecoration(labelText: label),
+          onChanged: change,
+        ),
 );
+
+/// Two fields side by side.
+Widget _pair(Widget a, Widget b) =>
+    AdaptivePair(top: true, primary: a, secondary: b);
 
 void _message(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -128,48 +134,75 @@ void _cancelReminder(WidgetRef ref, GoldLoan loan) {
       .catchError((_) {});
 }
 
-class _ResponsivePair extends StatelessWidget {
-  const _ResponsivePair({
-    required this.primary,
-    required this.secondaryBuilder,
-  });
+/// A pledge's weight in milligrams.
+int _weight(GoldLoan loan) => loan.pieces.fold(0, (s, p) => s + p.mg);
 
-  final Widget primary;
-  final Widget Function(bool stacked) secondaryBuilder;
+/// One pledge in the gold colour, with its renewal and payment below.
+class PledgeStrip extends StatelessWidget {
+  const PledgeStrip(this.loan, {super.key, required this.app});
+  final GoldLoan loan;
+  final AppController app;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final stack =
-          constraints.maxWidth < 230 ||
-          MediaQuery.textScalerOf(context).scale(14) > 19;
-      if (stack) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final today = _today;
+    final balance = loan.balance(today);
+    final renewal = DateUtils.dateOnly(loan.terms.last.renewal);
+    final overdue = renewal.isBefore(today);
+    final soon = !renewal.isAfter(today.add(const Duration(days: 30)));
+    final weight = _weight(loan);
+    final ink = soon ? K.destructive : K.text;
+    return ColorStrip(
+      color: AppFeature.goldLoans.color,
+      leading: ProductBadge.pledge(loan.lender, size: 38),
+      title: loan.title,
+      subtitle: [
+        if (!loan.title.contains(loan.lender)) loan.lender,
+        if (weight > 0) goldWeight(weight),
+        if (loan.reference.isNotEmpty) loan.reference,
+      ].join(' · '),
+      amount: _value(app, balance.principal + balance.interest),
+      onTap: () => _open(context, GoldPledgeScreen(loan.id)),
+      foot: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, K.s2, 0),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            primary,
-            const SizedBox(height: 8),
-            secondaryBuilder(true),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.event_outlined, size: 19, color: ink),
+                const SizedBox(width: K.s2),
+                Flexible(
+                  child: Text(
+                    overdue
+                        ? 'Renewal overdue'
+                        : 'Renews ${planDateLabel(renewal, now: today)}',
+                    style: K.label.copyWith(
+                      color: ink,
+                      fontWeight: soon ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            TextButton(
+              onPressed: () => _open(context, _PaymentForm(loan.id)),
+              child: const Text('Record payment'),
+            ),
           ],
-        );
-      }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: primary),
-          const SizedBox(width: 12),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth * .44),
-            child: secondaryBuilder(false),
-          ),
-        ],
-      );
-    },
-  );
+        ),
+      ),
+    );
+  }
 }
 
-class GoldLoansScreen extends ConsumerStatefulWidget {
+class GoldLoansScreen extends ConsumerStatefulWidget implements TintedPage {
   const GoldLoansScreen({super.key});
+  @override
+  Color pageTint(BuildContext context) => AppFeature.goldLoans.color;
+
   @override
   ConsumerState<GoldLoansScreen> createState() => _GoldLoansState();
 }
@@ -205,10 +238,7 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
       (sum, l) => sum + l.balance(today).interest,
     );
     final totalDue = totalPrincipal + totalInterest;
-    final totalMg = activeLoans.fold(
-      0,
-      (sum, l) => sum + l.pieces.fold(0, (s, p) => s + p.mg),
-    );
+    final totalMg = activeLoans.fold(0, (sum, l) => sum + _weight(l));
     final dueSoonCount = activeLoans
         .where(
           (l) => !l.terms.last.renewal.isAfter(
@@ -217,284 +247,105 @@ class _GoldLoansState extends ConsumerState<GoldLoansScreen> {
         )
         .length;
 
-    Widget buildLoanCard(GoldLoan loan) {
-      final balance = loan.balance(today);
-      final closed = balance.principal + balance.interest == 0;
-      final renewal = DateUtils.dateOnly(loan.terms.last.renewal);
-      final overdue = !closed && renewal.isBefore(today);
-      final dueSoon =
-          !closed &&
-          !overdue &&
-          !renewal.isAfter(today.add(const Duration(days: 30)));
-      final weightMg = loan.pieces.fold(0, (s, p) => s + p.mg);
-      final rateText = '${loan.terms.last.rateBps / 100}% p.a.';
-      final metaParts = [
-        loan.lender,
-        if (weightMg > 0) goldWeight(weightMg),
-        if (loan.reference.isNotEmpty) loan.reference,
-      ];
-
-      final Widget statusWidget;
-      if (loan.collected != null) {
-        statusWidget = KBadge('Gold collected', tone: K.badgeGreen);
-      } else if (closed) {
-        statusWidget = KBadge('Collection pending', tone: K.badgeAmber);
-      } else if (overdue) {
-        statusWidget = KBadge('Renewal overdue', tone: K.badgeRed);
-      } else if (dueSoon) {
-        statusWidget = KBadge(
-          'Renews ${planDateLabel(renewal, now: today)}',
-          tone: K.badgeAmber,
-        );
-      } else {
-        statusWidget = Text(
-          'Renews ${planDateLabel(renewal, now: today)}',
-          style: K.small,
-        );
-      }
-
-      return KCard(
-        padding: EdgeInsets.zero,
-        borderColor: overdue
-            ? K.destructive.withValues(alpha: .45)
-            : dueSoon
-            ? K.badgeAmber.fg.withValues(alpha: .45)
-            : K.border,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PressInk(
-              onTap: () => _open(context, GoldPledgeScreen(loan.id)),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ProductBadge.pledge(loan.lender, size: 42),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _ResponsivePair(
-                        primary: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              loan.title,
-                              style: K.title.copyWith(
-                                color: closed ? K.muted : K.text,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              metaParts.join(' · '),
-                              style: K.small,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                        secondaryBuilder: (stacked) => Column(
-                          crossAxisAlignment: stacked
-                              ? CrossAxisAlignment.start
-                              : CrossAxisAlignment.end,
-                          children: [
-                            if (!closed) ...[
-                              MoneyLabel(
-                                _value(
-                                  app,
-                                  balance.principal + balance.interest,
-                                ),
-                                style: K.amount,
-                              ),
-                              const SizedBox(height: 4),
-                            ],
-                            statusWidget,
-                          ],
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4, top: 2),
-                      child: Icon(
-                        Icons.chevron_right_rounded,
-                        color: K.muted,
-                        size: 20,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (!closed) ...[
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Principal ${_value(app, balance.principal)} · Interest ${_value(app, balance.interest)} · $rateText',
-                      style: K.small,
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _open(context, _PaymentForm(loan.id)),
-                      icon: const Icon(Icons.payments_outlined, size: 17),
-                      label: const Text('Record payment'),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
-    }
+    void addPledge() => _open(context, const PledgeForm());
+    final mine = app.workspace == 'me';
 
     return SubPage(
       title: 'Gold loans',
-      subtitle: loans.isEmpty
-          ? 'Private gold pledges and interest'
-          : [
-              '${activeLoans.length} active',
-              if (totalMg > 0) goldWeight(totalMg),
-              if (closedLoans.isNotEmpty) '${closedLoans.length} closed',
-            ].join(' · '),
-      actions: [
-        if (loans.isNotEmpty)
-          IconButton(
-            tooltip: 'Compare payoff plans',
-            icon: const Icon(Icons.timeline_rounded),
-            onPressed: () => _open(
-              context,
-              _PayoffScreen(selected.map((l) => l.id).toList()),
+      hero: loans.isEmpty
+          ? null
+          : activeLoans.isEmpty
+          ? Text('All pledges closed', style: K.h2.copyWith(color: K.onTint))
+          : HeaderFigure(
+              label: 'Outstanding pledges',
+              figure: Text(_value(app, totalDue), style: K.heroAmount),
+              note:
+                  'Principal ${_value(app, totalPrincipal)} · Interest ${_value(app, totalInterest)}',
             ),
-          ),
-        if (app.workspace == 'me')
-          IconButton(
-            tooltip: 'Add pledge',
-            icon: const Icon(Icons.add_rounded),
-            onPressed: () => _open(context, const PledgeForm()),
-          ),
-      ],
+      bottom: loans.isEmpty
+          ? null
+          : SoftButton(
+              icon: Icons.timeline_rounded,
+              label: 'Payoff plans',
+              onPressed: () => _open(
+                context,
+                _PayoffScreen(selected.map((l) => l.id).toList()),
+              ),
+            ),
+      add: mine
+          ? AddAction(
+              label: 'Pledge',
+              tooltip: 'Add pledge',
+              onPressed: addPledge,
+            )
+          : null,
       children: [
         if (loans.isEmpty)
           EmptyState(
             title: 'No gold pledges yet',
             message: 'Start with the principal and unpaid interest on your latest pledge receipt.',
             icon: Icons.diamond_outlined,
-            actionLabel: app.workspace == 'me' ? 'Add pledge' : null,
-            onAction: app.workspace == 'me'
-                ? () => _open(context, const PledgeForm())
-                : null,
+            actionLabel: mine ? 'Add pledge' : null,
+            onAction: mine ? addPledge : null,
           )
         else ...[
-          KCard(
-            borderColor: K.border,
-            padding: const EdgeInsets.all(14),
-            child: _ResponsivePair(
-              primary: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    activeLoans.isEmpty
-                        ? 'All pledges closed'
-                        : 'Outstanding pledges',
-                    style: K.bodyStrong,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    activeLoans.isEmpty
-                        ? '${closedLoans.length} closed'
-                        : 'Principal ${_value(app, totalPrincipal)} · Interest ${_value(app, totalInterest)}',
-                    style: K.small,
-                  ),
-                ],
-              ),
-              secondaryBuilder: (stacked) => activeLoans.isEmpty
-                  ? const SizedBox.shrink()
-                  : MoneyLabel(_value(app, totalDue), style: K.h2),
-            ),
-          ),
-          if (dueSoonCount > 0) ...[
-            const SizedBox(height: 10),
-            Notice(
-              '$dueSoonCount ${dueSoonCount == 1 ? 'pledge needs' : 'pledges need'} renewal review within 30 days.',
-              tone: K.noticeWarn,
-              icon: Icons.event_available_outlined,
-            ),
-          ],
           if (borrowers.length > 1) ...[
-            const SizedBox(height: 14),
             PillChoices(
               options: ['All borrowers', ...borrowers],
               selected: borrower ?? 'All borrowers',
               onSelected: (v) =>
                   setState(() => borrower = v == 'All borrowers' ? null : v),
             ),
+            const SizedBox(height: K.s3),
           ],
-          const SizedBox(height: 18),
+          if (dueSoonCount > 0) ...[
+            Notice(
+              '$dueSoonCount ${dueSoonCount == 1 ? 'pledge needs' : 'pledges need'} renewal review within 30 days.',
+              tone: K.noticeWarn,
+              icon: Icons.event_available_outlined,
+            ),
+            const SizedBox(height: K.s2),
+          ],
           if (activeLoans.isNotEmpty) ...[
-            if (closedLoans.isNotEmpty)
-              const Padding(
-                padding: EdgeInsets.only(left: 4, bottom: 10),
-                child: Eyebrow('Active pledges'),
+            SectionTitle(
+              'Active pledges',
+              note: [
+                '${activeLoans.length} active',
+                if (totalMg > 0) goldWeight(totalMg),
+              ].join(' · '),
+            ),
+            for (final loan in activeLoans)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: PledgeStrip(loan, app: app),
               ),
-            for (var i = 0; i < activeLoans.length; i++) ...[
-              if (i > 0) const SizedBox(height: 12),
-              buildLoanCard(activeLoans[i]),
-            ],
+            const SizedBox(height: K.s3),
           ],
           if (closedLoans.isNotEmpty) ...[
-            if (activeLoans.isNotEmpty) const SizedBox(height: 20),
-            const Padding(
-              padding: EdgeInsets.only(left: 4, bottom: 10),
-              child: Eyebrow('Closed'),
-            ),
-            for (var i = 0; i < closedLoans.length; i++) ...[
-              if (i > 0) const SizedBox(height: 12),
-              buildLoanCard(closedLoans[i]),
-            ],
-          ],
-          const SizedBox(height: 20),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _open(
-                  context,
-                  _PayoffScreen(selected.map((l) => l.id).toList()),
-                ),
-                icon: const Icon(Icons.timeline_rounded),
-                label: const Text('Compare payoff plans'),
+            SectionTitle('Closed', note: '${closedLoans.length} closed'),
+            for (final loan in closedLoans)
+              MenuRow(
+                icon: Icons.diamond_outlined,
+                leading: ProductBadge.pledge(loan.lender, size: 42),
+                title: loan.title,
+                subtitle: loan.collected != null
+                    ? 'Gold collected'
+                    : 'Collection pending',
+                onTap: () => _open(context, GoldPledgeScreen(loan.id)),
               ),
-              if (app.workspace == 'me')
-                FilledButton.icon(
-                  onPressed: () => _open(context, const PledgeForm()),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add pledge'),
-                ),
-            ],
-          ),
+          ],
         ],
       ],
     );
   }
 }
 
-class GoldPledgeScreen extends ConsumerStatefulWidget {
+class GoldPledgeScreen extends ConsumerStatefulWidget implements TintedPage {
   const GoldPledgeScreen(this.id, {super.key});
   final String id;
+  @override
+  Color pageTint(BuildContext context) => AppFeature.goldLoans.color;
+
   @override
   ConsumerState<GoldPledgeScreen> createState() => _PledgeDetailState();
 }
@@ -538,427 +389,257 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
     final sortedPayments = loan.payments.toList()
       ..sort((a, b) => b.date.compareTo(a.date));
 
-    final KBadge statusBadge;
-    if (loan.collected != null) {
-      statusBadge = KBadge('Gold collected', tone: K.badgeGreen);
-    } else if (closed) {
-      statusBadge = KBadge('Collection pending', tone: K.badgeAmber);
-    } else if (overdue) {
-      statusBadge = KBadge('Renewal overdue', tone: K.badgeRed);
-    } else if (dueSoon) {
-      statusBadge = KBadge('Renewal due soon', tone: K.badgeAmber);
-    } else {
-      statusBadge = KBadge('Active', tone: K.badgeGreen);
+    final (String, Tone)? status = loan.collected != null
+        ? null
+        : closed
+        ? ('Collection pending', K.noticeWarn)
+        : overdue
+        ? ('Renewal overdue', K.badgeRed)
+        : dueSoon
+        ? ('Renewal due soon', K.noticeWarn)
+        : null;
+    final mine = app.workspace == 'me';
+
+    Future<void> remind() async {
+      final due = DateUtils.dateOnly(terms.renewal);
+      if (!due.isAfter(_today)) {
+        _message(context, 'Renewal is due. Review the pledge terms.');
+        return;
+      }
+      final defaultDate = due.subtract(const Duration(days: 7));
+      final date = await showDatePicker(
+        context: context,
+        initialDate: defaultDate.isBefore(_today) ? _today : defaultDate,
+        firstDate: _today,
+        lastDate: due,
+      );
+      if (date == null || !context.mounted) return;
+      var saved = false;
+      try {
+        saved =
+            await ref
+                .read(deviceServicesProvider)
+                ?.scheduleReminder(
+                  PlannerItem(
+                    id: loan.id,
+                    workspace: 'me',
+                    type: PlanType.loan,
+                    title: loan.title,
+                    date: date,
+                  ),
+                ) ??
+            false;
+      } catch (_) {
+        saved = false;
+      }
+      if (context.mounted) {
+        _message(
+          context,
+          saved ? 'Renewal reminder set' : 'Could not schedule this reminder.',
+        );
+      }
     }
+
+    final renewalButton = closed
+        ? null
+        : FilledButton.icon(
+            onPressed: () => _open(context, PledgeForm.renew(loan)),
+            icon: const Icon(Icons.autorenew_rounded, size: 20),
+            label: const FittedBox(child: Text('Record renewal')),
+          );
 
     return SubPage(
       title: loan.title,
       subtitle: [
-        loan.lender,
+        if (!loan.title.contains(loan.lender)) loan.lender,
         loan.branch,
         loan.reference,
+        if (totalWeight > 0) goldWeight(totalWeight),
       ].where((s) => s.isNotEmpty).join(' · '),
+      hero: HeaderFigure(
+        label: 'Estimated to close',
+        figure: Text(
+          _value(app, balance.principal + balance.interest),
+          style: K.heroAmount,
+        ),
+        note:
+            'Principal ${_value(app, balance.principal)} · Unpaid interest ${_value(app, balance.interest)}',
+      ),
       actions: [
-        if (app.workspace == 'me')
+        if (mine)
           IconButton(
             tooltip: 'Edit pledge',
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => _open(context, PledgeForm.edit(loan)),
           ),
       ],
+      bottom: closed
+          ? loan.collected == null
+                ? FilledButton(
+                    onPressed: () => app.collectGold(loan),
+                    child: const Text('Mark gold collected'),
+                  )
+                : null
+          : Row(
+              children: [
+                Expanded(
+                  child: SoftButton(
+                    label: 'Plan payoff',
+                    onPressed: () => _open(context, _PayoffScreen([loan.id])),
+                  ),
+                ),
+                const SizedBox(width: K.s2),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => _open(context, _PaymentForm(loan.id)),
+                    child: const FittedBox(child: Text('Record payment')),
+                  ),
+                ),
+              ],
+            ),
       children: [
-        KCard(
-          borderColor: overdue
-              ? K.destructive.withValues(alpha: .45)
-              : dueSoon
-              ? K.badgeAmber.fg.withValues(alpha: .45)
-              : K.border,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ProductBadge.pledge(loan.lender, size: 44),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _ResponsivePair(
-                      primary: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Gold pledge · ${loan.lender}', style: K.title),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Started ${fullDate(loan.startDate)} · ${asOf.rateBps / 100}% p.a.',
-                            style: K.small,
-                          ),
-                        ],
-                      ),
-                      secondaryBuilder: (_) => statusBadge,
-                    ),
-                  ),
-                ],
-              ),
-              const Divider(height: 24),
-              Text('Estimated to close', style: K.label),
-              const SizedBox(height: 4),
-              MoneyLabel(
-                _value(app, balance.principal + balance.interest),
-                style: K.h1,
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 20,
-                runSpacing: 8,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Principal', style: K.small),
-                      const SizedBox(height: 2),
-                      MoneyLabel(
-                        _value(app, balance.principal),
-                        style: K.bodyStrong,
-                      ),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Unpaid interest', style: K.small),
-                      const SizedBox(height: 2),
-                      MoneyLabel(
-                        _value(app, balance.interest),
-                        style: K.bodyStrong.copyWith(
-                          color: balance.interest > 0
-                              ? K.badgeAmber.fg
-                              : K.text,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (totalWeight > 0)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Gold weight', style: K.small),
-                        const SizedBox(height: 2),
-                        Text(goldWeight(totalWeight), style: K.bodyStrong),
-                      ],
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        if (!closed) ...[
-          FilledButton.icon(
-            onPressed: () => _open(context, _PaymentForm(loan.id)),
-            icon: const Icon(Icons.payments_outlined),
-            label: const Text('Preview or record payment'),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _open(context, PledgeForm.renew(loan)),
-                icon: const Icon(Icons.autorenew_rounded),
-                label: const Text('Record renewal'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _open(context, _PayoffScreen([loan.id])),
-                icon: const Icon(Icons.timeline_rounded),
-                label: const Text('Plan payoff'),
-              ),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.notifications_outlined),
-                label: const Text('Set renewal reminder'),
-                onPressed: () async {
-                  final due = DateUtils.dateOnly(terms.renewal);
-                  if (!due.isAfter(_today)) {
-                    _message(
-                      context,
-                      'Renewal is due. Review the pledge terms.',
-                    );
-                    return;
-                  }
-                  final defaultDate = due.subtract(const Duration(days: 7));
-                  final date = await showDatePicker(
-                    context: context,
-                    initialDate: defaultDate.isBefore(_today)
-                        ? _today
-                        : defaultDate,
-                    firstDate: _today,
-                    lastDate: due,
-                  );
-                  if (date == null || !context.mounted) return;
-                  var saved = false;
-                  try {
-                    saved =
-                        await ref
-                            .read(deviceServicesProvider)
-                            ?.scheduleReminder(
-                              PlannerItem(
-                                id: loan.id,
-                                workspace: 'me',
-                                type: PlanType.loan,
-                                title: loan.title,
-                                date: date,
-                              ),
-                            ) ??
-                        false;
-                  } catch (_) {
-                    saved = false;
-                  }
-                  if (context.mounted) {
-                    _message(
-                      context,
-                      saved
-                          ? 'Renewal reminder set'
-                          : 'Could not schedule this reminder.',
-                    );
-                  }
-                },
-              ),
-            ],
-          ),
-        ] else if (loan.collected == null)
-          FilledButton.icon(
-            onPressed: () => app.collectGold(loan),
-            icon: const Icon(Icons.inventory_2_outlined),
-            label: const Text('Mark gold collected'),
-          )
-        else
+        if (status case final s?) ...[
+          Notice(s.$1, tone: s.$2, icon: Icons.event_available_outlined),
+          const SizedBox(height: K.s2),
+        ],
+        if (loan.collected case final day?) ...[
           Notice(
-            'Gold collected on ${fullDate(loan.collected!)}',
+            'Gold collected on ${fullDate(day)}',
             tone: K.badgeGreen,
             icon: Icons.check_circle_outline_rounded,
           ),
+          const SizedBox(height: K.s2),
+        ],
         if (month.isNotEmpty) ...[
-          const SizedBox(height: 14),
           Notice(
             'Paid this month · Principal ${_value(app, monthPrincipal)} · Interest ${_value(app, monthInterest)}',
             tone: K.badgeGreen,
             icon: Icons.check_circle_outline_rounded,
           ),
+          const SizedBox(height: K.s2),
         ],
-        const SizedBox(height: 22),
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('ESTIMATE & RENEWAL'),
-        ),
-        KCard(
-          borderColor: K.border,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Column(
-            children: [
-              _dateField(
-                context,
-                'Estimate as of',
-                day,
-                (d) => setState(() => day = d),
-                first: loan.terms.first.start,
-              ),
-              const Divider(height: 1),
-              DetailRow('Principal', _value(app, balance.principal)),
-              const Divider(height: 1),
-              DetailRow(
-                'Estimated unpaid interest',
-                _value(app, balance.interest),
-              ),
-              const Divider(height: 1),
-              DetailRow(
-                'Estimated to close',
-                _value(app, balance.principal + balance.interest),
-              ),
-              const Divider(height: 1),
-              DetailRow('Interest due', fullDate(asOf.interestDue)),
-              const Divider(height: 1),
-              DetailRow('Renew by', fullDate(asOf.renewal)),
-              const Divider(height: 1),
-              DetailRow(
-                'Estimated interest at renewal',
-                _value(app, renewalBalance.interest),
-              ),
-              const Divider(height: 1),
-              DetailRow(
-                'To pay at renewal',
-                '${_value(app, renewalBalance.interest + asOf.fee)} incl. fee',
-              ),
-              if (!closed &&
-                  asOf == terms &&
-                  !terms.renewal.isBefore(_today)) ...[
-                const Divider(height: 1),
-                DetailRow(
-                  'To set aside by renewal',
-                  '${_value(app, ((renewalBalance.interest + terms.fee) / weeks).ceil())}/week',
-                ),
-              ],
-            ],
+        const SectionTitle('Estimate & renewal'),
+        ...divided([
+          EditRow(
+            'Estimate as of',
+            fullDate(day),
+            onTap: () async {
+              final first = loan.terms.first.start;
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: day.isBefore(first) ? first : day,
+                firstDate: first,
+                lastDate: DateTime(2200),
+              );
+              if (picked != null && context.mounted) {
+                setState(() => day = picked);
+              }
+            },
           ),
-        ),
+          DetailRow('Started', fullDate(loan.startDate)),
+          DetailRow('Interest due', fullDate(asOf.interestDue)),
+          DetailRow('Renew by', fullDate(asOf.renewal)),
+          DetailRow(
+            'Estimated interest at renewal',
+            _value(app, renewalBalance.interest),
+          ),
+          DetailRow('Expected fee', _value(app, asOf.fee)),
+          DetailRow(
+            'To pay at renewal',
+            '${_value(app, renewalBalance.interest + asOf.fee)} incl. fee',
+          ),
+          if (!closed && asOf == terms && !terms.renewal.isBefore(_today))
+            DetailRow(
+              'To set aside by renewal',
+              '${_value(app, ((renewalBalance.interest + terms.fee) / weeks).ceil())}/week',
+            ),
+        ]),
+        if (renewalButton != null) ...[
+          const SizedBox(height: K.s2),
+          AdaptivePair(
+            even: true,
+            primary: renewalButton,
+            secondary: SoftButton(
+              icon: Icons.notifications_outlined,
+              label: 'Set reminder',
+              onPressed: remind,
+            ),
+          ),
+        ],
+        const SizedBox(height: K.s4),
         if (loan.pieces.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 9),
-            child: Eyebrow('PLEDGED GOLD · ${goldWeight(totalWeight)}'),
-          ),
-          KCard(
-            borderColor: K.border,
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (var i = 0; i < loan.pieces.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, indent: 60),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: K.badgeAmber.bg,
-                            borderRadius: BorderRadius.circular(K.rSm),
-                          ),
-                          child: Icon(
-                            Icons.diamond_outlined,
-                            size: 18,
-                            color: K.badgeAmber.fg,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(loan.pieces[i].name, style: K.bodyStrong),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          goldWeight(loan.pieces[i].mg),
-                          style: K.bodyStrong.copyWith(color: K.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
+          SectionTitle('Pledged gold', note: goldWeight(totalWeight)),
+          for (final piece in loan.pieces)
+            MenuRow(
+              icon: Icons.diamond_outlined,
+              color: AppFeature.goldLoans.color,
+              title: piece.name,
+              value: Text(goldWeight(piece.mg), style: K.title),
             ),
-          ),
+          const SizedBox(height: K.s4),
         ],
-        const SizedBox(height: 22),
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('PLEDGE TERMS'),
-        ),
-        KCard(
-          borderColor: K.border,
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              for (final (i, term) in loan.terms.reversed.indexed) ...[
-                if (i > 0) const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _ResponsivePair(
-                        primary: Text(
-                          '${fullDate(term.start)} · ${term.rateBps / 100}% per year',
-                          style: K.bodyStrong,
-                        ),
-                        secondaryBuilder: (_) => Text(
-                          'Renew ${fullDate(term.renewal)}',
-                          style: K.small,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          'Expected fee ${_value(app, term.fee)}',
-                          if (term.paidFee > 0)
-                            'Fee paid ${_value(app, term.paidFee)}',
-                          term.note,
-                        ].where((s) => s.isNotEmpty).join(' · '),
-                        style: K.small,
-                      ),
-                    ],
-                  ),
+        const SectionTitle('Pledge terms'),
+        ...divided([
+          for (final term in loan.terms.reversed)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: K.rowPad,
+                vertical: K.s3,
+              ),
+              child: AdaptivePair(
+                primary: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(fullDate(term.start), style: K.body),
+                    Text(
+                      [
+                        'Renew ${fullDate(term.renewal)}',
+                        'Expected fee ${_value(app, term.fee)}',
+                        if (term.paidFee > 0)
+                          'Fee paid ${_value(app, term.paidFee)}',
+                        if (term.note.isNotEmpty) term.note,
+                      ].join(' · '),
+                      style: K.small,
+                    ),
+                  ],
                 ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 22),
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 9),
-          child: Eyebrow('PAYMENT HISTORY'),
-        ),
-        if (sortedPayments.isEmpty)
-          const Notice('No payments recorded for this pledge yet.')
-        else
-          KCard(
-            borderColor: K.border,
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (final (i, p) in sortedPayments.indexed) ...[
-                  if (i > 0) const Divider(height: 1),
-                  Builder(
-                    builder: (context) {
-                      final account = app.accounts
-                          .where((a) => a.id == p.account)
-                          .firstOrNull;
-                      final totalPaid = p.principal + p.interest;
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: _ResponsivePair(
-                          primary: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${fullDate(p.date)} · ${p.payer}',
-                                style: K.bodyStrong,
-                              ),
-                              const SizedBox(height: 3),
-                              Row(
-                                children: [
-                                  if (account != null) ...[
-                                    AccountBadge(account, size: 16),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  Expanded(
-                                    child: Text(
-                                      '${account?.name ?? p.account} · Principal ${_value(app, p.principal)} · Interest ${_value(app, p.interest)}',
-                                      style: K.small,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          secondaryBuilder: (_) => MoneyLabel(
-                            _value(app, totalPaid),
-                            style: K.amount,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ],
+                secondary: Text(
+                  '${term.rateBps / 100}% per year',
+                  style: K.title,
+                ),
+              ),
             ),
+        ]),
+        const SizedBox(height: K.s4),
+        const SectionTitle('Payment history'),
+        if (sortedPayments.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+            child: Text(
+              'No payments recorded for this pledge yet.',
+              style: K.small,
+            ),
+          ),
+        for (final p in sortedPayments)
+          Builder(
+            builder: (context) {
+              final account = app.accounts
+                  .where((a) => a.id == p.account)
+                  .firstOrNull;
+              return MenuRow(
+                icon: Icons.payments_outlined,
+                leading: account == null
+                    ? null
+                    : AccountBadge(account, size: 42),
+                title: '${fullDate(p.date)} · ${p.payer}',
+                subtitle:
+                    '${account?.name ?? p.account} · Principal ${_value(app, p.principal)} · Interest ${_value(app, p.interest)}',
+                value: MoneyLabel(
+                  _value(app, p.principal + p.interest),
+                  style: K.amount,
+                ),
+              );
+            },
           ),
       ],
     );

@@ -1,19 +1,23 @@
 import 'ledger.dart';
 import 'planned_payment.dart';
 import 'planner.dart';
+import 'tracked_services.dart';
 
 export 'planned_payment.dart';
 export 'supply_stock.dart';
 
 /// What a tracked plan is about. It decides the wording and the form fields.
 enum TrackerKind {
-  subscription('Subscriptions'),
-  recharge('Recharges and internet'),
-  refill('Medicines and supplies'),
-  renewal('Insurance and documents');
+  subscription('Subscriptions', 'Subscriptions', PaymentPreset.subscription),
+  recharge('Recharges and internet', 'Recharges', PaymentPreset.mobile),
+  refill('Medicines and supplies', 'Refills', PaymentPreset.supply),
+  renewal('Insurance and documents', 'Renewals', PaymentPreset.document);
 
-  const TrackerKind(this.label);
-  final String label;
+  const TrackerKind(this.label, this.short, this.usualPreset);
+  final String label, short;
+
+  /// The type a new entry of this kind starts with.
+  final PaymentPreset usualPreset;
 }
 
 TrackerKind? trackerKindOf(PaymentPreset preset) => switch (preset) {
@@ -36,6 +40,10 @@ extension TrackedPlan on PlannerItem {
   TrackerKind? get trackerKind => type == PlanType.bill && !isTransfer
       ? trackerKindOf(payment.preset)
       : null;
+
+  /// The brand behind this plan: the one picked, else the one its name says.
+  TrackedService? get brand =>
+      serviceByKey(payment.service) ?? serviceForTitle(title);
 
   bool get isTracked => trackerKind != null;
 
@@ -271,4 +279,47 @@ List<FoundPayment> findRegularPayments(
     if (!paymentDay(next).isBefore(paymentDay(today))) break;
   }
   return (lastPaid: last, next: next);
+}
+
+/// One payment expected in the coming days.
+typedef ComingPayment = ({PlannerItem item, DateTime date});
+
+/// Payments expected from [today] for [days] days, earliest first. Something
+/// overdue counts as today, a refill counts once, on the day to buy it.
+List<ComingPayment> comingPayments(
+  Iterable<PlannerItem> items, {
+  required DateTime today,
+  int days = 30,
+}) {
+  final start = DateTime(today.year, today.month, today.day);
+  final end = DateTime(today.year, today.month, today.day + days);
+  final coming = <ComingPayment>[];
+  for (final item in items) {
+    if (!item.isTracked || item.amount <= 0) continue;
+    var current = item;
+    for (var step = 0; step < 40; step++) {
+      final date = current.date;
+      if (current.done || date == null || !date.isBefore(end)) break;
+      // Several missed dates are still one payment to make.
+      if (step == 0 || !date.isBefore(start)) {
+        coming.add((item: item, date: date.isBefore(start) ? start : date));
+      }
+      if (item.payment.stock != null) break;
+      final next = current.advance();
+      if (next.date == date) break;
+      current = next;
+    }
+  }
+  return coming..sort((a, b) {
+    final byDay = a.date.compareTo(b.date);
+    return byDay != 0 ? byDay : a.item.title.compareTo(b.item.title);
+  });
+}
+
+/// How much the latest payment differs from the one before it, in paise.
+/// Null without two payments, for a refill, or when the price stayed the same.
+int? priceChange(PlannerItem item, List<LedgerTransaction> newestFirst) {
+  if (item.payment.stock != null || newestFirst.length < 2) return null;
+  final change = newestFirst[0].amountPaise - newestFirst[1].amountPaise;
+  return change == 0 ? null : change;
 }

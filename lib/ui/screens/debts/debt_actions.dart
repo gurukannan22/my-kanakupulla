@@ -61,3 +61,9 @@ void forgiveDebtFlow(BuildContext context, AppController app, Debt debt) {
     _ => (text: 'Due $date', overdue: false),
   };
 }
+
+extension DebtWords on Debt {
+  /// Who owes whom, such as "Karthik owes me".
+  String get sentence =>
+      kind == DebtKind.lent ? '$person owes me' : 'I owe $person';
+}

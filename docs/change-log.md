@@ -2,6 +2,9 @@
 
 Recent entries and agent instructions live in [AGENTS.md](../AGENTS.md).
 
+- 2026-12-23: KANA-62 to KANA-70: recurring deposits keep instalments paid before (`earlier_instalments.dart`, exact copy version 2, so update every device), one gold pledge form everywhere, goal delete (`goal_actions.dart`), editing for accounts, debts, record types, split payments and shared budgets and goals, seven-tab Statistics (`reports/`, `insights.dart`, `statistics_period.dart`) and an honest Balance Trend scale. Live Together edits and a look on a phone pending. No SQL required.
+- 2026-12-23: KANA-61: `devices_screen.dart` lists signed-in devices and signs them out through `cloud_backup.dart` and `AuthService.signOutOthers`. The device list is checked live, the sign-out only in tests; ending one session on the server needs SQL that is not written.
+- 2026-12-23: KANA-60: `device_session.dart` checks for changes from other devices every 15 seconds while open, and on resume and unlock. Checked live on a phone and the emulator. No SQL required.
 - 2026-12-23: KANA-59: `book_merge.dart`, `exact_book.dart` and `cloud_backup.dart` merge changes from every device instead of asking which copy to keep; `device_copies.dart` and `earlier_copies_screen.dart` keep earlier copies (SQLite v13). Checked live on a phone and the emulator. No SQL required.
 - 2026-12-23: KANA-58: `cloud_wire.dart` and `supabase_db.dart` upload an exact copy of the book plus rows that fit the table limits, and `restorePersonal` no longer duplicates lists. Checked against a local copy of the hosted schema, and a live restore and upload on the emulator; live lists, budgets and debts pending. No SQL required.
 - 2026-12-23: KANA-57: `cloud_backup.dart` marks each upload and asks before replacing a copy another device wrote; marks are kept by `device_book_store.dart`. Live prompt checked on the emulator; two devices on this version pending. No SQL required.

@@ -3,11 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/account_group.dart';
 import '../../common/app_services.dart';
-import '../../common/icon_square.dart';
-import '../../common/k_card.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
 import '../../theme.dart';
+import '../../shell/tab_page.dart';
 import 'online_couple_screen.dart';
 import '../../common/reveal.dart';
 
@@ -21,69 +20,55 @@ class TogetherTab extends ConsumerWidget {
       return OnlineCoupleScreen(key: ObjectKey(repo), repository: repo);
     }
     final auth = ref.watch(authServiceProvider);
-    return RevealGroup(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 92),
-        children: revealAll([
-          KCard(
-            borderColor: K.border,
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                IconSquare(
-                  auth == null
-                      ? Icons.cloud_off_rounded
-                      : Icons.people_outline_rounded,
-                  size: 46,
-                  radius: 12,
-                  tone: auth == null ? K.sand : K.blue,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  auth == null
-                      ? 'Together is unavailable'
-                      : 'Plan finances together',
-                  style: K.h2,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  auth == null
-                      ? 'Cloud sharing is not configured in this build. Your personal book works offline on this device.'
-                      : 'Sign in with Google to invite your partner, split shared expenses, share monthly totals, and plan joint budgets and goals.',
-                  style: K.body,
-                ),
-              ],
+    return TabPage(
+      title: 'Together',
+      body: RevealGroup(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: K.s8),
+          children: revealAll([
+            TogetherHero(
+              icon: auth == null
+                  ? Icons.cloud_off_rounded
+                  : Icons.person_rounded,
+              second: auth == null ? null : Icons.person_add_alt_1_rounded,
+              title: auth == null
+                  ? 'Together is unavailable'
+                  : 'Plan finances together',
+              message: auth == null
+                  ? 'Cloud sharing is not configured in this build. Your personal book works offline on this device.'
+                  : 'Invite your partner, split shared expenses, share monthly totals and plan goals.',
             ),
-          ),
-          const SizedBox(height: 20),
-          const AccountGroup(),
-          MenuGroup(
-            title: 'How Together works',
-            borderColor: K.border,
-            children: [
-              MenuRow(
-                icon: Icons.lock_outline_rounded,
-                tone: K.sage,
-                title: 'Private by default',
-                subtitle:
-                    'Your personal accounts and records stay on your book.',
+            Padding(
+              padding: const EdgeInsets.fromLTRB(K.pad, K.s5, K.pad, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const AccountGroup(button: true),
+                  MenuGroup(
+                    title: 'How Together works',
+                    children: [
+                      MenuRow(
+                        icon: Icons.lock_rounded,
+                        title: 'Private by default',
+                        subtitle: 'Your personal accounts and records stay on your book.',
+                      ),
+                      MenuRow(
+                        icon: Icons.share_rounded,
+                        title: 'Explicit sharing',
+                        subtitle: 'Only expenses, budgets, goals, and totals you share appear here.',
+                      ),
+                      MenuRow(
+                        icon: Icons.exit_to_app_rounded,
+                        title: 'Leave any time',
+                        subtitle: 'Either partner can close the shared space whenever they want.',
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              MenuRow(
-                icon: Icons.compare_arrows_rounded,
-                tone: K.blue,
-                title: 'Explicit sharing',
-                subtitle: 'Only expenses, budgets, goals, and totals you share appear here.',
-              ),
-              MenuRow(
-                icon: Icons.exit_to_app_rounded,
-                tone: K.peach,
-                title: 'Leave any time',
-                subtitle: 'Either partner can close the shared space whenever they want.',
-              ),
-            ],
-          ),
-        ]),
+            ),
+          ]),
+        ),
       ),
     );
   }

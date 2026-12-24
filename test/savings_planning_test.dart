@@ -7,7 +7,6 @@ import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/term_deposit.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
-import 'package:finance_app/ui/common/account_type_field.dart';
 import 'package:finance_app/ui/common/calendar_date_field.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
@@ -165,7 +164,7 @@ void main() {
         controller: app,
         child: MaterialApp(
           theme: buildTheme(),
-          home: GoalDetailScreen(id: goal.id, workspace: 'me', tone: K.blue),
+          home: GoalDetailScreen(id: goal.id, workspace: 'me'),
         ),
       ),
     );
@@ -175,7 +174,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(find.widgetWithText(OutlinedButton, 'Link investment'));
+    await tap(find.text('Link investment'));
     await tap(find.text(fd.name));
     expect(find.text('Link funded fixed deposit?'), findsOneWidget);
     await tap(find.widgetWithText(FilledButton, 'Link fixed deposit'));
@@ -342,9 +341,8 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(find.text('Add account'));
-      await tap(find.byType(AccountTypeField));
-      await tap(find.text('Investment').last);
+      await tap(find.byTooltip('Add account'));
+      await tap(find.text('Investment'));
       await tap(
         find.byWidgetPredicate(
           (w) =>
@@ -404,10 +402,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(find.text('Add account'));
+    await tap(find.byTooltip('Add account'));
     expect(find.text('Maturity date'), findsNothing);
-    await tap(find.byType(AccountTypeField));
-    await tap(find.text('Investment').last);
+    await tap(find.text('Investment'));
     expect(find.text('Maturity date'), findsNothing);
     await tap(
       find.byWidgetPredicate(
@@ -582,7 +579,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(host(const GoalsScreen()));
     expect(find.text('Goal: 100 g'), findsOneWidget);
-    expect(find.text('Saved: 2.5 g'), findsOneWidget);
+    expect(find.text('2.5 g saved'), findsOneWidget);
   });
 
   testWidgets('edit an RD-linked goal and keep its confirmed contribution', (
@@ -597,7 +594,7 @@ void main() {
         controller: app,
         child: MaterialApp(
           theme: buildTheme(),
-          home: GoalDetailScreen(id: goal.id, workspace: 'me', tone: K.blue),
+          home: GoalDetailScreen(id: goal.id, workspace: 'me'),
         ),
       ),
     );
@@ -706,18 +703,18 @@ void main() {
     await tester.pumpWidget(
       host(AccountDetailScreen(accountId: rd.id, workspaceId: 'me')),
     );
-    await tap(find.widgetWithText(OutlinedButton, 'Link to goal'));
+    await tap(find.text('Link to goal'));
     await tap(find.text(goal.title).last);
     expect(find.text(goal.title), findsWidgets);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(app.goalForPlan(app.items.single), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(
-      host(GoalDetailScreen(id: goal.id, workspace: 'me', tone: K.blue)),
+      host(GoalDetailScreen(id: goal.id, workspace: 'me')),
     );
-    await tap(find.widgetWithText(OutlinedButton, 'Link investment'));
+    await tap(find.text('Link investment'));
     await tap(find.text(rd.name));
     await tap(find.widgetWithText(FilledButton, 'Save'));
     expect(app.goalForPlan(app.items.single), goal.id);
@@ -781,14 +778,14 @@ void main() {
     expect(find.text('Tile color'), findsNothing);
     expect(find.text('Provider bank'), findsOneWidget);
     expect(find.text('Account number'), findsNothing);
-    await tap(find.text('Delete account'));
+    await tap(find.byTooltip('Delete account'));
     expect(
       find.textContaining('removes its unrecorded funding plan'),
       findsOneWidget,
     );
     await tap(find.text('Cancel'));
     expect(app.items, hasLength(1));
-    await tap(find.text('Delete account'));
+    await tap(find.byTooltip('Delete account'));
     await tap(find.text('Delete'));
     expect(app.accounts.contains(rd), isFalse);
     expect(app.items, isEmpty);
@@ -976,14 +973,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('New laptop'));
       await tester.pumpAndSettle();
-      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('100% of ₹60,000'), findsOneWidget);
       expect(find.text('Awaiting deposit payout'), findsOneWidget);
       expect(find.text('Contribution history'), findsOneWidget);
       expect(find.text('Laptop contribution'), findsNWidgets(2));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(host(const AccountsScreen()));
-      expect(find.text('MATURED'), findsOneWidget);
+      expect(find.text('Matured'), findsOneWidget);
       await tester.tap(find.text('Laptop RD'));
       await tester.pumpAndSettle();
       expect(find.text('Matured · Payout unconfirmed'), findsOneWidget);

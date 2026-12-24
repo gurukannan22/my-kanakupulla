@@ -511,6 +511,8 @@ void main() {
     expect(tester.widget<Text>(title).maxLines, isNull);
     expect(tester.getSize(title).width, greaterThan(150));
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(title);
+    await tester.pumpAndSettle();
     await tester.tap(title);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Item options'));
@@ -650,6 +652,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Lists'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Lists'));
       await tester.pumpAndSettle();
       expect(find.byType(ListsScreen), findsOneWidget);
@@ -661,6 +665,14 @@ void main() {
       addTearDown(app.dispose);
 
       await tester.pumpWidget(_wrapApp(app, const Scaffold(body: PlanHub())));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Lists'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Lists'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lists'));
       await tester.pumpAndSettle();

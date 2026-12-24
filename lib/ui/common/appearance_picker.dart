@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'page_tint.dart';
 import 'control_animation.dart';
 
 import '../../application/app_controller.dart';
 import '../theme.dart';
+import 'menu_row.dart';
 
 String appearanceLabel(String value) => switch (value) {
   'light' => 'Light',
@@ -19,29 +21,39 @@ Future<void> showAppearancePicker(BuildContext context, AppController app) =>
       showDragHandle: true,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: K.pad),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                padding: const EdgeInsets.fromLTRB(K.rowPad, 0, K.rowPad, K.s2),
                 child: Text('Appearance', style: K.h2),
               ),
-              for (final (value, icon) in const [
-                ('system', Icons.brightness_auto_outlined),
-                ('light', Icons.light_mode_outlined),
-                ('dark', Icons.dark_mode_outlined),
+              for (final (value, icon, color) in const [
+                ('light', Icons.light_mode_rounded, PageTint.quiet),
+                ('dark', Icons.dark_mode_rounded, PageTint.slate),
+                ('system', Icons.contrast_rounded, Color(0xff7e57c2)),
               ])
-                ListTile(
-                  leading: Icon(icon, color: K.muted),
-                  title: Text(appearanceLabel(value)),
-                  trailing: app.appearance == value
-                      ? Icon(Icons.check_rounded, color: K.green)
-                      : null,
-                  onTap: () {
-                    Navigator.of(sheet).pop();
-                    app.setAppearance(value);
-                  },
+                Semantics(
+                  selected: app.appearance == value,
+                  child: MenuRow(
+                    icon: icon,
+                    color: color,
+                    title: appearanceLabel(value),
+                    trailing: Icon(
+                      app.appearance == value
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      color: app.appearance == value
+                          ? context.tintInk
+                          : K.muted,
+                    ),
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      app.setAppearance(value);
+                    },
+                  ),
                 ),
               const SizedBox(height: 8),
             ],

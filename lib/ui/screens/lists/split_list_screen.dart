@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/person_circle.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/list_pdf_model.dart';
@@ -18,9 +19,7 @@ import '../../common/confirm_removal.dart';
 import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
 import '../../common/empty_state.dart';
-import '../../common/eyebrow.dart';
 import '../../common/k_badge.dart';
-import '../../common/k_card.dart';
 import '../../common/money_label.dart';
 import '../../common/notice.dart';
 import '../../common/picker_bottom_bar.dart';
@@ -29,17 +28,37 @@ import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
 import '../../common/full_date.dart';
 import '../../common/press_scale.dart';
+import '../../common/thumb_bar.dart';
+import '../../common/add_action.dart';
+import '../../common/page_tint.dart';
+import '../../common/push_page.dart';
+import '../../common/adaptive_pair.dart';
+import '../../common/category_circle.dart';
+import '../../common/form_page.dart';
+import '../../common/header_block.dart';
+import '../../common/menu_row.dart';
+import '../../common/row_actions.dart';
+import '../../common/section_title.dart';
+import '../../common/segmented.dart';
+import '../../common/soft_button.dart';
+import '../../common/sub_page.dart';
+import '../../common/dialog_actions.dart';
 
-class SplitListScreen extends ConsumerStatefulWidget {
+class SplitListScreen extends ConsumerStatefulWidget implements TintedPage {
   const SplitListScreen({super.key, required this.listId});
 
   final String listId;
+
+  @override
+  Color pageTint(BuildContext context) => splitListTint;
 
   @override
   ConsumerState<SplitListScreen> createState() => _SplitListScreenState();
 }
 
 class _SplitListScreenState extends ConsumerState<SplitListScreen> {
+  int _tab = 0;
+
   Future<void> _toggleLock(AppController app, AppList list) async {
     final next = !list.isLocked;
     final ok = app.setSplitListLocked(list.id, next);
@@ -165,14 +184,9 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
       );
       return;
     }
-    await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      sheetAnimationStyle: sheetStyleOf(context),
-      builder: (_) =>
-          _SplitEntryFormSheet(app: app, list: list, existing: existing),
+    await pushPage<bool>(
+      context,
+      _SplitEntryFormPage(app: app, list: list, existing: existing),
     );
   }
 
@@ -283,199 +297,248 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
     final meMember = members.where((m) => m.isMe).firstOrNull;
 
     String fmt(int paise, {bool signed = false}) =>
-        app.showBalance ? money(paise, signed: signed) : K.masked;
+        app.showBalance ? _money(paise, signed: signed) : K.masked;
 
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(list.name),
-          actions: [
-            IconButton(
-              tooltip: list.isLocked ? 'Unlock list' : 'Lock list',
-              onPressed: () => _toggleLock(app, list),
-              icon: Icon(
-                list.isLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
-              ),
-            ),
-            IconButton(
-              tooltip: 'Share or download',
-              onPressed: () => _openShareSheet(app, list),
-              icon: const Icon(Icons.share_outlined),
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'More options',
-              onSelected: (action) async {
-                switch (action) {
-                  case 'rename':
-                    await _editList(app, list);
-                  case 'settled':
-                    final ok = app.markSplitListSettled(
-                      list.id,
-                      !list.isSettled,
-                    );
-                    if (!ok && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Assign a payer to every entry before settling.',
-                          ),
-                        ),
-                      );
-                    }
-                  case 'archive':
-                    app.archiveAppList(list.id, archived: !list.isArchived);
-                  case 'delete':
-                    final navigator = Navigator.of(context);
-                    final confirmed = await confirmRemoval(
-                      context,
-                      title: 'Delete “${list.name}”?',
-                      message: 'This removes the list and its entries and payments. Linked records stay in your book.',
-                    );
-                    if (!confirmed || !mounted) return;
-                    app.deleteAppList(list.id);
-                    navigator.pop();
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'rename', child: Text('Edit list')),
-                PopupMenuItem(
-                  value: 'settled',
-                  child: Text(list.isSettled ? 'Mark active' : 'Mark settled'),
-                ),
-                PopupMenuItem(
-                  value: 'archive',
-                  child: Text(list.isArchived ? 'Restore' : 'Archive'),
-                ),
-                const PopupMenuItem(value: 'delete', child: Text('Delete')),
-              ],
-            ),
-          ],
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(78),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: K.s4),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        KBadge(
-                          list.isTogether ? 'Together' : 'Private',
-                          tone: list.isTogether ? K.blue : K.badgeGreen,
-                        ),
-                        const SizedBox(width: K.s1),
-                        KBadge(list.currency, tone: K.lilac),
-                        if (list.isLocked) ...[
-                          const SizedBox(width: K.s1),
-                          KBadge('Locked', tone: K.badgeAmber),
-                        ],
-                        if (list.isSettled) ...[
-                          const SizedBox(width: K.s1),
-                          KBadge('Settled', tone: K.badgeGreen),
-                        ],
-                      ],
+    final net = summary.myNetPaise;
+    final active = members.where((m) => !m.archived).length;
+    final states = [
+      if (list.isTogether) 'Together',
+      if (list.currency != 'INR') list.currency,
+      if (list.isLocked) 'Locked',
+      if (list.isSettled) 'Settled',
+    ];
+    return SubPage(
+      title: list.name,
+      actions: [
+        IconButton(
+          tooltip: 'Share or download',
+          onPressed: () => _openShareSheet(app, list),
+          icon: const Icon(Icons.ios_share_rounded),
+        ),
+        PopupMenuButton<String>(
+          tooltip: 'More options',
+          onSelected: (action) async {
+            switch (action) {
+              case 'rename':
+                await _editList(app, list);
+              case 'settled':
+                final ok = app.markSplitListSettled(list.id, !list.isSettled);
+                if (!ok && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Assign a payer to every entry before settling.',
+                      ),
                     ),
+                  );
+                }
+              case 'archive':
+                app.archiveAppList(list.id, archived: !list.isArchived);
+              case 'delete':
+                final navigator = Navigator.of(context);
+                final confirmed = await confirmRemoval(
+                  context,
+                  title: 'Delete “${list.name}”?',
+                  message: 'This removes the list and its entries and payments. Linked records stay in your book.',
+                );
+                if (!confirmed || !mounted) return;
+                app.deleteAppList(list.id);
+                navigator.pop();
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'rename', child: Text('Edit list')),
+            PopupMenuItem(
+              value: 'settled',
+              child: Text(list.isSettled ? 'Mark active' : 'Mark settled'),
+            ),
+            PopupMenuItem(
+              value: 'archive',
+              child: Text(list.isArchived ? 'Restore' : 'Archive'),
+            ),
+            const PopupMenuItem(value: 'delete', child: Text('Delete')),
+          ],
+        ),
+      ],
+      hero: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (states.isNotEmpty) ...[
+            Text(states.join(' · '), style: K.headerNote),
+            const SizedBox(height: K.s2),
+          ],
+          HeaderPair([
+            ('Total spent', fmt(summary.totalSpentPaise)),
+            ('Your share', fmt(summary.mySharePaise)),
+            (
+              'Your net',
+              net > 0
+                  ? 'Owed ${fmt(net)}'
+                  : net < 0
+                  ? 'You owe ${fmt(-net)}'
+                  : summary.hasUnassignedPayers
+                  ? 'Payer needed'
+                  : entries.isEmpty
+                  ? 'No entries'
+                  : 'Settled',
+            ),
+          ]),
+          const SizedBox(height: K.s4),
+          Segmented<int>(
+            options: {
+              0: 'Entries (${entries.length})',
+              1: 'Settle up',
+              2: 'Members ($active)',
+            },
+            value: _tab,
+            onChanged: (v) => setState(() => _tab = v),
+          ),
+        ],
+      ),
+      bottom: switch (_tab) {
+        0 => Row(
+          children: [
+            ThumbDock(
+              children: [
+                IconButton(
+                  tooltip: list.isLocked ? 'Unlock list' : 'Lock list',
+                  onPressed: () => _toggleLock(app, list),
+                  icon: Icon(
+                    list.isLocked
+                        ? Icons.lock_rounded
+                        : Icons.lock_open_rounded,
                   ),
                 ),
-                const SizedBox(height: K.s1),
-                TabBar(
-                  tabs: [
-                    Tab(text: 'Entries (${entries.length})'),
-                    const Tab(text: 'Settle up'),
-                    Tab(
-                      text:
-                          'Members (${members.where((m) => !m.archived).length})',
-                    ),
-                  ],
-                ),
               ],
             ),
-          ),
-        ),
-        body: TabBarView(
-          children: [
-            _EntriesTab(
-              app: app,
-              list: list,
-              summary: summary,
-              entries: entries,
-              memberMap: memberMap,
-              meMemberId: meMember?.id,
-              fmt: fmt,
-              onAddEntry: () => _openEntrySheet(app, list),
-              onAddMember: () => _openMemberSheet(app, list),
-              onEditEntry: (entry) =>
-                  _openEntrySheet(app, list, existing: entry),
-              onDeleteEntry: (entry) async {
-                if (await confirmRemoval(
-                      context,
-                      message: entry.linkedTransactionId == null ? null : 'Its record stays in Records. Delete that too if you did not pay this.',
-                    ) &&
-                    mounted) {
-                  app.deleteSplitEntry(list.id, entry.id);
-                }
-              },
-            ),
-            _SettleUpTab(
-              list: list,
-              summary: summary,
-              payments: payments,
-              memberMap: memberMap,
-              showBalance: app.showBalance,
-              fmt: fmt,
-              onRecordSuggested: (t) => _openPaymentSheet(
-                app,
-                list,
-                initialFromMemberId: t.fromMemberId,
-                initialToMemberId: t.toMemberId,
-                initialAmountPaise: t.amountPaise,
-              ),
-              onRecordCustom: () => _openPaymentSheet(app, list),
-              onContributeKitty: (kitty) =>
-                  _openPaymentSheet(app, list, initialToMemberId: kitty.id),
-              onEditPayment: (payment) =>
-                  _openPaymentSheet(app, list, existing: payment),
-              onDeletePayment: (payment) async {
-                if (await confirmRemoval(
-                      context,
-                      title: 'Delete this payment?',
-                      message: payment.linkedTransactionId == null
-                          ? 'The amount counts as unpaid in this list again.'
-                          : 'The amount counts as unpaid in this list again. Its record stays in Records, so delete that too if the money never moved.',
-                    ) &&
-                    mounted) {
-                  app.deleteSplitPayment(list.id, payment.id);
-                }
-              },
-            ),
-            _MembersTab(
-              list: list,
-              members: members,
-              summary: summary,
-              payments: payments,
-              memberMap: memberMap,
-              fmt: fmt,
-              onAddMember: () => _openMemberSheet(app, list),
-              onAddFromContacts: () =>
-                  _addMembersFromContacts(app, list, members),
-              onCreateKitty: () =>
-                  _openMemberSheet(app, list, initialIsKitty: true),
-              onContributeKitty: (kitty) =>
-                  _openPaymentSheet(app, list, initialToMemberId: kitty.id),
-              onEditMember: (member) =>
-                  _openMemberSheet(app, list, existing: member),
-              onToggleArchiveMember: (member) => app.archiveSplitMember(
-                list.id,
-                member.id,
-                archived: !member.archived,
+            const SizedBox(width: K.s2),
+            Expanded(
+              child: AddAction(
+                label: 'Entry',
+                onPressed: list.isLocked
+                    ? null
+                    : () => _openEntrySheet(app, list),
               ),
             ),
           ],
         ),
-      ),
+        1 => Row(
+          children: [
+            Expanded(
+              child: SoftButton(
+                icon: Icons.ios_share_rounded,
+                label: 'Share or download',
+                onPressed: () => _openShareSheet(app, list),
+              ),
+            ),
+            const SizedBox(width: K.s2),
+            Expanded(
+              child: FilledButton(
+                onPressed: list.isLocked
+                    ? null
+                    : () => _openPaymentSheet(app, list),
+                child: const FittedBox(child: Text('Record payment')),
+              ),
+            ),
+          ],
+        ),
+        _ => Row(
+          children: [
+            Expanded(
+              child: SoftButton(
+                icon: Icons.contacts_rounded,
+                label: 'Add from contacts',
+                onPressed: list.isLocked
+                    ? null
+                    : () => _addMembersFromContacts(app, list, members),
+              ),
+            ),
+            const SizedBox(width: K.s2),
+            Expanded(
+              child: AddAction(
+                label: 'Member',
+                onPressed: list.isLocked
+                    ? null
+                    : () => _openMemberSheet(app, list),
+              ),
+            ),
+          ],
+        ),
+      },
+      children: [
+        switch (_tab) {
+          0 => _EntriesTab(
+            app: app,
+            list: list,
+            summary: summary,
+            entries: entries,
+            memberMap: memberMap,
+            meMemberId: meMember?.id,
+            fmt: fmt,
+            onAddMember: () => _openMemberSheet(app, list),
+            onEditEntry: (entry) => _openEntrySheet(app, list, existing: entry),
+            onDeleteEntry: (entry) async {
+              if (await confirmRemoval(
+                    context,
+                    message: entry.linkedTransactionId == null ? null : 'Its record stays in Records. Delete that too if you did not pay this.',
+                  ) &&
+                  mounted) {
+                app.deleteSplitEntry(list.id, entry.id);
+              }
+            },
+          ),
+          1 => _SettleUpTab(
+            list: list,
+            summary: summary,
+            payments: payments,
+            memberMap: memberMap,
+            showBalance: app.showBalance,
+            fmt: fmt,
+            onRecordSuggested: (t) => _openPaymentSheet(
+              app,
+              list,
+              initialFromMemberId: t.fromMemberId,
+              initialToMemberId: t.toMemberId,
+              initialAmountPaise: t.amountPaise,
+            ),
+            onContributeKitty: (kitty) =>
+                _openPaymentSheet(app, list, initialToMemberId: kitty.id),
+            onEditPayment: (payment) =>
+                _openPaymentSheet(app, list, existing: payment),
+            onDeletePayment: (payment) async {
+              if (await confirmRemoval(
+                    context,
+                    title: 'Delete this payment?',
+                    message: payment.linkedTransactionId == null
+                        ? 'The amount counts as unpaid in this list again.'
+                        : 'The amount counts as unpaid in this list again. Its record stays in Records, so delete that too if the money never moved.',
+                  ) &&
+                  mounted) {
+                app.deleteSplitPayment(list.id, payment.id);
+              }
+            },
+          ),
+          _ => _MembersTab(
+            list: list,
+            members: members,
+            summary: summary,
+            payments: payments,
+            memberMap: memberMap,
+            fmt: fmt,
+            onCreateKitty: () =>
+                _openMemberSheet(app, list, initialIsKitty: true),
+            onContributeKitty: (kitty) =>
+                _openPaymentSheet(app, list, initialToMemberId: kitty.id),
+            onEditMember: (member) =>
+                _openMemberSheet(app, list, existing: member),
+            onToggleArchiveMember: (member) => app.archiveSplitMember(
+              list.id,
+              member.id,
+              archived: !member.archived,
+            ),
+          ),
+        },
+      ],
     );
   }
 }
@@ -489,7 +552,6 @@ class _EntriesTab extends StatefulWidget {
     required this.memberMap,
     required this.meMemberId,
     required this.fmt,
-    required this.onAddEntry,
     required this.onAddMember,
     required this.onEditEntry,
     required this.onDeleteEntry,
@@ -502,7 +564,7 @@ class _EntriesTab extends StatefulWidget {
   final Map<String, ListMember> memberMap;
   final String? meMemberId;
   final String Function(int paise, {bool signed}) fmt;
-  final VoidCallback onAddEntry, onAddMember;
+  final VoidCallback onAddMember;
   final ValueChanged<ListEntry> onEditEntry;
   final ValueChanged<ListEntry> onDeleteEntry;
 
@@ -526,21 +588,6 @@ class _EntriesTabState extends State<_EntriesTab> {
         entries.isEmpty &&
         memberMap.values.where((m) => !m.archived).length < 2;
 
-    final net = summary.myNetPaise;
-    final netLabel = net > 0
-        ? 'Owed ${fmt(net)}'
-        : net < 0
-        ? 'You owe ${fmt(-net)}'
-        : summary.hasUnassignedPayers
-        ? 'Payer needed'
-        : entries.isEmpty
-        ? 'No entries'
-        : 'Settled';
-    final netColor = net > 0
-        ? K.positive
-        : net < 0
-        ? K.destructive
-        : K.muted;
     final hasRefunds = entries.any((e) => e.isRefund);
     final filterOptions = <String>[
       'All',
@@ -556,36 +603,9 @@ class _EntriesTabState extends State<_EntriesTab> {
       return true;
     }).toList();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(K.s4, K.s3, K.s4, K.s6),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KCard(
-          borderColor: K.border,
-          padding: const EdgeInsets.all(K.s4),
-          child: Row(
-            children: [
-              Expanded(
-                child: _SummaryMetric(
-                  label: 'TOTAL SPENT',
-                  value: fmt(summary.totalSpentPaise),
-                ),
-              ),
-              Expanded(
-                child: _SummaryMetric(
-                  label: 'YOUR SHARE',
-                  value: fmt(summary.mySharePaise),
-                ),
-              ),
-              Expanded(
-                child: _SummaryMetric(
-                  label: 'YOUR NET',
-                  value: netLabel,
-                  valueColor: netColor,
-                ),
-              ),
-            ],
-          ),
-        ),
         if (summary.hasUnassignedPayers) ...[
           const SizedBox(height: K.s2),
           Notice(
@@ -614,18 +634,7 @@ class _EntriesTabState extends State<_EntriesTab> {
             icon: const Icon(Icons.person_add_alt_1_rounded),
             label: const Text('Add people'),
           ),
-          const SizedBox(height: K.s2),
-          OutlinedButton.icon(
-            onPressed: list.isLocked ? null : widget.onAddEntry,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add entry'),
-          ),
-        ] else
-          FilledButton.icon(
-            onPressed: list.isLocked ? null : widget.onAddEntry,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add entry'),
-          ),
+        ],
         if (filterOptions.length > 1 &&
             (entries.length >= 2 || activeFilter != 'All')) ...[
           const SizedBox(height: K.s2),
@@ -665,7 +674,6 @@ class _EntriesTabState extends State<_EntriesTab> {
                   ? null
                   : () => widget.onDeleteEntry(entry),
             ),
-            const SizedBox(height: K.s2),
           ],
       ],
     );
@@ -687,9 +695,9 @@ class _SummaryMetric extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Eyebrow(label),
+      Text(label, style: K.small),
       const SizedBox(height: 2),
-      MoneyLabel(value, style: K.amount.copyWith(color: valueColor ?? K.text)),
+      MoneyLabel(value, style: K.h3.copyWith(color: valueColor)),
     ],
   );
 }
@@ -725,85 +733,102 @@ class _SplitEntryCard extends StatelessWidget {
         : shares.where((s) => s.memberId == meMemberId).firstOrNull;
     final subtitleParts = <String>[
       dateText,
-      entry.category,
-      if (payer != null) 'Paid by ${payer!.name}',
+      if (payer != null) 'Paid by ${payer!.isMe ? 'you' : payer!.name}',
       if (myShare != null && myShare.sharePaise > 0)
         'Your share ${fmt(myShare.sharePaise)}',
     ];
     final isForeign = entry.currencyCode.toUpperCase() != 'INR';
 
-    return KCard(
-      padding: EdgeInsets.zero,
-      borderColor: entry.needsPayer
-          ? K.badgeAmber.fg.withValues(alpha: 0.45)
-          : K.border,
-      child: PressInk(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(K.rMd),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            K.s4,
-            K.s3,
-            locked || onDelete == null ? K.s4 : K.s2,
-            K.s3,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: K.s1,
-                      runSpacing: K.s1,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(entry.title, style: K.bodyStrong),
-                        if (entry.isRefund)
-                          KBadge('Refund', tone: K.badgeGreen),
-                        if (entry.needsPayer)
-                          KBadge('Payer needed', tone: K.badgeAmber),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(subtitleParts.join(' · '), style: K.small),
-                    if (isForeign) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        showBalance
-                            ? '${formatCurrencyMinor(entry.currencyCode, entry.originalMinor)} @ ${formatExchangeRateMicros(entry.rateToInrMicros)}'
-                            : '${entry.currencyCode} ${K.masked}',
-                        style: K.small.copyWith(color: K.muted),
-                      ),
+    return PressInk(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(K.rSm),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(K.rowPad, K.s3, 0, K.s3),
+        child: Row(
+          children: [
+            CategoryCircle(entry.category),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: K.s1,
+                    runSpacing: K.s1,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(entry.title, style: K.title),
+                      if (entry.isRefund) KBadge('Refund', tone: K.badgeGreen),
+                      if (entry.needsPayer)
+                        KBadge('Payer needed', tone: K.badgeAmber),
                     ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: K.s2),
-              MoneyLabel(
-                entry.isRefund
-                    ? '-${fmt(entry.amountPaise)}'
-                    : fmt(entry.amountPaise),
-                style: K.amount.copyWith(
-                  color: entry.isRefund ? K.positive : K.text,
-                ),
-              ),
-              if (!locked && onDelete != null)
-                IconButton(
-                  tooltip: 'Delete entry',
-                  onPressed: onDelete,
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    size: 19,
-                    color: K.faint,
                   ),
+                  const SizedBox(height: 3),
+                  Text(subtitleParts.join(' · '), style: K.small),
+                  if (isForeign) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      showBalance
+                          ? '${formatCurrencyMinor(entry.currencyCode, entry.originalMinor)} @ ${formatExchangeRateMicros(entry.rateToInrMicros)}'
+                          : '${entry.currencyCode} ${K.masked}',
+                      style: K.small.copyWith(color: K.muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: K.s2),
+            MoneyLabel(
+              entry.isRefund
+                  ? '-${fmt(entry.amountPaise)}'
+                  : fmt(entry.amountPaise),
+              style: K.amount.copyWith(
+                color: entry.isRefund ? K.positive : K.text,
+              ),
+            ),
+            if (!locked && onDelete != null)
+              IconButton(
+                tooltip: 'Delete entry',
+                onPressed: onDelete,
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  size: 20,
+                  color: K.muted,
                 ),
-            ],
-          ),
+              )
+            else
+              const SizedBox(width: K.rowPad),
+          ],
         ),
       ),
     );
   }
+}
+
+/// A member's initial on a colour of their own.
+/// "Arun, then an arrow, then You".
+class _FromTo extends StatelessWidget {
+  const _FromTo(this.from, this.to);
+  final String from, to;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(text: from),
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Icon(Icons.arrow_forward_rounded, size: 17, color: K.muted),
+          ),
+        ),
+        TextSpan(text: to),
+      ],
+    ),
+    style: K.title,
+    semanticsLabel: '$from to $to',
+  );
 }
 
 class _SettleUpTab extends StatelessWidget {
@@ -815,7 +840,6 @@ class _SettleUpTab extends StatelessWidget {
     required this.showBalance,
     required this.fmt,
     required this.onRecordSuggested,
-    required this.onRecordCustom,
     required this.onContributeKitty,
     required this.onEditPayment,
     required this.onDeletePayment,
@@ -828,7 +852,6 @@ class _SettleUpTab extends StatelessWidget {
   final bool showBalance;
   final String Function(int paise, {bool signed}) fmt;
   final ValueChanged<SuggestedTransfer> onRecordSuggested;
-  final VoidCallback onRecordCustom;
   final ValueChanged<ListMember> onContributeKitty;
   final ValueChanged<ListPayment> onEditPayment;
   final ValueChanged<ListPayment> onDeletePayment;
@@ -838,8 +861,8 @@ class _SettleUpTab extends StatelessWidget {
     final kittyBalances = summary.memberBalances
         .where((b) => b.member.isKitty)
         .toList();
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(K.s4, K.s3, K.s4, K.s6),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (kittyBalances.isNotEmpty) ...[
           _KittyPoolSection(
@@ -852,77 +875,51 @@ class _SettleUpTab extends StatelessWidget {
           ),
           const SizedBox(height: K.s3),
         ],
-        const Eyebrow('BALANCES'),
-        const SizedBox(height: K.s2),
-        for (final bal in summary.memberBalances) ...[
-          KCard(
-            borderColor: K.border,
+        const SectionTitle('Balances'),
+        for (final (i, bal) in summary.memberBalances.indexed)
+          Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: K.s4,
-              vertical: K.s3,
+              horizontal: K.rowPad,
+              vertical: K.s2,
             ),
             child: Row(
               children: [
+                PersonCircle(bal.member.name, index: i),
+                const SizedBox(width: 14),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: K.s1,
-                        runSpacing: K.s1,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(bal.member.name, style: K.bodyStrong),
-                          if (bal.member.isMe) KBadge('You', tone: K.blue),
-                          if (bal.member.isKitty)
-                            KBadge('Kitty', tone: K.lilac),
-                          if ((bal.member.coupleUnitId ?? '').trim().isNotEmpty)
-                            KBadge(
-                              'Couple: ${bal.member.coupleUnitId!.trim()}',
-                              tone: K.sage,
-                            ),
-                          if (bal.member.archived)
-                            KBadge('Archived', tone: K.badgeAmber),
-                        ],
+                  child: AdaptivePair(
+                    primary: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _MemberName(bal.member),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Paid ${fmt(bal.paidPaise)} · Share ${fmt(bal.sharePaise)}',
+                          style: K.small,
+                        ),
+                      ],
+                    ),
+                    secondary: MoneyLabel(
+                      bal.netPaise > 0
+                          ? 'Owed ${fmt(bal.netPaise)}'
+                          : bal.netPaise < 0
+                          ? 'Owes ${fmt(-bal.netPaise)}'
+                          : 'Settled',
+                      style: K.title.copyWith(
+                        color: bal.netPaise > 0
+                            ? K.positive
+                            : bal.netPaise < 0
+                            ? K.destructive
+                            : K.muted,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Paid ${fmt(bal.paidPaise)} · Share ${fmt(bal.sharePaise)}',
-                        style: K.small,
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: K.s2),
-                KBadge(
-                  bal.netPaise > 0
-                      ? 'Owed ${fmt(bal.netPaise)}'
-                      : bal.netPaise < 0
-                      ? 'Owes ${fmt(-bal.netPaise)}'
-                      : 'Settled',
-                  tone: bal.netPaise > 0
-                      ? K.badgeGreen
-                      : bal.netPaise < 0
-                      ? K.badgeAmber
-                      : K.blue,
                 ),
               ],
             ),
           ),
-          const SizedBox(height: K.s2),
-        ],
-        const SizedBox(height: K.s3),
-        Row(
-          children: [
-            const Expanded(child: Eyebrow('SUGGESTED TRANSFERS')),
-            if (!list.isLocked)
-              TextButton.icon(
-                onPressed: onRecordCustom,
-                icon: const Icon(Icons.payments_outlined, size: 18),
-                label: const Text('Record payment'),
-              ),
-          ],
-        ),
+        const SizedBox(height: K.s2),
+        const SectionTitle('Suggested transfers'),
         const SizedBox(height: K.s2),
         if (summary.hasUnassignedPayers)
           Notice(
@@ -933,11 +930,10 @@ class _SettleUpTab extends StatelessWidget {
           Notice('Everyone is settled up.', tone: K.badgeGreen)
         else
           for (final t in summary.suggestedTransfers) ...[
-            KCard(
-              borderColor: K.border,
+            Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: K.s4,
-                vertical: K.s3,
+                horizontal: K.rowPad,
+                vertical: K.s2,
               ),
               child: Row(
                 children: [
@@ -945,10 +941,7 @@ class _SettleUpTab extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          '${t.fromLabel} → ${t.toLabel}',
-                          style: K.bodyStrong,
-                        ),
+                        _FromTo(t.fromLabel, t.toLabel),
                         if (t.toUpiId != null) ...[
                           const SizedBox(height: 2),
                           PressInk(
@@ -988,69 +981,73 @@ class _SettleUpTab extends StatelessWidget {
                   const SizedBox(width: K.s2),
                   MoneyLabel(fmt(t.amountPaise), style: K.amount),
                   const SizedBox(width: K.s2),
-                  FilledButton.tonal(
-                    onPressed: list.isLocked
-                        ? null
-                        : () => onRecordSuggested(t),
-                    child: const Text('Record'),
+                  RowActions(
+                    strong: true,
+                    children: [
+                      TextButton(
+                        onPressed: list.isLocked
+                            ? null
+                            : () => onRecordSuggested(t),
+                        child: const Text('Record'),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: K.s2),
           ],
         if (payments.isNotEmpty) ...[
           const SizedBox(height: K.s3),
-          const Eyebrow('RECORDED PAYMENTS'),
-          const SizedBox(height: K.s2),
+          const SectionTitle('Recorded payments'),
           for (final p in payments) ...[
-            KCard(
-              borderColor: K.border,
+            PressInk(
+              borderRadius: BorderRadius.circular(K.rSm),
               onTap: list.isLocked ? null : () => onEditPayment(p),
-              padding: EdgeInsets.fromLTRB(
-                K.s4,
-                K.s3,
-                list.isLocked ? K.s4 : K.s2,
-                K.s3,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${memberMap[p.fromMemberId]?.name ?? 'Member'} → ${memberMap[p.toMemberId]?.name ?? 'Member'}',
-                          style: K.bodyStrong,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          [
-                            fullDate(p.date),
-                            if (p.note.isNotEmpty) p.note,
-                            if (p.linkedTransactionId != null) 'In ledger',
-                          ].join(' · '),
-                          style: K.small,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: K.s2),
-                  MoneyLabel(fmt(p.amountPaise), style: K.amount),
-                  if (!list.isLocked)
-                    IconButton(
-                      tooltip: 'Delete payment',
-                      onPressed: () => onDeletePayment(p),
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
-                        size: 19,
-                        color: K.faint,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  K.rowPad,
+                  K.s2,
+                  list.isLocked ? K.rowPad : 0,
+                  K.s2,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _FromTo(
+                            memberMap[p.fromMemberId]?.name ?? 'Member',
+                            memberMap[p.toMemberId]?.name ?? 'Member',
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              fullDate(p.date),
+                              if (p.note.isNotEmpty) p.note,
+                              if (p.linkedTransactionId != null) 'In ledger',
+                            ].join(' · '),
+                            style: K.small,
+                          ),
+                        ],
                       ),
                     ),
-                ],
+                    const SizedBox(width: K.s2),
+                    MoneyLabel(fmt(p.amountPaise), style: K.amount),
+                    if (!list.isLocked)
+                      IconButton(
+                        tooltip: 'Delete payment',
+                        onPressed: () => onDeletePayment(p),
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          size: 19,
+                          color: K.faint,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: K.s2),
           ],
         ],
       ],
@@ -1066,8 +1063,6 @@ class _MembersTab extends StatelessWidget {
     required this.payments,
     required this.memberMap,
     required this.fmt,
-    required this.onAddMember,
-    required this.onAddFromContacts,
     required this.onCreateKitty,
     required this.onContributeKitty,
     required this.onEditMember,
@@ -1080,8 +1075,6 @@ class _MembersTab extends StatelessWidget {
   final List<ListPayment> payments;
   final Map<String, ListMember> memberMap;
   final String Function(int paise, {bool signed}) fmt;
-  final VoidCallback onAddMember;
-  final VoidCallback onAddFromContacts;
   final VoidCallback onCreateKitty;
   final ValueChanged<ListMember> onContributeKitty;
   final ValueChanged<ListMember> onEditMember;
@@ -1093,31 +1086,60 @@ class _MembersTab extends StatelessWidget {
         .where((b) => b.member.isKitty)
         .toList();
     final hasActiveKitty = members.any((m) => m.isKitty && !m.archived);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(K.s4, K.s3, K.s4, K.s6),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: K.s2,
-          runSpacing: K.s2,
-          children: [
-            FilledButton.icon(
-              onPressed: list.isLocked ? null : onAddMember,
-              icon: const Icon(Icons.person_add_alt_1_rounded),
-              label: const Text('Add member'),
-            ),
-            OutlinedButton.icon(
-              onPressed: list.isLocked ? null : onAddFromContacts,
-              icon: const Icon(Icons.contacts_outlined),
-              label: const Text('Add from contacts'),
-            ),
-            if (!hasActiveKitty)
-              OutlinedButton.icon(
-                onPressed: list.isLocked ? null : onCreateKitty,
-                icon: const Icon(Icons.savings_outlined),
-                label: const Text('Add kitty pool'),
-              ),
-          ],
+        SectionTitle(
+          'Members',
+          note: '${members.where((m) => !m.archived).length}',
         ),
+        for (final (i, m) in members.indexed)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(K.rowPad, K.s2, 0, K.s2),
+            child: Row(
+              children: [
+                PersonCircle(m.name, index: i),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _MemberName(m),
+                      if ((m.upiId ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text('UPI: ${m.upiId}', style: K.small),
+                      ],
+                      if (m.leftAt != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Active ${fullDate(m.joinedAt)} to ${fullDate(m.leftAt!)}',
+                          style: K.small,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (!list.isLocked) ...[
+                  IconButton(
+                    tooltip: 'Edit member',
+                    onPressed: () => onEditMember(m),
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                  ),
+                  if (!m.isMe)
+                    IconButton(
+                      tooltip: m.archived ? 'Restore member' : 'Archive member',
+                      onPressed: () => onToggleArchiveMember(m),
+                      icon: Icon(
+                        m.archived
+                            ? Icons.unarchive_outlined
+                            : Icons.archive_outlined,
+                        size: 20,
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
         if (kittyBalances.isNotEmpty) ...[
           const SizedBox(height: K.s3),
           _KittyPoolSection(
@@ -1129,75 +1151,48 @@ class _MembersTab extends StatelessWidget {
             onContribute: onContributeKitty,
           ),
         ],
-        const SizedBox(height: K.s3),
-        for (final m in members) ...[
-          KCard(
-            borderColor: K.border,
-            padding: const EdgeInsets.fromLTRB(K.s4, K.s2, K.s2, K.s2),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: K.s1,
-                        runSpacing: K.s1,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(m.name, style: K.bodyStrong),
-                          if (m.label != m.name) KBadge('You', tone: K.blue),
-                          if (m.isKitty) KBadge('Kitty', tone: K.lilac),
-                          if ((m.coupleUnitId ?? '').trim().isNotEmpty)
-                            KBadge(
-                              'Couple: ${m.coupleUnitId!.trim()}',
-                              tone: K.sage,
-                            ),
-                          if (m.archived)
-                            KBadge('Archived', tone: K.badgeAmber),
-                        ],
-                      ),
-                      if ((m.upiId ?? '').isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text('UPI: ${m.upiId}', style: K.small),
-                      ],
-                      if (m.leftAt != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          'Active ${fullDate(m.joinedAt)} – ${fullDate(m.leftAt!)}',
-                          style: K.small,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (!list.isLocked) ...[
-                  IconButton(
-                    tooltip: 'Edit member',
-                    onPressed: () => onEditMember(m),
-                    icon: const Icon(Icons.edit_outlined, size: 19),
-                  ),
-                  if (!m.isMe)
-                    IconButton(
-                      tooltip: m.archived ? 'Restore member' : 'Archive member',
-                      onPressed: () => onToggleArchiveMember(m),
-                      icon: Icon(
-                        m.archived
-                            ? Icons.unarchive_outlined
-                            : Icons.archive_outlined,
-                        size: 19,
-                      ),
-                    ),
-                ],
-              ],
-            ),
-          ),
+        if (!hasActiveKitty && !list.isLocked) ...[
           const SizedBox(height: K.s2),
+          MenuRow(
+            icon: Icons.savings_rounded,
+            title: 'Add kitty pool',
+            subtitle: 'Collect money first, then spend from it.',
+            onTap: onCreateKitty,
+          ),
         ],
       ],
     );
   }
 }
+
+/// A member's name with what sets them apart.
+class _MemberName extends StatelessWidget {
+  const _MemberName(this.m);
+  final ListMember m;
+
+  @override
+  Widget build(BuildContext context) {
+    final couple = (m.coupleUnitId ?? '').trim();
+    return Wrap(
+      spacing: K.s1,
+      runSpacing: K.s1,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(m.name, style: K.title),
+        if (m.label != m.name) KBadge('You', tone: K.blue),
+        if (m.isKitty) KBadge('Kitty', tone: K.lilac),
+        if (couple.isNotEmpty) KBadge('Couple: $couple', tone: K.sage),
+        if (m.archived) KBadge('Archived', tone: K.badgeAmber),
+      ],
+    );
+  }
+}
+
+String _money(int paise, {bool signed = false}) =>
+    money(paise, signed: signed, showPaise: paise % 100 != 0);
+
+/// The colour of split lists.
+const splitListTint = Color(0xff1f6d8c);
 
 String _minorToEditable(String code, int minorUnits) {
   final digits = currencyMinorDigits(code);
@@ -1234,8 +1229,8 @@ int _pow10(int exp) {
   return result;
 }
 
-class _SplitEntryFormSheet extends StatefulWidget {
-  const _SplitEntryFormSheet({
+class _SplitEntryFormPage extends StatefulWidget {
+  const _SplitEntryFormPage({
     required this.app,
     required this.list,
     this.existing,
@@ -1246,7 +1241,7 @@ class _SplitEntryFormSheet extends StatefulWidget {
   final ListEntry? existing;
 
   @override
-  State<_SplitEntryFormSheet> createState() => _SplitEntryFormSheetState();
+  State<_SplitEntryFormPage> createState() => _SplitEntryFormPageState();
 }
 
 class _SplitItemDraft {
@@ -1266,7 +1261,8 @@ class _SplitItemDraft {
   }
 }
 
-class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
+class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
+  bool _edited = false;
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _title;
   late final TextEditingController _inrAmount;
@@ -1539,653 +1535,590 @@ class _SplitEntryFormSheetState extends State<_SplitEntryFormSheet> {
     ];
     final previewInr = _computedInrPaise();
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: K.s5,
-          right: K.s5,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + K.s5,
+    void save() {
+      if (!(_formKey.currentState?.validate() ?? false)) return;
+      final originalMinor = _computedOriginalMinor();
+      final rateMicros = _computedRateMicros();
+      final inrPaise = _computedInrPaise();
+      if (originalMinor == null ||
+          rateMicros == null ||
+          inrPaise == null ||
+          inrPaise <= 0) {
+        return;
+      }
+
+      final participants = _splitMode == SplitMode.item
+          ? visibleMembers.where((m) => !m.isKitty).toList()
+          : visibleMembers.where((m) => _selectedIds.contains(m.id)).toList();
+      final inputValues = <String, int>{};
+      final itemInputs =
+          <
+            ({String name, int amountPaise, List<String> participantMemberIds})
+          >[];
+      var taxPaise = 0;
+      var tipPaise = 0;
+      var discountPaise = 0;
+
+      if (_kind == ListEntryKind.expense) {
+        if (participants.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Select at least one participant.')),
+          );
+          return;
+        }
+        if (_splitMode == SplitMode.item) {
+          taxPaise = parseRupees(_tax.text, allowZero: true) ?? 0;
+          tipPaise = parseRupees(_tip.text, allowZero: true) ?? 0;
+          discountPaise = parseRupees(_discount.text, allowZero: true) ?? 0;
+          for (var i = 0; i < _itemDrafts.length; i++) {
+            final draft = _itemDrafts[i];
+            final amt = parseRupees(draft.amount.text, allowZero: true);
+            if (amt == null || amt <= 0) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Enter a positive amount for item ${i + 1}.'),
+                ),
+              );
+              return;
+            }
+            final tagged = draft.participantIds
+                .where((id) => participants.any((p) => p.id == id))
+                .toList();
+            if (tagged.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Tag at least one member for item ${i + 1}.'),
+                ),
+              );
+              return;
+            }
+            itemInputs.add((
+              name: draft.name.text.trim().isEmpty
+                  ? 'Item ${i + 1}'
+                  : draft.name.text.trim(),
+              amountPaise: amt,
+              participantMemberIds: tagged,
+            ));
+          }
+          final net = _computedItemsNetPaise();
+          if (net <= 0) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Items total minus discount must be positive.'),
+              ),
+            );
+            return;
+          }
+        } else if (_splitMode == SplitMode.exact) {
+          var sum = 0;
+          for (final p in participants) {
+            final val = parseRupees(
+              _memberValueControllers[p.id]?.text ?? '',
+              allowZero: true,
+            );
+            if (val == null) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Enter a valid share for ${p.name}.')),
+              );
+              return;
+            }
+            inputValues[p.id] = val;
+            sum += val;
+          }
+          if (sum != inrPaise) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Exact shares (${money(sum)}) must equal ${money(inrPaise)}.',
+                ),
+              ),
+            );
+            return;
+          }
+        } else if (_splitMode == SplitMode.percent) {
+          var totalBps = 0;
+          for (final p in participants) {
+            final bps = _parseMinor(
+              'USD',
+              _memberValueControllers[p.id]?.text ?? '',
+            );
+            if (bps == null) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Enter a positive percentage for ${p.name}.'),
+                ),
+              );
+              return;
+            }
+            inputValues[p.id] = bps;
+            totalBps += bps;
+          }
+          if (totalBps != 10000) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Percentages must add up to 100%.')),
+            );
+            return;
+          }
+        } else if (_splitMode == SplitMode.shares) {
+          for (final p in participants) {
+            final w = int.tryParse(
+              (_memberValueControllers[p.id]?.text ?? '').trim(),
+            );
+            if (w == null || w <= 0) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Enter whole shares (1+) for ${p.name}.'),
+                ),
+              );
+              return;
+            }
+            inputValues[p.id] = w;
+          }
+        }
+      }
+
+      final payerId = _payerMemberId.isEmpty ? null : _payerMemberId;
+      if (widget.existing == null) {
+        final created = widget.app.addSplitEntry(
+          listId: widget.list.id,
+          title: _title.text,
+          date: _date,
+          category: _category,
+          note: _note.text,
+          kind: _kind,
+          refundOfEntryId: _kind == ListEntryKind.refund
+              ? _refundOfEntryId
+              : null,
+          payerMemberId: payerId,
+          originalMinor: originalMinor,
+          currencyCode: _currency,
+          rateToInrMicros: rateMicros,
+          mode: _splitMode,
+          participants: participants,
+          inputValues: inputValues,
+          items: itemInputs,
+          taxPaise: taxPaise,
+          tipPaise: tipPaise,
+          discountPaise: discountPaise,
+          linkedTransactionId: _linkedTransactionId,
+        );
+        if (created != null) Navigator.pop(context, true);
+      } else {
+        final ok = widget.app.updateSplitEntry(
+          listId: widget.list.id,
+          entryId: widget.existing!.id,
+          title: _title.text,
+          date: _date,
+          category: _category,
+          note: _note.text,
+          kind: _kind,
+          refundOfEntryId: _kind == ListEntryKind.refund
+              ? _refundOfEntryId
+              : null,
+          payerMemberId: payerId,
+          originalMinor: originalMinor,
+          currencyCode: _currency,
+          rateToInrMicros: rateMicros,
+          mode: _splitMode,
+          participants: participants,
+          inputValues: inputValues,
+          items: itemInputs,
+          taxPaise: taxPaise,
+          tipPaise: tipPaise,
+          discountPaise: discountPaise,
+        );
+        if (ok) Navigator.pop(context, true);
+      }
+    }
+
+    // What each person pays when everyone shares equally.
+    final sharing = visibleMembers
+        .where((m) => _selectedIds.contains(m.id))
+        .toList();
+    final equal =
+        _splitMode == SplitMode.equal &&
+            (previewInr ?? 0) > 0 &&
+            sharing.isNotEmpty
+        ? allocateByWeights(
+            totalPaise: previewInr!,
+            participants: sharing,
+            weights: {for (final m in sharing) m.id: 1},
+            payerMemberId: _payerMemberId.isEmpty ? null : _payerMemberId,
+          )
+        : const <String, int>{};
+
+    final currency = SheetSelectField<String>(
+      value: _currency,
+      labelText: 'Currency',
+      options: [
+        for (final code in supportedCurrencyCodes)
+          SheetSelectOption(value: code, label: code),
+      ],
+      onChanged: _linkedTransactionId != null
+          ? null
+          : (v) {
+              if (v == null || v == _currency) return;
+              setState(() {
+                _currency = v;
+                if (_currency != 'INR' && _rate.text.trim().isEmpty) {
+                  _rate.text = '1';
+                }
+              });
+            },
+    );
+
+    return FormPage(
+      formKey: _formKey,
+      title: widget.existing == null ? 'Add split entry' : 'Edit split entry',
+      subtitle: null,
+      saveLabel: widget.existing == null ? 'Add entry' : 'Save changes',
+      onSave: save,
+      hasEdits: _edited,
+      onChanged: () => setState(() => _edited = true),
+      hero: refundable.isEmpty || _linkedTransactionId != null
+          ? null
+          : Segmented<ListEntryKind>(
+              options: const {
+                ListEntryKind.expense: 'Expense',
+                ListEntryKind.refund: 'Refund',
+              },
+              value: _kind,
+              onChanged: (choice) => setState(() {
+                _kind = choice;
+                if (_kind == ListEntryKind.refund && _refundOfEntryId == null) {
+                  _refundOfEntryId = refundable.first.id;
+                }
+              }),
+            ),
+      children: [
+        if (_kind == ListEntryKind.refund) ...[
+          SheetSelectField<String>(
+            value: _refundOfEntryId,
+            labelText: 'Refund against',
+            options: [
+              for (final e in refundable)
+                SheetSelectOption(
+                  value: e.id,
+                  label: '${e.title} (${money(e.amountPaise)})',
+                ),
+            ],
+            onChanged: (v) {
+              if (v != null) setState(() => _refundOfEntryId = v);
+            },
+          ),
+          const SizedBox(height: K.s3),
+        ],
+        TextFormField(
+          controller: _title,
+          autofocus: widget.existing == null,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Title',
+            hintText: 'Dinner, Cab, Hotel...',
+          ),
+          validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a title' : null,
         ),
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  widget.existing == null
-                      ? 'Add split entry'
-                      : 'Edit split entry',
-                  style: K.h2,
-                ),
-                const SizedBox(height: K.s3),
-                if (widget.existing == null &&
-                    _kind == ListEntryKind.expense) ...[
-                  if (_linkedTransactionId == null)
-                    OutlinedButton.icon(
-                      onPressed: () => _pickPersonalExpense(allMembers),
-                      icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                      label: const Text('Pick from expenses'),
-                    )
-                  else
-                    Notice(
-                      'Linked to personal expense · your share updates your spending.',
-                      tone: K.badgeGreen,
-                      leading: IconButton(
-                        tooltip: 'Unlink expense',
-                        onPressed: () =>
-                            setState(() => _linkedTransactionId = null),
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                      ),
-                    ),
-                  const SizedBox(height: K.s3),
-                ],
-                if (refundable.isNotEmpty && _linkedTransactionId == null) ...[
-                  PillChoices(
-                    options: const ['Expense', 'Refund'],
-                    selected: _kind == ListEntryKind.refund
-                        ? 'Refund'
-                        : 'Expense',
-                    onSelected: (choice) => setState(() {
-                      _kind = choice == 'Refund'
-                          ? ListEntryKind.refund
-                          : ListEntryKind.expense;
-                      if (_kind == ListEntryKind.refund &&
-                          _refundOfEntryId == null) {
-                        _refundOfEntryId = refundable.first.id;
-                      }
-                    }),
+        const SizedBox(height: K.s3),
+        if (_currency == 'INR')
+          AdaptivePair(
+            top: true,
+            primary: currency,
+            secondary: AmountField(
+              controller: _inrAmount,
+              labelText: 'Amount',
+              enabled: _linkedTransactionId == null,
+              onChanged: (_) => setState(() {}),
+              validator: positiveRupees('Enter a positive amount'),
+            ),
+          )
+        else ...[
+          currency,
+          const SizedBox(height: K.s3),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _foreignAmount,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
-                  const SizedBox(height: K.s3),
-                ],
-                if (_kind == ListEntryKind.refund) ...[
-                  SheetSelectField<String>(
-                    value: _refundOfEntryId,
-                    labelText: 'Refund against',
-                    options: [
-                      for (final e in refundable)
-                        SheetSelectOption(
-                          value: e.id,
-                          label: '${e.title} (${money(e.amountPaise)})',
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _refundOfEntryId = v);
-                    },
-                  ),
-                  const SizedBox(height: K.s3),
-                ],
-                TextFormField(
-                  controller: _title,
-                  autofocus: widget.existing == null,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Title',
-                    hintText: 'Dinner, Cab, Hotel...',
-                  ),
-                  validator: (v) =>
-                      (v ?? '').trim().isEmpty ? 'Enter a title' : null,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(labelText: '$_currency amount'),
+                  validator: (v) => _parseMinor(_currency, v ?? '') == null
+                      ? 'Enter a valid $_currency amount'
+                      : null,
                 ),
-                const SizedBox(height: K.s3),
-                SheetSelectField<String>(
-                  value: _currency,
-                  labelText: 'Currency',
-                  options: [
-                    for (final code in supportedCurrencyCodes)
-                      SheetSelectOption(value: code, label: code),
-                  ],
-                  onChanged: _linkedTransactionId != null
-                      ? null
-                      : (v) {
-                          if (v == null || v == _currency) return;
-                          setState(() {
-                            _currency = v;
-                            if (_currency != 'INR' &&
-                                _rate.text.trim().isEmpty) {
-                              _rate.text = '1';
-                            }
-                          });
-                        },
-                ),
-                const SizedBox(height: K.s3),
-                if (_currency == 'INR')
-                  AmountField(
-                    controller: _inrAmount,
-                    labelText: 'Amount',
-                    enabled: _linkedTransactionId == null,
-                    onChanged: (_) => setState(() {}),
-                    validator: positiveRupees('Enter a positive amount'),
-                  )
-                else ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _foreignAmount,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: '$_currency amount',
-                          ),
-                          validator: (v) =>
-                              _parseMinor(_currency, v ?? '') == null
-                              ? 'Enter a valid $_currency amount'
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(width: K.s3),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _rate,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: '1 $_currency in ₹',
-                          ),
-                          validator: (v) =>
-                              parseExchangeRateMicros(v ?? '') == null
-                              ? 'Enter a positive rate'
-                              : null,
-                        ),
-                      ),
-                    ],
+              ),
+              const SizedBox(width: K.s3),
+              Expanded(
+                child: TextFormField(
+                  controller: _rate,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
-                  if (previewInr != null && previewInr > 0) ...[
-                    const SizedBox(height: K.s2),
-                    Notice('Converted INR: ${money(previewInr)}'),
-                  ],
-                ],
-                const SizedBox(height: K.s3),
-                SheetSelectField<String>(
-                  value: _payerMemberId,
-                  labelText: 'Paid by',
-                  options: [
-                    const SheetSelectOption(
-                      value: '',
-                      label: 'Assign later (payer needed)',
-                    ),
-                    for (final m in payerMembers)
-                      SheetSelectOption(
-                        value: m.id,
-                        label: m.isKitty ? '${m.name} (Kitty)' : m.label,
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _payerMemberId = v);
-                  },
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(labelText: '1 $_currency in ₹'),
+                  validator: (v) => parseExchangeRateMicros(v ?? '') == null
+                      ? 'Enter a positive rate'
+                      : null,
                 ),
-                const SizedBox(height: K.s3),
-                Row(
+              ),
+            ],
+          ),
+          if (previewInr != null && previewInr > 0) ...[
+            const SizedBox(height: K.s2),
+            Notice('Converted INR: ${money(previewInr)}'),
+          ],
+        ],
+        const SizedBox(height: K.s3),
+        SheetSelectField<String>(
+          value: _payerMemberId,
+          labelText: 'Paid by',
+          options: [
+            const SheetSelectOption(
+              value: '',
+              label: 'Assign later (payer needed)',
+            ),
+            for (final m in payerMembers)
+              SheetSelectOption(
+                value: m.id,
+                label: m.isKitty ? '${m.name} (Kitty)' : m.label,
+              ),
+          ],
+          onChanged: (v) {
+            if (v != null) setState(() => _payerMemberId = v);
+          },
+        ),
+        const SizedBox(height: K.s3),
+        Row(
+          children: [
+            Expanded(
+              child: CategoryField(
+                value: _category,
+                history: widget.app.transactions,
+                onChanged: (v) => setState(() => _category = v),
+              ),
+            ),
+            const SizedBox(width: K.s3),
+            Expanded(
+              child: CalendarDateField(
+                label: 'Date',
+                value: _date,
+                onSelected: (picked) => setState(() {
+                  _date = picked;
+                  if (widget.existing == null) {
+                    final active = allMembers
+                        .where(
+                          (m) =>
+                              !m.archived && !m.isKitty && m.isActiveOn(picked),
+                        )
+                        .map((m) => m.id)
+                        .toList();
+                    if (active.isNotEmpty) {
+                      _selectedIds
+                        ..clear()
+                        ..addAll(active);
+                    }
+                  }
+                }),
+              ),
+            ),
+          ],
+        ),
+        if (_kind == ListEntryKind.expense) ...[
+          const SizedBox(height: K.s2),
+          const SectionTitle('Split between'),
+          PillChoices(
+            options: const ['Equal', 'Exact', 'Percent', 'Shares', 'Items'],
+            selected: _modeLabel(_splitMode),
+            onSelected: (label) {
+              final next = switch (label) {
+                'Exact' => SplitMode.exact,
+                'Percent' => SplitMode.percent,
+                'Shares' => SplitMode.shares,
+                'Items' => SplitMode.item,
+                _ => SplitMode.equal,
+              };
+              _switchMode(next, visibleMembers);
+            },
+          ),
+          const SizedBox(height: K.s2),
+          if (_splitMode == SplitMode.item) ...[
+            for (var i = 0; i < _itemDrafts.length; i++) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: K.s2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: CategoryField(
-                        value: _category,
-                        history: widget.app.transactions,
-                        onChanged: (v) => setState(() => _category = v),
-                      ),
-                    ),
-                    const SizedBox(width: K.s3),
-                    Expanded(
-                      child: CalendarDateField(
-                        label: 'Date',
-                        value: _date,
-                        onSelected: (picked) => setState(() {
-                          _date = picked;
-                          if (widget.existing == null) {
-                            final active = allMembers
-                                .where(
-                                  (m) =>
-                                      !m.archived &&
-                                      !m.isKitty &&
-                                      m.isActiveOn(picked),
-                                )
-                                .map((m) => m.id)
-                                .toList();
-                            if (active.isNotEmpty) {
-                              _selectedIds
-                                ..clear()
-                                ..addAll(active);
-                            }
-                          }
-                        }),
-                      ),
-                    ),
-                  ],
-                ),
-                if (_kind == ListEntryKind.expense) ...[
-                  const SizedBox(height: K.s4),
-                  const Eyebrow('SPLIT BETWEEN'),
-                  const SizedBox(height: K.s1),
-                  PillChoices(
-                    options: const [
-                      'Equal',
-                      'Exact',
-                      'Percent',
-                      'Shares',
-                      'Items',
-                    ],
-                    selected: _modeLabel(_splitMode),
-                    onSelected: (label) {
-                      final next = switch (label) {
-                        'Exact' => SplitMode.exact,
-                        'Percent' => SplitMode.percent,
-                        'Shares' => SplitMode.shares,
-                        'Items' => SplitMode.item,
-                        _ => SplitMode.equal,
-                      };
-                      _switchMode(next, visibleMembers);
-                    },
-                  ),
-                  const SizedBox(height: K.s2),
-                  if (_splitMode == SplitMode.item) ...[
-                    for (var i = 0; i < _itemDrafts.length; i++) ...[
-                      KCard(
-                        borderColor: K.border,
-                        padding: const EdgeInsets.all(K.s3),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  flex: 3,
-                                  child: TextFormField(
-                                    controller: _itemDrafts[i].name,
-                                    textCapitalization:
-                                        TextCapitalization.sentences,
-                                    decoration: InputDecoration(
-                                      isDense: true,
-                                      labelText: 'Item ${i + 1}',
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: K.s2),
-                                Expanded(
-                                  flex: 2,
-                                  child: AmountField(
-                                    controller: _itemDrafts[i].amount,
-                                    labelText: 'Price',
-                                    onChanged: (_) =>
-                                        setState(_syncAmountFromItemsIfInr),
-                                  ),
-                                ),
-                                if (_itemDrafts.length > 1)
-                                  IconButton(
-                                    tooltip: 'Remove item',
-                                    onPressed: () => setState(() {
-                                      final removed = _itemDrafts.removeAt(i);
-                                      removed.dispose();
-                                      _syncAmountFromItemsIfInr();
-                                    }),
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: K.s2),
-                            Wrap(
-                              spacing: K.s1,
-                              runSpacing: K.s1,
-                              children: [
-                                for (final m in visibleMembers.where(
-                                  (m) => !m.isKitty,
-                                ))
-                                  FilterChip(
-                                    label: Text(m.name),
-                                    selected: _itemDrafts[i].participantIds
-                                        .contains(m.id),
-                                    onSelected: (on) => setState(() {
-                                      if (on) {
-                                        _itemDrafts[i].participantIds.add(m.id);
-                                      } else {
-                                        _itemDrafts[i].participantIds.remove(
-                                          m.id,
-                                        );
-                                      }
-                                    }),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: K.s2),
-                    ],
-                    OutlinedButton.icon(
-                      onPressed: () => setState(_addEmptyItemDraft),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add item'),
-                    ),
-                    const SizedBox(height: K.s2),
                     Row(
                       children: [
                         Expanded(
-                          child: AmountField(
-                            controller: _tax,
-                            labelText: 'Tax',
-                            onChanged: (_) =>
-                                setState(_syncAmountFromItemsIfInr),
+                          flex: 3,
+                          child: TextFormField(
+                            controller: _itemDrafts[i].name,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: 'Item ${i + 1}',
+                            ),
                           ),
                         ),
                         const SizedBox(width: K.s2),
                         Expanded(
+                          flex: 2,
                           child: AmountField(
-                            controller: _tip,
-                            labelText: 'Tip',
+                            controller: _itemDrafts[i].amount,
+                            labelText: 'Price',
                             onChanged: (_) =>
                                 setState(_syncAmountFromItemsIfInr),
                           ),
                         ),
-                        const SizedBox(width: K.s2),
-                        Expanded(
-                          child: AmountField(
-                            controller: _discount,
-                            labelText: 'Discount',
-                            onChanged: (_) =>
-                                setState(_syncAmountFromItemsIfInr),
+                        if (_itemDrafts.length > 1)
+                          IconButton(
+                            tooltip: 'Remove item',
+                            onPressed: () => setState(() {
+                              final removed = _itemDrafts.removeAt(i);
+                              removed.dispose();
+                              _syncAmountFromItemsIfInr();
+                            }),
+                            icon: const Icon(Icons.close_rounded, size: 18),
                           ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: K.s2),
-                  ] else
-                    for (final m in visibleMembers) ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: CheckboxListTile(
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              value: _selectedIds.contains(m.id),
-                              title: Text(m.label, style: K.body),
-                              onChanged: (checked) => setState(() {
-                                if (checked == true) {
-                                  _selectedIds.add(m.id);
-                                } else {
-                                  _selectedIds.remove(m.id);
-                                }
-                              }),
+                    Wrap(
+                      spacing: K.s1,
+                      runSpacing: K.s1,
+                      children: [
+                        for (final m in visibleMembers.where((m) => !m.isKitty))
+                          FilterChip(
+                            label: Text(m.name),
+                            selected: _itemDrafts[i].participantIds.contains(
+                              m.id,
                             ),
+                            onSelected: (on) => setState(() {
+                              if (on) {
+                                _itemDrafts[i].participantIds.add(m.id);
+                              } else {
+                                _itemDrafts[i].participantIds.remove(m.id);
+                              }
+                            }),
                           ),
-                          if (_splitMode != SplitMode.equal &&
-                              _selectedIds.contains(m.id))
-                            SizedBox(
-                              width: 112,
-                              child: TextFormField(
-                                controller: _memberValueControllers[m.id],
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  labelText: switch (_splitMode) {
-                                    SplitMode.exact => '₹',
-                                    SplitMode.percent => '%',
-                                    SplitMode.shares => 'Shares',
-                                    SplitMode.equal || SplitMode.item => '',
-                                  },
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                ],
-                const SizedBox(height: K.s3),
-                TextFormField(
-                  controller: _note,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Note (optional)',
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: K.s2),
+            ],
+            OutlinedButton.icon(
+              onPressed: () => setState(_addEmptyItemDraft),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add item'),
+            ),
+            const SizedBox(height: K.s2),
+            Row(
+              children: [
+                Expanded(
+                  child: AmountField(
+                    controller: _tax,
+                    labelText: 'Tax',
+                    onChanged: (_) => setState(_syncAmountFromItemsIfInr),
                   ),
                 ),
-                const SizedBox(height: K.s5),
-                FilledButton(
-                  onPressed: () {
-                    if (!(_formKey.currentState?.validate() ?? false)) return;
-                    final originalMinor = _computedOriginalMinor();
-                    final rateMicros = _computedRateMicros();
-                    final inrPaise = _computedInrPaise();
-                    if (originalMinor == null ||
-                        rateMicros == null ||
-                        inrPaise == null ||
-                        inrPaise <= 0) {
-                      return;
-                    }
-
-                    final participants = _splitMode == SplitMode.item
-                        ? visibleMembers.where((m) => !m.isKitty).toList()
-                        : visibleMembers
-                              .where((m) => _selectedIds.contains(m.id))
-                              .toList();
-                    final inputValues = <String, int>{};
-                    final itemInputs =
-                        <
-                          ({
-                            String name,
-                            int amountPaise,
-                            List<String> participantMemberIds,
-                          })
-                        >[];
-                    var taxPaise = 0;
-                    var tipPaise = 0;
-                    var discountPaise = 0;
-
-                    if (_kind == ListEntryKind.expense) {
-                      if (participants.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Select at least one participant.'),
-                          ),
-                        );
-                        return;
-                      }
-                      if (_splitMode == SplitMode.item) {
-                        taxPaise = parseRupees(_tax.text, allowZero: true) ?? 0;
-                        tipPaise = parseRupees(_tip.text, allowZero: true) ?? 0;
-                        discountPaise =
-                            parseRupees(_discount.text, allowZero: true) ?? 0;
-                        for (var i = 0; i < _itemDrafts.length; i++) {
-                          final draft = _itemDrafts[i];
-                          final amt = parseRupees(
-                            draft.amount.text,
-                            allowZero: true,
-                          );
-                          if (amt == null || amt <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Enter a positive amount for item ${i + 1}.',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          final tagged = draft.participantIds
-                              .where(
-                                (id) => participants.any((p) => p.id == id),
-                              )
-                              .toList();
-                          if (tagged.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Tag at least one member for item ${i + 1}.',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          itemInputs.add((
-                            name: draft.name.text.trim().isEmpty
-                                ? 'Item ${i + 1}'
-                                : draft.name.text.trim(),
-                            amountPaise: amt,
-                            participantMemberIds: tagged,
-                          ));
-                        }
-                        final net = _computedItemsNetPaise();
-                        if (net <= 0) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Items total minus discount must be positive.',
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                      } else if (_splitMode == SplitMode.exact) {
-                        var sum = 0;
-                        for (final p in participants) {
-                          final val = parseRupees(
-                            _memberValueControllers[p.id]?.text ?? '',
-                            allowZero: true,
-                          );
-                          if (val == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Enter a valid share for ${p.name}.',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          inputValues[p.id] = val;
-                          sum += val;
-                        }
-                        if (sum != inrPaise) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Exact shares (${money(sum)}) must equal ${money(inrPaise)}.',
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                      } else if (_splitMode == SplitMode.percent) {
-                        var totalBps = 0;
-                        for (final p in participants) {
-                          final bps = _parseMinor(
-                            'USD',
-                            _memberValueControllers[p.id]?.text ?? '',
-                          );
-                          if (bps == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Enter a positive percentage for ${p.name}.',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          inputValues[p.id] = bps;
-                          totalBps += bps;
-                        }
-                        if (totalBps != 10000) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Percentages must add up to 100%.'),
-                            ),
-                          );
-                          return;
-                        }
-                      } else if (_splitMode == SplitMode.shares) {
-                        for (final p in participants) {
-                          final w = int.tryParse(
-                            (_memberValueControllers[p.id]?.text ?? '').trim(),
-                          );
-                          if (w == null || w <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Enter whole shares (1+) for ${p.name}.',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          inputValues[p.id] = w;
-                        }
-                      }
-                    }
-
-                    final payerId = _payerMemberId.isEmpty
-                        ? null
-                        : _payerMemberId;
-                    if (widget.existing == null) {
-                      final created = widget.app.addSplitEntry(
-                        listId: widget.list.id,
-                        title: _title.text,
-                        date: _date,
-                        category: _category,
-                        note: _note.text,
-                        kind: _kind,
-                        refundOfEntryId: _kind == ListEntryKind.refund
-                            ? _refundOfEntryId
-                            : null,
-                        payerMemberId: payerId,
-                        originalMinor: originalMinor,
-                        currencyCode: _currency,
-                        rateToInrMicros: rateMicros,
-                        mode: _splitMode,
-                        participants: participants,
-                        inputValues: inputValues,
-                        items: itemInputs,
-                        taxPaise: taxPaise,
-                        tipPaise: tipPaise,
-                        discountPaise: discountPaise,
-                        linkedTransactionId: _linkedTransactionId,
-                      );
-                      if (created != null) Navigator.pop(context, true);
-                    } else {
-                      final ok = widget.app.updateSplitEntry(
-                        listId: widget.list.id,
-                        entryId: widget.existing!.id,
-                        title: _title.text,
-                        date: _date,
-                        category: _category,
-                        note: _note.text,
-                        kind: _kind,
-                        refundOfEntryId: _kind == ListEntryKind.refund
-                            ? _refundOfEntryId
-                            : null,
-                        payerMemberId: payerId,
-                        originalMinor: originalMinor,
-                        currencyCode: _currency,
-                        rateToInrMicros: rateMicros,
-                        mode: _splitMode,
-                        participants: participants,
-                        inputValues: inputValues,
-                        items: itemInputs,
-                        taxPaise: taxPaise,
-                        tipPaise: tipPaise,
-                        discountPaise: discountPaise,
-                      );
-                      if (ok) Navigator.pop(context, true);
-                    }
-                  },
-                  child: Text(
-                    widget.existing == null ? 'Add entry' : 'Save changes',
+                const SizedBox(width: K.s2),
+                Expanded(
+                  child: AmountField(
+                    controller: _tip,
+                    labelText: 'Tip',
+                    onChanged: (_) => setState(_syncAmountFromItemsIfInr),
+                  ),
+                ),
+                const SizedBox(width: K.s2),
+                Expanded(
+                  child: AmountField(
+                    controller: _discount,
+                    labelText: 'Discount',
+                    onChanged: (_) => setState(_syncAmountFromItemsIfInr),
                   ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: K.s2),
+          ] else
+            for (final m in visibleMembers) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: CheckboxListTile(
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _selectedIds.contains(m.id),
+                      title: Text(m.label),
+                      secondary: equal[m.id] == null
+                          ? null
+                          : Text(_money(equal[m.id]!), style: K.title),
+                      onChanged: (checked) => setState(() {
+                        if (checked == true) {
+                          _selectedIds.add(m.id);
+                        } else {
+                          _selectedIds.remove(m.id);
+                        }
+                      }),
+                    ),
+                  ),
+                  if (_splitMode != SplitMode.equal &&
+                      _selectedIds.contains(m.id))
+                    SizedBox(
+                      width: 112,
+                      child: TextFormField(
+                        controller: _memberValueControllers[m.id],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          labelText: switch (_splitMode) {
+                            SplitMode.exact => '₹',
+                            SplitMode.percent => '%',
+                            SplitMode.shares => 'Shares',
+                            SplitMode.equal || SplitMode.item => '',
+                          },
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+        ],
+        const SizedBox(height: K.s3),
+        TextFormField(
+          controller: _note,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Note (optional)'),
         ),
-      ),
+
+        if (widget.existing == null && _kind == ListEntryKind.expense) ...[
+          const SizedBox(height: K.s2),
+          if (_linkedTransactionId == null)
+            MenuRow(
+              icon: Icons.link_rounded,
+              title: 'Pick from expenses',
+              subtitle: 'Split something already in Records',
+              onTap: () => _pickPersonalExpense(allMembers),
+            )
+          else
+            Notice(
+              'Linked to personal expense · your share updates your spending.',
+              tone: K.badgeGreen,
+              leading: IconButton(
+                tooltip: 'Unlink expense',
+                onPressed: () => setState(() => _linkedTransactionId = null),
+                icon: const Icon(Icons.close_rounded, size: 18),
+              ),
+            ),
+        ],
+      ],
     );
   }
 }
@@ -2631,7 +2564,6 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
                 if (canToggleKitty) ...[
                   const SizedBox(height: K.s2),
                   SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
                     value: _isKitty,
                     onChanged: (v) => setState(() => _isKitty = v),
                     title: Text('Kitty / pooled fund', style: K.bodyStrong),
@@ -2753,10 +2685,11 @@ class _PickExpenseSheetState extends State<_PickExpenseSheet> {
               itemBuilder: (context, index) {
                 final tx = expenses[index];
                 final alreadyLinked = linkedIds.contains(tx.id);
-                return KCard(
-                  borderColor: K.border,
-                  padding: EdgeInsets.zero,
+                return Material(
+                  type: MaterialType.transparency,
                   child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CategoryCircle(tx.category),
                     enabled: !alreadyLinked,
                     onTap: alreadyLinked
                         ? null
@@ -2840,18 +2773,22 @@ class _EditSplitListDialogState extends State<_EditSplitListDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () {
-          final next = _name.text.trim();
-          if (next.isNotEmpty) {
-            Navigator.pop(context, (name: next, currency: _currency));
-          }
-        },
-        child: const Text('Save'),
+      DialogActions(
+        children: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final next = _name.text.trim();
+              if (next.isNotEmpty) {
+                Navigator.pop(context, (name: next, currency: _currency));
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
       ),
     ],
   );
@@ -2879,8 +2816,7 @@ class _KittyPoolSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Eyebrow('POOLED KITTY'),
-        const SizedBox(height: K.s2),
+        const SectionTitle('Pooled kitty'),
         for (final bal in kittyBalances) ...[
           Builder(
             builder: (context) {
@@ -2898,8 +2834,11 @@ class _KittyPoolSection extends StatelessWidget {
                 for (final entry in contribByMember.entries)
                   '${memberMap[entry.key]?.name ?? 'Member'}: ${fmt(entry.value)}',
               ];
-              return KCard(
-                borderColor: K.lilac.fg.withValues(alpha: 0.3),
+              return Container(
+                decoration: BoxDecoration(
+                  color: K.soft,
+                  borderRadius: BorderRadius.circular(K.rMd),
+                ),
                 padding: const EdgeInsets.all(K.s4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2918,10 +2857,9 @@ class _KittyPoolSection extends StatelessWidget {
                           ),
                         ),
                         if (!list.isLocked)
-                          FilledButton.tonalIcon(
+                          TextButton(
                             onPressed: () => onContribute(bal.member),
-                            icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('Contribute'),
+                            child: const Text('Contribute'),
                           ),
                       ],
                     ),
@@ -2930,21 +2868,21 @@ class _KittyPoolSection extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _SummaryMetric(
-                            label: 'POOLED',
+                            label: 'Pooled',
                             value: fmt(pooledPaise),
                           ),
                         ),
                         Expanded(
                           child: _SummaryMetric(
-                            label: 'SPENT',
+                            label: 'Spent',
                             value: fmt(bal.paidPaise),
                           ),
                         ),
                         Expanded(
                           child: _SummaryMetric(
                             label: remainingPaise >= 0
-                                ? 'IN POOL'
-                                : 'SHORTFALL',
+                                ? 'In pool'
+                                : 'Shortfall',
                             value: fmt(remainingPaise.abs()),
                             valueColor: remainingPaise >= 0
                                 ? K.positive
@@ -2956,7 +2894,7 @@ class _KittyPoolSection extends StatelessWidget {
                     const SizedBox(height: K.s2),
                     Text(
                       contributorLines.isEmpty
-                          ? 'No contributions logged yet — tap Contribute to record who put money into the pool.'
+                          ? 'No contributions logged yet. Tap Contribute to record who put money into the pool.'
                           : 'Contributions: ${contributorLines.join(' · ')}',
                       style: K.small,
                     ),
@@ -3001,46 +2939,29 @@ class _SplitShareSheet extends StatelessWidget {
           const SizedBox(height: K.s1),
           Text(fileName, style: K.small),
           const SizedBox(height: K.s3),
-          KCard(
-            borderColor: K.border,
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.share_rounded),
-                  title: const Text('Share PDF'),
-                  subtitle: const Text(
-                    'Send branded statement via WhatsApp, Gmail, or any app',
-                  ),
-                  onTap: onSharePdf,
-                ),
-                Divider(height: 1, color: K.divider),
-                ListTile(
-                  leading: const Icon(Icons.download_rounded),
-                  title: const Text('Download PDF'),
-                  subtitle: const Text('Save PDF file to your device'),
-                  onTap: onDownloadPdf,
-                ),
-                Divider(height: 1, color: K.divider),
-                ListTile(
-                  leading: const Icon(Icons.chat_bubble_outline_rounded),
-                  title: const Text('Share settle summary'),
-                  subtitle: const Text('Send plain-text breakdown and UPI IDs'),
-                  onTap: onShareText,
-                ),
-                Divider(height: 1, color: K.divider),
-                ListTile(
-                  leading: const Icon(Icons.copy_rounded),
-                  title: const Text('Copy settle summary'),
-                  subtitle: Text(
-                    summaryText.split('\n').first,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onTap: onCopyText,
-                ),
-              ],
-            ),
+          MenuRow(
+            icon: Icons.picture_as_pdf_rounded,
+            title: 'Share PDF',
+            subtitle: 'Send branded statement via WhatsApp, Gmail, or any app',
+            onTap: onSharePdf,
+          ),
+          MenuRow(
+            icon: Icons.download_rounded,
+            title: 'Download PDF',
+            subtitle: 'Save PDF file to your device',
+            onTap: onDownloadPdf,
+          ),
+          MenuRow(
+            icon: Icons.chat_rounded,
+            title: 'Share settle summary',
+            subtitle: 'Send plain-text breakdown and UPI IDs',
+            onTap: onShareText,
+          ),
+          MenuRow(
+            icon: Icons.copy_rounded,
+            title: 'Copy settle summary',
+            subtitle: summaryText.split('\n').first,
+            onTap: onCopyText,
           ),
         ],
       ),

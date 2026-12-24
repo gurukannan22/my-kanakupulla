@@ -34,6 +34,9 @@ class BankLogoCache implements BankLogoSource {
         paymentNetworkLogoPrefix.length,
       )];
     }
+    if (slug.startsWith(serviceLogoPrefix) || slug.startsWith(linkLogoPrefix)) {
+      return trackedLogoUrl(slug);
+    }
     if (slug == tamilNaduGramaBankSlug) return tamilNaduGramaBankLogo;
     if (bankLogoUrls[slug] case final url?) return url;
     if (financeProviderLogoUrl(slug) case final url?) return url;
@@ -82,9 +85,12 @@ class BankLogoCache implements BankLogoSource {
       return cached.$1;
     }
 
+    final isService = slug.startsWith(serviceLogoPrefix);
+    if (isService) _fetchAllServices();
+
     final Uint8List? bytes;
     try {
-      bytes = await _fetch(slug);
+      bytes = await (isService ? _inTurn(slug) : _fetch(slug));
     } catch (_) {
       return null; // Retry transient failures next time.
     }
@@ -97,6 +103,42 @@ class BankLogoCache implements BankLogoSource {
       // Keep the in-memory copy when SQLite cannot save it.
     }
     return bytes;
+  }
+
+  bool _servicesAsked = false;
+
+  /// Asks for every service logo as soon as one is missing, so the requests
+  /// never show which services the owner uses.
+  void _fetchAllServices() {
+    if (_servicesAsked) return;
+    _servicesAsked = true;
+    for (final slug in serviceLogoSlugs) {
+      unawaited(load(slug));
+    }
+  }
+
+  static const _servicesAtOnce = 4;
+  final _waiting = <Completer<void>>[];
+  int _running = 0;
+
+  /// Runs a few service downloads at a time.
+  Future<Uint8List?> _inTurn(String slug) async {
+    if (_running >= _servicesAtOnce) {
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    } else {
+      _running++;
+    }
+    try {
+      return await _fetch(slug);
+    } finally {
+      if (_waiting.isEmpty) {
+        _running--;
+      } else {
+        _waiting.removeAt(0).complete();
+      }
+    }
   }
 
   /// SVG symbols plus the raster icons in [bankLogoUrls].

@@ -1,0 +1,438 @@
+import 'package:flutter/material.dart';
+
+import '../../../application/app_controller.dart';
+import '../../../domain/planner.dart';
+import '../../../domain/tracked_plan.dart';
+import '../../common/appearance_picker.dart';
+import '../../common/push_page.dart';
+import '../../theme.dart' show monthYear;
+import '../accounts/accounts_screen.dart';
+import '../budgets/budgets_screen.dart';
+import '../capture_inbox/capture_inbox_screen.dart';
+import '../data_controls/data_controls.dart';
+import '../debts/debts_screen.dart';
+import '../earlier_copies/earlier_copies_screen.dart';
+import '../gold_loans/gold_loans_screen.dart';
+import '../import_review/import_review.dart';
+import '../lists/lists_screen.dart';
+import '../payment_popup/payment_popup_screen.dart';
+import '../planner/plan_hub.dart';
+import '../planner/planner_screen.dart';
+import '../reports/reports_screen.dart';
+import '../tag_settings/tag_settings_screen.dart';
+import '../trackers/trackers_screen.dart';
+
+/// Where a feature sits when all of them are listed.
+enum FeatureGroup {
+  money('Your money'),
+  plan('Plan ahead'),
+  owed('Borrowed and lent'),
+  keep('Lists and records'),
+  capture('Add automatically'),
+  settings('Settings');
+
+  const FeatureGroup(this.label);
+  final String label;
+}
+
+/// One thing the app can do. Home, Plan, More and Find all read this list, so
+/// a feature added here can be found everywhere and cannot be left hidden.
+enum AppFeature {
+  accounts(
+    FeatureGroup.money,
+    'Accounts',
+    'Banks, cards, cash and investments',
+    Icons.account_balance_outlined,
+    Color(0xff3f6fc0),
+    'bank card cash wallet balance investment fd rd deposit gold loan credit',
+  ),
+  statistics(
+    FeatureGroup.money,
+    'Statistics',
+    'Spending, cash flow and net worth',
+    Icons.bar_chart_rounded,
+    Color(0xff7357b8),
+    'reports charts graph trend spending income net worth outlook category',
+  ),
+  budgets(
+    FeatureGroup.plan,
+    'Budgets',
+    'Set a limit for what you spend',
+    Icons.pie_chart_outline_rounded,
+    Color(0xffb9761a),
+    'limit spending category month save overspend',
+  ),
+  goals(
+    FeatureGroup.plan,
+    'Goals',
+    'Save for a trip, a phone or a home',
+    Icons.flag_outlined,
+    Color(0xffc8456f),
+    'save saving target trip gold purchase',
+  ),
+  bills(
+    FeatureGroup.plan,
+    'Planned payments',
+    'Rent, bills and EMIs',
+    Icons.event_note_outlined,
+    Color(0xff2b7fb5),
+    'bill rent emi due reminder schedule recurring transfer electricity',
+  ),
+  trackers(
+    FeatureGroup.plan,
+    'Subscriptions and refills',
+    'Renewals, recharges and medicines',
+    Icons.event_repeat_rounded,
+    Color(0xff8450b5),
+    'netflix ott recharge mobile internet medicine insurance renewal '
+        'document gym membership supply',
+  ),
+  debts(
+    FeatureGroup.owed,
+    'Debts',
+    'What you lent and borrowed',
+    Icons.handshake_outlined,
+    Color(0xff2f8f63),
+    'lent borrowed owe friend repay money udhaar',
+  ),
+  loans(
+    FeatureGroup.owed,
+    'Loans',
+    'EMI, personal and vehicle loans',
+    Icons.request_quote_outlined,
+    Color(0xffc9503f),
+    'emi home bike car personal interest principal bank',
+  ),
+  goldLoans(
+    FeatureGroup.owed,
+    'Gold loans',
+    'Pledges, interest and renewals',
+    Icons.diamond_outlined,
+    Color(0xffb07a12),
+    'pledge jewellery interest renewal payoff',
+  ),
+  cardStatements(
+    FeatureGroup.owed,
+    'Card statements',
+    'What each card needs, and by when',
+    Icons.credit_card_outlined,
+    Color(0xff3d6bc4),
+    'credit card bill due minimum statement',
+  ),
+  lists(
+    FeatureGroup.keep,
+    'Lists',
+    'Shopping and split bills',
+    Icons.checklist_rounded,
+    Color(0xff2f8f63),
+    'shopping grocery split share trip group friends kitty pdf settle',
+  ),
+  warranties(
+    FeatureGroup.keep,
+    'Warranties',
+    'Know when cover ends',
+    Icons.verified_user_outlined,
+    Color(0xff1c8c8c),
+    'guarantee appliance phone cover expiry',
+  ),
+  receipts(
+    FeatureGroup.keep,
+    'Receipts',
+    'Keep a photo of a bill',
+    Icons.receipt_outlined,
+    Color(0xffc9661c),
+    'bill photo invoice proof',
+  ),
+  valuations(
+    FeatureGroup.keep,
+    'Investment valuations',
+    'What your investments are worth now',
+    Icons.trending_up_rounded,
+    Color(0xff3b8f57),
+    'investment valuation mutual fund stock shares gold gain profit',
+  ),
+  smsReview(
+    FeatureGroup.capture,
+    'SMS review',
+    'Check payments found in bank SMS',
+    Icons.mark_email_unread_outlined,
+    Color(0xffb88614),
+    'message bank sms detect notification scan',
+  ),
+  statementImport(
+    FeatureGroup.capture,
+    'Import bank statement',
+    'Read a PDF, Excel or CSV file',
+    Icons.upload_file_outlined,
+    Color(0xff238a87),
+    'bank statement pdf csv xlsx excel upload file',
+  ),
+  captureInbox(
+    FeatureGroup.capture,
+    'Payments to save',
+    'Save caught payments in one tap',
+    Icons.bolt_rounded,
+    Color(0xff2f8f63),
+    'upi capture inbox gpay phonepe paytm mail',
+  ),
+  paymentPopup(
+    FeatureGroup.capture,
+    'Payment pop-up',
+    'Log UPI payments as they happen',
+    Icons.notifications_active_outlined,
+    Color(0xff5767b8),
+    'upi gpay phonepe paytm notification automatic popup',
+  ),
+  tags(
+    FeatureGroup.settings,
+    'Categories & labels',
+    'Make your own with an icon and colour',
+    Icons.palette_outlined,
+    Color(0xffb5487c),
+    'category label tag custom icon colour color own rename hide',
+  ),
+  templates(
+    FeatureGroup.settings,
+    'Expense templates',
+    'Add a usual expense in one tap',
+    Icons.copy_all_outlined,
+    Color(0xff268c88),
+    'quick repeat usual tea bus favourite',
+  ),
+  rules(
+    FeatureGroup.settings,
+    'Category rules',
+    'Choose the category for a shop once',
+    Icons.rule_rounded,
+    Color(0xff6b52b8),
+    'category automatic shop merchant label',
+  ),
+  appearance(
+    FeatureGroup.settings,
+    'Appearance',
+    'Light, dark or same as phone',
+    Icons.contrast_rounded,
+    Color(0xff7e57c2),
+    'theme dark light mode colour',
+  ),
+  dataControls(
+    FeatureGroup.settings,
+    'Data and display',
+    'App lock, Home cards and CSV export',
+    Icons.lock_outline_rounded,
+    Color(0xff3f6fc0),
+    'lock fingerprint pin export csv delete dashboard display hide security',
+  ),
+  earlierCopies(
+    FeatureGroup.settings,
+    'Earlier copies',
+    'Go back to how your records were',
+    Icons.history_rounded,
+    Color(0xff2f9e9a),
+    'backup restore undo version history',
+  );
+
+  const AppFeature(
+    this.group,
+    this.title,
+    this.about,
+    this.icon,
+    this.color,
+    this._words,
+  );
+  final FeatureGroup group;
+  final String title;
+
+  /// What it is for, shown until there is a status worth showing.
+  final String about;
+  final IconData icon;
+  final Color color;
+  final String _words;
+
+  /// Whether every word typed starts a word that describes this feature.
+  bool matches(String query) {
+    final words = '$title $about ${group.label} $_words'.toLowerCase().split(
+      RegExp('[^a-z0-9]+'),
+    );
+    return query
+        .toLowerCase()
+        .split(RegExp('[^a-z0-9]+'))
+        .where((q) => q.isNotEmpty)
+        .every((q) => words.any((w) => w.startsWith(q)));
+  }
+
+  /// False when this phone or book cannot use it.
+  bool available(AppController app, {required bool onDevice}) => switch (this) {
+    paymentPopup => onDevice,
+    captureInbox => onDevice || app.capturesToReview.isNotEmpty,
+    earlierCopies => app.earlierCopies != null,
+    goldLoans => app.workspace == 'me',
+    _ => true,
+  };
+
+  /// What is going on there now, or [about] when nothing is.
+  String status(AppController app, DateTime today) {
+    String saved(PlanType type) => savedSummary(app, type) ?? about;
+    return switch (this) {
+      accounts => switch (app.activeAccounts.length) {
+        0 => about,
+        1 => '1 active',
+        final n => '$n active',
+      },
+      valuations => saved(PlanType.investment),
+      budgets => budgetSummary(app, today),
+      goals => goalSummary(app),
+      bills => switch (_late(app, today)) {
+        0 => billSummary(app),
+        final n => '$n overdue',
+      },
+      trackers => trackerSummary(app, today),
+      debts => switch (app.debts.where((d) => !d.isClosed).length) {
+        0 => about,
+        final n => '$n active',
+      },
+      goldLoans => switch (app.goldLoans.where((l) {
+        final owed = l.balance(today);
+        return owed.principal + owed.interest > 0;
+      }).length) {
+        0 => about,
+        final n => '$n active',
+      },
+      loans => saved(PlanType.loan),
+      cardStatements => saved(PlanType.card),
+      lists => listSummary(app),
+      warranties => saved(PlanType.warranty),
+      receipts => saved(PlanType.receipt),
+      smsReview => switch (app.pendingReviewCount) {
+        0 => about,
+        final n => '$n waiting for you',
+      },
+      captureInbox => switch (app.capturesToReview.length) {
+        0 => about,
+        final n => '$n waiting for you',
+      },
+      templates => saved(PlanType.template),
+      rules => saved(PlanType.rule),
+      appearance => appearanceLabel(app.appearance),
+      _ => about,
+    };
+  }
+
+  /// [title] where a tile has half the width.
+  String get shortTitle => switch (this) {
+    trackers => 'Subscriptions',
+    statementImport => 'Import statement',
+    _ => title,
+  };
+
+  /// [status] in a word or two, for the small label under a shortcut.
+  String brief(AppController app, DateTime today) {
+    final now = status(app, today);
+    if (now != about && now.length <= 13) return now;
+    return switch (this) {
+      budgets => switch (app.budgets.length) {
+        0 => 'Set limits',
+        1 => '1 budget',
+        final n => '$n budgets',
+      },
+      goals => 'Save up',
+      trackers => 'Renewals',
+      bills => 'Bills',
+      debts => 'With people',
+      lists => 'Shopping',
+      statistics => monthYear(today),
+      statementImport => 'Statement',
+      _ => group.label,
+    };
+  }
+
+  /// Planned payments past their date. Tracked plans count in [trackers].
+  static int _late(AppController app, DateTime today) => app.items
+      .where(
+        (i) =>
+            i.type == PlanType.bill &&
+            !i.isTracked &&
+            !i.done &&
+            !app.planPastMaturity(i) &&
+            i.date != null &&
+            DateUtils.dateOnly(i.date!).isBefore(today),
+      )
+      .length;
+
+  /// True when something there is late, over or waiting, so its tile stands out.
+  bool needsYou(AppController app, DateTime today) => switch (this) {
+    smsReview => app.pendingReviewCount > 0,
+    captureInbox => app.capturesToReview.isNotEmpty,
+    trackers => trackersWaiting(app, today) > 0,
+    budgets => budgetsOver(app, today) > 0,
+    bills => _late(app, today) > 0,
+    _ => false,
+  };
+
+  void open(BuildContext context, AppController app) {
+    void go(Widget page) => pushPage<void>(context, page);
+    switch (this) {
+      case accounts:
+        go(const AccountsScreen());
+      case statistics:
+        go(const ReportsScreen());
+      case valuations:
+        go(const PlannerScreen(PlanType.investment));
+      case budgets:
+        go(const BudgetsScreen());
+      case goals:
+        openGoals(context);
+      case bills:
+        go(const PlannerScreen(PlanType.bill));
+      case trackers:
+        go(const TrackersScreen());
+      case debts:
+        go(const DebtsScreen());
+      case loans:
+        go(const PlannerScreen(PlanType.loan));
+      case goldLoans:
+        go(const GoldLoansScreen());
+      case cardStatements:
+        go(const PlannerScreen(PlanType.card));
+      case lists:
+        go(const ListsScreen());
+      case warranties:
+        go(const PlannerScreen(PlanType.warranty));
+      case receipts:
+        go(const PlannerScreen(PlanType.receipt));
+      case smsReview:
+        go(const ImportReview(sms: true));
+      case statementImport:
+        go(const ImportReview());
+      case captureInbox:
+        go(const CaptureInboxScreen());
+      case paymentPopup:
+        go(const PaymentPopupScreen());
+      case tags:
+        go(const TagSettingsScreen());
+      case templates:
+        go(const PlannerScreen(PlanType.template));
+      case rules:
+        go(const PlannerScreen(PlanType.rule));
+      case appearance:
+        showAppearancePicker(context, app);
+      case dataControls:
+        go(const DataControls());
+      case earlierCopies:
+        go(const EarlierCopiesScreen());
+    }
+  }
+}
+
+/// The feature a kind of plan belongs to.
+AppFeature featureFor(PlanType type) => switch (type) {
+  PlanType.bill => AppFeature.bills,
+  PlanType.shopping => AppFeature.lists,
+  PlanType.warranty => AppFeature.warranties,
+  PlanType.investment => AppFeature.valuations,
+  PlanType.loan => AppFeature.loans,
+  PlanType.card => AppFeature.cardStatements,
+  PlanType.template => AppFeature.templates,
+  PlanType.rule => AppFeature.rules,
+  PlanType.receipt => AppFeature.receipts,
+};

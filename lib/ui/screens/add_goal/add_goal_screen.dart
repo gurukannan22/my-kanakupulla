@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../explore/app_features.dart';
 import '../../common/control_animation.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +15,9 @@ import '../../common/form_page.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/space_picker.dart';
 import '../../theme.dart';
+import '../../common/press_scale.dart';
 import '../../common/amount_field.dart';
+import '../../common/page_tint.dart';
 
 Future<void> openAddGoal(BuildContext context, {Goal? existing}) =>
     Navigator.of(context).push(
@@ -24,9 +27,12 @@ Future<void> openAddGoal(BuildContext context, {Goal? existing}) =>
       ),
     );
 
-class AddGoalScreen extends ConsumerStatefulWidget {
+class AddGoalScreen extends ConsumerStatefulWidget implements TintedPage {
   const AddGoalScreen({super.key, this.existing});
   final Goal? existing;
+  @override
+  Color pageTint(BuildContext context) => AppFeature.goals.color;
+
   @override
   ConsumerState<AddGoalScreen> createState() => _AddGoalScreenState();
 }
@@ -171,11 +177,8 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
       formKey: _form,
       hasEdits: _hasEdits,
       onChanged: _markEdited,
-      eyebrow: editing ? null : 'New goal',
-      title: editing ? 'Edit goal' : "What's next?",
-      subtitle: editing
-          ? null
-          : 'Set a target and track your progress towards it.',
+      title: editing ? 'Edit goal' : 'New goal',
+      subtitle: null,
       saveLabel: editing ? 'Save changes' : 'Create goal',
       onSave: _save,
       children: [
@@ -187,6 +190,28 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
               (v == null || v.trim().isEmpty) ? 'Give the goal a name' : null,
         ),
         const SizedBox(height: 14),
+        if (!_gold) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+            child: Text('Icon', style: K.title),
+          ),
+          const SizedBox(height: K.s2),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final MapEntry(key: k, value: label) in _icons.entries)
+                Expanded(
+                  child: _IconChoice(
+                    icon: goalIcon(k),
+                    label: label,
+                    selected: _icon == k,
+                    onTap: () => _edit(() => _icon = k),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
         CalendarDateField(
           label: 'Target date',
           value: targetDate,
@@ -196,7 +221,6 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
         const SizedBox(height: 14),
         if (!editing && (!app.linked || !(_together ?? app.together))) ...[
           SwitchListTile(
-            contentPadding: EdgeInsets.zero,
             title: const Text('Track gold in grams'),
             value: _gold,
             onChanged: (gold) => _edit(() => _switchUnits(gold)),
@@ -256,29 +280,9 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
         ),
         if (_gold)
           ListTile(
-            contentPadding: EdgeInsets.zero,
             leading: Icon(goalIcon('gold')),
             title: const Text('Gold goal'),
-          )
-        else ...[
-          const SizedBox(height: 20),
-          Text('Icon', style: K.label),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final MapEntry(key: k, value: label) in _icons.entries)
-                ChoiceChip(
-                  avatar: Icon(goalIcon(k), size: 18),
-                  label: Text(label),
-                  selected: _icon == k,
-                  showCheckmark: false,
-                  onSelected: (_) => _edit(() => _icon = k),
-                ),
-            ],
           ),
-        ],
         if (!editing && app.linked)
           SpacePicker(
             together: _together ?? app.together,
@@ -290,4 +294,48 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
       ],
     );
   }
+}
+
+/// A round icon with its name below; the chosen one takes the page colour.
+class _IconChoice extends StatelessWidget {
+  const _IconChoice({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    child: PressInk(
+      borderRadius: BorderRadius.circular(K.rSm),
+      onTap: onTap,
+      child: Column(
+        children: [
+          CircleAvatar(
+            radius: 25,
+            backgroundColor: selected ? context.tint : K.soft,
+            child: Icon(icon, color: selected ? K.onTint : K.text, size: 24),
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: K.label.copyWith(
+                color: K.text,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

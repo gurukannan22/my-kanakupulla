@@ -20,12 +20,16 @@ class _ReportTab extends StatelessWidget {
             ('Income', s.now.income, s.now.incomeCount, s.before.income),
             ('Expenses', s.now.expense, s.now.expenseCount, s.before.expense),
           ]) ...[
-            _Line(title, s.amount(total), strong: true),
-            if (s.shown) Text(s.change(total, before), style: K.small),
+            _Line(
+              title,
+              s.amount(total),
+              strong: true,
+              note: s.shown ? s.change(total, before) : null,
+            ),
             _Line('Records', '$count'),
             _Line('Average a day', average(total, days)),
             _Line('Average a record', average(total, count)),
-            Divider(color: K.divider, height: K.s5),
+            const SizedBox(height: K.s3),
           ],
           _Line(
             'Left over',
@@ -35,10 +39,7 @@ class _ReportTab extends StatelessWidget {
         ]),
         _book(context, 'Income by category', 'What do I earn from?', true),
         _book(context, 'Expenses by category', 'What do I pay for?', false),
-        const SizedBox(height: K.s2),
-        const SectionTitle('Month by month'),
-        const SizedBox(height: K.s3),
-        ..._months(),
+        _StatCard('Month by month', null, _months()),
       ],
     );
   }
@@ -60,7 +61,7 @@ class _ReportTab extends StatelessWidget {
     return _StatCard(title, '$question ${s.periodLabel}.', [
       _Rows([
         for (final g in groups)
-          PressInk(
+          _Row(
             onTap: () => pushPage(
               context,
               CategoryRecordsScreen(
@@ -71,9 +72,12 @@ class _ReportTab extends StatelessWidget {
                 income: income,
               ),
             ),
-            child: _Line(
-              _nameOf(g.name),
-              s.amount(g.amount),
+            leading: _GroupCircle(g.name),
+            child: _AmountBar(
+              label: _nameOf(g.name),
+              amount: s.amount(g.amount),
+              part: s.part(g.amount, groups.first.amount),
+              color: _groupColor(g.name),
               note: s.shown ? s.change(g.amount, g.before) : null,
             ),
           ),
@@ -95,36 +99,25 @@ class _ReportTab extends StatelessWidget {
               DateTime(month.year, month.month + 1, 0),
             );
             final flow = flowIn(s.entries, span);
-            return Padding(
-              padding: const EdgeInsets.only(bottom: K.s2),
-              child: KCard(
-                padding: EdgeInsets.zero,
-                child: ExpansionTile(
-                  key: PageStorageKey(month),
-                  shape: const Border(),
-                  collapsedShape: const Border(),
-                  childrenPadding: const EdgeInsets.fromLTRB(
-                    K.s4,
-                    0,
-                    K.s4,
-                    K.s3,
-                  ),
-                  title: Text(monthYear(month)),
-                  subtitle: Align(
-                    alignment: Alignment.centerLeft,
-                    child: MoneyLabel(
-                      'Net ${s.amount(flow.income - flow.expense)}',
-                      style: K.label,
-                    ),
-                  ),
-                  children: [
-                    _Line('Income', s.amount(flow.income), strong: true),
-                    _Line('Expenses', s.amount(flow.expense), strong: true),
-                    for (final g in groupStats(s.entries, span, span))
-                      _Line(_nameOf(g.name), s.amount(g.amount)),
-                  ],
+            return ExpansionTile(
+              key: PageStorageKey(month),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              tilePadding: EdgeInsets.zero,
+              title: Text(monthYear(month)),
+              subtitle: Align(
+                alignment: Alignment.centerLeft,
+                child: MoneyLabel(
+                  'Net ${s.amount(flow.income - flow.expense)}',
+                  style: K.label,
                 ),
               ),
+              children: [
+                _Line('Income', s.amount(flow.income), strong: true),
+                _Line('Expenses', s.amount(flow.expense), strong: true),
+                for (final g in groupStats(s.entries, span, span))
+                  _Line(_nameOf(g.name), s.amount(g.amount)),
+              ],
             );
           },
         ),

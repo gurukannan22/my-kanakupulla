@@ -5,8 +5,8 @@ import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/ui/screens/debt_form/debt_form_page.dart';
+import 'package:finance_app/ui/screens/debt_records/debt_records_page.dart';
 import 'package:finance_app/ui/screens/debts/debt_actions.dart';
-import 'package:finance_app/ui/screens/debts/debts_screen.dart';
 import 'package:finance_app/ui/screens/record_editor/record_editor.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -103,7 +103,8 @@ void main() {
 
   testWidgets('forgiving a debt can be undone', (tester) async {
     final app = _book();
-    await _open(tester, app, const DebtsScreen());
+    await _open(tester, app, DebtRecordsPage(debtId: app.debts.single.id));
+    await tester.ensureVisible(find.text('Forgive'));
     await tester.tap(find.text('Forgive'));
     await tester.pumpAndSettle();
     expect(app.debts.single.isClosed, isTrue);
@@ -129,12 +130,13 @@ void main() {
     final app = _book();
     await _open(tester, app, const DebtFormPage(kind: DebtKind.lent));
     expect(find.byType(SheetSelectField<String?>), findsOneWidget);
-    expect(find.text('No due date'), findsOneWidget);
+    expect(find.byTooltip('Remove due date'), findsNothing);
     expect(
       find.text('Only the debt is saved. No account balance changes.'),
       findsOneWidget,
     );
     await tester.enterText(find.byType(TextField).first, 'Ravi');
+    await tester.pump();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Discard changes?'), findsOneWidget);

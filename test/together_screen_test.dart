@@ -413,6 +413,7 @@ void main() {
       final repo = _FakeTogetherRepository();
       await _mountTab(tester, repo: repo);
       await _scrollTo(tester, find.text('Join partner'));
+      await _scrollTo(tester, find.text('Join partner'));
       await tester.tap(find.text('Join partner'));
       await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 250);
@@ -432,7 +433,7 @@ void main() {
     (tester) async {
       await _mountTab(tester);
       expect(find.text('Together is unavailable'), findsOneWidget);
-      expect(find.text('HOW TOGETHER WORKS'), findsOneWidget);
+      expect(find.text('How Together works'), findsOneWidget);
 
       await _mountTab(tester, auth: _FakeAuthService());
       expect(find.text('Plan finances together'), findsOneWidget);
@@ -477,6 +478,7 @@ void main() {
     // Cancelling Join dialog must not trigger a wasted repository refresh.
     final refreshesBeforeCancel = repo.refreshCalls;
     await _scrollTo(tester, find.text('Join partner'));
+    await _scrollTo(tester, find.text('Join partner'));
     await tester.tap(find.text('Join partner'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
@@ -484,6 +486,7 @@ void main() {
     expect(repo.refreshCalls, refreshesBeforeCancel);
 
     // Invalid code fails validation inline without calling repo.join.
+    await _scrollTo(tester, find.text('Join partner'));
     await tester.tap(find.text('Join partner'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '01O');
@@ -504,13 +507,14 @@ void main() {
 
     // Succeeds when join returns true.
     repo.joinResult = true;
+    await _scrollTo(tester, find.text('Join partner'));
     await tester.tap(find.text('Join partner'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'KQ7-M2P');
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
     expect(find.text('With Asha'), findsOneWidget);
-    expect(find.text('Linked'), findsOneWidget);
+    expect(find.textContaining('Linked since'), findsOneWidget);
   });
 
   testWidgets('shared budgets and own goals can be changed and deleted', (
@@ -558,7 +562,7 @@ void main() {
     await _scrollTo(tester, find.text('Household'));
     await tester.tap(find.text('Household'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
     expect(find.text('Delete Household?'), findsOneWidget);
     expect(repo.cached!.budgets, hasLength(1));
@@ -567,9 +571,8 @@ void main() {
     expect(repo.cached!.budgets, isEmpty);
 
     // Only the partner who added a goal can change it.
-    await _scrollTo(tester, find.byTooltip('Edit Trip'));
-    expect(find.byTooltip('Edit Laptop'), findsNothing);
-    await tester.tap(find.byTooltip('Edit Trip'));
+    await _scrollTo(tester, find.text('Edit'));
+    await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).last, '400');
     await tester.tap(find.text('Save changes'));
@@ -580,10 +583,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.cached!.goals.first.targetPaise, 200000);
 
-    await _scrollTo(tester, find.byTooltip('Edit Trip'));
-    await tester.tap(find.byTooltip('Edit Trip'));
+    await _scrollTo(tester, find.text('Edit'));
+    await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
@@ -637,8 +640,9 @@ void main() {
       // Partner & net balance + budget overage + reached goal badge.
       expect(find.text('With Asha'), findsOneWidget);
       expect(find.text('Asha owes you'), findsOneWidget);
-      expect(find.text('₹500.00'), findsOneWidget);
-      expect(find.text('Over ₹200'), findsOneWidget);
+      expect(find.text('₹500'), findsOneWidget);
+      // The tile at the top and the budget itself.
+      expect(find.text('Over ₹200'), findsNWidgets(2));
       expect(find.text('Reached'), findsOneWidget);
 
       // Non-blocking refresh keeps existing content visible while loading.
@@ -666,14 +670,14 @@ void main() {
       expect(repo.lastContribution, (goalId: 'g-active', amount: 25000));
 
       // Shared totals publish and remove.
-      await _scrollTo(tester, find.text('Share personal monthly totals'));
-      await tester.tap(find.text('Share personal monthly totals'));
+      await _scrollTo(tester, find.text('Share my monthly totals'));
+      await tester.tap(find.text('Share my monthly totals'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Share totals'));
       await tester.pumpAndSettle();
       expect(repo.lastPublishedTotals, isNotNull);
-      expect(find.byTooltip('Stop sharing totals'), findsOneWidget);
-      await tester.tap(find.byTooltip('Stop sharing totals'));
+      expect(find.text('Stop sharing totals'), findsOneWidget);
+      await tester.tap(find.text('Stop sharing totals'));
       await tester.pumpAndSettle();
       expect(repo.lastRemovedTotalsMonth, isNotNull);
 

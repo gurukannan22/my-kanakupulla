@@ -6,10 +6,8 @@ class _PromoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(K.pad, 0, K.pad, K.s2),
     child: KCard(
-      borderColor: K.border,
-      radius: 14,
       padding: const EdgeInsets.fromLTRB(16, 14, 6, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

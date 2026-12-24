@@ -121,7 +121,6 @@ class _InvestmentFundingFieldsState extends State<InvestmentFundingFields> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SwitchListTile(
-          contentPadding: EdgeInsets.zero,
           title: Text(
             once ? 'Plan the funding payment' : 'Schedule investment payments',
           ),

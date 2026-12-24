@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../domain/account_credit.dart';
 import '../domain/bank_details.dart';
 import '../domain/budget.dart';
+import '../domain/categories.dart';
 import '../domain/couple_link.dart';
 import '../domain/debt.dart';
 import '../domain/gold_investment.dart';
@@ -18,6 +19,7 @@ import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/tracked_plan.dart';
+import '../domain/record_tags.dart';
 import '../domain/savings_planning.dart';
 import '../domain/earlier_instalments.dart';
 import '../domain/shared_finances.dart';
@@ -37,6 +39,7 @@ part 'planning_workflow.dart';
 part 'savings_workflow.dart';
 part 'gold_loan_workflow.dart';
 part 'lists_workflow.dart';
+part 'tag_workflow.dart';
 part 'capture_workflow.dart';
 
 final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
@@ -70,7 +73,8 @@ class AppController extends _BookState
         _PlanningWorkflow,
         _GoldLoanWorkflow,
         _ListsWorkflow,
-        _CaptureWorkflow {
+        _CaptureWorkflow,
+        _TagWorkflow {
   AppController({
     required super.repo,
     super.pairing,
@@ -282,6 +286,9 @@ abstract class _BookState {
     _savings = SavingsPlanning.fromJson(raw);
   }
 
+  /// The owner's own categories and labels, and new looks for ready-made ones.
+  RecordTags tags = RecordTags();
+
   bool autoSms = false;
   int? _captureAutoSaveLimit;
   List<StatementLine> smsCandidates = [];
@@ -315,6 +322,7 @@ abstract class _BookState {
   void keepFromDevice(AppController device, {required bool keepLists}) {
     appearance = device.appearance;
     homeOrder = device.homeOrder;
+    tags = device.tags;
     _captureAutoSaveLimit = device._captureAutoSaveLimit;
     history
       ..clear()
@@ -496,6 +504,7 @@ abstract class _BookState {
     _captureAutoSaveLimit = restored._captureAutoSaveLimit;
     hiddenSections = {...restored.hiddenSections};
     homeOrder = restored.homeOrder;
+    tags = restored.tags;
     debtRepaymentsMigratedV1 = restored.debtRepaymentsMigratedV1;
     debtRepaymentMigrationNotice = restored.debtRepaymentMigrationNotice;
     (this as AppController).migrateLegacyShoppingPlans();
