@@ -339,7 +339,7 @@ void main() {
       find.descendant(of: find.byType(TxRow), matching: find.text('₹600')),
       findsOneWidget,
     );
-    expect(find.byIcon(Icons.north_west_rounded), findsWidgets);
+    expect(find.byIcon(Icons.south_west_rounded), findsWidgets);
     expect(find.text('Cash · Refund'), findsOneWidget);
     expect(find.text('−₹600'), findsNothing);
   });

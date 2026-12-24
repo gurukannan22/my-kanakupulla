@@ -75,11 +75,6 @@ class _AccountHome extends ConsumerWidget {
                 padding: const EdgeInsets.only(right: K.s3),
                 child: Row(
                   children: [
-                    HeaderAction(
-                      icon: Icons.south_east_rounded,
-                      label: 'Expense',
-                      onTap: () => add(EntryKind.expense, from: account.id),
-                    ),
                     if (card && !app.together)
                       HeaderAction(
                         icon: Icons.payments_outlined,
@@ -88,10 +83,15 @@ class _AccountHome extends ConsumerWidget {
                       )
                     else
                       HeaderAction(
-                        icon: Icons.north_west_rounded,
+                        icon: kindIcon(TransactionKind.income),
                         label: 'Income',
                         onTap: () => add(EntryKind.income, from: account.id),
                       ),
+                    HeaderAction(
+                      icon: kindIcon(TransactionKind.expense),
+                      label: 'Expense',
+                      onTap: () => add(EntryKind.expense, from: account.id),
+                    ),
                     if (!app.together)
                       HeaderAction(
                         icon: Icons.swap_horiz_rounded,

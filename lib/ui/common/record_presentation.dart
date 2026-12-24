@@ -33,7 +33,7 @@ int recordSignedPaise(LedgerTransaction t) {
   };
 }
 
-/// ↘ for money out, ↖ for money in, both ways for a transfer.
+/// ↗ for money out, ↙ for money in, both ways for a transfer.
 IconData? recordArrow(LedgerTransaction t) {
   if (t.balanceAdjustmentPaise != null) return null;
   if (t.kind == TransactionKind.transfer) return kindIcon(t.kind);

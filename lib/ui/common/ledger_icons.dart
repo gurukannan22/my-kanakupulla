@@ -143,7 +143,7 @@ IconData usualCategoryIcon(String category) => switch (category) {
   'Hobbies' => Icons.sports_esports_outlined,
   'Education' => Icons.school_outlined,
   'Work expenses' => Icons.work_outline_rounded,
-  'Salary' => Icons.north_west_rounded,
+  'Salary' => kindIcon(TransactionKind.income),
   'Bonus' => Icons.stars_outlined,
   'Freelance' => Icons.laptop_mac_rounded,
   'Business income' => Icons.storefront_outlined,
@@ -188,10 +188,10 @@ Tone usualCategoryTone(String category) => switch (category) {
 };
 
 /// The icon of each type of record, the same wherever one is added or shown:
-/// ↘ out, ↖ in, both ways between own accounts, a handshake when paid back.
+/// ↗ out, ↙ in, both ways between own accounts, a handshake when paid back.
 IconData kindIcon(TransactionKind kind) => switch (kind) {
-  TransactionKind.income => Icons.north_west_rounded,
-  TransactionKind.expense => Icons.south_east_rounded,
+  TransactionKind.income => Icons.south_west_rounded,
+  TransactionKind.expense => Icons.north_east_rounded,
   TransactionKind.transfer => Icons.swap_horiz_rounded,
   TransactionKind.repayment => usualCategoryIcon('Repayment'),
 };

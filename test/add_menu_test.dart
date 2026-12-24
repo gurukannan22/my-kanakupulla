@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/quick_fill.dart';
@@ -81,5 +83,20 @@ void main() {
       noteSuggestions(history, 'me', kind: TransactionKind.income),
       isEmpty,
     );
+  });
+
+  test('money goes out as ↗ and comes in as ↙, from one place', () {
+    expect(kindIcon(TransactionKind.expense), Icons.north_east_rounded);
+    expect(kindIcon(TransactionKind.income), Icons.south_west_rounded);
+    final diagonal = RegExp(r'Icons\.(north|south)_(east|west)|[↖↘]');
+    for (final file in Directory('lib').listSync(recursive: true)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      if (file.path.endsWith('ledger_icons.dart')) continue;
+      expect(
+        diagonal.hasMatch(file.readAsStringSync()),
+        isFalse,
+        reason: '${file.path} should use kindIcon',
+      );
+    }
   });
 }

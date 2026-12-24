@@ -6,6 +6,7 @@ import '../../common/account_identity.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/category_circle.dart';
 import '../explore/app_features.dart';
+import '../../common/ledger_icons.dart';
 import '../../common/page_tint.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/ledger.dart';
@@ -372,7 +373,9 @@ class _PaymentLine extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                inflow ? Icons.north_west_rounded : Icons.south_east_rounded,
+                inflow
+                    ? kindIcon(TransactionKind.income)
+                    : kindIcon(TransactionKind.expense),
                 size: 17,
                 color: inflow ? K.positive : K.text,
               ),
