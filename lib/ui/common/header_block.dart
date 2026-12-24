@@ -14,9 +14,13 @@ class HeaderBlock extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.fromLTRB(K.s5, 0, K.s5, K.s5),
+    this.first = true,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
+
+  /// Off for a block under another one, which its colour would cover.
+  final bool first;
 
   static const _above = 700.0;
 
@@ -29,13 +33,14 @@ class HeaderBlock extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Positioned(
-          top: -_above,
-          left: 0,
-          right: 0,
-          height: _above + 1,
-          child: AnimatedContainer(duration: duration, color: tint),
-        ),
+        if (first)
+          Positioned(
+            top: -_above,
+            left: 0,
+            right: 0,
+            height: _above + 1,
+            child: AnimatedContainer(duration: duration, color: tint),
+          ),
         AnimatedContainer(
           duration: duration,
           width: double.infinity,

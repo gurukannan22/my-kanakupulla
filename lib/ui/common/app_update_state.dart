@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/app_updates.dart';
+import '../../application/cloud_backup.dart';
 import '../../domain/app_update.dart';
 import 'menu_row.dart';
 
@@ -66,6 +67,32 @@ Future<void> openUpdate(
   if (opened || !messenger.mounted) return;
   messenger.showSnackBar(
     SnackBar(content: Text('Open ${release.url} in your browser to update.')),
+  );
+}
+
+/// Opens the update that a newer cloud copy waits for. Tries the copy again
+/// when no update is known, as this phone may already have it.
+Future<void> updateForBackup(
+  BuildContext context,
+  WidgetRef ref,
+  CloudBackup backup,
+) async {
+  if (ref.read(foundUpdateProvider) == null) {
+    await ref.read(foundUpdateProvider.notifier).check();
+    if (!context.mounted) return;
+  }
+  if (ref.read(foundUpdateProvider)?.release case final release?) {
+    return openUpdate(context, ref, release);
+  }
+  final messenger = ScaffoldMessenger.of(context);
+  await backup.sync();
+  if (backup.status != BackupStatus.outdated || !messenger.mounted) return;
+  messenger.showSnackBar(
+    const SnackBar(
+      content: Text(
+        'Could not find the update. Check your internet connection and try again later.',
+      ),
+    ),
   );
 }
 

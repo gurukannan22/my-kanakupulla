@@ -163,7 +163,7 @@ class UpcomingBill extends ConsumerWidget {
                     Text(
                       subtitle,
                       style: secondaryStyle,
-                      maxLines: stack ? 2 : 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (stack) ...[const SizedBox(height: 6), right],

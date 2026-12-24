@@ -105,6 +105,8 @@ class _SignInScreenState extends State<SignInScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: K.onTint,
                       foregroundColor: PageTint.slate,
+                      disabledBackgroundColor: K.onTintMuted,
+                      disabledForegroundColor: PageTint.slate,
                     ),
                     onPressed: _busy ? null : _google,
                     icon: _busy
@@ -112,11 +114,11 @@ class _SignInScreenState extends State<SignInScreen> {
                             dimension: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: K.onTint,
+                              color: PageTint.slate,
                             ),
                           )
                         : const Icon(Icons.login_rounded),
-                    label: const Text('Continue with Google'),
+                    label: Text(_busy ? 'Signing in…' : 'Continue with Google'),
                   ),
                 ],
               ),

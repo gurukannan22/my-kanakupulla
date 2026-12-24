@@ -10,6 +10,7 @@ import '../../common/amount_dialog.dart';
 import '../../common/chosen_account.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/edit_row.dart';
+import '../../common/form_page.dart';
 import '../../common/header_block.dart';
 import '../../common/k_card.dart';
 import '../../common/segment_gap.dart';
@@ -33,10 +34,10 @@ import '../../common/category_picker.dart';
 import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
 import '../../common/ledger_icons.dart';
-import '../../common/notice.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
+import '../add_account/add_account_screen.dart';
 import 'calculator_keys.dart';
 import 'choice_card.dart';
 import 'record_header.dart';
@@ -242,6 +243,27 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       final draft = ref.read(bookControllerProvider).captureDraft(id);
       if (draft != null) _applyCapture(draft);
     }
+    _asOpened = _typed;
+  }
+
+  /// What closing the form would lose. A new record counts only what was
+  /// entered, so looking at another type or account never asks.
+  Object get _typed => (
+    _record == null ? (_calculator.input, _calculator.pending) : _paise,
+    _title.text,
+    _category,
+    _labels.join('\n'),
+    _foreignAmount?.display,
+    _record == null
+        ? null
+        : (_entry, _from, _to, _date, _status, _paidByMe, _repaymentTarget),
+  );
+  late final Object _asOpened;
+
+  Future<void> _close() async {
+    if (_typed == _asOpened) return Navigator.pop(context);
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (await confirmDiscard(_page) && mounted) Navigator.pop(context);
   }
 
   void _applyRecord(LedgerTransaction t) {
@@ -746,7 +768,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       _snack(e.message);
       return;
     }
-    _snack('Template saved. Tap + to use it.');
+    _snack('Template saved. Find it under Templates in a new record.');
   }
 
   Future<void> _editCurrency() async {
@@ -878,6 +900,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     bool destination = false,
   }) async {
     final list = _accounts(app);
+    if (list.isEmpty) return openAddAccount(_page);
     final chosen = _chosen(app);
     final pair =
         _transactionKind == TransactionKind.transfer && !_isOneSided(app);
@@ -909,7 +932,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     ))
       SheetSelectOption(
         value: 'debt:${d.id}',
-        label: 'Debt · ${d.person} (${money(d.remainingPaise)} left)',
+        label: 'Debt · ${d.person} (${_shown(app, d.remainingPaise)} left)',
         category: 'Debts',
       ),
     for (final list in app.allLists.where(
@@ -929,7 +952,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
               SheetSelectOption(
                 value: 'split:${list.id}:${fromM.id}',
                 label:
-                    '${list.name} · ${fromM.name} (${money(tr.amountPaise)})',
+                    '${list.name} · ${fromM.name} (${_shown(app, tr.amountPaise)})',
                 category: 'Split lists',
               ),
   ];
@@ -1071,7 +1094,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
               ? const ChoiceIcon(Icons.account_balance_outlined)
               : AccountBadge(account, size: 40, radius: K.s3),
           label: label,
-          value: account?.name ?? 'Choose',
+          value:
+              account?.name ??
+              (_accounts(app).isEmpty ? 'Add an account' : 'Choose'),
           trailing: account == null ? null : _balanceText(app, account),
           onTap: _canEditAccounts
               ? () => _chooseAccount(app, label, destination: to)
@@ -1084,10 +1109,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     }
     if (_entry == EntryKind.transfer) {
       return _record == null && _accounts(app).length < 2
-          ? const Notice(
-              'Add a second account to move money between accounts.',
-              icon: Icons.swap_horiz_rounded,
-            )
+          ? ChoiceCard([
+              ChoiceRow(
+                leading: const ChoiceIcon(Icons.add_rounded),
+                label: 'A transfer needs two accounts',
+                value: 'Add an account',
+                onTap: () => openAddAccount(_page),
+              ),
+            ])
           : ChoiceCard([
               account('From account', fromAccount),
               account('To account', toAccount, to: true),
@@ -1130,10 +1159,13 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     ]);
   }
 
-  String _balanceText(AppController app, LedgerAccount account) =>
-      app.showBalance
-      ? money(accountBalance(account, app.ledger.transactionsFor(_space(app))))
-      : K.masked;
+  String _shown(AppController app, int paise) =>
+      app.showBalance ? money(paise) : K.masked;
+
+  String _balanceText(AppController app, LedgerAccount account) => _shown(
+    app,
+    accountBalance(account, app.ledger.transactionsFor(_space(app))),
+  );
 
   /// The owner's part of a shared expense of [paise].
   int _share(AppController app, int paise) {
@@ -1175,7 +1207,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       leading: const ChoiceIcon(Icons.handshake_outlined),
       label: 'From debt or split',
       value: debt?.person ?? chosen?.label ?? 'Not linked',
-      trailing: debt == null ? null : '${money(debt.remainingPaise)} left',
+      trailing: debt == null
+          ? null
+          : '${_shown(app, debt.remainingPaise)} left',
       onTap: () => _chooseTarget(targets, chosen),
     );
   }
@@ -1466,7 +1500,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         Text(
           debt.isClosed
               ? 'Matched by name on your debt history. Repayments do not count as income.'
-              : '${money(debt.remainingPaise)} still open · Repayments update your net worth without counting as income.',
+              : '${_shown(app, debt.remainingPaise)} still open · Repayments update your net worth without counting as income.',
           style: K.small.copyWith(color: K.muted),
         ),
         const SizedBox(height: 10),
@@ -1781,9 +1815,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final shared = _isShared(app);
     final away = _details != _startsWithDetails;
     return PopScope(
-      canPop: _details == _startsWithDetails,
+      canPop: !away && _typed == _asOpened,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _toggleDetails(_startsWithDetails);
+        if (didPop) return;
+        away ? _toggleDetails(_startsWithDetails) : _close();
       },
       child: PageTint.scope(
         color: _pageColor(app),
@@ -1807,9 +1842,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                   icon: Icon(
                     away ? Icons.arrow_back_rounded : Icons.close_rounded,
                   ),
-                  onPressed: () => away
-                      ? _toggleDetails(_startsWithDetails)
-                      : Navigator.pop(context),
+                  onPressed: () =>
+                      away ? _toggleDetails(_startsWithDetails) : _close(),
                 ),
                 actions: [
                   // Out of thumb reach, so it is never tapped by mistake.

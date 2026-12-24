@@ -51,8 +51,11 @@ abstract final class K {
 
   /// Text, icons and quiet fills on a coloured header.
   static const onTint = Color(0xffffffff);
-  static const onTintMuted = Color(0xe0ffffff);
+  static const onTintMuted = Color(0xf0ffffff);
   static const onTintFill = Color(0x2effffff);
+
+  /// Under white text on a header, where a lighter fill would hide it.
+  static const onTintTrack = Color(0x33000000);
 
   /// Outline for chips and outlined buttons.
   static Color get outline => _c(0xffc7d0da, 0xff3c4855);

@@ -152,7 +152,7 @@ class QuickChip extends StatelessWidget {
     child: Semantics(
       button: true,
       child: Material(
-        color: K.onTintFill,
+        color: K.onTintTrack,
         borderRadius: BorderRadius.circular(K.s3),
         clipBehavior: Clip.antiAlias,
         child: PressInk(
