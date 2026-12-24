@@ -177,7 +177,7 @@ class AccountTypeTiles extends StatelessWidget {
               width: large ? 116 : null,
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
               decoration: BoxDecoration(
-                color: type == chosen ? K.onTint : K.onTintFill,
+                color: type == chosen ? K.onTint : K.onTintTrack,
                 borderRadius: BorderRadius.circular(K.s3),
               ),
               child: Column(

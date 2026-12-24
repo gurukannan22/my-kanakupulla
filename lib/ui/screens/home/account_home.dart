@@ -54,7 +54,7 @@ class _AccountHome extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  const _EyeButton(),
+                  const EyeButton(),
                 ],
               ),
               const SizedBox(height: K.s4),

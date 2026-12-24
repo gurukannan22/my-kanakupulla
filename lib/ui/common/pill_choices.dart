@@ -52,7 +52,7 @@ class PillChoices extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: o == selected
                               ? (header ? K.onTint : context.tint)
-                              : (header ? K.onTintFill : K.soft),
+                              : (header ? K.onTintTrack : K.soft),
                           borderRadius: BorderRadius.circular(K.rPill),
                         ),
                         child: AnimatedDefaultTextStyle(

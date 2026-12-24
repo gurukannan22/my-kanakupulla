@@ -163,7 +163,7 @@ class _AccountPillsState extends ConsumerState<AccountPills> {
               constraints: const BoxConstraints(minHeight: 38, maxWidth: 200),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
-                color: on ? K.onTint : K.onTintFill,
+                color: on ? K.onTint : K.onTintTrack,
                 borderRadius: BorderRadius.circular(K.rPill),
               ),
               child: Text(

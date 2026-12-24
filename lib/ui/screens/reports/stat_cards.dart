@@ -45,14 +45,18 @@ class _StatCard extends StatelessWidget {
 }
 
 /// The tab's answer in one figure, with its chart, on the coloured top.
-class _Hero extends StatelessWidget {
+class _Hero extends ConsumerWidget {
   const _Hero(this.label, this.value, {this.note, this.chart});
   final String label, value;
   final String? note;
   final Widget? chart;
 
   @override
-  Widget build(BuildContext context) => HeaderBlock(
+  Widget build(BuildContext context, WidgetRef ref) => HeaderBlock(
+    // Hidden amounts have a block of their own above this one.
+    first: ref.watch(
+      bookStateProvider.select((book) => book.controller.showBalance),
+    ),
     padding: const EdgeInsets.fromLTRB(K.s5, K.s3, K.s5, K.s4),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -170,6 +174,7 @@ class _HiddenAmounts extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => HeaderBlock(
+    padding: const EdgeInsets.fromLTRB(K.s5, K.s3, K.s5, K.s2),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
