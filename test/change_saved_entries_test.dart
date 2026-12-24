@@ -11,7 +11,7 @@ import 'package:finance_app/ui/screens/budget_editor/budget_editor.dart';
 import 'package:finance_app/ui/screens/gold_loans/gold_loans_screen.dart';
 import 'package:finance_app/ui/screens/home/home_screen.dart';
 import 'package:finance_app/ui/screens/lists/split_list_screen.dart';
-import 'package:finance_app/ui/screens/record_editor/record_editor.dart';
+import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_test/flutter_test.dart';
@@ -93,7 +93,7 @@ void main() {
   group('the type of a saved record', () {
     testWidgets('an expense saved by mistake becomes income', (tester) async {
       final app = _book()..addTransaction(_lunch());
-      await _open(tester, app, RecordEditor(app.transactions.single));
+      await _open(tester, app, EntryFormScreen.saved(app.transactions.single));
       await _tap(tester, find.text('Type'));
       await _tap(tester, find.text('Income').last);
       await _tap(tester, find.text('Save changes'));
@@ -106,7 +106,7 @@ void main() {
 
     testWidgets('a transfer needs its second account', (tester) async {
       final app = _book()..addTransaction(_lunch());
-      await _open(tester, app, RecordEditor(app.transactions.single));
+      await _open(tester, app, EntryFormScreen.saved(app.transactions.single));
       await _tap(tester, find.text('Type'));
       await _tap(tester, find.text('Transfer').last);
       await _tap(tester, find.text('Save changes'));
@@ -123,7 +123,7 @@ void main() {
             postings: const [Posting('bank', -20000), Posting('cash', 20000)],
           ).revised(kind: TransactionKind.transfer),
         );
-      await _open(tester, app, RecordEditor(app.transactions.single));
+      await _open(tester, app, EntryFormScreen.saved(app.transactions.single));
       await _tap(tester, find.text('Type'));
       await _tap(tester, find.text('Expense').last);
       await _tap(tester, find.text('Save changes'));
@@ -140,7 +140,7 @@ void main() {
             postings: const [Posting('bank', 20000), Posting('equity', -20000)],
           ),
         );
-      await _open(tester, app, RecordEditor(app.transactions.single));
+      await _open(tester, app, EntryFormScreen.saved(app.transactions.single));
       await _tap(tester, find.text('Type'));
       expect(find.text('Expense'), findsNothing);
       await _tap(tester, find.text('Save changes'));

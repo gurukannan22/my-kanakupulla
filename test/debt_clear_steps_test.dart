@@ -7,7 +7,7 @@ import 'package:finance_app/ui/common/sheet_select_field.dart';
 import 'package:finance_app/ui/screens/debt_form/debt_form_page.dart';
 import 'package:finance_app/ui/screens/debt_records/debt_records_page.dart';
 import 'package:finance_app/ui/screens/debts/debt_actions.dart';
-import 'package:finance_app/ui/screens/record_editor/record_editor.dart';
+import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -118,7 +118,7 @@ void main() {
     tester,
   ) async {
     final app = _book();
-    await _open(tester, app, RecordEditor(app.transactions.single));
+    await _open(tester, app, EntryFormScreen.saved(app.transactions.single));
     expect(find.text('Paid from'), findsOneWidget);
     expect(find.text('To account'), findsNothing);
     expect(find.textContaining('Cash → Cash'), findsNothing);

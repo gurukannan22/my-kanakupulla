@@ -95,7 +95,7 @@ void main() {
       await _tapText(tester, 'Tea');
       expect(find.text('Record detail'), findsOneWidget);
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Note'),
+        find.widgetWithText(TextField, 'Note'),
         'Tea and toast',
       );
       await tester.tap(find.byTooltip('Save record'));
@@ -171,10 +171,10 @@ void main() {
       expect(find.text('Enter a valid amount'), findsOneWidget);
       await tester.enterText(find.byType(TextFormField).last, '2.50');
       await _tapText(tester, 'Apply currency');
-      expect(find.text('USD 2.50'), findsOneWidget);
-      await _tapText(tester, 'USD 2.50');
+      expect(find.text('USD 2.50'), findsWidgets);
+      await _tapText(tester, 'Currency');
       await _tapText(tester, 'Cancel');
-      expect(find.text('USD 2.50'), findsOneWidget);
+      expect(find.text('USD 2.50'), findsWidgets);
       await tester.tap(find.byTooltip('Back to calculator'));
       await tester.pumpAndSettle();
       for (final key in ['2', '1', '0']) {

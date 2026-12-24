@@ -16,178 +16,16 @@ import 'picker_bottom_bar.dart';
 import 'record_label_chip.dart';
 import 'segmented.dart';
 import 'sheet_select_field.dart';
-import 'press_scale.dart';
 import 'dialog_actions.dart';
 
 String recordDateLabel(DateTime d) =>
     '${d.day} ${monthShort(d.month)} ${d.year}';
-
-Color transactionHeaderColor(Color base) =>
-    Color.lerp(base, Colors.black, .26)!;
 
 String recordStatusLabel(RecordStatus status) => switch (status) {
   RecordStatus.verified => 'Cleared',
   RecordStatus.provisional => 'Uncleared',
   RecordStatus.needsReview => 'Needs review',
 };
-
-Tone recordStatusTone(RecordStatus status) => switch (status) {
-  RecordStatus.verified => K.badgeGreen,
-  RecordStatus.provisional => Tone(K.soft, K.muted),
-  RecordStatus.needsReview => K.badgeAmber,
-};
-
-IconData recordStatusIcon(RecordStatus status) => switch (status) {
-  RecordStatus.verified => Icons.check_circle_outline_rounded,
-  RecordStatus.provisional => Icons.schedule_rounded,
-  RecordStatus.needsReview => Icons.priority_high_rounded,
-};
-
-Color kindAccentColor(TransactionKind kind) => switch (kind) {
-  TransactionKind.income => K.income,
-  TransactionKind.expense => K.expense,
-  TransactionKind.transfer => K.transfer,
-  TransactionKind.repayment => K.positive,
-};
-
-IconData kindDirectionIcon(TransactionKind kind) => switch (kind) {
-  TransactionKind.income => Icons.north_west_rounded,
-  TransactionKind.expense => Icons.south_east_rounded,
-  TransactionKind.transfer => Icons.swap_horiz_rounded,
-  TransactionKind.repayment => Icons.call_received_rounded,
-};
-
-class TransactionPickerRow extends StatelessWidget {
-  const TransactionPickerRow({
-    super.key,
-    required this.label,
-    required this.value,
-    this.onTap,
-    this.account,
-    this.leadingIcon,
-    this.trailingIcon,
-    this.trailingText,
-    this.enabled = true,
-    this.valueStyle,
-  });
-
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
-  final LedgerAccount? account;
-  final IconData? leadingIcon;
-  final IconData? trailingIcon;
-  final String? trailingText;
-  final bool enabled;
-  final TextStyle? valueStyle;
-
-  @override
-  Widget build(BuildContext context) {
-    final effectiveStyle =
-        valueStyle ??
-        K.body.copyWith(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          color: enabled ? K.text : K.muted,
-        );
-    final suffix =
-        trailingIcon ??
-        (onTap != null ? Icons.keyboard_arrow_down_rounded : null);
-    final balanceStyle = K.small.copyWith(
-      fontWeight: FontWeight.w600,
-      color: enabled ? K.muted : K.faint,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-
-    return Material(
-      color: Colors.transparent,
-      child: PressInk(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(K.rSm),
-        child: InputDecorator(
-          decoration: InputDecoration(
-            labelText: label,
-            enabled: enabled,
-            fillColor: enabled ? K.soft : K.canvas,
-            suffixIcon: suffix == null
-                ? null
-                : Icon(suffix, size: 20, color: K.muted),
-          ),
-          child: switch (account) {
-            final selected? when trailingText != null => LayoutBuilder(
-              builder: (context, box) {
-                final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-                if (box.maxWidth < 220 || scale > 1.5) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AccountLabel(
-                        selected,
-                        label: value,
-                        maxLines: 2,
-                        style: effectiveStyle,
-                      ),
-                      const SizedBox(height: 2),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 28),
-                        child: MoneyLabel(trailingText!, style: balanceStyle),
-                      ),
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    AccountBadge(selected),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        value,
-                        style: effectiveStyle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      flex: 0,
-                      child: MoneyLabel(trailingText!, style: balanceStyle),
-                    ),
-                  ],
-                );
-              },
-            ),
-            final selected? => AccountLabel(
-              selected,
-              label: value,
-              maxLines: 2,
-              style: effectiveStyle,
-            ),
-            null => Row(
-              children: [
-                if (leadingIcon != null) ...[
-                  Icon(
-                    leadingIcon,
-                    size: 17,
-                    color: enabled ? K.muted : K.faint,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: Text(
-                    value,
-                    style: effectiveStyle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          },
-        ),
-      ),
-    );
-  }
-}
 
 class TransactionLabelsField extends StatelessWidget {
   const TransactionLabelsField({
@@ -239,40 +77,6 @@ class TransactionLabelsField extends StatelessWidget {
             label: const Text('Add label'),
             onPressed: onAdd,
           ),
-        ],
-      ),
-    ],
-  );
-}
-
-class TransactionStatusField extends StatelessWidget {
-  const TransactionStatusField({
-    super.key,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final RecordStatus value;
-  final ValueChanged<RecordStatus> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const SectionTitle('Status'),
-      Wrap(
-        spacing: K.s2,
-        children: [
-          for (final status in const [
-            RecordStatus.verified,
-            RecordStatus.provisional,
-            RecordStatus.needsReview,
-          ])
-            ChoiceChip(
-              label: Text(recordStatusLabel(status)),
-              selected: status == value,
-              onSelected: (_) => onChanged(status),
-            ),
         ],
       ),
     ],
