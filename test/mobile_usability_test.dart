@@ -1,3 +1,5 @@
+import 'package:finance_app/application/device_services.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -253,7 +255,7 @@ void main() {
             home: ImportReview(
               loadStatement: () async {
                 if (picks++ != 0) return null;
-                return (
+                return PickedStatement(
                   source: 'synthetic-november-statement.csv',
                   lines: [
                     StatementLine(
