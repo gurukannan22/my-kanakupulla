@@ -137,7 +137,10 @@ class _SheetSelectFieldState<T> extends FormFieldState<T> {
     }
     if (selected != null) {
       if (selected.child != null) {
-        return selected.child!;
+        return DefaultTextStyle.merge(
+          style: Theme.of(context).textTheme.bodyLarge,
+          child: selected.child!,
+        );
       }
       final baseStyle = _widget.plain
           ? (_widget.plainStyle ?? K.body.copyWith(fontSize: 17, color: K.text))

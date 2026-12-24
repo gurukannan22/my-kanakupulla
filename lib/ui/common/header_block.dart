@@ -112,7 +112,7 @@ class HeaderFigure extends StatelessWidget {
           ],
         ),
       ),
-      ?trailing,
+      if (trailing != null) ...[const SizedBox(width: K.s3), trailing!],
     ],
   );
 }
@@ -139,7 +139,7 @@ class HeaderPair extends StatelessWidget {
   );
 }
 
-/// Progress on the coloured header.
+/// Progress on the coloured header. It springs to its value like [KProgress].
 class HeaderBar extends StatelessWidget {
   const HeaderBar(this.value, {super.key});
   final double value;
@@ -147,11 +147,15 @@ class HeaderBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(K.rPill),
-    child: LinearProgressIndicator(
+    child: SpringValue(
       value: value.clamp(0.0, 1.0),
-      minHeight: 8,
-      color: K.onTint,
-      backgroundColor: K.onTintFill,
+      builder: (context, v, _) => LinearProgressIndicator(
+        value: v.clamp(0.0, 1.0),
+        minHeight: 8,
+        color: K.onTint,
+        backgroundColor: K.onTintFill,
+        semanticsValue: '${(value.clamp(0.0, 1.0) * 100).round()}%',
+      ),
     ),
   );
 }

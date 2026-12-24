@@ -451,9 +451,12 @@ class _TrackerFormState extends ConsumerState<TrackerForm> {
                 ),
               )
             else
-              Text(
-                'Not sure? Save without it and add the date later.',
-                style: K.small,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+                child: Text(
+                  'Not sure? Save without it and add the date later.',
+                  style: K.small,
+                ),
               ),
           ],
           const SizedBox(height: K.s3),

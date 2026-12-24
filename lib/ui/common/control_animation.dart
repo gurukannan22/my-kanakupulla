@@ -55,6 +55,11 @@ const kRevealDuration = Duration(milliseconds: 360);
 const kRouteDuration = Duration(milliseconds: 220);
 const kRouteReverseDuration = Duration(milliseconds: 180);
 
+/// [kSnapDuration], or none under Reduce Motion. For the implicit animations
+/// of small controls.
+Duration snapDurationOf(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context) ? Duration.zero : kSnapDuration;
+
 /// Emphasized decelerate curve for snappy Material 3 transitions.
 const Curve kSnapCurve = Cubic(0.18, 0.9, 0.22, 1.0);
 
@@ -280,11 +285,15 @@ class SnappySwitcher extends StatelessWidget {
     required this.child,
     this.duration = kSnapDuration,
     this.slideOffset,
+    this.alignment = Alignment.center,
   });
 
   final Widget child;
   final Duration duration;
   final Offset? slideOffset;
+
+  /// Where the old and the new child meet when their sizes differ.
+  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -294,6 +303,8 @@ class SnappySwitcher extends StatelessWidget {
       reverseDuration: reduced ? Duration.zero : kFastDuration,
       switchInCurve: kSpringCurve,
       switchOutCurve: kExitCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(alignment: alignment, children: [...previous, ?current]),
       transitionBuilder: (child, animation) {
         if (reduced) return child;
         final faded = FadeTransition(opacity: animation, child: child);

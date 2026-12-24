@@ -14,6 +14,7 @@ import 'account_identity.dart';
 import 'picker_bottom_bar.dart';
 import 'sheet_select_field.dart';
 import 'press_scale.dart';
+import 'section_title.dart';
 
 part 'bank_picker.dart';
 
@@ -169,12 +170,11 @@ class _BankFieldsState extends State<BankFields> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!widget.bankOnly) ...[
-          Text('Bank details', style: K.h3),
-          const SizedBox(height: 4),
-          Text(
-            'Optional. Kept with this account so you can share them when '
-            'someone asks.',
-            style: K.small.copyWith(color: K.muted),
+          const SectionTitle(
+            'Bank details',
+            subtitle:
+                'Optional. Kept with this account so you can share them when '
+                'someone asks.',
           ),
           const SizedBox(height: 12),
         ],
@@ -222,7 +222,7 @@ class _BankFieldsState extends State<BankFields> {
                   bankLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: K.body.copyWith(
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: draft.bankName.isEmpty && !draft.customBank
                         ? K.muted
                         : K.text,
@@ -263,7 +263,7 @@ class _BankFieldsState extends State<BankFields> {
             name: () => draft.bankName,
           ),
         if (!widget.bankOnly) ...[
-          if (!widget.detailsOnly) const SizedBox(height: 14),
+          if (!widget.detailsOnly) const SizedBox(height: K.s3),
           SheetSelectField<String>(
             key: const ValueKey('bank-account-type'),
             value: bankAccountTypes.contains(draft.accountType)

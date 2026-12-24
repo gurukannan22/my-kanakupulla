@@ -42,10 +42,7 @@ class SectionTitle extends StatelessWidget {
             ? AdaptivePair(
                 primary: heading,
                 secondary: TextButton(
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(48, 48),
-                  ),
+                  style: AdaptivePair.buttonStyle(context),
                   onPressed: onAction,
                   child: Text(action!),
                 ),

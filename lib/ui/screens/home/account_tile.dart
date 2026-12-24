@@ -15,6 +15,7 @@ class _AccountTile extends StatelessWidget {
     this.color,
     this.balance,
     this.utilisation,
+    this.meterSpace = false,
     this.due,
     this.position = 0,
   });
@@ -31,6 +32,10 @@ class _AccountTile extends StatelessWidget {
   final Color? color;
   final String? balance;
   final double? utilisation;
+
+  /// Leaves room for the bar when only other tiles show one, so every amount
+  /// in a row sits on one line.
+  final bool meterSpace;
 
   /// Card payment note such as "Due in 3d", shown as a pill beside the name.
   final String? due;
@@ -206,7 +211,8 @@ class _AccountTile extends StatelessWidget {
             if (utilisation case final ratio?) ...[
               const SizedBox(height: 6),
               _UsageMeter(ratio, high: ratio >= .85 ? _amber : null),
-            ],
+            ] else if (meterSpace)
+              const SizedBox(height: 6 + _UsageMeter.height),
           ],
         ),
       ],
@@ -258,9 +264,11 @@ class _UsageMeter extends StatelessWidget {
   final double ratio;
   final Color? high;
 
+  static const height = 4.0;
+
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 4,
+    height: height,
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: .2),

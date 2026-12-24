@@ -88,12 +88,16 @@ class PageTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: AlignmentDirectional.centerStart,
-    child: Text(
-      text.endsWith('.') ? text.substring(0, text.length - 1) : text,
-      maxLines: 1,
+  Widget build(BuildContext context) => Padding(
+    // A long title shrinks before it touches the edge or the buttons.
+    padding: const EdgeInsetsDirectional.only(end: K.s4),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        text.endsWith('.') ? text.substring(0, text.length - 1) : text,
+        maxLines: 1,
+      ),
     ),
   );
 }

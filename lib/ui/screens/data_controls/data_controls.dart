@@ -13,6 +13,7 @@ import '../../common/app_services.dart';
 import '../../common/notice.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
+import '../../common/row_chevron.dart';
 
 class DataControls extends ConsumerStatefulWidget implements TintedPage {
   const DataControls({super.key});
@@ -173,7 +174,7 @@ class _DataControlsState extends ConsumerState<DataControls> {
           subtitle: const Text(
             'Spreadsheet for this workspace. Use bank statements for imports.',
           ),
-          trailing: Icon(Icons.chevron_right_rounded, color: K.faint),
+          trailing: const RowChevron(),
           onTap: busy
               ? null
               : () => run(() async {

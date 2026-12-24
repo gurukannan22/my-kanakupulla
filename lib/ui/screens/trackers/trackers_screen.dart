@@ -26,6 +26,8 @@ import '../../common/segment_gap.dart';
 import '../../common/header_block.dart';
 import '../../common/row_actions.dart';
 import '../../common/page_tint.dart';
+import '../../common/adaptive_pair.dart';
+import '../../common/control_animation.dart';
 
 /// Everything that runs out, renews or charges by itself.
 class TrackersScreen extends ConsumerStatefulWidget implements TintedPage {
@@ -377,10 +379,11 @@ class _KindTiles extends StatelessWidget {
           HapticFeedback.selectionClick();
           mine.isEmpty ? onAdd(kind) : onSelected(kind);
         },
-        child: Container(
+        child: AnimatedContainer(
+          duration: snapDurationOf(context),
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: K.s2),
           decoration: BoxDecoration(
-            color: chosen ? K.soft : null,
+            color: chosen ? K.soft : K.soft.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(K.rSm),
           ),
           child: Column(
@@ -428,6 +431,41 @@ class _TrackerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = item.trackerStatus(today), stock = item.payment.stock;
+    final large = AdaptivePair.isLarge(context);
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: K.title,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          trackerHeadline(item, today),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: K.small.copyWith(color: trackerStatusColor(status)),
+        ),
+      ],
+    );
+    final cost = item.amount <= 0
+        ? null
+        : Column(
+            crossAxisAlignment: large
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.end,
+            children: [
+              MoneyLabel(
+                trackerAmount(item.amount, show: show),
+                style: K.amount,
+              ),
+              const SizedBox(height: 2),
+              if (cadenceLabel(item) case final label?)
+                Text(label, style: K.small),
+            ],
+          );
     return PressInk(
       borderRadius: BorderRadius.circular(K.rSm),
       onTap: () {
@@ -451,48 +489,20 @@ class _TrackerRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: K.title,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              trackerHeadline(item, today),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: K.small.copyWith(
-                                color: trackerStatusColor(status),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (item.amount > 0) ...[
-                        const SizedBox(width: K.s3),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            MoneyLabel(
-                              trackerAmount(item.amount, show: show),
-                              style: K.amount,
-                            ),
-                            const SizedBox(height: 2),
-                            if (cadenceLabel(item) case final label?)
-                              Text(label, style: K.small),
-                          ],
-                        ),
+                  if (large) ...[
+                    name,
+                    if (cost != null) ...[const SizedBox(height: K.s1), cost],
+                  ] else
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: name),
+                        if (cost != null) ...[
+                          const SizedBox(width: K.s3),
+                          cost,
+                        ],
                       ],
-                    ],
-                  ),
+                    ),
                   if (stock != null && status != TrackerStatus.stopped) ...[
                     const SizedBox(height: K.s2),
                     StockMeter(stock, today: today),
@@ -553,7 +563,7 @@ class _FoundRow extends StatelessWidget {
           service: serviceForTitle(found.title),
           size: 42,
         ),
-        const SizedBox(width: K.s3),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -9,42 +9,45 @@ class _BalanceHistory extends StatelessWidget {
   Widget build(BuildContext context) {
     final start = points.first;
     final end = points.last;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(money(end.$2, showPaise: true), style: K.h3),
-        const SizedBox(height: 10),
-        Semantics(
-          image: true,
-          label:
-              'Balance history from ${money(start.$2, showPaise: true)} to ${money(end.$2, showPaise: true)}',
-          child: RepaintBoundary(
-            child: SizedBox(
-              width: double.infinity,
-              height: 112,
-              child: CustomPaint(
-                painter: _BalanceHistoryPainter(points, context.tintInk),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(money(end.$2, showPaise: true), style: K.h3),
+          const SizedBox(height: 10),
+          Semantics(
+            image: true,
+            label:
+                'Balance history from ${money(start.$2, showPaise: true)} to ${money(end.$2, showPaise: true)}',
+            child: RepaintBoundary(
+              child: SizedBox(
+                width: double.infinity,
+                height: 112,
+                child: CustomPaint(
+                  painter: _BalanceHistoryPainter(points, context.tintInk),
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: 16,
-          runSpacing: 4,
-          children: [
-            Text(
-              '${fullDate(start.$1)} · ${money(start.$2, showPaise: true)}',
-              style: K.small,
-            ),
-            Text(
-              fullDate(DateTime(end.$1.year, end.$1.month, end.$1.day - 1)),
-              style: K.small,
-            ),
-          ],
-        ),
-      ],
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              Text(
+                '${fullDate(start.$1)} · ${money(start.$2, showPaise: true)}',
+                style: K.small,
+              ),
+              Text(
+                fullDate(DateTime(end.$1.year, end.$1.month, end.$1.day - 1)),
+                style: K.small,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

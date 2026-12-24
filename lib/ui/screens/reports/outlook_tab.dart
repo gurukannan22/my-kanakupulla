@@ -323,7 +323,8 @@ class _DueCalendar extends StatelessWidget {
         child: PressInk(
           borderRadius: BorderRadius.circular(K.rXs),
           onTap: () => onSelected(i),
-          child: Ink(
+          child: AnimatedContainer(
+            duration: snapDurationOf(context),
             decoration: BoxDecoration(
               color: on
                   ? context.tint

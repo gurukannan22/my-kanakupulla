@@ -5,6 +5,7 @@ import 'page_tint.dart';
 import 'adaptive_pair.dart';
 import 'glass_press.dart';
 import 'row_inset.dart';
+import 'row_chevron.dart';
 
 /// Deepens [fill] until white on it has the [contrast] asked for: 3:1 for an
 /// icon or large text, 4.5:1 for small text. Dark mode's tones are pale, so
@@ -80,7 +81,7 @@ class MenuRow extends StatelessWidget {
                 ),
                 child: Icon(icon, size: 22, color: Colors.white),
               ),
-          const SizedBox(width: 13),
+          const SizedBox(width: 14),
           Expanded(
             child: value == null
                 ? _labels()
@@ -89,7 +90,7 @@ class MenuRow extends StatelessWidget {
           trailing ??
               (onTap == null || value != null
                   ? const SizedBox()
-                  : Icon(Icons.chevron_right_rounded, color: K.faint)),
+                  : const RowChevron()),
         ],
       ),
     );

@@ -21,6 +21,9 @@ import 'card_brand.dart';
 import 'picker_bottom_bar.dart';
 import 'sheet_select_field.dart';
 import 'press_scale.dart';
+import 'section_title.dart';
+import 'row_inset.dart';
+import 'pop_in.dart';
 
 /// An unsaved form draft; caller commits it only after successful validation.
 class CardDetailsDraft {
@@ -162,8 +165,8 @@ class CardFields extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('Credit card details', style: K.h3),
-      const SizedBox(height: 8),
+      const SectionTitle('Credit card details'),
+      const SizedBox(height: K.s1),
       PressInk(
         key: const ValueKey('provider-bank-picker'),
         borderRadius: BorderRadius.circular(K.rMd),
@@ -194,6 +197,7 @@ class CardFields extends StatelessWidget {
                 : draft.providerBank.isEmpty
                 ? 'Choose a bank'
                 : draft.providerBank,
+            style: Theme.of(context).textTheme.bodyLarge,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -242,6 +246,7 @@ class CardFields extends StatelessWidget {
                 : draft.coBrand.isEmpty
                 ? 'Use bank logo'
                 : draft.coBrand,
+            style: Theme.of(context).textTheme.bodyLarge,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -317,7 +322,10 @@ class CardFields extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 12),
-      Text('Card colour', style: K.label),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: RowInset.of(context)),
+        child: Text('Card colour', style: K.label),
+      ),
       const SizedBox(height: 6),
       Wrap(
         spacing: 8,
@@ -347,7 +355,8 @@ class CardFields extends StatelessWidget {
                       : swatch.toARGB32();
                   onChanged();
                 },
-                child: Container(
+                child: AnimatedContainer(
+                  duration: snapDurationOf(context),
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
@@ -360,9 +369,14 @@ class CardFields extends StatelessWidget {
                       width: draft.colorValue == swatch.toARGB32() ? 2.5 : 1,
                     ),
                   ),
-                  child: draft.colorValue == swatch.toARGB32()
-                      ? const Icon(Icons.check, size: 16, color: Colors.white)
-                      : null,
+                  child: PopIn(
+                    shown: draft.colorValue == swatch.toARGB32(),
+                    child: const Icon(
+                      Icons.check,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -423,7 +437,7 @@ class CardFields extends StatelessWidget {
             ? 'Enter a limit to show available credit first'
             : null,
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 12),
       AdaptivePair(
         top: true,
         primary: BillingDayField(

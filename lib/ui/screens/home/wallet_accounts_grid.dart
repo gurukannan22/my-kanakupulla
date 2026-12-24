@@ -90,6 +90,16 @@ class _AccountTileGrid extends ConsumerWidget {
             ? (columns == 1 ? 88.0 : (tileWidth * .48).clamp(84.0, 96.0))
             : (columns == 1 ? 76.0 : (tileWidth * .44).clamp(76.0, 88.0));
         final tileHeight = baseHeight * scale.clamp(1.0, 1.6);
+        // Nothing owed means no meter: an empty track reads as a stray line.
+        double? used(LedgerAccount account) {
+          final limit = account.cardDetails?.limitPaise ?? 0;
+          if (!creditCards || !app.showBalance || limit <= 0) return null;
+          final balance = accountBalance(account, transactions);
+          return balance < 0 ? (-balance / limit).clamp(0.0, 1.0) : null;
+        }
+
+        final meters = [for (final (_, account) in accounts) used(account)];
+        final meterSpace = meters.any((meter) => meter != null);
         return Wrap(
           spacing: gap,
           runSpacing: gap,
@@ -103,6 +113,8 @@ class _AccountTileGrid extends ConsumerWidget {
                 catalogue: catalogue,
                 showBalance: app.showBalance,
                 transactions: transactions,
+                utilisation: meters[position],
+                meterSpace: meterSpace,
                 width: tileWidth,
                 height: tileHeight,
                 color: homeAccountTileColor(account, i),
@@ -139,6 +151,8 @@ class _AccountTileGrid extends ConsumerWidget {
     required CardCatalogue catalogue,
     required bool showBalance,
     required List<LedgerTransaction> transactions,
+    required double? utilisation,
+    required bool meterSpace,
     required double width,
     required double height,
     required Color color,
@@ -180,13 +194,7 @@ class _AccountTileGrid extends ConsumerWidget {
         ? CardArtwork(cardArt!, width: 42, radius: 5, fallback: fallbackBadge)
         : fallbackBadge;
     final rawBalance = accountBalance(account, transactions);
-    final limit = account.cardDetails?.limitPaise;
     final owed = rawBalance < 0 ? -rawBalance : 0;
-    // Nothing owed means no meter: an empty track reads as a stray line.
-    final utilisation =
-        creditCards && showBalance && owed > 0 && limit != null && limit > 0
-        ? (owed / limit).clamp(0.0, 1.0)
-        : null;
     final due = creditCards
         ? _cardDueLabel(account.cardDetails?.paymentDue, owed)
         : null;
@@ -201,6 +209,7 @@ class _AccountTileGrid extends ConsumerWidget {
       color: color,
       balance: showBalance ? money(rawBalance) : K.masked,
       utilisation: utilisation,
+      meterSpace: meterSpace,
       due: due,
       position: position,
       onTap: onTap,

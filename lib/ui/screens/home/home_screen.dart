@@ -67,6 +67,7 @@ import 'net_worth_card.dart';
 import 'spending_card.dart';
 import '../../common/press_scale.dart';
 import '../../common/segment_gap.dart';
+import '../../common/pop_in.dart';
 
 part 'account_home.dart';
 part 'account_tile.dart';

@@ -16,7 +16,6 @@ import '../../common/money_label.dart';
 import '../../common/press_scale.dart';
 import '../../common/push_page.dart';
 import '../../common/row_actions.dart';
-import '../../common/segment_gap.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
 import '../plan_editor/plan_editor.dart';
@@ -396,7 +395,6 @@ class PlanCard extends ConsumerWidget {
               ],
             ),
           ),
-        const SegmentGap(),
       ],
     );
   }

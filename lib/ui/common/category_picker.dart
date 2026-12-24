@@ -187,7 +187,7 @@ class _CategorySheetState extends State<_CategorySheet> {
     return PickerSheetScaffold(
       heightFactor: .86,
       title: Padding(
-        padding: const EdgeInsets.fromLTRB(K.pad, 0, K.s2, 0),
+        padding: const EdgeInsets.fromLTRB(K.pad + K.rowPad, 0, K.s2, 0),
         child: Row(
           children: [
             Expanded(child: Text(widget.title, style: K.h2)),
@@ -203,6 +203,7 @@ class _CategorySheetState extends State<_CategorySheet> {
           textInputAction: TextInputAction.done,
           decoration: InputDecoration(
             hintText: 'Search or type a new one',
+            contentPadding: const EdgeInsets.symmetric(vertical: 15),
             prefixIcon: const Icon(Icons.search_rounded),
             suffixIcon: query.isEmpty
                 ? null

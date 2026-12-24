@@ -11,6 +11,7 @@ import '../../common/page_tint.dart';
 import '../../common/press_scale.dart';
 import '../../common/push_page.dart';
 import '../../common/section_title.dart';
+import '../../common/segment_gap.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../explore/app_features.dart';
@@ -96,18 +97,18 @@ class PlannerScreen extends ConsumerWidget implements TintedPage {
               padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
               child: Text('All scheduled payments completed', style: K.body),
             ),
-          for (final item in upcoming) PlanCard(item),
+          ...divided([for (final item in upcoming) PlanCard(item)]),
           if (completed.isNotEmpty) ...[
             const SizedBox(height: K.s3),
             SectionTitle('Completed', note: '${completed.length} closed'),
-            for (final item in completed) PlanCard(item),
+            ...divided([for (final item in completed) PlanCard(item)]),
           ],
         ] else ...[
           SectionTitle(
             type == PlanType.warranty ? 'Active' : 'Saved',
             note: '${items.length} saved',
           ),
-          for (final item in items) PlanCard(item),
+          ...divided([for (final item in items) PlanCard(item)]),
         ],
       ],
     );
