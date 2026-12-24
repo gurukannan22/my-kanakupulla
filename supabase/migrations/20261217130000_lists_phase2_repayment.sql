@@ -788,6 +788,15 @@ begin
   where tx.workspace_id = p_workspace_id
     and tx.visibility = 'private'
     and tx.id = (item.payload ->> 'id')::uuid;
+-- One refused list value, such as a very long name, must not stop the rest of
+-- the book. The exact copy still holds the lists, so save the other rows.
+-- Without an exact copy the lists would be lost, so the save fails instead.
+exception
+  when integrity_constraint_violation or data_exception then
+    if (p_payload #> '{meta,savings_planning,exact_copy}') is null then
+      raise;
+    end if;
+    perform public.sync_personal_book_with_plans(p_workspace_id, p_payload);
 end;
 $$;
 

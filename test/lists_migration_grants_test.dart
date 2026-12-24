@@ -2,16 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-const _files = [
+const _migrations = [
   '20261217120000_lists_phase1.sql',
   '20261217130000_lists_phase2_repayment.sql',
 ];
-
-/// The files wait in patches until the hosted change is approved.
-File _sqlFile(String name) {
-  final released = File('supabase/migrations/$name');
-  return released.existsSync() ? released : File('supabase/patches/$name');
-}
 
 const _tables = {
   'lists',
@@ -30,8 +24,8 @@ void main() {
   // Personal sync and Together both upsert these tables. Postgres refuses the
   // whole upsert when any column it sets has no UPDATE grant, even for no rows.
   test('list tables let signed-in people update every column they insert', () {
-    final sql = _files
-        .map((name) => _sqlFile(name).readAsStringSync())
+    final sql = _migrations
+        .map((name) => File('supabase/migrations/$name').readAsStringSync())
         .join('\n');
     final grants = RegExp(
       r'grant select,\s*insert \(([^)]*)\),\s*update \(([^)]*)\),\s*'

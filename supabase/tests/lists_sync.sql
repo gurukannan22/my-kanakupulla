@@ -54,6 +54,25 @@ begin
   then
     raise exception 'Personal lists did not round-trip';
   end if;
+
+  -- A list value the tables refuse must not stop the rest of the book, as
+  -- long as the exact copy keeps the lists.
+  lists := jsonb_set(lists, '{lists,0,name}', to_jsonb(repeat('G', 81)));
+  book := jsonb_set(book, '{accounts,0,name}', '"Wallet"');
+  begin
+    perform public.sync_personal_book_with_lists_v2(space, book || lists);
+    raise exception 'Lists were dropped without an exact copy';
+  exception when check_violation then null;
+  end;
+  book := jsonb_set(book, '{meta,savings_planning}', '{"exact_copy":{"v":3,"data":"test"}}');
+  perform public.sync_personal_book_with_lists_v2(space, book || lists);
+  saved := public.get_personal_book(space);
+  if not (saved->'accounts' @> '[{"id":"cash","name":"Wallet"}]')
+    or saved #>> '{meta,savings_planning,exact_copy,data}' is distinct from 'test'
+    or jsonb_array_length(saved->'transactions') <> 1
+  then
+    raise exception 'A refused list value stopped the rest of the book';
+  end if;
 end;
 $$;
 
