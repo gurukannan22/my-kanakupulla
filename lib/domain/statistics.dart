@@ -32,7 +32,7 @@ List<MonthStat> monthlySeries(
   DateTime until, {
   int count = 6,
 }) {
-  final records = transactions.toList();
+  final records = rereadable(transactions);
   final shares = expenseShares(records);
   final income = <DateTime, int>{}, expense = <DateTime, int>{};
   for (final t in records) {
@@ -75,7 +75,7 @@ List<CategoryStat> categoryStats(
   DateTime month, {
   required DateTime today,
 }) {
-  final records = transactions.toList();
+  final records = rereadable(transactions);
   final shares = expenseShares(records);
   final names = expenseCategories(records);
   final current = _monthOf(month);

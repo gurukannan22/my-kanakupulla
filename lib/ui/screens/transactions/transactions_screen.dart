@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,6 +65,27 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  /// The day of each record, which is slow to work out for thousands of them.
+  final _days = <LedgerTransaction, DateTime>{};
+  List<LedgerTransaction>? _daysFor;
+
+  (List<LedgerAccount>, List<LedgerTransaction>, Map<String, int>)? _worked;
+
+  /// The balance after each record. Kept until an account or a record changes,
+  /// because every letter typed in the search asks again.
+  Map<String, int> _balances(
+    List<LedgerAccount> accounts,
+    List<LedgerTransaction> records,
+  ) {
+    if (_worked case (final a, final r, final done)
+        when identical(r, records) && listEquals(a, accounts)) {
+      return done;
+    }
+    final result = combinedBalancesAfter(accounts, records);
+    _worked = (accounts, records, result);
+    return result;
   }
 
   void _chooseAccount(String? id) {
@@ -301,7 +323,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         (q.isNotEmpty || _reviewOnly || activeLabel != null
             ? RecordPeriod.all
             : RecordPeriod.latest(own, today));
-    DateTime dayOf(LedgerTransaction t) => DateUtils.dateOnly(t.date.toLocal());
+    if (!identical(_daysFor, transactions)) {
+      _daysFor = transactions;
+      _days.clear();
+    }
+    DateTime dayOf(LedgerTransaction t) =>
+        _days[t] ??= DateUtils.dateOnly(t.date.toLocal());
     final list = own.where((t) {
       if (activeLabel != null && !t.labels.contains(activeLabel)) return false;
       if (_kind != 'All' && recordTypeLabel(t) != _kind) return false;
@@ -328,14 +355,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     }
     // One account: its own balance. All accounts: every active bank account
     // together, so investments, cards and loans stay out.
-    final balances = account == null
-        ? combinedBalancesAfter(
-            app.activeAccounts.where(
-              (a) => a.kind == AccountKind.asset && a.icon == 'bank',
-            ),
-            transactions,
-          )
-        : balancesAfter(account, transactions);
+    final balances = _balances(
+      account == null
+          ? [
+              for (final a in app.activeAccounts)
+                if (a.kind == AccountKind.asset && a.icon == 'bank') a,
+            ]
+          : [account],
+      transactions,
+    );
     final balanceLabel = account == null ? 'Bank bal' : 'Bal';
     final filterCount =
         (_reviewOnly ? 1 : 0) +

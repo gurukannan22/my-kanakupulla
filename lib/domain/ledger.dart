@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'account_credit.dart';
 import 'bank_details.dart';
 import 'gold_investment.dart';
@@ -233,10 +235,47 @@ class LedgerTransaction {
             (amountPaise * split!.myShareBps + 5000) ~/ 10000;
 }
 
+/// One workspace's records, newest first. It never changes, so what screens ask
+/// for again and again is worked out once.
+class RecordList extends UnmodifiableListView<LedgerTransaction> {
+  RecordList(super.records);
+
+  late final Map<String, int> _changes = () {
+    final result = <String, int>{};
+    for (final t in this) {
+      for (final p in t.postings) {
+        result[p.accountId] = (result[p.accountId] ?? 0) + p.amountPaise;
+      }
+    }
+    return result;
+  }();
+
+  late final _shares = Map<LedgerTransaction, int>.unmodifiable(
+    _expenseShares(this),
+  );
+  late final _categories = Map<LedgerTransaction, String>.unmodifiable(
+    _expenseCategories(this),
+  );
+
+  /// Everything posted to [accountId], added up.
+  int changeOf(String accountId) => _changes[accountId] ?? 0;
+}
+
+/// [transactions] in a form that can be read more than once.
+Iterable<LedgerTransaction> rereadable(
+  Iterable<LedgerTransaction> transactions,
+) => transactions is RecordList ? transactions : transactions.toList();
+
 /// Categories for spending summaries. A refund offsets its purchase's current
 /// category, but keeps its own date. If the purchase is unavailable, use the
 /// refund's recorded category rather than guessing across workspaces.
 Map<LedgerTransaction, String> expenseCategories(
+  Iterable<LedgerTransaction> transactions,
+) => transactions is RecordList
+    ? transactions._categories
+    : _expenseCategories(transactions);
+
+Map<LedgerTransaction, String> _expenseCategories(
   Iterable<LedgerTransaction> transactions,
 ) {
   final expenses = transactions.where((t) => t.kind == TransactionKind.expense);
@@ -253,6 +292,12 @@ Map<LedgerTransaction, String> expenseCategories(
 /// Signed expense shares. Distribute rounding for successive refunds against
 /// the cumulative amount so a full refund always offsets the original share.
 Map<LedgerTransaction, int> expenseShares(
+  Iterable<LedgerTransaction> transactions,
+) => transactions is RecordList
+    ? transactions._shares
+    : _expenseShares(transactions);
+
+Map<LedgerTransaction, int> _expenseShares(
   Iterable<LedgerTransaction> transactions,
 ) {
   final result = <LedgerTransaction, int>{};
@@ -416,7 +461,7 @@ class MonthSummary {
 /// shared expenses count only the viewer's share.
 MonthSummary summarize(Iterable<LedgerTransaction> tx, DateTime month) {
   var income = 0, expense = 0;
-  final entries = tx.toList();
+  final entries = rereadable(tx);
   final shares = expenseShares(entries);
   for (final t in entries) {
     if (t.date.year != month.year || t.date.month != month.month) continue;
@@ -437,6 +482,9 @@ int netWorth(Iterable<LedgerAccount> accounts, Iterable<LedgerTransaction> tx) {
   var total = accounts
       .where((a) => ids.contains(a.id))
       .fold<int>(0, (s, a) => s + a.openingPaise);
+  if (tx is RecordList) {
+    return ids.fold(total, (sum, id) => sum + tx.changeOf(id));
+  }
   for (final t in tx) {
     for (final p in t.postings) {
       if (ids.contains(p.accountId)) total += p.amountPaise;
@@ -482,14 +530,16 @@ int netWorth(Iterable<LedgerAccount> accounts, Iterable<LedgerTransaction> tx) {
 
 /// One account's balance: its opening balance plus every posting to it.
 int accountBalance(LedgerAccount account, Iterable<LedgerTransaction> tx) =>
-    tx.fold<int>(
-      account.openingPaise,
-      (sum, t) =>
-          sum +
-          t.postings
-              .where((p) => p.accountId == account.id)
-              .fold<int>(0, (s, p) => s + p.amountPaise),
-    );
+    tx is RecordList
+    ? account.openingPaise + tx.changeOf(account.id)
+    : tx.fold<int>(
+        account.openingPaise,
+        (sum, t) =>
+            sum +
+            t.postings
+                .where((p) => p.accountId == account.id)
+                .fold<int>(0, (s, p) => s + p.amountPaise),
+      );
 
 /// A visibility check for presentation only, never a substitute for backend rules.
 bool canSeeTransaction({

@@ -5,7 +5,7 @@ Merging to `main` releases the app. `.github/workflows/release.yml` runs the tes
 | Step | Where |
 | --- | --- |
 | Version: name `1.0.<run>` (first two numbers from `pubspec.yaml`), code `100 + <run>` | `release.yml` |
-| Signed build for 32- and 64-bit phones, app ID `com.kanakupulla.app` | `tool/build_release.sh`, `android/app/build.gradle.kts` |
+| Signed build for 32- and 64-bit phones, app ID `com.kanakupulla.app`. Native code is compressed and emulator code left out, for a smaller download | `tool/build_release.sh`, `android/app/build.gradle.kts` |
 | Release notes: titles of the merged pull requests, without the Jira key. **They are public.** | `tool/release_notes.py` |
 | APK on GitHub Releases and `release.json` for the page | `tool/publish_release.sh`, repo `kanakupulla-web` |
 | Newest version for installed apps | `publish_app_release` in Supabase, table `app_release` |

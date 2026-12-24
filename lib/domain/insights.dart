@@ -26,7 +26,7 @@ List<CashEntry> cashEntries(
   Iterable<LedgerTransaction> transactions, {
   Set<String>? accounts,
 }) {
-  final records = transactions.toList();
+  final records = rereadable(transactions);
   final shares = expenseShares(records);
   final names = expenseCategories(records);
   return [
