@@ -1,3 +1,5 @@
+import 'package:finance_app/application/device_services.dart';
+
 import 'dart:convert';
 
 import 'package:finance_app/ui/common/book_scope.dart';
@@ -76,7 +78,7 @@ void main() {
         child: MaterialApp(
           theme: buildTheme(),
           home: ImportReview(
-            loadStatement: () async => (
+            loadStatement: () async => PickedStatement(
               source: 'activity.csv',
               lines: parseStatement('csv', utf8.encode(ledgerCsv([]))),
             ),

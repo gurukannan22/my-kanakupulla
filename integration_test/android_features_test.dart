@@ -8,6 +8,7 @@ import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/ui/device_session/device_session.dart';
 import 'package:finance_app/main.dart';
 import 'package:finance_app/ui/theme.dart';
+import 'package:finance_app/data/statement_pdf.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -91,19 +92,23 @@ void main() {
       await storage.delete(key: 'kanakupulla.private.v1.$owner.autoSms');
     }
   });
+  Future<ReadStatement> readPdf([String? row]) async => readStatementPages(
+    (await readStatementPdf(
+      row == null ? fixturePdf() : fixturePdf(row),
+      askPassword: ({required wrong}) async => null,
+    ))!,
+  );
   testWidgets('Android extracts a synthetic PDF on device', (tester) async {
-    final text = await const MethodChannel('kanakupulla/pdf')
-        .invokeMethod<String>('extract', fixturePdf());
-    expect(parsePdfText(text!).single.signed, -1250);
+    // Short on digits, so this also draws the page and recognises its text.
+    expect((await readPdf()).lines.single.signed, -1250);
   });
-  testWidgets('Android rejects a PDF with a running balance', (tester) async {
-    final text = await const MethodChannel('kanakupulla/pdf')
-        .invokeMethod<String>(
-          'extract',
-          fixturePdf('2026-11-30 Coffee -499.00 9501.00'),
-        );
-    expect(text, contains('9501.00'));
-    expect(() => parsePdfText(text!), throwsFormatException);
+  testWidgets('Android rejects a PDF whose columns have no names', (
+    tester,
+  ) async {
+    await expectLater(
+      readPdf('2026-11-30 Coffee -499.00 9501.00'),
+      throwsFormatException,
+    );
   });
   testWidgets('keystore saves and reloads a personal book', (tester) async {
     const storage = FlutterSecureStorage();

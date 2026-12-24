@@ -116,7 +116,7 @@ List<Widget> _loanRows(BuildContext context, _Loans loans) {
         'Earlier loan entries',
         note: '${loans.entries.length} active',
       ),
-      for (final item in loans.entries) PlanCard(item),
+      ...divided([for (final item in loans.entries) PlanCard(item)]),
       const SizedBox(height: K.s2),
     ],
   ];

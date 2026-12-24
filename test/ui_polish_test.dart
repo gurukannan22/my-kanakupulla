@@ -1,3 +1,4 @@
+import 'package:finance_app/application/device_services.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
@@ -115,7 +116,7 @@ void main() {
       tester,
       app,
       ImportReview(
-        loadStatement: () async => (
+        loadStatement: () async => PickedStatement(
           source: 'synthetic-november-2026-household-statement.csv',
           lines: [StatementLine('row', _dashboardDay(0, 10), _title, -2200)],
         ),

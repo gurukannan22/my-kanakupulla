@@ -1,5 +1,6 @@
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/book_session.dart';
+import 'package:finance_app/application/device_services.dart';
 import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/domain/statement_line.dart';
 import 'package:finance_app/data/demo_repository.dart';
@@ -66,7 +67,7 @@ void main() {
           home: BookScope(
             controller: controller,
             child: ImportReview(
-              loadStatement: () async => (
+              loadStatement: () async => PickedStatement(
                 lines: [
                   StatementLine(
                     'statement-v2:file:a:1:b',

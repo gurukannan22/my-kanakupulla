@@ -5,9 +5,23 @@ import '../domain/list_pdf_model.dart';
 import '../domain/money_message.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
+import '../domain/statement_columns.dart';
 import '../domain/statement_line.dart';
 
-typedef PickedStatement = ({List<StatementLine> lines, String source});
+/// A read statement file. [note] says what to check before adding its rows.
+class PickedStatement {
+  const PickedStatement({required this.lines, required this.source, this.note});
+  final List<StatementLine> lines;
+  final String source;
+  final String? note;
+}
+
+/// Asks for a PDF's password. [wrong] is true after a password that failed.
+typedef AskPassword = Future<String?> Function({required bool wrong});
+
+/// Asks which column is which. Null when the owner gives up.
+typedef AskColumns = Future<StatementColumns?> Function(UnknownStatement table);
+
 typedef DeviceContact = ({String name, String? phone});
 typedef ContactDirectory = ({List<DeviceContact> contacts, bool denied});
 typedef ScannedReceipt = ({Uint8List bytes, String text});
@@ -73,7 +87,14 @@ class ImportUnavailable implements Exception {
 abstract interface class DeviceServices {
   Future<bool> authenticate(String reason);
   Future<List<StatementLine>> readSms({required bool askPermission});
-  Future<PickedStatement?> pickStatement();
+
+  /// Lets the owner pick a statement and reads it on the device. [card] is for
+  /// a credit card account, whose statement lists spending without a sign.
+  Future<PickedStatement?> pickStatement({
+    required bool card,
+    required AskPassword askPassword,
+    required AskColumns askColumns,
+  });
   Future<bool> exportActivity(Iterable<LedgerTransaction> records);
 
   /// Saves a backup file where the owner chooses. False when they cancel.

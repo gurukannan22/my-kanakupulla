@@ -60,8 +60,10 @@ class _AccountPlansState extends State<_AccountPlans> {
                 : 'Record what it is worth now',
             onTap: add,
           ),
-        for (final item in [...open, ...shownPast])
-          PlanCard(item, showAccount: false, readOnly: readOnly),
+        ...divided([
+          for (final item in [...open, ...shownPast])
+            PlanCard(item, showAccount: false, readOnly: readOnly),
+        ]),
         if (hidden > 0)
           Align(
             alignment: AlignmentDirectional.centerStart,

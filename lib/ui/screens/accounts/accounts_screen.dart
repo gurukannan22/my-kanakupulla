@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/color_strip.dart';
 import '../../common/section_title.dart';
+import '../../common/segment_gap.dart';
 import '../../common/add_action.dart';
 import '../../common/push_page.dart';
 
@@ -175,8 +176,10 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
             if (plansWithoutAccount(app, type, workspaceId) case final loose
                 when loose.isNotEmpty) ...[
               SectionTitle(title, subtitle: how),
-              for (final item in loose)
-                PlanCard(item, readOnly: workspaceId != app.workspace),
+              ...divided([
+                for (final item in loose)
+                  PlanCard(item, readOnly: workspaceId != app.workspace),
+              ]),
               const SizedBox(height: K.s3),
             ],
         const Notice(

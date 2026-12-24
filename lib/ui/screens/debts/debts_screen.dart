@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../common/sub_page.dart';
 import '../../common/segmented.dart';
 import '../../common/section_title.dart';
+import '../../common/segment_gap.dart';
 import '../../common/person_circle.dart';
 import '../../common/k_progress.dart';
 import '../../common/header_block.dart';
@@ -198,7 +199,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
             'Earlier loan entries',
             note: '${loans.closedEntries.length} closed',
           ),
-          for (final item in loans.closedEntries) PlanCard(item),
+          ...divided([for (final item in loans.closedEntries) PlanCard(item)]),
         ],
         if (!_closed) ...[
           if (_query.isEmpty || !loans.isEmpty) ..._loanRows(context, loans),

@@ -7,33 +7,137 @@ import 'package:excel/excel.dart' as x;
 
 import '../application/statement_identity.dart';
 import '../domain/ledger.dart';
+import '../domain/statement_columns.dart';
 import '../domain/statement_line.dart';
+import 'statement_layout.dart';
+import 'statement_table.dart';
+import 'statement_values.dart';
+import 'xls_reader.dart';
 
 export '../application/statement_identity.dart';
+export '../domain/statement_columns.dart';
 export '../domain/statement_line.dart';
+export 'statement_layout.dart' show PageWord;
+export 'statement_table.dart' show UnknownStatementLayout;
 
-List<StatementLine> parseStatement(String extension, Uint8List bytes) {
-  List<List<dynamic>> rows;
-  if (extension == 'xlsx') {
-    final book = x.Excel.decodeBytes(bytes);
-    rows = [
-      for (final row in book.tables.values.first.rows)
-        [
-          for (final cell in row)
-            switch (cell?.value) {
-              x.DateCellValue d =>
-                d.asDateTimeLocal().toIso8601String().substring(0, 10),
-              final v => v?.toString() ?? '',
-            },
-        ],
-    ];
-  } else if (extension == 'csv') {
-    rows = table.csv.decode(utf8.decode(bytes));
-  } else {
-    throw const FormatException('Choose a CSV, XLSX or text PDF.');
+/// A statement's rows ready to review, and what to look out for in them.
+typedef ReadStatement = ({List<StatementLine> lines, String? note});
+
+/// The cells of a CSV, text or Excel file. What is inside decides, because
+/// SBI names a tab-separated text file .xls.
+List<List<String>> readStatementCells(Uint8List bytes) {
+  if (isOldExcel(bytes)) return readXls(bytes);
+  if (bytes.length > 3 && bytes[0] == 0x50 && bytes[1] == 0x4B) {
+    final book = _openWorkbook(bytes);
+    for (final sheet in book.tables.values) {
+      final rows = [
+        for (final row in sheet.rows)
+          [
+            for (final cell in row)
+              switch (cell?.value) {
+                x.DateCellValue d =>
+                  d.asDateTimeLocal().toIso8601String().substring(0, 10),
+                x.DateTimeCellValue d =>
+                  d.asDateTimeLocal().toIso8601String().substring(0, 10),
+                x.DoubleCellValue d => plainNumber(d.value),
+                final v => v?.toString() ?? '',
+              },
+          ],
+      ];
+      if (rows.any((row) => row.any((c) => c.trim().isNotEmpty))) return rows;
+    }
+    return const [];
   }
-  return _parseRows(rows);
+  final text = decodeStatementText(bytes);
+  if (RegExp(
+    r'^\s*<(!doctype|html|table|\?xml)',
+    caseSensitive: false,
+  ).hasMatch(text)) {
+    throw const FormatException(
+      'This is a web page saved as Excel. Open it in a spreadsheet app and '
+      'save it as XLSX or CSV.',
+    );
+  }
+  return [
+    for (final row in _delimited(text))
+      [
+        for (final cell in row)
+          // Banks write ="00123" to keep the zeros in Excel.
+          cell.toString().replaceFirstMapped(
+            RegExp(r'^\s*="?(.*?)"?\s*$'),
+            (m) => m[1]!,
+          ),
+      ],
+  ];
 }
+
+x.Excel _openWorkbook(Uint8List bytes) {
+  try {
+    return x.Excel.decodeBytes(bytes);
+  } catch (_) {
+    // The reader gives up on some valid files, with many kinds of error.
+    throw const FormatException(
+      'This Excel file could not be read. Save it as CSV and try again.',
+    );
+  }
+}
+
+/// Splits a text file at the mark that separates the names of its columns. The
+/// address lines above them can hold any other mark.
+List<List<dynamic>> _delimited(String text) {
+  List<List<dynamic>>? best;
+  var bestRoles = 0;
+  for (final mark in ['~|~', '\t', ',', ';', '|', '~', '^']) {
+    if (!text.contains(mark)) continue;
+    final rows = table.Csv(
+      fieldDelimiter: mark,
+      autoDetect: false,
+    ).decode(text);
+    for (final row in rows.take(80)) {
+      final roles = {for (final cell in row) roleOfColumn(cell.toString())};
+      if (isStatementHeader(roles) && roles.length > bestRoles) {
+        (best, bestRoles) = (rows, roles.length);
+      }
+    }
+  }
+  return best ?? table.csv.decode(text);
+}
+
+/// Reads the cells of a statement. The app's own simple format, with ISO dates
+/// and signed amounts, keeps its exact rules and import keys.
+ReadStatement readStatementRows(
+  List<List<String>> rows, {
+  bool card = false,
+  StatementColumns? columns,
+}) {
+  if (columns == null && _isSimpleFormat(rows)) {
+    return (lines: _parseRows(rows), note: null);
+  }
+  _refuseActivityExport(rows);
+  return _keyed(readStatementTable(rows, card: card, columns: columns));
+}
+
+/// Reads the words of a PDF or a scan.
+ReadStatement readStatementPages(List<PageWord> words, {bool card = false}) {
+  try {
+    return (lines: parsePdfText(pageText(words)), note: null);
+  } on FormatException {
+    final rows = layoutTable(words);
+    if (rows == null) {
+      throw const FormatException(
+        'No transaction table was found in this PDF. '
+        "Use your bank's Excel or CSV download instead.",
+      );
+    }
+    return _keyed(readStatementTable(rows, card: card, printed: true));
+  }
+}
+
+List<StatementLine> parseStatement(
+  String extension,
+  Uint8List bytes, {
+  bool card = false,
+}) => readStatementRows(readStatementCells(bytes), card: card).lines;
 
 List<StatementLine> parsePdfText(String text) {
   const unsupported = FormatException(
@@ -89,21 +193,21 @@ const _activityCsvColumns = [
   'Account',
 ];
 
-List<StatementLine> _parseRows(List<List<dynamic>> rows) {
-  if (rows.isEmpty) {
-    throw const FormatException('No supported statement rows found.');
-  }
-  final headers = rows.first
-      .map(
-        (v) => v
-            .toString()
-            .replaceFirst(RegExp(r'^\uFEFF'), '')
-            .trim()
-            .toLowerCase(),
-      )
-      .toList();
-  // A report describes ledger records, not signed movements for one bank
-  // account. In particular, an exported transfer has only one amount here.
+List<String> _names(List<List<dynamic>> rows) => rows.isEmpty
+    ? const []
+    : [
+        for (final v in rows.first)
+          v
+              .toString()
+              .replaceFirst(RegExp(r'^\uFEFF'), '')
+              .trim()
+              .toLowerCase(),
+      ];
+
+// A report describes ledger records, not signed movements for one bank
+// account. In particular, an exported transfer has only one amount here.
+void _refuseActivityExport(List<List<dynamic>> rows) {
+  final headers = _names(rows);
   if (headers.length == _activityCsvColumns.length &&
       headers.toSet().containsAll(
         _activityCsvColumns.map((h) => h.toLowerCase()),
@@ -113,6 +217,26 @@ List<StatementLine> _parseRows(List<List<dynamic>> rows) {
       'Choose a statement from your bank or card provider.',
     );
   }
+}
+
+bool _isSimpleFormat(List<List<String>> rows) {
+  final names = _names(rows);
+  if (!names.toSet().containsAll(['date', 'description', 'amount'])) {
+    return false;
+  }
+  if (names.map(roleOfColumn).contains(StatementRole.marker)) return false;
+  final date = names.indexOf('date');
+  return rows.length < 2 ||
+      date >= rows[1].length ||
+      RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(rows[1][date].trim());
+}
+
+List<StatementLine> _parseRows(List<List<dynamic>> rows) {
+  if (rows.isEmpty) {
+    throw const FormatException('No supported statement rows found.');
+  }
+  final headers = _names(rows);
+  _refuseActivityExport(rows);
   if (rows.length < 2) {
     throw const FormatException('No supported statement rows found.');
   }
@@ -163,6 +287,39 @@ List<StatementLine> _parseRows(List<List<dynamic>> rows) {
     }
     parsed.add((fingerprint, date, title, signed, reference));
   }
+  return _withKeys(parsed);
+}
+
+ReadStatement _keyed(({List<StatementEntry> entries, String? note}) read) {
+  // A bank can reuse a reference, for a refund or a charge. With the date and
+  // amount it names one payment; seen twice in a file it names none.
+  String? key(StatementEntry e) => e.reference == null
+      ? null
+      : 'bank:${e.reference}:${e.date.toIso8601String().substring(0, 10)}:'
+            '${e.signed}';
+  final uses = <String, int>{};
+  for (final entry in read.entries) {
+    if (key(entry) case final k?) uses[k] = (uses[k] ?? 0) + 1;
+  }
+  return (
+    lines: _withKeys([
+      for (final e in read.entries)
+        (
+          statementFingerprint(e.date, e.description, e.signed),
+          e.date,
+          e.description,
+          e.signed,
+          uses[key(e)] == 1 ? key(e) : null,
+        ),
+    ]),
+    note: read.note,
+  );
+}
+
+/// Gives each row the key that stops it being imported twice.
+List<StatementLine> _withKeys(
+  List<(String, DateTime, String, int, String?)> parsed,
+) {
   String hash(Object value) => base64Url.encode(
     const DartSha256().hashSync(utf8.encode(jsonEncode(value))).bytes,
   );

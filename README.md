@@ -92,7 +92,7 @@ flowchart TD
 | --- | --- | --- |
 | Personal book | Google sign-in, use without internet once signed in, automatic cloud copy, optional backup file, device storage, manual entries, accounts, transaction filters, labels, and refunds | End-to-end sign-in and device persistence on the intended phones; durable replacement before removing the device book |
 | SMS | On-device scan, review queue, and optional scan on app open. Recognized HDFC UPI debits and credits use the printed bank date and are grouped by masked account. Detected entries still need approval or matching | Automatically save eligible alerts without routine confirmation, assign them to the right account, and test permission and duplicate handling on both phones |
-| Statements | Preview supported files; link exact candidates, including each side of an existing transfer; correct a same-day private expense with SMS evidence when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances and issuer layouts, and more Android coverage |
+| Statements | Preview supported files; link exact candidates, including each side of an existing transfer; correct a same-day private expense with SMS evidence when the amount differs. An approved correction updates the original entry and retains the old amount and statement evidence. Re-import skips the same linked row | Automatic confirmation of reliable matches, wider posting-date tolerances, a check of each bank's layout with a real statement, and more Android coverage |
 | Planning | Categories, reports, goals, budgets, bills, templates, and additional planning tools | Validate the routine on real devices with synthetic test data first |
 | Together | Opt-in pairing, shared expenses and splits, partial settlements, shared budgets and goals, and optional summaries | Two-device pairing, access and unlinking checks before relying on live sharing |
 | Privacy | Personal records stay separate from shared records. Display controls, existing device unlock, and explicit CSV and backup file export stay available. While signed in, More shows when your records were last backed up | Verify on Android and decide the storage and security model before retiring device persistence |
@@ -352,14 +352,27 @@ In **Review a statement**, select the destination account and choose a file.
 Use **Add an account** if the book has no eligible accounts. Expand
 **Supported file formats** for the file requirements.
 
-CSV and the first sheet of XLSX use the columns `Date`, `Description` and
-`Amount`. An optional `Transaction ID` column helps match repeat imports
-across overlapping files. If a previously imported ID comes back with a
-different amount, Statement Review flags it and does not add a second record.
-Use `YYYY-MM-DD` and a negative amount for expenses. On Android, text PDFs
-are supported only when each row has a date, description, and one clear
-transaction amount. If a PDF also contains a running balance, or is scanned
-or password-protected, use a CSV export with the supported columns instead.
+Use the statement your bank or card gives you: CSV, text, Excel (`.xls` or
+`.xlsx`) or PDF. The app looks for the row with the column names, such as
+`Narration`, `Withdrawal Amt.` and `Closing Balance`, and reads what is below
+it. If it does not know the names in a CSV or Excel file, it asks which column
+is which.
+
+- A PDF with a password opens after you type it. The password is not saved.
+- A scanned PDF is read with text recognition on the phone, up to 20 pages.
+- When the statement has a running balance, the amounts must agree with it. A
+  PDF that does not agree is refused; a CSV or Excel file shows a warning.
+- On a credit card account, an amount without a sign counts as spending.
+- An Excel file with a password is not supported. Save a copy without one.
+
+These layouts were tested only with made-up statements that use each bank's
+column names. Check the first real one row by row.
+
+The app also reads its own simple CSV or XLSX: `Date` as `YYYY-MM-DD`,
+`Description`, and `Amount`, negative for expenses. An optional `Transaction ID`
+column helps match repeat imports across overlapping files. If a previously
+imported ID comes back with a different amount, Statement Review flags it and
+does not add a second record.
 Receipt OCR is a separate feature. **Export activity as CSV** creates a
 readable report, not a backup or bank statement. Statement Review does not
 accept that report as a bank import.
