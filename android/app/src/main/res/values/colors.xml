@@ -2,4 +2,12 @@
 <resources>
     <color name="ic_launcher_background">#245c43</color>
     <color name="launch_background">#F7F8F5</color>
+    <color name="widget_canvas">#FFFFFF</color>
+    <color name="widget_soft">#EDF0F6</color>
+    <color name="widget_main">#28354A</color>
+    <color name="widget_on_main">#FFFFFF</color>
+    <color name="widget_text">#1B2430</color>
+    <color name="widget_muted">#566070</color>
+    <color name="widget_late">#A3300F</color>
+    <color name="widget_done">#14663F</color>
 </resources>

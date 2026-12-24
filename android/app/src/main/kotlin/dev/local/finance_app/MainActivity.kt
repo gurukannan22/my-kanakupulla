@@ -24,6 +24,7 @@ class MainActivity : FlutterFragmentActivity() {
         CaptureChannel.handleIntent(this, intent)
         AppShortcuts.handleIntent(intent)
         SharedStatement.handleIntent(this, intent)
+        AppWidgets.handleIntent(intent)
         AppShortcuts.publish(this)
     }
 
@@ -33,6 +34,7 @@ class MainActivity : FlutterFragmentActivity() {
         CaptureChannel.handleIntent(this, intent)
         AppShortcuts.handleIntent(intent)
         SharedStatement.handleIntent(this, intent)
+        AppWidgets.handleIntent(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -55,6 +57,8 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(AppShortcuts.take())
             } else if (call.method == "takeSharedStatement") {
                 SharedStatement.take(this, result)
+            } else if (AppWidgets.handles(call)) {
+                AppWidgets.handle(this, call, result)
             } else if (call.method == "device") {
                 val maker = Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }
                 val model = Build.MODEL.orEmpty()

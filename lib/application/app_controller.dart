@@ -9,6 +9,7 @@ import '../domain/couple_link.dart';
 import '../domain/debt.dart';
 import '../domain/gold_investment.dart';
 import '../domain/gold_loan.dart';
+import '../domain/home_board.dart';
 import '../domain/investment_funding.dart';
 import '../domain/ledger.dart';
 import '../domain/list_pdf_model.dart';
@@ -252,6 +253,21 @@ abstract class _BookState {
     final shortcut = _shortcutRequest;
     _shortcutRequest = null;
     return shortcut;
+  }
+
+  /// What was tapped on a home screen widget, waiting to open its page.
+  WidgetRequest? get widgetRequest => _widgetRequest;
+  WidgetRequest? _widgetRequest;
+
+  void requestWidget(WidgetRequest request) {
+    _widgetRequest = request;
+    _notifyListeners();
+  }
+
+  WidgetRequest? takeWidgetRequest() {
+    final request = _widgetRequest;
+    _widgetRequest = null;
+    return request;
   }
 
   /// The statement another app shared, waiting to open its page.

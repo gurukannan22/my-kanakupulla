@@ -8,6 +8,7 @@ import '../../application/app_controller.dart';
 import '../../application/book_session.dart';
 import '../../application/device_services.dart';
 import '../../application/dues.dart';
+import '../../application/home_widgets.dart';
 import '../common/brand.dart';
 import '../theme.dart';
 
@@ -52,11 +53,14 @@ class _DeviceSessionState extends State<DeviceSession>
   void _sessionChanged() {
     if (session.status == BookSessionStatus.ready && !_started) {
       _started = true;
+      book!.addListener(_widgetsLater);
       locked = book!.lockEnabled;
       if (!locked) {
         unawaited(scanIfEnabled());
         unawaited(_openShortcut());
         unawaited(_openReminder());
+        unawaited(_openWidget());
+        unawaited(_syncWidgets());
         unawaited(_openSharedStatement());
         unawaited(drainCaptures());
         book!.recordDueBills(DateTime.now());
@@ -85,6 +89,8 @@ class _DeviceSessionState extends State<DeviceSession>
   void dispose() {
     _stopLiveChecks();
     // Another owner may sign in next; leave no payee names behind.
+    _widgetTimer?.cancel();
+    session.controller?.removeListener(_widgetsLater);
     widget.services.setCaptureHints((
       payees: const [],
       words: const {},
@@ -112,6 +118,8 @@ class _DeviceSessionState extends State<DeviceSession>
       unawaited(scanIfEnabled());
       unawaited(_openShortcut());
       unawaited(_openReminder());
+      unawaited(_openWidget());
+      unawaited(_syncWidgets());
       unawaited(_openSharedStatement());
       unawaited(drainCaptures());
       unawaited(book?.cloudBackup?.sync(quiet: true));
@@ -124,6 +132,7 @@ class _DeviceSessionState extends State<DeviceSession>
         unawaited(_sendCaptureHints());
         // A payment recorded just now must not be reminded about.
         syncReminders();
+        unawaited(_syncWidgets());
       }
     }
     if ((state == AppLifecycleState.paused ||
@@ -152,6 +161,8 @@ class _DeviceSessionState extends State<DeviceSession>
         unawaited(scanIfEnabled());
         unawaited(_openShortcut());
         unawaited(_openReminder());
+        unawaited(_openWidget());
+        unawaited(_syncWidgets());
         unawaited(_openSharedStatement());
         unawaited(drainCaptures());
         unawaited(book?.cloudBackup?.sync(quiet: true));
@@ -211,6 +222,42 @@ class _DeviceSessionState extends State<DeviceSession>
       final shortcut = await widget.services.takeShortcut();
       if (shortcut != null && identical(book, current)) {
         current.requestShortcut(shortcut);
+      }
+    } catch (_) {
+      /* The app still opens as usual. */
+    }
+  }
+
+  late final _widgets = HomeWidgets(widget.services);
+  Timer? _widgetTimer;
+
+  /// The home screen widgets follow each change, a moment later so a run of
+  /// changes is drawn once.
+  void _widgetsLater() {
+    _widgetTimer?.cancel();
+    _widgetTimer = Timer(const Duration(seconds: 1), () {
+      unawaited(_syncWidgets());
+    });
+  }
+
+  Future<void> _syncWidgets() async {
+    final current = book;
+    if (locked || !mounted || current == null) return;
+    try {
+      await _widgets.sync(current);
+    } catch (_) {
+      /* The widgets keep what they showed. */
+    }
+  }
+
+  /// Opens what was tapped on a widget, once the app is unlocked.
+  Future<void> _openWidget() async {
+    final current = book;
+    if (locked || current == null) return;
+    try {
+      final request = await widget.services.takeWidgetRequest();
+      if (request != null && identical(book, current)) {
+        current.requestWidget(request);
       }
     } catch (_) {
       /* The app still opens as usual. */

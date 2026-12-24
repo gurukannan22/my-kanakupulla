@@ -42,21 +42,27 @@ extension Dues on AppController {
   ];
 
   /// Cards, planned payments and pledge renewals up to [days] from now.
-  List<Due> duesWithin(int days, {DateTime? now, bool repeats = true}) {
+  /// Of [space], or of the book that shows now.
+  List<Due> duesWithin(
+    int days, {
+    DateTime? now,
+    bool repeats = true,
+    String? space,
+  }) {
     final today = localDay(now ?? DateTime.now());
     return duesUntil(
       DateTime(today.year, today.month, today.day + days),
       today: today,
       repeats: repeats,
-      plans: items.where(
+      plans: itemsFor(space ?? workspace).where(
         (i) =>
             !i.done &&
             !i.payment.dateUnknown &&
             (i.type == PlanType.bill || i.repaymentCardId != null) &&
             !planPastMaturity(i),
       ),
-      cards: cardDuesOn(today),
-      pledges: goldLoans,
+      cards: cardDuesOn(today, space: space),
+      pledges: (space ?? workspace) == 'me' ? ownGoldLoans : const [],
     );
   }
 

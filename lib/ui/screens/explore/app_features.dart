@@ -18,6 +18,7 @@ import '../dues/dues_screen.dart';
 import '../backup_file/backup_file_screen.dart';
 import '../earlier_copies/earlier_copies_screen.dart';
 import '../gold_loans/gold_loans_screen.dart';
+import '../home_widgets/home_widgets_screen.dart';
 import '../import_review/import_review.dart';
 import '../lists/lists_screen.dart';
 import '../payment_popup/payment_popup_screen.dart';
@@ -208,6 +209,14 @@ enum AppFeature {
     Icons.rule_rounded,
     Color(0xff6b52b8),
     'category automatic shop merchant label',
+  ),
+  widgets(
+    FeatureGroup.settings,
+    'Home screen widgets',
+    'Quick add, left to spend, dues and shopping',
+    Icons.widgets_outlined,
+    Color(0xff3d7d5a),
+    'widget home screen launcher quick add shopping due left amounts',
   ),
   appearance(
     FeatureGroup.settings,
@@ -441,6 +450,8 @@ enum AppFeature {
         go(const PlannerScreen(PlanType.template));
       case rules:
         go(const PlannerScreen(PlanType.rule));
+      case widgets:
+        go(const HomeWidgetsScreen());
       case appearance:
         showAppearancePicker(context, app);
       case dataControls:

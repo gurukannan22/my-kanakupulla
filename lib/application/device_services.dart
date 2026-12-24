@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../domain/home_board.dart';
 import '../domain/ledger.dart';
 import '../domain/list_pdf_model.dart';
 import '../domain/money_message.dart';
@@ -98,6 +99,28 @@ typedef OpenedReminder = ({String id, DateTime on, bool pay});
 abstract interface class DeviceServices {
   Future<bool> authenticate(String reason);
   Future<List<StatementLine>> readSms({required bool askPermission});
+
+  /// Which home screen widgets are on the phone, whether they may show amounts
+  /// and whether the app can offer to add one.
+  Future<({bool amounts, Set<HomeWidget> added, bool canAdd})> widgetState();
+
+  /// Lets the widgets show amounts. Kept on this phone only.
+  Future<void> setWidgetAmounts(bool show);
+
+  /// Draws the widgets from a board made by `homeBoard`.
+  Future<void> showWidgetBoard(String board);
+
+  /// Empties the widgets. [keepChoice] keeps the answer about amounts.
+  Future<void> clearWidgets({bool keepChoice = false});
+
+  /// Shopping items ticked on a widget since the last call.
+  Future<List<WidgetTick>> takeWidgetTicks();
+
+  /// What was tapped on a widget to open the app, once.
+  Future<WidgetRequest?> takeWidgetRequest();
+
+  /// Asks Android to put a widget on the home screen. False when it can't.
+  Future<bool> addWidget(HomeWidget widget);
 
   /// Lets the owner pick a statement and reads it on the device. [card] is for
   /// a credit card account, whose statement lists spending without a sign.

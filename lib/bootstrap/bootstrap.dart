@@ -81,6 +81,8 @@ Future<Widget> openKanakupulla({
         final userId = auth.userId;
         if (userId == null) {
           if (previousUserId != null) unawaited(lastOwner.forget());
+          // The next owner must not see this one's figures on a widget.
+          services.clearWidgets().ignore();
           previousUserId = null;
           together = null;
           askedToSignIn = true;

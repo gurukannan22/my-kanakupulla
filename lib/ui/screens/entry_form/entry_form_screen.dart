@@ -70,6 +70,7 @@ Future<void> openEntryForm(
   String? accountId,
   String? toAccountId,
   int? amountPaise,
+  String? category,
 }) {
   // A confirmation from the previous screen must not cover the keypad.
   ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
@@ -84,10 +85,19 @@ Future<void> openEntryForm(
         accountId: accountId,
         toAccountId: toAccountId,
         amountPaise: amountPaise,
+        category: category,
       ),
     ),
   );
 }
+
+/// Opens a new record that starts as a copy of [record].
+Future<void> openRecordCopy(BuildContext context, LedgerTransaction record) =>
+    Navigator.of(context).push<void>(
+      SnappyPageRoute(
+        builder: (_) => EntryFormScreen.saved(record, copy: true),
+      ),
+    );
 
 /// The one screen for a record, new or saved. It has two pages that share
 /// their fields and checks: the amount with its keypad, and every detail. A new
@@ -101,6 +111,7 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
     this.accountId,
     this.toAccountId,
     this.amountPaise,
+    this.category,
   }) : record = null,
        copy = false;
 
@@ -114,7 +125,11 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
        captureId = null,
        accountId = null,
        toAccountId = null,
-       amountPaise = null;
+       amountPaise = null,
+       category = null;
+
+  /// The category the form starts with.
+  final String? category;
 
   final LedgerTransaction? record;
   final bool copy;
@@ -272,6 +287,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     if (_record case final record?) _applyRecord(record);
     _openedWith = (from: _from, to: _to);
     if (widget.template case final template?) _applyTemplate(template);
+    if (widget.category case final category? when category.isNotEmpty) {
+      _category = category;
+      _categoryChosen = true;
+    }
     if (widget.captureId case final id?) {
       final draft = ref.read(bookControllerProvider).captureDraft(id);
       if (draft != null) _applyCapture(draft);

@@ -10,7 +10,9 @@ import 'package:local_auth/local_auth.dart';
 
 import '../application/device_services.dart';
 import 'app_shortcut_channel.dart';
+import '../domain/home_board.dart';
 import '../domain/ledger.dart';
+import 'home_widget_channel.dart' as home;
 import '../domain/list_pdf_model.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
@@ -49,6 +51,29 @@ class PlatformDeviceServices implements DeviceServices {
 
   @override
   Future<String?> takeOpenedCapture() => capture.takeOpenedCapture();
+
+  @override
+  Future<({bool amounts, Set<HomeWidget> added, bool canAdd})> widgetState() =>
+      home.widgetState();
+
+  @override
+  Future<void> setWidgetAmounts(bool show) => home.setWidgetAmounts(show);
+
+  @override
+  Future<void> showWidgetBoard(String board) => home.showWidgetBoard(board);
+
+  @override
+  Future<void> clearWidgets({bool keepChoice = false}) =>
+      home.clearWidgets(keepChoice: keepChoice);
+
+  @override
+  Future<List<WidgetTick>> takeWidgetTicks() => home.takeWidgetTicks();
+
+  @override
+  Future<WidgetRequest?> takeWidgetRequest() => home.takeWidgetRequest();
+
+  @override
+  Future<bool> addWidget(HomeWidget widget) => home.addWidget(widget);
 
   @override
   Future<AppShortcut?> takeShortcut() => takeOpenedShortcut();
