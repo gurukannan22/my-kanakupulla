@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/cloud_backup.dart';
 import 'package:finance_app/application/earlier_copies.dart';
@@ -45,7 +47,20 @@ class _InMemoryBatch implements Batch {
   @override
   void delete(String table, {String? where, List<Object?>? whereArgs}) {
     deleteOps++;
-    _ops.add(() => (_tables[table] ??= []).clear());
+    final rows = _tables[table] ??= [];
+    _ops.add(() {
+      switch (where) {
+        case null:
+          rows.clear();
+        case 'id = ?' || 'transaction_id = ?':
+          final column = where.split(' ').first;
+          rows.removeWhere((row) => row[column] == whereArgs!.single);
+        case final w when w.contains('LIMIT ?'):
+          rows.removeRange(0, whereArgs!.single! as int);
+        default:
+          throw UnsupportedError(where);
+      }
+    });
   }
 
   @override
@@ -571,6 +586,111 @@ void main() {
       expect(app.durableRevision, revBefore);
     },
   );
+
+  test('a save writes only the records that changed', () async {
+    final memDb = _InMemoryDatabase();
+    final localDb = LocalDatabase.withDatabase(memDb);
+    final app = (await localDb.loadBookWithStatus('Owner')).app;
+    addTearDown(app.dispose);
+    LedgerTransaction record(String id, int paise) => LedgerTransaction(
+      id: id,
+      workspaceId: 'me',
+      title: id,
+      date: DateTime(2026, 12, 1),
+      kind: TransactionKind.expense,
+      category: 'Fuel',
+      postings: [Posting('cash', -paise), Posting('expense', paise)],
+    );
+    for (var i = 0; i < 6; i++) {
+      app.addTransaction(record('r$i', 100 + i));
+    }
+    await localDb.saveBook(app);
+    final before = {for (final row in memDb.tables['transactions']!) row};
+
+    LedgerTransaction find(String id) =>
+        app.transactions.singleWhere((t) => t.id == id);
+    app.revise(find('r1'), find('r1').revised(amount: 900));
+    app.revise(find('r2'), null);
+    app.addTransaction(record('new', 50));
+    expect(await localDb.saveBook(app), [
+      'transactions',
+      'postings',
+      'audit_history',
+    ]);
+
+    final rows = memDb.tables['transactions']!;
+    expect(
+      {for (final row in rows) row['id']},
+      {'r0', 'r1', 'r3', 'r4', 'r5', 'new'},
+    );
+    expect(rows.where(before.contains), hasLength(4), reason: 'left alone');
+    expect(memDb.tables['postings'], hasLength(12));
+    expect(memDb.tables['audit_history'], hasLength(app.history.length));
+
+    // The same records in new objects, as after a cloud merge.
+    showExactBook(app, exactBook(app));
+    expect(await localDb.saveBook(app), isNot(contains('transactions')));
+
+    final back = (await LocalDatabase.withDatabase(
+      memDb,
+    ).loadBookWithStatus('Owner')).app;
+    addTearDown(back.dispose);
+    expect(sameExactBook(exactBook(back), exactBook(app)), isTrue);
+  });
+
+  test('history drops its oldest rows without writing the rest', () async {
+    final memDb = _InMemoryDatabase();
+    final localDb = LocalDatabase.withDatabase(memDb);
+    final app = (await localDb.loadBookWithStatus('Owner')).app;
+    addTearDown(app.dispose);
+    Map<String, dynamic> event(int i) => {'workspace': 'me', 'id': '$i'};
+    app.history.addAll([for (var i = 0; i < 5; i++) event(i)]);
+    await localDb.saveBook(app);
+    final kept = memDb.tables['audit_history']!.sublist(2);
+
+    app.history
+      ..removeRange(0, 2)
+      ..addAll([event(5), event(6)]);
+    expect(await localDb.saveBook(app), ['audit_history']);
+    final rows = memDb.tables['audit_history']!;
+    expect(
+      [
+        for (final row in rows)
+          (jsonDecode(row['payload']! as String) as Map)['id'],
+      ],
+      ['2', '3', '4', '5', '6'],
+    );
+    expect(rows.take(3), kept);
+    expect(await localDb.saveBook(app), isEmpty);
+  });
+
+  test('a record that cannot be read is cleared by the next save', () async {
+    final memDb = _InMemoryDatabase();
+    final localDb = LocalDatabase.withDatabase(memDb);
+    final app = (await localDb.loadBookWithStatus('Owner')).app;
+    addTearDown(app.dispose);
+    app.addTransaction(
+      LedgerTransaction(
+        id: 'whole',
+        workspaceId: 'me',
+        title: 'Whole',
+        date: DateTime(2026, 12, 1),
+        kind: TransactionKind.expense,
+        postings: const [Posting('cash', -100), Posting('expense', 100)],
+      ),
+    );
+    await localDb.saveBook(app);
+    memDb.tables['transactions']!.add({
+      ...memDb.tables['transactions']!.single,
+      'id': 'broken',
+    });
+
+    final reopened = LocalDatabase.withDatabase(memDb);
+    final back = (await reopened.loadBookWithStatus('Owner')).app;
+    addTearDown(back.dispose);
+    await reopened.saveBook(back);
+    expect(memDb.tables['transactions']!.single['id'], 'whole');
+  });
 
   test('a new phone waits for the cloud copy across restarts', () async {
     final memDb = _InMemoryDatabase();

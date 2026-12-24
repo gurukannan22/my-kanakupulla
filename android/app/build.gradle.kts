@@ -40,6 +40,15 @@ android {
         versionName = flutter.versionName
     }
 
+    packaging {
+        // Compressed, native code halves the download. Android unpacks it once, when
+        // the app is installed, for that phone's type only.
+        jniLibs.useLegacyPackaging = true
+        // Tables for post-quantum signatures, from the library that opens PDFs with a
+        // password. PDFs don't use them and they add 5 MB.
+        resources.excludes += "org/bouncycastle/pqc/**/*.properties"
+    }
+
     signingConfigs {
         releaseSigning?.let { signing ->
             create("release") {
@@ -57,6 +66,14 @@ android {
             proguardFiles("proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (releaseSigning == null) "debug" else "release")
         }
+    }
+}
+
+// Flutter leaves emulator code out of its own files but not out of the plugins'.
+val targetPlatforms = (findProperty("target-platform") as String?)?.split(",")
+if (targetPlatforms != null && "android-x64" !in targetPlatforms) {
+    androidComponents.onVariants(androidComponents.selector().withBuildType("release")) {
+        it.packaging.jniLibs.excludes.add("lib/x86_64/**")
     }
 }
 

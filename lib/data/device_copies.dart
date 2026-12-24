@@ -32,6 +32,14 @@ class DeviceCopies implements EarlierCopies {
       ),
   ];
 
+  /// Keeps today's copy of the open book, if there is none yet. Checked first,
+  /// because writing out a large book slows down opening the app.
+  Future<void> keepToday() async {
+    final today = _day(_now());
+    if ((await list()).any((c) => _day(c.at) == today)) return;
+    await keep(exactBook(_book), CopyReason.daily);
+  }
+
   /// Keeps [text]. Unless it is [important], one copy a day is enough.
   Future<void> keep(
     String text,

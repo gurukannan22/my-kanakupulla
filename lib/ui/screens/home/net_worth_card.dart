@@ -21,10 +21,10 @@ class NetWorthCard extends ConsumerWidget {
     final accounts = app.accounts;
     final tx = app.transactions;
     final now = netWorth(accounts, tx);
-    final before = netWorth(
-      accounts,
-      tx.where((t) => t.date.isBefore(app.month)),
-    );
+    final month = app.month;
+    int worthBefore(DateTime day) =>
+        netWorth(accounts, tx.where((t) => t.date.isBefore(day)));
+    final before = worthBefore(month);
     final change = now - before;
     // Split today's figure so it reads as what you have minus what you owe.
     var owned = 0, owed = 0;
@@ -36,22 +36,14 @@ class NetWorthCard extends ConsumerWidget {
         owed -= bal;
       }
     }
-    final lastDay = app.month.subtract(const Duration(days: 1));
+    final lastDay = month.subtract(const Duration(days: 1));
     final months = [
       for (var i = 5; i >= 0; i--)
-        monthShort(DateTime(app.month.year, app.month.month - i).month)
-            .toUpperCase(),
+        monthShort(DateTime(month.year, month.month - i).month).toUpperCase(),
     ];
     final balances = [
       for (var i = 5; i >= 0; i--)
-        netWorth(
-          accounts,
-          tx.where(
-            (t) => t.date.isBefore(
-              DateTime(app.month.year, app.month.month - i + 1),
-            ),
-          ),
-        ),
+        worthBefore(DateTime(month.year, month.month - i + 1)),
     ];
     final trend = trendHeights(balances);
     final hidden = !app.showBalance;

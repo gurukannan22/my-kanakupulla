@@ -58,7 +58,7 @@ int budgetSpent(
   final cutoff = through == null
       ? null
       : DateTime.utc(through.year, through.month, through.day + 1);
-  final entries = transactions.toList();
+  final entries = rereadable(transactions);
   final shares = expenseShares(entries);
   final categories = budget.category == null
       ? null

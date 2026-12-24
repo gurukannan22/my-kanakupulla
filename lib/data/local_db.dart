@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show gzip;
+import 'dart:isolate';
 import 'dart:math' show Random;
 import 'dart:typed_data';
 
@@ -36,6 +37,13 @@ class LocalDatabase {
   /// Per-table encoded snapshots from the last load or commit so unchanged
   /// slices require zero SQLite deletes/inserts.
   final Map<String, String> _sliceSnapshots = {};
+
+  /// The records in SQLite, by ID, so a save writes only those that changed.
+  /// Null until they are known to match, and then all of them are written.
+  Map<String, LedgerTransaction>? _savedRecords;
+
+  /// The history rows in SQLite, oldest first. Null like [_savedRecords].
+  List<String>? _savedHistory;
 
   @visibleForTesting
   LocalDatabase.withDatabase(this._db);
@@ -338,10 +346,14 @@ class LocalDatabase {
       );
     }
 
+    var unreadable = false;
     for (final t in txRows) {
       final id = t['id'] as String;
       final postings = postingsByTx[id];
-      if (postings == null || postings.length < 2) continue;
+      if (postings == null || postings.length < 2) {
+        unreadable = true;
+        continue;
+      }
       final paidByMe = t['paid_by_me'] as int?;
       final split = paidByMe == null
           ? null
@@ -590,6 +602,11 @@ class LocalDatabase {
     );
 
     _recordSnapshots(_buildSlices(app));
+    // A row that could not be read is cleared by writing every record again.
+    _savedRecords = unreadable
+        ? null
+        : _recordsById(app.ledger.transactionsFor('me'));
+    _savedHistory = _historyOf(app);
     app.migrateLegacyShoppingPlans();
     app.migrateLegacyDebtRepayments();
     return (app: app, wasEmpty: false);
@@ -660,38 +677,6 @@ class LocalDatabase {
               : jsonEncode(a.bankDetails!.toJson()),
         },
     ];
-
-    final txRows = <Map<String, Object?>>[];
-    final postingRows = <Map<String, Object?>>[];
-    for (final t in app.ledger.transactionsFor('me')) {
-      txRows.add({
-        'id': t.id,
-        'title': t.title,
-        'date': t.date.toIso8601String(),
-        'kind': t.kind.name,
-        'refund_of': t.refundOf,
-        'foreign_currency': t.foreignAmount?.currency.code,
-        'foreign_minor': t.foreignAmount?.minorUnits,
-        'paid_by_me': t.split == null ? null : (t.split!.paidByMe ? 1 : 0),
-        'my_share_bps': t.split?.myShareBps,
-        'my_share_paise': t.split?.mySharePaise,
-        'settles_list_payment_id': t.settlesListPaymentId,
-        'settles_debt_id': t.settlesDebtId,
-        'linked_list_id': t.linkedListId,
-        'linked_list_entry_id': t.linkedListEntryId,
-        'labels': jsonEncode(t.labels),
-        'category': t.category,
-        'account_label': t.accountLabel,
-        'status': t.status.name,
-      });
-      for (final posting in t.postings) {
-        postingRows.add({
-          'transaction_id': t.id,
-          'account_id': posting.accountId,
-          'amount_paise': posting.amountPaise,
-        });
-      }
-    }
 
     final goalRows = <Map<String, Object?>>[
       for (final g in app.ledger.goalsFor('me'))
@@ -778,11 +763,6 @@ class LocalDatabase {
     final matchedRows = <Map<String, Object?>>[
       for (final entry in app.matchedImports.entries)
         {'key': entry.key, 'transaction_id': entry.value},
-    ];
-
-    final auditRows = <Map<String, Object?>>[
-      for (final h in app.history.where((e) => e['workspace'] == 'me'))
-        {'payload': jsonEncode(h)},
     ];
 
     final captureRows = <Map<String, Object?>>[
@@ -918,7 +898,6 @@ class LocalDatabase {
         },
     ];
 
-    final txCombinedDigest = jsonEncode([txRows, postingRows]);
     final listsChildrenDigest = jsonEncode([
       listRows,
       listItemRows,
@@ -931,8 +910,6 @@ class LocalDatabase {
     return {
       'app_meta': (digest: jsonEncode(metaRows), rows: metaRows),
       'accounts': (digest: jsonEncode(accountRows), rows: accountRows),
-      'transactions': (digest: txCombinedDigest, rows: txRows),
-      'postings': (digest: txCombinedDigest, rows: postingRows),
       'goals': (digest: jsonEncode(goalRows), rows: goalRows),
       'budgets': (digest: jsonEncode(budgetRows), rows: budgetRows),
       'planner_items': (digest: jsonEncode(itemRows), rows: itemRows),
@@ -943,7 +920,6 @@ class LocalDatabase {
       refillsTable: (digest: jsonEncode(refillRows), rows: refillRows),
       'debts': (digest: jsonEncode(debtRows), rows: debtRows),
       'matched_imports': (digest: jsonEncode(matchedRows), rows: matchedRows),
-      'audit_history': (digest: jsonEncode(auditRows), rows: auditRows),
       'payment_captures': (digest: jsonEncode(captureRows), rows: captureRows),
       'payee_rules': (digest: jsonEncode(ruleRows), rows: ruleRows),
       'lists': (digest: listsChildrenDigest, rows: listRows),
@@ -975,11 +951,13 @@ class LocalDatabase {
   /// and tests).
   Future<List<String>> saveBook(AppController app) async {
     final slices = _buildSlices(app);
+    final records = app.ledger.transactionsFor('me');
+    final recordChanges = _recordChanges(records);
+    final history = _historyOf(app);
+    final historyChanges = _historyChanges(history);
     const parentFirstOrder = [
       'app_meta',
       'accounts',
-      'transactions',
-      'postings',
       'goals',
       'budgets',
       'planner_items',
@@ -987,7 +965,6 @@ class LocalDatabase {
       refillsTable,
       'debts',
       'matched_imports',
-      'audit_history',
       'payment_captures',
       'payee_rules',
       'lists',
@@ -1004,7 +981,11 @@ class LocalDatabase {
         dirtyTables.add(table);
       }
     }
-    if (dirtyTables.isEmpty) return const [];
+    if (dirtyTables.isEmpty &&
+        recordChanges == null &&
+        historyChanges == null) {
+      return const [];
+    }
 
     await _db.transaction((txn) async {
       final batch = txn.batch();
@@ -1018,10 +999,146 @@ class LocalDatabase {
           batch.insert(table, row);
         }
       }
+      if (recordChanges != null) _writeRecords(batch, recordChanges);
+      if (historyChanges != null) _writeHistory(batch, historyChanges);
       await batch.commit(noResult: true);
     });
     _recordSnapshots(slices);
-    return dirtyTables;
+    _savedRecords = _recordsById(records);
+    _savedHistory = history;
+    return [
+      ...dirtyTables,
+      if (recordChanges != null) ...['transactions', 'postings'],
+      if (historyChanges != null) 'audit_history',
+    ];
+  }
+
+  static Map<String, LedgerTransaction> _recordsById(
+    List<LedgerTransaction> records,
+  ) {
+    final byId = {for (final t in records) t.id: t};
+    // Checked here because writing only the changes would drop one of them.
+    if (byId.length != records.length) {
+      throw StateError('Two records have the same ID');
+    }
+    return byId;
+  }
+
+  /// What a save must do to the records, or null when nothing changed. A
+  /// record never changes in place, so the same object needs no comparing.
+  _RecordChanges? _recordChanges(List<LedgerTransaction> records) {
+    final now = _recordsById(records);
+    final saved = _savedRecords;
+    if (saved == null) return (remove: null, add: records);
+    bool same(LedgerTransaction a, LedgerTransaction? b) =>
+        identical(a, b) ||
+        b != null &&
+            jsonEncode([_recordRow(a), _postingRows(a)]) ==
+                jsonEncode([_recordRow(b), _postingRows(b)]);
+    final add = [
+      for (final t in records)
+        if (!same(t, saved[t.id])) t,
+    ];
+    final added = {for (final t in add) t.id};
+    final remove = [
+      for (final id in saved.keys)
+        if (added.contains(id) || !now.containsKey(id)) id,
+    ];
+    if (add.isEmpty && remove.isEmpty) return null;
+    // Clearing the tables is quicker than removing most rows one by one.
+    return remove.length * 2 > saved.length
+        ? (remove: null, add: records)
+        : (remove: remove, add: add);
+  }
+
+  static void _writeRecords(Batch batch, _RecordChanges changes) {
+    if (changes.remove case final ids?) {
+      for (final id in ids) {
+        batch.delete('postings', where: 'transaction_id = ?', whereArgs: [id]);
+        batch.delete('transactions', where: 'id = ?', whereArgs: [id]);
+      }
+    } else {
+      batch.delete('postings');
+      batch.delete('transactions');
+    }
+    for (final t in changes.add) {
+      batch.insert('transactions', _recordRow(t));
+      for (final row in _postingRows(t)) {
+        batch.insert('postings', row);
+      }
+    }
+  }
+
+  static Map<String, Object?> _recordRow(LedgerTransaction t) => {
+    'id': t.id,
+    'title': t.title,
+    'date': t.date.toIso8601String(),
+    'kind': t.kind.name,
+    'refund_of': t.refundOf,
+    'foreign_currency': t.foreignAmount?.currency.code,
+    'foreign_minor': t.foreignAmount?.minorUnits,
+    'paid_by_me': t.split == null ? null : (t.split!.paidByMe ? 1 : 0),
+    'my_share_bps': t.split?.myShareBps,
+    'my_share_paise': t.split?.mySharePaise,
+    'settles_list_payment_id': t.settlesListPaymentId,
+    'settles_debt_id': t.settlesDebtId,
+    'linked_list_id': t.linkedListId,
+    'linked_list_entry_id': t.linkedListEntryId,
+    'labels': jsonEncode(t.labels),
+    'category': t.category,
+    'account_label': t.accountLabel,
+    'status': t.status.name,
+  };
+
+  static List<Map<String, Object?>> _postingRows(LedgerTransaction t) => [
+    for (final p in t.postings)
+      {
+        'transaction_id': t.id,
+        'account_id': p.accountId,
+        'amount_paise': p.amountPaise,
+      },
+  ];
+
+  static List<String> _historyOf(AppController app) => [
+    for (final h in app.history)
+      if (h['workspace'] == 'me') jsonEncode(h),
+  ];
+
+  /// History only grows at its end and is cut at its start, so usually a save
+  /// removes a few old rows and adds a few new ones.
+  _HistoryChanges? _historyChanges(List<String> now) {
+    final saved = _savedHistory;
+    if (saved == null) return (removeFirst: null, add: now);
+    for (var cut = 0; cut <= saved.length; cut++) {
+      final kept = saved.length - cut;
+      if (kept > now.length) continue;
+      var i = 0;
+      while (i < kept && saved[cut + i] == now[i]) {
+        i++;
+      }
+      if (i < kept) continue;
+      if (kept == 0 && cut > 0) break;
+      if (cut == 0 && kept == now.length) return null;
+      return (removeFirst: cut, add: now.sublist(kept));
+    }
+    return (removeFirst: null, add: now);
+  }
+
+  static void _writeHistory(Batch batch, _HistoryChanges changes) {
+    if (changes.removeFirst case final count?) {
+      if (count > 0) {
+        batch.delete(
+          'audit_history',
+          where: 'id IN (SELECT id FROM audit_history ORDER BY id ASC LIMIT ?)',
+          whereArgs: [count],
+        );
+      }
+    } else {
+      batch.delete('audit_history');
+    }
+    for (final payload in changes.add) {
+      batch.insert('audit_history', {'payload': payload});
+    }
   }
 
   /// Keeps the raw text of an allow-listed payment message on this device so
@@ -1079,13 +1196,12 @@ class LocalDatabase {
   /// Books this phone and the cloud both had, newest first.
   Future<List<({String mark, String seen, String book})>> syncPoints() async {
     final rows = await _db.query('sync_points', orderBy: 'id DESC');
+    final books = await _unpackAll([
+      for (final r in rows) r['book'] as Uint8List,
+    ]);
     return [
-      for (final r in rows)
-        (
-          mark: r['mark'] as String,
-          seen: r['seen'] as String,
-          book: _unpack(r['book'] as Uint8List),
-        ),
+      for (final (i, r) in rows.indexed)
+        (mark: r['mark'] as String, seen: r['seen'] as String, book: books[i]),
     ];
   }
 
@@ -1095,21 +1211,24 @@ class LocalDatabase {
     required String seen,
     required String book,
     required String keep,
-  }) => _db.transaction((txn) async {
-    await txn.delete('sync_points', where: 'mark = ?', whereArgs: [mark]);
-    await txn.insert('sync_points', {
-      'mark': mark,
-      'seen': seen,
-      'book': _pack(book),
+  }) async {
+    final packed = await _pack(book);
+    await _db.transaction((txn) async {
+      await txn.delete('sync_points', where: 'mark = ?', whereArgs: [mark]);
+      await txn.insert('sync_points', {
+        'mark': mark,
+        'seen': seen,
+        'book': packed,
+      });
+      await txn.delete(
+        'sync_points',
+        where:
+            'mark != ? AND id NOT IN '
+            '(SELECT id FROM sync_points ORDER BY id DESC LIMIT 6)',
+        whereArgs: [keep],
+      );
     });
-    await txn.delete(
-      'sync_points',
-      where:
-          'mark != ? AND id NOT IN '
-          '(SELECT id FROM sync_points ORDER BY id DESC LIMIT 6)',
-      whereArgs: [keep],
-    );
-  });
+  }
 
   /// Earlier copies of the book, newest first, without their contents.
   Future<List<Map<String, Object?>>> bookCopies() => _db.query(
@@ -1126,7 +1245,9 @@ class LocalDatabase {
       where: 'id = ?',
       whereArgs: [id],
     );
-    return rows.isEmpty ? null : _unpack(rows.single['book'] as Uint8List);
+    return rows.isEmpty
+        ? null
+        : (await _unpackAll([rows.single['book'] as Uint8List])).single;
   }
 
   Future<void> addBookCopy({
@@ -1135,12 +1256,12 @@ class LocalDatabase {
     required String reason,
     required int accounts,
     required int records,
-  }) => _db.insert('book_copies', {
+  }) async => _db.insert('book_copies', {
     'at': at.toUtc().toIso8601String(),
     'reason': reason,
     'accounts': accounts,
     'records': records,
-    'book': _pack(book),
+    'book': await _pack(book),
   });
 
   Future<void> deleteBookCopies(Iterable<int> ids) async {
@@ -1153,9 +1274,26 @@ class LocalDatabase {
 }
 
 /// Compressed, because Android cannot read rows over about two megabytes.
-Uint8List _pack(String text) =>
-    Uint8List.fromList(gzip.encode(utf8.encode(text)));
-String _unpack(Uint8List bytes) => utf8.decode(gzip.decode(bytes));
+Future<Uint8List> _pack(String text) => _aside(
+  text.length,
+  () => Uint8List.fromList(gzip.encode(utf8.encode(text))),
+);
+
+Future<List<String>> _unpackAll(List<Uint8List> all) => _aside(
+  all.fold(0, (sum, b) => sum + b.length * 10),
+  () => [for (final bytes in all) utf8.decode(gzip.decode(bytes))],
+);
+
+/// Runs [work] on about [size] characters. A large book is handled away from
+/// the screen's own thread, so scrolling and typing don't stop for it.
+Future<T> _aside<T>(int size, T Function() work) async =>
+    size < 200000 ? work() : Isolate.run(work);
+
+/// Records to take out of SQLite and to write. A null [remove] clears all.
+typedef _RecordChanges = ({List<String>? remove, List<LedgerTransaction> add});
+
+/// Oldest history rows to remove and new ones to write. Null clears all.
+typedef _HistoryChanges = ({int? removeFirst, List<String> add});
 
 /// How long raw payment message text stays on the device.
 const captureTextRetention = Duration(days: 30);
