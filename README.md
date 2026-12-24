@@ -384,7 +384,8 @@ align with calendar months.
 ```
 
 See [architecture and privacy](docs/architecture.md) and the
-[development backlog](docs/backlog.md).
+[development backlog](docs/backlog.md). [Releasing](docs/releasing.md) explains
+how a merge to `main` becomes an APK that people can download.
 
 ## Run locally
 
@@ -425,6 +426,7 @@ flutter build apk --debug
 # Then verify with:
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/shared_finance.sql
 psql -X -v ON_ERROR_STOP=1 -f supabase/tests/lists_sync.sql
+psql -X -v ON_ERROR_STOP=1 -f supabase/tests/app_release.sql
 ```
 
 This is a private, low-maintenance project for two people. Use synthetic data

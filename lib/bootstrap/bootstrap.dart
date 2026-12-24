@@ -8,6 +8,7 @@ import '../data/bank_logo_cache.dart';
 import '../data/device_book_store.dart';
 import '../data/device_offline_choice.dart';
 import '../data/platform_device_services.dart';
+import '../data/supabase_app_updates.dart';
 import '../data/supabase_auth.dart';
 import '../data/supabase_config.dart';
 import '../data/supabase_provider_directory.dart';
@@ -53,6 +54,7 @@ Future<Widget> openKanakupulla({
     onSignedOut: auth.signOut,
   );
   final providers = SupabaseProviderDirectory(client);
+  final updates = SupabaseAppUpdates(client);
   final offline = await DeviceOfflineChoice.load();
   String? previousUserId;
   SupabaseTogetherRepository? together;
@@ -84,6 +86,7 @@ Future<Widget> openKanakupulla({
           builder: (controller) => FinanceApp(
             together: together,
             providers: providers,
+            updates: updates,
             controller: controller,
             services: services,
             bankLogos: logos,

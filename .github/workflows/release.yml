@@ -1,0 +1,131 @@
+name: Release
+# A merge to main tests the app, builds a signed APK and publishes it to the
+# website repo, then tells installed apps about it. See docs/releasing.md.
+# Don't rename this file: GitHub would restart the run number that versions use.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/actions/**'
+      - '.github/workflows/release.yml'
+      - 'android/**'
+      - 'pubspec.*'
+      - 'tool/*release*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  WEBSITE_REPO: gurukannan22/kanakupulla-web
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - run: flutter analyze
+      - run: flutter test
+
+  # Proves that a release still builds, signed with a key that is thrown away.
+  try-build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - name: Make a throwaway key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/release.p12" -storetype PKCS12 \
+            -storepass throwaway -alias kanakupulla -keyalg RSA -keysize 2048 \
+            -validity 1 -dname 'CN=Throwaway'
+          printf 'storeFile=%s\npassword=throwaway\nalias=kanakupulla\n' \
+            "$RUNNER_TEMP/release.p12" > android/key.properties
+      - run: tool/build_release.sh 100 1.0.0
+
+  release:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # tags the released commit
+    steps:
+      - name: Check the release settings
+        id: ready
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          WEBSITE_TOKEN: ${{ secrets.WEBSITE_TOKEN }}
+          PUBLISH_TOKEN: ${{ secrets.APP_RELEASE_TOKEN }}
+        run: |
+          if [ -n "$KEYSTORE" ] && [ -n "$PASSWORD" ] && [ -n "$WEBSITE_TOKEN" ] && [ -n "$PUBLISH_TOKEN" ]; then
+            echo 'ok=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::warning::No release was made. Add the release secrets first: docs/releasing.md'
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.ready.outputs.ok
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.ready.outputs.ok
+        with:
+          repository: ${{ env.WEBSITE_REPO }}
+          token: ${{ secrets.WEBSITE_TOKEN }}
+          path: website
+      - uses: ./.github/actions/flutter
+        if: steps.ready.outputs.ok
+      - name: Choose the version
+        if: steps.ready.outputs.ok
+        run: |
+          # 100 is firstReleaseCode in lib/domain/app_update.dart.
+          code=$((100 + GITHUB_RUN_NUMBER))
+          base=$(sed -nE 's/^version: ([0-9]+\.[0-9]+)\..*/\1/p' pubspec.yaml)
+          last=$(jq -r '.code // 0' website/release.json)
+          if [ "$code" -lt "$last" ]; then
+            echo "::error::Version $code is older than the published $last."
+            exit 1
+          fi
+          echo "CODE=$code" >> "$GITHUB_ENV"
+          echo "NAME=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+      - name: Build the APK
+        if: steps.ready.outputs.ok
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.p12"
+          printf 'storeFile=%s\npassword=%s\nalias=kanakupulla\n' \
+            "$RUNNER_TEMP/release.p12" "$PASSWORD" > android/key.properties
+          trap 'rm -f android/key.properties "$RUNNER_TEMP/release.p12"' EXIT
+          tool/build_release.sh "$CODE" "$NAME"
+      - name: Publish
+        if: steps.ready.outputs.ok
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_TOKEN }}
+          PUBLISH_TOKEN: ${{ secrets.APP_RELEASE_TOKEN }}
+          WEBSITE_URL: ${{ vars.WEBSITE_URL }}
+        run: tool/publish_release.sh "$CODE" "$NAME" website
+      - name: Tag the released commit
+        if: steps.ready.outputs.ok
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$NAME" >/dev/null 2>&1 ||
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/v$NAME" -f sha="$GITHUB_SHA" >/dev/null

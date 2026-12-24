@@ -11,7 +11,7 @@ Android and INR are the supported platform and currency. Bank synchronization, m
 - Exercise SMS permission grant, denial and revocation with synthetic alerts and representative redacted formats. Verify notification delivery after reboot, timezone changes and background restrictions on supported Android versions.
 - Test app lock through Android credential changes, activity recreation and backgrounding. Test TalkBack focus order, large font settings and the receipt picker on physical devices.
 - Test each intended bank statement layout with redacted samples. Current support covers the documented date, description and signed-amount format. Broader bank-specific column mapping, scanned statement OCR and password prompts need separate coverage.
-- Configure production Android signing and Google OAuth fingerprints for distribution, and verify store eligibility for the SMS permission. The debug artifact is suitable for development testing.
+- Finish the one-time setup in [Releasing](releasing.md), then check a released APK on a phone: Google sign-in, an update over an older release, and the required-update screen. Verify store eligibility for the SMS permission before any Play Store release.
 
 ## Product limits in this build
 
