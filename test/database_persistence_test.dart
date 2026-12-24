@@ -658,6 +658,73 @@ void main() {
     expect(sameExactBook(exactBook(back), exactBook(app)), isTrue);
   });
 
+  test(
+    'changes that touch a split and a debt are saved with the rest',
+    () async {
+      final memDb = _InMemoryDatabase();
+      final localDb = LocalDatabase.withDatabase(memDb);
+      final app = (await localDb.loadBookWithStatus('Owner')).app;
+      addTearDown(app.dispose);
+      Future<void> saveAndCompare() async {
+        await localDb.saveBook(app);
+        final back = (await LocalDatabase.withDatabase(
+          memDb,
+        ).loadBookWithStatus('Owner')).app;
+        addTearDown(back.dispose);
+        expect(sameExactBook(exactBook(back), exactBook(app)), isTrue);
+      }
+
+      for (final id in ['hotel', 'taxi', 'tea']) {
+        app.addTransaction(_spend(id, 40000));
+      }
+      final list = app.createSplitList(
+        name: 'Trip',
+        visibility: ListVisibility.private,
+      );
+      final me = app.membersForList(list.id).single;
+      app.addSplitEntry(
+        listId: list.id,
+        title: 'Hotel',
+        date: DateTime(2026, 12, 5),
+        payerMemberId: me.id,
+        originalMinor: 40000,
+        participants: [me],
+        linkedTransactionId: 'hotel',
+      );
+      await saveAndCompare();
+
+      // A new amount changes the split too.
+      LedgerTransaction find(String id) =>
+          app.transactions.singleWhere((x) => x.id == id);
+      app.revise(find('hotel'), find('hotel').revised(amount: 50000));
+      expect(app.entriesForList(list.id).single.amountPaise, 50000);
+      await saveAndCompare();
+
+      // Another phone removed a record and this one added one.
+      final base = exactBook(app);
+      final other = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Owner')).app;
+      addTearDown(other.dispose);
+      other.revise(other.transactions.singleWhere((x) => x.id == 'tea'), null);
+      app.addTransaction(_spend('dinner', 9000));
+      final merged = mergeExactBooks(
+        base: base,
+        mine: exactBook(app),
+        theirs: exactBook(other),
+      profileName: 'Owner',
+      );
+      showExactBook(app, merged.book);
+      expect(
+        {for (final x in app.transactions) x.id},
+        {'hotel', 'taxi', 'dinner'},
+      );
+      await saveAndCompare();
+      expect(memDb.tables['transactions'], hasLength(3));
+      expect(memDb.tables['postings'], hasLength(6));
+    },
+  );
+
   test('history drops its oldest rows without writing the rest', () async {
     final memDb = _InMemoryDatabase();
     final localDb = LocalDatabase.withDatabase(memDb);
