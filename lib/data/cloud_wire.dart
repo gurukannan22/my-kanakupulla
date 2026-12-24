@@ -175,7 +175,7 @@ Map<String, dynamic> acceptedRows(Map<String, dynamic> payload) {
 
   final accounts = rows('accounts');
   for (final a in accounts) {
-    a['name'] = _name(a['name'], 80, 'Account');
+    a['name'] = namedText(a['name'], 80, 'Account');
     if (!_accountIcons.contains(a['icon'])) a['icon'] = 'bank';
     a['bank_details'] = _small(a['bank_details'], 3000);
   }
@@ -198,9 +198,9 @@ Map<String, dynamic> acceptedRows(Map<String, dynamic> payload) {
     }
     transactions.add(
       t
-        ..['title'] = _name(t['title'], 120, 'Record')
-        ..['category'] = _cut(t['category'], 40)
-        ..['account_label'] = _cut(t['account_label'], 120)
+        ..['title'] = namedText(t['title'], 120, 'Record')
+        ..['category'] = cutText(t['category'], 40)
+        ..['account_label'] = cutText(t['account_label'], 120)
         ..['owner_share_bps'] = (t['owner_share_bps'] as int?)?.clamp(0, 10000)
         ..['postings'] = postings,
     );
@@ -213,8 +213,8 @@ Map<String, dynamic> acceptedRows(Map<String, dynamic> payload) {
   final goals = rows('goals')
     ..removeWhere((g) => g['target_paise'] as int <= 0);
   for (final g in goals) {
-    g['title'] = _name(g['title'], 80, 'Goal');
-    g['detail'] = _cut(g['detail'], 160);
+    g['title'] = namedText(g['title'], 80, 'Goal');
+    g['detail'] = cutText(g['detail'], 160);
     g['saved_paise'] = (g['saved_paise'] as int).clamp(
       0,
       g['target_paise'] as int,
@@ -225,12 +225,12 @@ Map<String, dynamic> acceptedRows(Map<String, dynamic> payload) {
   final budgets = rows('budgets')
     ..removeWhere((b) => b['limit_paise'] as int <= 0);
   for (final b in budgets) {
-    b['title'] = _name(b['title'], 80, 'Budget');
+    b['title'] = namedText(b['title'], 80, 'Budget');
   }
 
   final items = rows('planner_items');
   for (final i in items) {
-    i['title'] = _name(i['title'], 120, 'Plan');
+    i['title'] = namedText(i['title'], 120, 'Plan');
     i['amount_paise'] = _atLeastZero(i['amount_paise'] as int);
     i['basis_paise'] = _atLeastZero(i['basis_paise'] as int);
     if (!accountIds.contains(i['account_id'])) i['account_id'] = null;
@@ -247,7 +247,7 @@ Map<String, dynamic> acceptedRows(Map<String, dynamic> payload) {
   final debts = rows('debts')
     ..removeWhere((d) => d['amount_paise'] as int <= 0);
   for (final d in debts) {
-    d['person'] = _name(d['person'], 80, 'Someone');
+    d['person'] = namedText(d['person'], 80, 'Someone');
     d['repaid_paise'] = (d['repaid_paise'] as int).clamp(
       0,
       d['amount_paise'] as int,
@@ -292,15 +292,16 @@ const _goalIcons = {'flag', 'shield', 'travel', 'home', 'laptop'};
 int _atLeastZero(int value) => value < 0 ? 0 : value;
 
 /// The first [max] characters, counted the way Postgres counts them.
-String? _cut(Object? text, int max) {
+/// [text] with at most [max] characters, counted the way Postgres does.
+String? cutText(Object? text, int max) {
   if (text is! String) return null;
   return text.runes.length <= max
       ? text
       : String.fromCharCodes(text.runes.take(max));
 }
 
-String _name(Object? text, int max, String fallback) {
-  final name = _cut((text as String? ?? '').trim(), max)!.trim();
+String namedText(Object? text, int max, String fallback) {
+  final name = cutText((text as String? ?? '').trim(), max)!.trim();
   return name.isEmpty ? fallback : name;
 }
 

@@ -167,12 +167,15 @@ class RecordsHeader extends StatelessWidget {
                         ? 'Net hidden'
                         : 'Net for $title: ${money(net, signed: net != 0)}',
                     excludeSemantics: true,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        hidden ? K.masked : money(net, signed: net != 0),
-                        style: figure,
+                    child: _Figure(
+                      'Net',
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          hidden ? K.masked : money(net, signed: net != 0),
+                          style: figure,
+                        ),
                       ),
                     ),
                   ),

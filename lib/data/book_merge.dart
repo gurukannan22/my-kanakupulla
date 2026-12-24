@@ -377,8 +377,8 @@ class _Merge {
     Map<String, int> recorded(BookJson? book) {
       final totals = <String, int>{};
       for (final entry in _rows(book, 'entries')) {
-        final debt = entry['settlesDebtId'];
-        if (debt is! String) continue;
+        final debt = _debtPaidBy(entry);
+        if (debt == null) continue;
         var paid = 0;
         for (final p in (entry['postings'] as List?) ?? const []) {
           final amount = (p as List)[1] as int;
@@ -429,11 +429,17 @@ class _Merge {
     if (merged.containsKey('debts')) merged['debts'] = rows;
   }
 
+  /// Paying back borrowed money is a transfer, which names its debt in its id.
+  static final _repaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
+  static String? _debtPaidBy(BookJson entry) =>
+      entry['settlesDebtId'] as String? ??
+      _repaymentId.firstMatch('${entry['id']}')?.group(1);
+
   Object? _lastPaid(BookJson book, String debt) {
     String? last;
     for (final entry in _rows(book, 'entries')) {
       final date = '${entry['date']}';
-      if (entry['settlesDebtId'] == debt &&
+      if (_debtPaidBy(entry) == debt &&
           (last == null || date.compareTo(last) > 0)) {
         last = date;
       }

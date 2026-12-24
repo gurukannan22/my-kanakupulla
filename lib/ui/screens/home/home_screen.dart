@@ -17,6 +17,8 @@ import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../common/account_identity.dart';
 import '../../common/animated_money.dart';
+import '../../common/app_update_state.dart';
+import '../../common/eye_button.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/bank_logo.dart';
 import '../../common/book_scope.dart';
@@ -173,7 +175,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           tone: K.noticeWarn,
                           title: 'Update the app',
                           message: 'Another phone uses a newer version, so changes can\'t be shared yet.',
-                          onTap: () => unawaited(backup!.backup.sync()),
+                          onTap: () =>
+                              updateForBackup(context, ref, backup!.backup),
                         ),
                       if (!app.together && backup?.backup.late == true)
                         _ActionNotice(
@@ -224,10 +227,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ? '1 possible debt repayment needs review'
                               : '${debtNotice.needsReview} possible debt repayments need review',
                           message: 'Open Records to mark them as repayments or keep as income.',
-                          onTap: () {
-                            app.dismissDebtMigrationNotice();
-                            widget.onTab(1);
-                          },
+                          // Records shows it too, with the records to review.
+                          onTap: () => widget.onTab(1),
                         ),
                       if (app.goldLoans.any((l) {
                         final balance = l.balance(DateTime.now());

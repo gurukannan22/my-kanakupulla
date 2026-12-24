@@ -11,7 +11,8 @@ if [ ! -f android/key.properties ]; then
   exit 1
 fi
 
-# 32- and 64-bit phones. x86 is only for emulators and makes the file larger.
+# 32- and 64-bit phones. x86 is only for emulators, and build.gradle.kts also leaves
+# it out of the plugins' code.
 flutter build apk --release --target-platform android-arm,android-arm64 \
   --build-number "$code" --build-name "$name"
 

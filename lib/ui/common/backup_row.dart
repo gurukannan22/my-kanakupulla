@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/cloud_backup.dart';
 import '../theme.dart';
+import 'app_update_state.dart';
 import 'book_scope.dart';
 import 'full_date.dart';
 import 'menu_row.dart';
@@ -52,8 +53,8 @@ class BackupRow extends ConsumerWidget {
       BackupStatus.outdated => (
         Icons.system_update_outlined,
         K.sand,
-        'Your backup is from a newer version. Update the app to go on.',
-        retry,
+        'Your backup is from a newer version. Tap to update the app.',
+        () => updateForBackup(context, ref, backup),
       ),
     };
     return MenuRow(

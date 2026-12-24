@@ -26,7 +26,7 @@ List<CashEntry> cashEntries(
   Iterable<LedgerTransaction> transactions, {
   Set<String>? accounts,
 }) {
-  final records = transactions.toList();
+  final records = rereadable(transactions);
   final shares = expenseShares(records);
   final names = expenseCategories(records);
   return [
@@ -80,7 +80,8 @@ int? percentChange(int now, int before) =>
 typedef GroupStat = ({String name, int amount, int before, int count});
 
 /// Spending or income in [now] by category, largest first, next to [before].
-/// By label, a record with two labels counts under both.
+/// By label, a record with two labels counts under both, and a refund without
+/// labels lowers those of its purchase.
 List<GroupStat> groupStats(
   Iterable<CashEntry> entries,
   StatSpan now,
@@ -89,16 +90,21 @@ List<GroupStat> groupStats(
   bool byLabel = false,
 }) {
   final sums = <String, (int, int, int)>{};
+  final labels = {
+    if (byLabel)
+      for (final e in entries) e.record.id: e.record.labels,
+  };
+  Set<String> labelsOf(LedgerTransaction t) {
+    final own = t.labels.isEmpty ? labels[t.refundOf] ?? t.labels : t.labels;
+    return own.isEmpty ? {''} : own.toSet();
+  }
+
   for (final e in entries) {
     final value = income ? e.income : e.expense;
     if (value == 0) continue;
     final current = now.contains(e.date);
     if (!current && !before.contains(e.date)) continue;
-    final names = !byLabel
-        ? {e.category.trim()}
-        : e.record.labels.isEmpty
-        ? {''}
-        : e.record.labels.toSet();
+    final names = byLabel ? labelsOf(e.record) : {e.category.trim()};
     for (final name in names) {
       final (a, b, n) = sums[name] ?? (0, 0, 0);
       sums[name] = current ? (a + value, b, n + 1) : (a, b + value, n);

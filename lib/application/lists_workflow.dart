@@ -198,7 +198,16 @@ mixin _ListsWorkflow on _BookState {
     );
   }
 
+  /// Shows the lists fetched from the shared space. Which of the owner's own
+  /// records they belong to is known on this phone only, so that is kept.
   void replaceTogetherLists(TogetherListsSnapshot snapshot) {
+    final entryLinks = {
+      for (final e in _listEntries)
+        e.id: (e.linkedTransactionId, e.linkedPlannerItemId),
+    };
+    final paymentLinks = {
+      for (final p in _listPayments) p.id: p.linkedTransactionId,
+    };
     final removedListIds = {
       for (final l in _lists)
         if (l.workspaceId == 'together') l.id,
@@ -220,21 +229,100 @@ mixin _ListsWorkflow on _BookState {
     );
     _listItems.addAll(snapshot.items);
     _listMembers.addAll(snapshot.members);
-    _listEntries.addAll(snapshot.entries);
+    _listEntries.addAll(
+      snapshot.entries.map((e) {
+        final (record, plan) = entryLinks[e.id] ?? (null, null);
+        return e.copyWith(
+          linkedTransactionId: e.linkedTransactionId ?? record,
+          linkedPlannerItemId: e.linkedPlannerItemId ?? plan,
+        );
+      }),
+    );
     _listEntryItems.addAll(snapshot.entryItems);
     _listEntryShares.addAll(snapshot.entryShares);
-    _listPayments.addAll(snapshot.payments);
+    _listPayments.addAll(
+      snapshot.payments.map(
+        (p) => p.copyWith(
+          linkedTransactionId: p.linkedTransactionId ?? paymentLinks[p.id],
+        ),
+      ),
+    );
+    _sharedLists = togetherListsSnapshot;
+    _listEditsSent = _listEdits;
     _notifyDurable();
+  }
+
+  /// Connects the Together lists to the shared space [space], or to none.
+  /// Changes meant for another space are never sent to this one.
+  void openTogetherSpace(String? space) {
+    if (_listSpace != space) {
+      _listSpace = space;
+      _sharedLists = togetherListsSnapshot;
+      _listEditsSent = _listEdits;
+      _notifyDurable();
+    }
+    setOnlineTogetherLinked(linked: space != null);
+  }
+
+  /// Whether changes to Together lists still wait to be sent.
+  bool get hasUnsentTogetherLists =>
+      _listEditsSent < _listEdits && _listSpace != null;
+
+  /// What the phone's own database keeps about sharing: the space the lists
+  /// belong to, as they can be changed before Together is opened, and while
+  /// changes wait to be sent the lists as last shared, which the lists on the
+  /// phone are compared with. Never part of a cloud copy or a backup file.
+  Map<String, dynamic>? get togetherListsState => _listSpace == null
+      ? null
+      : {
+          'space': _listSpace,
+          if (hasUnsentTogetherLists) 'shared': _sharedLists.toJson(),
+        };
+
+  void _loadTogetherLists(Object? raw) {
+    _listEdits = _listEditsSent = 0;
+    _listSpace = null;
+    _sharedLists = togetherListsSnapshot;
+    if (raw is! Map || raw['space'] is! String) return;
+    _listSpace = raw['space'] as String;
+    if (raw['shared'] case final Map shared) {
+      try {
+        _sharedLists = TogetherListsSnapshot.fromJson(
+          Map<String, dynamic>.from(shared),
+        );
+        _listEdits = 1;
+      } catch (_) {
+        // Without it nothing is known to be unsent.
+      }
+    }
+  }
+
+  /// Goes up with every change to a Together list on this phone.
+  int get togetherListEdits => _listEdits;
+
+  /// Sends changes to the Together lists that are still only on this phone.
+  /// Throws when they cannot be sent; they then go with the next change.
+  Future<void> sendTogetherLists() =>
+      _sendingLists ??= _sendLists().whenComplete(() => _sendingLists = null);
+
+  Future<void> _sendLists() async {
+    while (_listEditsSent < _listEdits) {
+      final send = onSyncTogetherLists;
+      if (send == null || !_onlineTogetherLinked) return;
+      final edits = _listEdits, now = togetherListsSnapshot;
+      await send(now, _sharedLists);
+      _sharedLists = now;
+      _listEditsSent = edits;
+      _notifyDurable();
+    }
   }
 
   void _notifyListChange(String workspaceId) {
     _notifyDurable();
-    if (workspaceId == 'together' && _onlineTogetherLinked) {
-      final cb = onSyncTogetherLists;
-      if (cb != null) {
-        cb(togetherListsSnapshot).catchError((_) {});
-      }
-    }
+    if (workspaceId != 'together') return;
+    _listEdits++;
+    // Kept on the phone until it can be sent.
+    unawaited(sendTogetherLists().catchError((_) {}));
   }
 
   Set<String> get linkedPersonalTransactionIds => {
@@ -847,6 +935,7 @@ mixin _ListsWorkflow on _BookState {
     _listEntryItems.addAll(entryItems);
     _listEntryShares.removeWhere((s) => s.entryId == entryId);
     _listEntryShares.addAll(computedShares);
+    _splitRefundsAgain(entryId, listMembers);
     if (linkedTx != null) {
       _syncPersonalTransactionShareFromEntry(
         tx: linkedTx,
@@ -1016,11 +1105,6 @@ mixin _ListsWorkflow on _BookState {
     _touchList(list.copyWith(status: nextStatus), now);
     if (createdTx != null) {
       addTransaction(createdTx);
-      if (list.isTogether && _onlineTogetherLinked) {
-        final cb = onSyncTogetherLists;
-        if (cb != null) cb(togetherListsSnapshot).catchError((_) {});
-      }
-      return payment;
     }
     _notifyListChange(list.workspaceId);
     return payment;
@@ -1292,6 +1376,135 @@ mixin _ListsWorkflow on _BookState {
     );
     _repo.removeTransaction('me', tx.id);
     _repo.addTransaction(updated);
+  }
+
+  /// The split expense the owner paid with [tx].
+  ListEntry? _splitEntryPaidWith(LedgerTransaction tx) {
+    if (tx.workspaceId != 'me' || tx.kind != TransactionKind.expense) {
+      return null;
+    }
+    return _listEntries
+        .where(
+          (e) =>
+              e.linkedTransactionId == tx.id &&
+              _listMembers.any((m) => m.id == e.payerMemberId && m.isMe),
+        )
+        .firstOrNull;
+  }
+
+  /// Gives [entry] the new amount of the record that paid it. Everyone keeps
+  /// the same part of the expense.
+  void _resizeSplitEntry(ListEntry entry, LedgerTransaction tx) {
+    final index = _listEntries.indexWhere((e) => e.id == entry.id);
+    final members = membersForList(entry.listId);
+    final before = sharesForEntry(entry.id);
+    final weights = {
+      for (final s in before)
+        if (s.included)
+          s.memberId: switch (entry.splitMode) {
+            SplitMode.equal => 1,
+            SplitMode.percent || SplitMode.shares => s.inputValue,
+            SplitMode.exact || SplitMode.item => s.sharePaise,
+          },
+    }..removeWhere((_, weight) => weight <= 0);
+    final sharing = members.where((m) => weights.containsKey(m.id)).toList();
+    if (index < 0 || sharing.isEmpty) return;
+    final parts = allocateByWeights(
+      totalPaise: tx.amountPaise,
+      participants: orderParticipantsPayerFirst(
+        sharing,
+        payerMemberId: entry.payerMemberId,
+      ),
+      weights: weights,
+      payerMemberId: entry.payerMemberId,
+    );
+    final shares = [
+      for (final s in before)
+        ListEntryShare(
+          entryId: s.entryId,
+          memberId: s.memberId,
+          sharePaise: parts[s.memberId] ?? 0,
+          inputValue: entry.splitMode == SplitMode.exact
+              ? parts[s.memberId] ?? 0
+              : s.inputValue,
+          included: s.included,
+        ),
+    ];
+    final now = DateTime.now();
+    final updated = _listEntries[index] = entry.copyWith(
+      amountPaise: tx.amountPaise,
+      originalMinor: entry.currencyCode == 'INR' ? tx.amountPaise : null,
+      updatedAt: now,
+    );
+    _listEntryShares
+      ..removeWhere((s) => s.entryId == entry.id)
+      ..addAll(shares);
+    _syncPersonalTransactionShareFromEntry(
+      tx: tx,
+      entry: updated,
+      members: members,
+      shares: shares,
+    );
+    _splitRefundsAgain(entry.id, members);
+    final list = listById(entry.listId);
+    if (list == null) return;
+    _touchList(list, now);
+    _notifyListChange(list.workspaceId);
+  }
+
+  /// The settlement that is the same money as [tx].
+  ListPayment? _splitPaymentRecordedBy(LedgerTransaction tx) =>
+      tx.workspaceId != 'me'
+      ? null
+      : _listPayments
+            .where(
+              (p) =>
+                  p.linkedTransactionId == tx.id &&
+                  p.amountPaise == tx.amountPaise,
+            )
+            .firstOrNull;
+
+  void _resizeSplitPayment(ListPayment payment, LedgerTransaction tx) {
+    final index = _listPayments.indexWhere((p) => p.id == payment.id);
+    final now = DateTime.now();
+    _listPayments[index] = payment.copyWith(
+      amountPaise: tx.amountPaise,
+      updatedAt: now,
+    );
+    final list = listById(payment.listId);
+    if (list == null) return;
+    final settled = splitSummary(list.id)?.isSettled ?? false;
+    _touchList(
+      list.copyWith(
+        status: list.isArchived
+            ? list.status
+            : settled
+            ? ListStatus.settled
+            : ListStatus.active,
+      ),
+      now,
+    );
+    _notifyListChange(list.workspaceId);
+  }
+
+  /// Refunds go back to people in the proportions of their expense.
+  void _splitRefundsAgain(String entryId, List<ListMember> members) {
+    final original = sharesForEntry(entryId);
+    if (!original.any((s) => s.sharePaise > 0)) return;
+    for (final refund in _listEntries.where(
+      (e) => e.isRefund && e.refundOfEntryId == entryId,
+    )) {
+      final shares = computeRefundShares(
+        refundEntryId: refund.id,
+        refundPaise: refund.amountPaise,
+        originalShares: original,
+        members: members,
+        payerMemberId: refund.payerMemberId,
+      );
+      _listEntryShares
+        ..removeWhere((s) => s.entryId == refund.id)
+        ..addAll(shares);
+    }
   }
 
   void _clearPersonalTxEntryLink(String txId, String entryId) {
@@ -1980,7 +2193,7 @@ mixin _ListsWorkflow on _BookState {
       );
     }
 
-    _notifyDurable();
+    _notifyListChange('together');
     return (
       migrated: true,
       migratedBalancePaise: migratedBalance,

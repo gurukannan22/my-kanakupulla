@@ -10,7 +10,6 @@ import '../application/cloud_backup.dart';
 import '../application/earlier_copies.dart';
 import 'device_book_transfer.dart';
 import 'device_copies.dart';
-import 'exact_book.dart';
 import 'local_book.dart';
 import 'local_db.dart';
 import 'platform_device_services.dart' show DeviceDetails;
@@ -49,6 +48,8 @@ class DeviceBookStore {
 
   Future<OpenBook> open({required String owner, required String name}) async {
     final key = 'kanakupulla.private.v1.$owner';
+    // Asked for now, so the answer is here by the time the book is read.
+    final device = cloudClient == null ? null : _deviceDetails();
     LocalDatabase? db;
     try {
       db = await openDb(owner);
@@ -87,7 +88,7 @@ class DeviceBookStore {
                     owner,
                     app,
                     client: client,
-                    device: await _deviceDetails(),
+                    device: await device!,
                   ));
         if (copy == null) return null;
         return app.cloudBackup = CloudBackup(
@@ -118,7 +119,7 @@ class DeviceBookStore {
       final backup = await backupFor(book);
       await backup?.load();
       try {
-        await DeviceCopies(db, book).keep(exactBook(book), CopyReason.daily);
+        await DeviceCopies(db, book).keepToday();
       } catch (_) {
         // The book itself is safe. Tomorrow's copy tries again.
       }

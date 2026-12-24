@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show mergeSort;
+
 import '../domain/ledger.dart';
 
 /// Working ledger loaded from storage or created empty for a new book.
@@ -15,9 +17,14 @@ class InMemoryLedger implements LedgerRepository {
   final List<Goal> _goals;
   final List<Settlement> _settlements = [];
 
+  /// Sorted records by workspace, until one is added or removed.
+  final _sorted = <String, RecordList>{};
+
   @override
-  void removeTransaction(String space, String id) =>
-      _transactions.removeWhere((t) => t.workspaceId == space && t.id == id);
+  void removeTransaction(String space, String id) {
+    _transactions.removeWhere((t) => t.workspaceId == space && t.id == id);
+    _sorted.remove(space);
+  }
 
   @override
   void updateGoal(Goal goal) {
@@ -35,8 +42,14 @@ class InMemoryLedger implements LedgerRepository {
 
   @override
   List<LedgerTransaction> transactionsFor(String workspaceId) =>
-      _transactions.where((t) => t.workspaceId == workspaceId).toList()
-        ..sort((a, b) => b.date.compareTo(a.date));
+      _sorted[workspaceId] ??= () {
+        final records = _transactions
+            .where((t) => t.workspaceId == workspaceId)
+            .toList();
+        // Records with the same date keep the order they were added in.
+        mergeSort(records, compare: (a, b) => b.date.compareTo(a.date));
+        return RecordList(records);
+      }();
 
   @override
   List<LedgerAccount> accountsFor(String workspaceId) => _accounts
@@ -55,8 +68,10 @@ class InMemoryLedger implements LedgerRepository {
   List<Settlement> get settlements => List.unmodifiable(_settlements);
 
   @override
-  void addTransaction(LedgerTransaction transaction) =>
-      _transactions.add(transaction);
+  void addTransaction(LedgerTransaction transaction) {
+    _transactions.add(transaction);
+    _sorted.remove(transaction.workspaceId);
+  }
 
   @override
   void addSettlement(Settlement settlement) => _settlements.add(settlement);

@@ -1,31 +1,5 @@
 part of 'home_screen.dart';
 
-/// Shows or hides every amount in the app, from the coloured header.
-class _EyeButton extends ConsumerWidget {
-  const _EyeButton();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final app = ref.watch(bookStateProvider).controller;
-    return IconButton(
-      tooltip: app.showBalance ? 'Hide balances' : 'Show balances',
-      color: K.onTint,
-      onPressed: () {
-        HapticFeedback.selectionClick();
-        app.toggleBalance();
-      },
-      icon: SnappySwitcher(
-        child: Icon(
-          app.showBalance
-              ? Icons.visibility_outlined
-              : Icons.visibility_off_outlined,
-          key: ValueKey(app.showBalance),
-        ),
-      ),
-    );
-  }
-}
-
 class _HeroMoney extends ConsumerWidget {
   const _HeroMoney(this.paise, {this.style});
   final int paise;
@@ -101,7 +75,7 @@ class _BalanceHero extends ConsumerWidget {
                   ),
                 ),
               ),
-              const _EyeButton(),
+              const EyeButton(),
             ],
           ),
           Align(

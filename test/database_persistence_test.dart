@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:finance_app/data/together_lists_wire.dart';
+import 'package:finance_app/application/together_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/cloud_backup.dart';
 import 'package:finance_app/application/earlier_copies.dart';
@@ -45,7 +49,20 @@ class _InMemoryBatch implements Batch {
   @override
   void delete(String table, {String? where, List<Object?>? whereArgs}) {
     deleteOps++;
-    _ops.add(() => (_tables[table] ??= []).clear());
+    final rows = _tables[table] ??= [];
+    _ops.add(() {
+      switch (where) {
+        case null:
+          rows.clear();
+        case 'id = ?' || 'transaction_id = ?':
+          final column = where.split(' ').first;
+          rows.removeWhere((row) => row[column] == whereArgs!.single);
+        case final w when w.contains('LIMIT ?'):
+          rows.removeRange(0, whereArgs!.single! as int);
+        default:
+          throw UnsupportedError(where);
+      }
+    });
   }
 
   @override
@@ -243,6 +260,24 @@ class _InMemoryDatabase implements Database {
 class _InMemoryTransaction extends _InMemoryExecutor implements Transaction {
   _InMemoryTransaction(super.db);
 }
+
+LedgerTransaction _spend(
+  String id,
+  int paise, {
+  String? refundOf,
+  List<String> labels = const [],
+}) => LedgerTransaction(
+  id: id,
+  workspaceId: 'me',
+  title: id,
+  date: DateTime(2026, 12, 5),
+  kind: TransactionKind.expense,
+  category: 'Food',
+  accountLabel: 'HDFC Bank',
+  refundOf: refundOf,
+  labels: labels,
+  postings: [Posting('bank', -paise), Posting('expense', paise)],
+);
 
 void main() {
   setUp(() => kUseGoogleFonts = false);
@@ -571,6 +606,178 @@ void main() {
       expect(app.durableRevision, revBefore);
     },
   );
+
+  test('a save writes only the records that changed', () async {
+    final memDb = _InMemoryDatabase();
+    final localDb = LocalDatabase.withDatabase(memDb);
+    final app = (await localDb.loadBookWithStatus('Owner')).app;
+    addTearDown(app.dispose);
+    LedgerTransaction record(String id, int paise) => LedgerTransaction(
+      id: id,
+      workspaceId: 'me',
+      title: id,
+      date: DateTime(2026, 12, 1),
+      kind: TransactionKind.expense,
+      category: 'Fuel',
+      postings: [Posting('cash', -paise), Posting('expense', paise)],
+    );
+    for (var i = 0; i < 6; i++) {
+      app.addTransaction(record('r$i', 100 + i));
+    }
+    await localDb.saveBook(app);
+    final before = {for (final row in memDb.tables['transactions']!) row};
+
+    LedgerTransaction find(String id) =>
+        app.transactions.singleWhere((t) => t.id == id);
+    app.revise(find('r1'), find('r1').revised(amount: 900));
+    app.revise(find('r2'), null);
+    app.addTransaction(record('new', 50));
+    expect(await localDb.saveBook(app), [
+      'transactions',
+      'postings',
+      'audit_history',
+    ]);
+
+    final rows = memDb.tables['transactions']!;
+    expect(
+      {for (final row in rows) row['id']},
+      {'r0', 'r1', 'r3', 'r4', 'r5', 'new'},
+    );
+    expect(rows.where(before.contains), hasLength(4), reason: 'left alone');
+    expect(memDb.tables['postings'], hasLength(12));
+    expect(memDb.tables['audit_history'], hasLength(app.history.length));
+
+    // The same records in new objects, as after a cloud merge.
+    showExactBook(app, exactBook(app));
+    expect(await localDb.saveBook(app), isNot(contains('transactions')));
+
+    final back = (await LocalDatabase.withDatabase(
+      memDb,
+    ).loadBookWithStatus('Owner')).app;
+    addTearDown(back.dispose);
+    expect(sameExactBook(exactBook(back), exactBook(app)), isTrue);
+  });
+
+  test(
+    'changes that touch a split and a debt are saved with the rest',
+    () async {
+      final memDb = _InMemoryDatabase();
+      final localDb = LocalDatabase.withDatabase(memDb);
+      final app = (await localDb.loadBookWithStatus('Owner')).app;
+      addTearDown(app.dispose);
+      Future<void> saveAndCompare() async {
+        await localDb.saveBook(app);
+        final back = (await LocalDatabase.withDatabase(
+          memDb,
+        ).loadBookWithStatus('Owner')).app;
+        addTearDown(back.dispose);
+        expect(sameExactBook(exactBook(back), exactBook(app)), isTrue);
+      }
+
+      for (final id in ['hotel', 'taxi', 'tea']) {
+        app.addTransaction(_spend(id, 40000));
+      }
+      final list = app.createSplitList(
+        name: 'Trip',
+        visibility: ListVisibility.private,
+      );
+      final me = app.membersForList(list.id).single;
+      app.addSplitEntry(
+        listId: list.id,
+        title: 'Hotel',
+        date: DateTime(2026, 12, 5),
+        payerMemberId: me.id,
+        originalMinor: 40000,
+        participants: [me],
+        linkedTransactionId: 'hotel',
+      );
+      await saveAndCompare();
+
+      // A new amount changes the split too.
+      LedgerTransaction find(String id) =>
+          app.transactions.singleWhere((x) => x.id == id);
+      app.revise(find('hotel'), find('hotel').revised(amount: 50000));
+      expect(app.entriesForList(list.id).single.amountPaise, 50000);
+      await saveAndCompare();
+
+      // Another phone removed a record and this one added one.
+      final base = exactBook(app);
+      final other = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Owner')).app;
+      addTearDown(other.dispose);
+      other.revise(other.transactions.singleWhere((x) => x.id == 'tea'), null);
+      app.addTransaction(_spend('dinner', 9000));
+      final merged = mergeExactBooks(
+        base: base,
+        mine: exactBook(app),
+        theirs: exactBook(other),
+      profileName: 'Owner',
+      );
+      showExactBook(app, merged.book);
+      expect(
+        {for (final x in app.transactions) x.id},
+        {'hotel', 'taxi', 'dinner'},
+      );
+      await saveAndCompare();
+      expect(memDb.tables['transactions'], hasLength(3));
+      expect(memDb.tables['postings'], hasLength(6));
+    },
+  );
+
+  test('history drops its oldest rows without writing the rest', () async {
+    final memDb = _InMemoryDatabase();
+    final localDb = LocalDatabase.withDatabase(memDb);
+    final app = (await localDb.loadBookWithStatus('Owner')).app;
+    addTearDown(app.dispose);
+    Map<String, dynamic> event(int i) => {'workspace': 'me', 'id': '$i'};
+    app.history.addAll([for (var i = 0; i < 5; i++) event(i)]);
+    await localDb.saveBook(app);
+    final kept = memDb.tables['audit_history']!.sublist(2);
+
+    app.history
+      ..removeRange(0, 2)
+      ..addAll([event(5), event(6)]);
+    expect(await localDb.saveBook(app), ['audit_history']);
+    final rows = memDb.tables['audit_history']!;
+    expect(
+      [
+        for (final row in rows)
+          (jsonDecode(row['payload']! as String) as Map)['id'],
+      ],
+      ['2', '3', '4', '5', '6'],
+    );
+    expect(rows.take(3), kept);
+    expect(await localDb.saveBook(app), isEmpty);
+  });
+
+  test('a record that cannot be read is cleared by the next save', () async {
+    final memDb = _InMemoryDatabase();
+    final localDb = LocalDatabase.withDatabase(memDb);
+    final app = (await localDb.loadBookWithStatus('Owner')).app;
+    addTearDown(app.dispose);
+    app.addTransaction(
+      LedgerTransaction(
+        id: 'whole',
+        workspaceId: 'me',
+        title: 'Whole',
+        date: DateTime(2026, 12, 1),
+        kind: TransactionKind.expense,
+        postings: const [Posting('cash', -100), Posting('expense', 100)],
+      ),
+    );
+    await localDb.saveBook(app);
+    memDb.tables['transactions']!.add({
+      ...memDb.tables['transactions']!.single,
+      'id': 'broken',
+    });
+
+    final reopened = LocalDatabase.withDatabase(memDb);
+    final back = (await reopened.loadBookWithStatus('Owner')).app;
+    addTearDown(back.dispose);
+    await reopened.saveBook(back);
+    expect(memDb.tables['transactions']!.single['id'], 'whole');
+  });
 
   test('a new phone waits for the cloud copy across restarts', () async {
     final memDb = _InMemoryDatabase();
@@ -906,6 +1113,87 @@ void main() {
         'com.google.android.apps.nbu.paisa.user': 'cash',
       });
       expect(restored.payeeRules['saravana bhavan']!.toJson(), rule().toJson());
+    });
+
+    test('unsent Together list changes survive closing the app', () async {
+      final memDb = _InMemoryDatabase();
+      final app = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Balli')).app;
+      addTearDown(app.dispose);
+      app.openTogetherSpace('space');
+      app.onSyncTogetherLists = (_, _) async {};
+      final list = app.createSplitList(
+        name: 'Trip',
+        visibility: ListVisibility.together,
+      );
+      final me = app.membersForList(list.id).single;
+      app.addSplitEntry(
+        listId: list.id,
+        title: 'Hotel',
+        date: paidAt,
+        payerMemberId: me.id,
+        originalMinor: 40000,
+        participants: [me],
+      );
+      await app.sendTogetherLists();
+      app.onSyncTogetherLists = (_, _) async => throw StateError('offline');
+      app.addTransaction(_spend('taxi', 5000));
+      app.addSplitEntry(
+        listId: list.id,
+        title: 'Taxi',
+        date: paidAt,
+        payerMemberId: me.id,
+        originalMinor: 5000,
+        participants: [me],
+        linkedTransactionId: 'taxi',
+      );
+      await LocalDatabase.withDatabase(memDb).saveBook(app);
+      expect(exactBook(app), isNot(contains('unsent')));
+
+      final db = LocalDatabase.withDatabase(memDb);
+      final back = (await db.loadBookWithStatus('Balli')).app;
+      addTearDown(back.dispose);
+      TogetherChanges? sent;
+      Future<TogetherRows> rows(TogetherListsSnapshot lists) => togetherRows(
+        lists,
+        workspaceId: 'space',
+        owner: 'u',
+        uuidFor: (kind, id) async => '$kind-$id',
+      );
+      back.onSyncTogetherLists = (now, shared) async =>
+          sent = togetherChanges(await rows(shared), await rows(now));
+      back.openTogetherSpace('space');
+      await back.sendTogetherLists();
+      expect(sent!.added['list_entries']!.single['title'], 'Taxi');
+      expect(sent!.added.keys, ['list_entries', 'list_entry_shares']);
+      expect(sent!.removed, isEmpty);
+      expect(sent!.changed.expand((c) => c.values.keys), ['updated_at']);
+
+      await db.saveBook(back);
+      final after = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Balli')).app;
+      addTearDown(after.dispose);
+      expect(after.hasUnsentTogetherLists, isFalse);
+
+      // Changed after opening the app, before Together is opened.
+      final taxi = after.transactions.firstWhere((x) => x.id == 'taxi');
+      after.revise(taxi, taxi.revised(amount: 6000));
+      expect(after.hasUnsentTogetherLists, isTrue);
+      await LocalDatabase.withDatabase(memDb).saveBook(after);
+      final last = (await LocalDatabase.withDatabase(
+        memDb,
+      ).loadBookWithStatus('Balli')).app;
+      addTearDown(last.dispose);
+      last.onSyncTogetherLists = (now, shared) async =>
+          sent = togetherChanges(await rows(shared), await rows(now));
+      last.openTogetherSpace('space');
+      await last.sendTogetherLists();
+      final resized = sent!.changed.singleWhere(
+        (c) => c.table == 'list_entries',
+      );
+      expect(resized.values['amount_paise'], 6000);
     });
 
     test('only the capture slice is written when a capture changes', () async {

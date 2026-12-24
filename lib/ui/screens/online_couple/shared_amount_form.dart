@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../debt_form/amount_calculator_dialog.dart';
 import '../../common/segment_gap.dart';
 import '../../common/detail_row.dart';
+import '../../common/notice.dart';
 import '../../common/pill_choices.dart';
 import '../../common/dialog_actions.dart';
 import '../../../domain/money.dart';
@@ -46,15 +47,21 @@ typedef SharedEdit = ({
   VoidCallback onDelete,
 });
 
+/// Asks for a shared entry. After a failed save, [draft] brings back what was
+/// typed and [problem] says what went wrong.
 Future<SharedAmount?> showSharedAmountForm(
   BuildContext context,
   SharedEntry entry, {
   SharedEdit? edit,
+  SharedAmount? draft,
+  String? problem,
 }) {
   final form = GlobalKey<FormState>();
-  var name = edit?.name ?? '';
-  var amount = edit == null ? '' : editableRupees(edit.paise);
-  var paidByMe = true, share = 50;
+  var name = draft?.name ?? edit?.name ?? '';
+  final start = draft?.paise ?? edit?.paise;
+  var amount = start == null ? '' : editableRupees(start);
+  var paidByMe = draft?.paidByMe ?? true;
+  var share = (draft?.shareBps ?? 5000) ~/ 100;
   final amountText = TextEditingController(text: amount);
   return showModalBottomSheet<SharedAmount>(
     context: context,
@@ -123,6 +130,17 @@ Future<SharedAmount?> showSharedAmountForm(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (problem != null) ...[
+                            Semantics(
+                              liveRegion: true,
+                              child: Notice(
+                                problem,
+                                tone: K.badgeRed,
+                                icon: Icons.error_outline_rounded,
+                              ),
+                            ),
+                            const SizedBox(height: K.s3),
+                          ],
                           Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: K.rowPad,

@@ -23,6 +23,7 @@ import '../../common/adaptive_pair.dart';
 import '../../common/amount_dialog.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
+import '../../common/eye_button.dart';
 import '../../common/full_date.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/k_card.dart';
@@ -86,16 +87,31 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     final app = ref.read(bookControllerProvider);
     final space = next?.workspaceId;
     if (space == null) {
-      app.setOnlineTogetherLinked(linked: false);
+      app.openTogetherSpace(null);
       app.onSyncTogetherLists = null;
       _togetherListsReady = false;
       _migrationNotice = null;
       return;
     }
-    app.setOnlineTogetherLinked(linked: true);
-    app.onSyncTogetherLists = (snap) => gateway.pushTogetherLists(space, snap);
-    final remoteLists = await gateway.fetchTogetherLists(space);
-    app.replaceTogetherLists(remoteLists);
+    app.openTogetherSpace(space);
+    app.onSyncTogetherLists = (lists, shared) =>
+        gateway.pushTogetherLists(space, lists, shared: shared);
+    // Changes made on this phone go first, or the fetched lists would undo
+    // them. A list changed while fetching is sent and fetched again.
+    for (var tries = 0; ; tries++) {
+      try {
+        await app.sendTogetherLists();
+      } on TogetherFailure catch (failure) {
+        if (!failure.refused) rethrow;
+        // The shared space refused a change, such as one to a list the
+        // partner deleted. What is there now is right.
+      }
+      final edits = app.togetherListEdits;
+      final remoteLists = await gateway.fetchTogetherLists(space);
+      if (edits != app.togetherListEdits && tries < 3) continue;
+      app.replaceTogetherLists(remoteLists);
+      break;
+    }
     if (next!.expenses.isNotEmpty || next.repayments.isNotEmpty) {
       final result = app.migrateLegacyTogetherSplits(
         myUserId: next.memberId,
@@ -107,7 +123,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         expectedLegacyBalancePaise: next.balancePaise,
       );
       if (result.migrated) {
-        await gateway.pushTogetherLists(space, app.togetherListsSnapshot);
+        await app.sendTogetherLists();
         _togetherListsReady = true;
         _migrationNotice = null;
       } else {
@@ -120,13 +136,17 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     }
   }
 
-  Future<void> run(Future<void> Function() action) async {
+  /// Runs [action], then loads the shared space again. False when the action
+  /// itself failed, so nothing typed for it has to be lost.
+  Future<bool> run(Future<void> Function() action) async {
+    var done = false;
     setState(() {
       busy = true;
       error = null;
     });
     try {
       await action();
+      done = true;
       final refreshed = await repository.refresh();
       await _syncTogetherLists(refreshed);
       if (mounted) overview = refreshed;
@@ -137,9 +157,37 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         if (mounted) overview = refreshed;
       } catch (_) {}
     } catch (_) {
-      error = 'Could not update the shared space. Pull down or tap Refresh to try again.';
+      error = done
+          ? 'Could not load the shared space. Check your internet connection and tap Refresh.'
+          : 'This may not have been saved. Check your internet connection, tap Refresh and look before you try again.';
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+    return done;
+  }
+
+  /// Asks for a shared entry and saves it. When that fails the form opens
+  /// again with what was typed and the reason.
+  Future<void> _ask(
+    SharedEntry kind,
+    Future<void> Function(SharedAmount entry) save, {
+    SharedEdit? edit,
+  }) async {
+    SharedAmount? draft;
+    String? problem;
+    while (mounted) {
+      final entry = await showSharedAmountForm(
+        context,
+        kind,
+        edit: edit,
+        draft: draft,
+        problem: problem,
+      );
+      if (entry == null || !mounted) return;
+      if (await run(() => save(entry)) || !mounted) return;
+      draft = entry;
+      problem = error;
+      setState(() => error = null);
     }
   }
 
@@ -241,10 +289,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
   Future<void> _addExpense() async {
     final current = overview;
     if (current == null) return;
-    final entry = await showSharedAmountForm(context, SharedEntry.expense);
-    if (entry == null || !mounted) return;
-    await run(
-      () => repository.recordExpense(
+    await _ask(
+      SharedEntry.expense,
+      (entry) => repository.recordExpense(
         current,
         title: entry.name,
         amountPaise: entry.paise,
@@ -301,34 +348,26 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     );
   }
 
-  Future<void> _addBudget(String space) async {
-    final entry = await showSharedAmountForm(context, SharedEntry.budget);
-    if (entry == null || !mounted) return;
-    await run(() => repository.addBudget(space, entry.name, entry.paise));
-  }
+  Future<void> _addBudget(String space) => _ask(
+    SharedEntry.budget,
+    (entry) => repository.addBudget(space, entry.name, entry.paise),
+  );
 
-  Future<void> _addGoal(String space) async {
-    final entry = await showSharedAmountForm(context, SharedEntry.goal);
-    if (entry == null || !mounted) return;
-    await run(() => repository.addGoal(space, entry.name, entry.paise));
-  }
+  Future<void> _addGoal(String space) => _ask(
+    SharedEntry.goal,
+    (entry) => repository.addGoal(space, entry.name, entry.paise),
+  );
 
-  Future<void> _editBudget(SharedBudget budget) async {
-    final entry = await showSharedAmountForm(
-      context,
-      SharedEntry.budget,
-      edit: (
-        name: budget.title,
-        paise: budget.limitPaise,
-        minPaise: 1,
-        onDelete: () => unawaited(_deleteBudget(budget)),
-      ),
-    );
-    if (entry == null || !mounted) return;
-    await run(
-      () => repository.updateBudget(budget.id, entry.name, entry.paise),
-    );
-  }
+  Future<void> _editBudget(SharedBudget budget) => _ask(
+    SharedEntry.budget,
+    (entry) => repository.updateBudget(budget.id, entry.name, entry.paise),
+    edit: (
+      name: budget.title,
+      paise: budget.limitPaise,
+      minPaise: 1,
+      onDelete: () => unawaited(_deleteBudget(budget)),
+    ),
+  );
 
   Future<void> _deleteBudget(SharedBudget budget) async {
     if (!await confirmRemoval(
@@ -342,20 +381,16 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     await run(() => repository.removeBudget(budget.id));
   }
 
-  Future<void> _editGoal(SharedGoal goal) async {
-    final entry = await showSharedAmountForm(
-      context,
-      SharedEntry.goal,
-      edit: (
-        name: goal.title,
-        paise: goal.targetPaise,
-        minPaise: goal.savedPaise < 1 ? 1 : goal.savedPaise,
-        onDelete: () => unawaited(_deleteGoal(goal)),
-      ),
-    );
-    if (entry == null || !mounted) return;
-    await run(() => repository.updateGoal(goal.id, entry.name, entry.paise));
-  }
+  Future<void> _editGoal(SharedGoal goal) => _ask(
+    SharedEntry.goal,
+    (entry) => repository.updateGoal(goal.id, entry.name, entry.paise),
+    edit: (
+      name: goal.title,
+      paise: goal.targetPaise,
+      minPaise: goal.savedPaise < 1 ? 1 : goal.savedPaise,
+      onDelete: () => unawaited(_deleteGoal(goal)),
+    ),
+  );
 
   Future<void> _deleteGoal(SharedGoal goal) async {
     if (!await confirmRemoval(
@@ -599,6 +634,11 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     );
   }
 
+  /// Follows the owner's choice to hide amounts, like every other page.
+  bool get _shown => ref.read(bookControllerProvider).showBalance;
+  String _money(int paise, {bool showPaise = false}) =>
+      _shown ? money(paise, showPaise: showPaise) : K.masked;
+
   Widget _buildLinked(TogetherOverview current, String space) {
     final app = ref.watch(bookStateProvider).controller;
     final splitLists = app
@@ -666,8 +706,8 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                   status: current.budgets.isEmpty
                       ? 'None yet'
                       : left < 0
-                      ? 'Over ${money(-left)}'
-                      : '${money(left)} left',
+                      ? 'Over ${_money(-left)}'
+                      : '${_money(left)} left',
                   onTap: () => _showSection(_budgetsKey),
                 ),
                 ColorTile(
@@ -818,13 +858,22 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
           else
             AdaptivePair(primary: who, secondary: settle),
           const SizedBox(height: K.s3),
-          HeaderFigure(
-            label: net == 0
-                ? 'All settled'
-                : net > 0
-                ? '$partner owes you'
-                : 'You owe $partner',
-            figure: AnimatedMoney(net.abs(), style: K.heroAmount),
+          Row(
+            children: [
+              Expanded(
+                child: HeaderFigure(
+                  label: net == 0
+                      ? 'All settled'
+                      : net > 0
+                      ? '$partner owes you'
+                      : 'You owe $partner',
+                  figure: _shown
+                      ? AnimatedMoney(net.abs(), style: K.heroAmount)
+                      : Text(K.masked, style: K.heroAmount),
+                ),
+              ),
+              const EyeButton(),
+            ],
           ),
         ],
       ),
@@ -840,7 +889,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         title: t.title,
         subtitle: _expenseSubtitle(t, memberId, partner),
         value: MoneyLabel(
-          money(t.amountPaise, showPaise: true),
+          _money(t.amountPaise, showPaise: true),
           style: K.amount,
         ),
       );
@@ -850,9 +899,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     return _MeterRow(
       title: b.title,
       figure: over
-          ? 'Over ${money(spent - b.limitPaise)}'
-          : '${money(b.limitPaise - spent)} left',
-      note: '${money(spent)} of ${money(b.limitPaise)}',
+          ? 'Over ${_money(spent - b.limitPaise)}'
+          : '${_money(b.limitPaise - spent)} left',
+      note: '${_money(spent)} of ${_money(b.limitPaise)}',
       value: b.limitPaise <= 0 ? 1 : spent / b.limitPaise,
       warn: over,
       hint: 'Edit budget',
@@ -869,7 +918,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     return _MeterRow(
       title: g.title,
       figure: reached ? 'Reached' : '${_percent(g)}%',
-      note: '${money(g.savedPaise)} of ${money(g.targetPaise)}',
+      note: '${_money(g.savedPaise)} of ${_money(g.targetPaise)}',
       value: _percent(g) / 100,
       actions: [
         if (!reached)
@@ -919,6 +968,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                     income: s.incomePaise,
                     spending: s.expensePaise,
                     most: most,
+                    hidden: !_shown,
                   ),
                 ),
             ],
@@ -975,6 +1025,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
       action: IconButton(
         tooltip: 'Refresh shared space',
         color: K.onTint,
+        disabledColor: K.onTint.withValues(alpha: .4),
         onPressed: busy ? null : () => run(() async {}),
         icon: const Icon(Icons.refresh_rounded),
       ),
@@ -1208,7 +1259,9 @@ class _PersonTotals extends StatelessWidget {
     required this.income,
     required this.spending,
     required this.most,
+    required this.hidden,
   });
+  final bool hidden;
   final String name;
   final int income, spending, most;
 
@@ -1216,7 +1269,7 @@ class _PersonTotals extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget bar(int paise, Color color) => Container(
       width: 16,
-      height: 6 + 90 * paise.clamp(0, most) / most,
+      height: hidden ? 6 : 6 + 90 * paise.clamp(0, most) / most,
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(K.rXs),
@@ -1224,7 +1277,7 @@ class _PersonTotals extends StatelessWidget {
     );
     Widget figure(IconData arrow, int paise, String label, Color color) =>
         Semantics(
-          label: '$label ${money(paise)}',
+          label: '$label ${hidden ? 'hidden' : money(paise)}',
           excludeSemantics: true,
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -1232,7 +1285,7 @@ class _PersonTotals extends StatelessWidget {
               children: [
                 Icon(arrow, size: 16, color: color),
                 const SizedBox(width: 2),
-                Text(money(paise), style: K.bodyStrong),
+                Text(hidden ? K.masked : money(paise), style: K.bodyStrong),
               ],
             ),
           ),

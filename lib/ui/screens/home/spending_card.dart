@@ -26,12 +26,13 @@ class SpendingCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
     final transactions = app.transactions;
+    final month = app.month;
     final shares = expenseShares(transactions);
     final categories = expenseCategories(transactions);
     final byCategory = <String, int>{};
     for (final t in transactions) {
       if (t.kind != TransactionKind.expense) continue;
-      if (t.date.year != app.month.year || t.date.month != app.month.month) {
+      if (t.date.year != month.year || t.date.month != month.month) {
         continue;
       }
       byCategory.update(
@@ -50,7 +51,7 @@ class SpendingCard extends ConsumerWidget {
     final entries = byCategory.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final total = entries.fold<int>(0, (sum, e) => sum + e.value);
-    final prevMonth = DateTime(app.month.year, app.month.month - 1);
+    final prevMonth = DateTime(month.year, month.month - 1);
     final prevTotal = transactions
         .where(
           (t) =>

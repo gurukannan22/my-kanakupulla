@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../common/day_band.dart';
 import '../../common/page_tint.dart';
 import '../../../domain/ledger.dart';
+import '../../../domain/record_search.dart';
 import '../../common/category_picker.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
@@ -16,6 +18,7 @@ import '../../common/pill_choices.dart';
 import '../../common/record_presentation.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/tx_row.dart';
+import '../../common/undo_snack.dart';
 import '../../common/workspace_switch.dart';
 import '../../theme.dart';
 import '../add_sheet/add_sheet.dart';
@@ -64,6 +67,27 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  /// The day of each record, which is slow to work out for thousands of them.
+  final _days = <LedgerTransaction, DateTime>{};
+  List<LedgerTransaction>? _daysFor;
+
+  (List<LedgerAccount>, List<LedgerTransaction>, Map<String, int>)? _worked;
+
+  /// The balance after each record. Kept until an account or a record changes,
+  /// because every letter typed in the search asks again.
+  Map<String, int> _balances(
+    List<LedgerAccount> accounts,
+    List<LedgerTransaction> records,
+  ) {
+    if (_worked case (final a, final r, final done)
+        when identical(r, records) && listEquals(a, accounts)) {
+      return done;
+    }
+    final result = combinedBalancesAfter(accounts, records);
+    _worked = (accounts, records, result);
+    return result;
   }
 
   void _chooseAccount(String? id) {
@@ -301,17 +325,21 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         (q.isNotEmpty || _reviewOnly || activeLabel != null
             ? RecordPeriod.all
             : RecordPeriod.latest(own, today));
-    DateTime dayOf(LedgerTransaction t) => DateUtils.dateOnly(t.date.toLocal());
-    final list = own.where((t) {
+    if (!identical(_daysFor, transactions)) {
+      _daysFor = transactions;
+      _days.clear();
+    }
+    DateTime dayOf(LedgerTransaction t) =>
+        _days[t] ??= DateUtils.dateOnly(t.date.toLocal());
+    bool fits(LedgerTransaction t, RecordPeriod period) {
       if (activeLabel != null && !t.labels.contains(activeLabel)) return false;
       if (_kind != 'All' && recordTypeLabel(t) != _kind) return false;
       if (_reviewOnly && t.status != RecordStatus.needsReview) return false;
       if (!period.includes(dayOf(t), today)) return false;
-      if (q.isEmpty) return true;
-      return t.title.toLowerCase().contains(q) ||
-          t.category.toLowerCase().contains(q) ||
-          t.labels.any((l) => l.toLowerCase().contains(q));
-    }).toList();
+      return recordMatches(t, q);
+    }
+
+    final list = own.where((t) => fits(t, period)).toList();
     if (_oldestFirst) list.sort((a, b) => a.date.compareTo(b.date));
 
     // The months beside the shown one, as far as there are records.
@@ -328,14 +356,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     }
     // One account: its own balance. All accounts: every active bank account
     // together, so investments, cards and loans stay out.
-    final balances = account == null
-        ? combinedBalancesAfter(
-            app.activeAccounts.where(
-              (a) => a.kind == AccountKind.asset && a.icon == 'bank',
-            ),
-            transactions,
-          )
-        : balancesAfter(account, transactions);
+    final balances = _balances(
+      account == null
+          ? [
+              for (final a in app.activeAccounts)
+                if (a.kind == AccountKind.asset && a.icon == 'bank') a,
+            ]
+          : [account],
+      transactions,
+    );
     final balanceLabel = account == null ? 'Bank bal' : 'Bal';
     final filterCount =
         (_reviewOnly ? 1 : 0) +
@@ -468,7 +497,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             actionLabel: 'Add a record',
                             onAction: _add,
                           )
-                        : own.isEmpty
+                        : own.isEmpty && q.isEmpty
                         ? EmptyState(
                             title: 'No records yet',
                             message:
@@ -477,13 +506,21 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             actionLabel: 'Add a record',
                             onAction: _add,
                           )
-                        : EmptyState(
-                            title: 'No matching records',
-                            message:
-                                'Try a different search or clear your filters.',
-                            icon: Icons.search_off_rounded,
-                            actionLabel: 'Clear search and filters',
-                            onAction: _resetFilters,
+                        : _nothingFound(
+                            account: account,
+                            period: period.title(today),
+                            searching: q.isNotEmpty,
+                            filtered:
+                                q.isNotEmpty ||
+                                _kind != 'All' ||
+                                _reviewOnly ||
+                                activeLabel != null,
+                            otherDates: own.any(
+                              (t) => fits(t, RecordPeriod.all),
+                            ),
+                            otherAccounts: transactions.any(
+                              (t) => fits(t, RecordPeriod.all),
+                            ),
                           ),
                   ),
               ],
@@ -651,6 +688,49 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
+  /// Says why the list is empty and offers the step that finds something.
+  Widget _nothingFound({
+    required LedgerAccount? account,
+    required String period,
+    required bool searching,
+    required bool filtered,
+    required bool otherDates,
+    required bool otherAccounts,
+  }) {
+    if (otherDates) {
+      return EmptyState(
+        title: filtered ? 'No matches in $period' : 'No records in $period',
+        message: filtered
+            ? 'There are matches on other dates.'
+            : 'Your records are on other dates.',
+        icon: Icons.event_busy_rounded,
+        actionLabel: searching ? 'Search all dates' : 'Show all dates',
+        onAction: () => setState(() => _period = RecordPeriod.all),
+      );
+    }
+    if (account != null && otherAccounts) {
+      return EmptyState(
+        title: 'No matches in ${account.name}',
+        message: 'There are matches in your other accounts.',
+        icon: Icons.search_off_rounded,
+        actionLabel: searching ? 'Search all accounts' : 'Show all accounts',
+        onAction: () => setState(() {
+          _chooseAccount(null);
+          _period = RecordPeriod.all;
+        }),
+      );
+    }
+    return EmptyState(
+      title: 'No matching records',
+      message: searching
+          ? 'Search by note, category, label or exact amount.'
+          : 'Change or clear your filters to see more.',
+      icon: Icons.search_off_rounded,
+      actionLabel: searching ? 'Clear search and filters' : 'Clear filters',
+      onAction: _resetFilters,
+    );
+  }
+
   void _add() =>
       showAddSheet(context, accountId: ref.read(chosenAccountProvider));
 
@@ -668,17 +748,54 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   Future<void> _categorize(List<LedgerTransaction> records) async {
     final app = ref.read(bookControllerProvider);
-    final kinds = {for (final t in records) t.kind};
+    // Transfers and balance adjustments have no category.
+    final open = [
+      for (final t in records)
+        if (t.kind != TransactionKind.transfer) t,
+    ];
+    final messenger = ScaffoldMessenger.of(context);
+    if (open.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Transfers have no category to change.')),
+      );
+      return;
+    }
+    final kinds = {for (final t in open) t.kind};
     final v = await pickCategory(
       context,
       kind: kinds.length == 1 ? kinds.first : TransactionKind.expense,
       history: app.transactions,
     );
     if (v == null || !mounted) return;
-    for (final t in records) {
-      app.revise(t, t.revised(category: v));
+    final changed = <(LedgerTransaction, LedgerTransaction)>[];
+    for (final t in open) {
+      final next = t.revised(category: v);
+      try {
+        app.revise(t, next);
+        changed.add((t, next));
+      } on StateError {
+        // A gold loan's own records keep their category.
+      }
     }
     _stopSelecting();
+    final kept = records.length - changed.length;
+    final message = [
+      '${changed.length} ${changed.length == 1 ? 'record' : 'records'} moved to $v.',
+      if (kept > 0) '$kept left as ${kept == 1 ? 'it was' : 'they were'}.',
+    ].join(' ');
+    if (changed.isEmpty) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+    showUndo(messenger, message, () {
+      for (final (before, after) in changed) {
+        try {
+          app.revise(after, before);
+        } on StateError {
+          // Changed or deleted since, so the newer version stays.
+        }
+      }
+    });
   }
 }
 

@@ -88,7 +88,7 @@ class _SegmentedState<T> extends State<Segmented<T>>
       child: Container(
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: header ? K.onTintFill : K.soft,
+          color: header ? K.onTintTrack : K.soft,
           borderRadius: BorderRadius.circular(K.rSm),
         ),
         child: Stack(
