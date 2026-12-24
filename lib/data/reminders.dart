@@ -31,13 +31,13 @@ Future<bool> remind(PlannerItem item) async {
   return _schedule(item);
 }
 
-/// Schedules every tracked item that asks for a reminder. Runs when the app
-/// opens, because a recorded payment moves the date and Android drops alarms
-/// after an app update.
+/// Schedules every tracked item and pledge renewal that asks for a reminder.
+/// Runs when the app opens, because a recorded payment moves the date and
+/// Android drops alarms after an app update.
 Future<void> syncReminders(List<PlannerItem> items) async {
   final wanted = items.where(
     (i) =>
-        i.isTracked &&
+        (i.isTracked || i.type == PlanType.loan) &&
         !i.done &&
         i.date != null &&
         i.payment.remindDays != null,

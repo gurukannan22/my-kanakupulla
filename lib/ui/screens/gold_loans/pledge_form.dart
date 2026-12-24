@@ -78,6 +78,7 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
   String? feeAccount;
   String borrower = '',
       lender = '',
+      branch = '',
       reference = '',
       principal = '',
       unpaid = '0',
@@ -110,6 +111,7 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
     borrower = loan.borrower;
     lender = loan.lender;
     customLender = !isKnownBank(lender);
+    branch = loan.branch;
     reference = loan.reference;
     principal = _typed(loan.opening);
     unpaid = _typed(loan.unpaid);
@@ -199,6 +201,7 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
         loan.corrected(
           borrower: borrower.trim(),
           lender: lender.trim(),
+          branch: branch.trim(),
           reference: reference.trim(),
           started: originated,
           pieces: items,
@@ -241,17 +244,20 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
       }
       if (renew != DateUtils.dateOnly(loan.terms.last.renewal)) {
         _cancelReminder(ref, loan);
+        _remindOfRenewal(ref, loan.id);
       }
       Navigator.pop(context);
       return;
     }
+    final id = loan?.id ?? 'gold-loan-${DateTime.now().microsecondsSinceEpoch}';
     final ok = loan == null
         ? app.createGoldLoan(
             replacing: widget.replacing,
             GoldLoan(
-              id: 'gold-loan-${DateTime.now().microsecondsSinceEpoch}',
+              id: id,
               borrower: borrower.trim(),
               lender: lender.trim(),
+              branch: branch.trim(),
               started: originated,
               pieces: items,
               reference: reference.trim(),
@@ -263,6 +269,7 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
         : app.renewGoldLoan(loan, term);
     if (ok) {
       if (loan != null) _cancelReminder(ref, loan);
+      _remindOfRenewal(ref, id);
       Navigator.pop(context);
     } else if (loan == null) {
       setState(
@@ -389,6 +396,7 @@ class _PledgeFormState extends ConsumerState<PledgeForm> {
           const SizedBox(height: 12),
           if (customLender)
             _field('Lender name', (s) => lender = s, initial: lender),
+          _field('Branch (optional)', (s) => branch = s, initial: branch),
           _field(
             'Pledge reference (optional)',
             (s) => reference = s,

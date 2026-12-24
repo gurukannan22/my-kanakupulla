@@ -48,7 +48,11 @@ class PaymentShortfallCard extends ConsumerWidget {
               child: const Text('Review paying account'),
             ),
             TextButton(
-              onPressed: () => openTransactionComposer(context, transfer: true),
+              onPressed: () => openEntryForm(
+                context,
+                EntryKind.transfer,
+                toAccountId: source?.id,
+              ),
               child: const Text('Review transfer'),
             ),
           ],

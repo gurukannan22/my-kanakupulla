@@ -2,10 +2,11 @@ import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/gold_loan.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planner.dart';
+import 'package:finance_app/domain/tracked_plan.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/sub_page.dart';
 import 'package:finance_app/ui/screens/gold_loans/gold_loans_screen.dart';
-import 'package:finance_app/ui/screens/planner/planner_screen.dart';
+import 'package:finance_app/ui/screens/debts/debts_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,6 +145,29 @@ void main() {
     expect(app.goldLoans.single.collected, isNotNull);
   });
 
+  test('a pledge reminds a week before its renewal and on the day', () {
+    final loan = GoldLoan(
+      id: 'p1',
+      borrower: 'Asha',
+      lender: 'SBI',
+      opening: 100000,
+      unpaid: 0,
+      terms: [
+        PledgeTerms(
+          DateTime(2025, 1, 1),
+          900,
+          DateTime(2025, 12, 1),
+          DateTime(2026, 1, 20),
+        ),
+      ],
+    );
+    final item = renewalReminder(loan);
+    expect(item.id, isNot(loan.id));
+    expect(reminderDays(item), [DateTime(2026, 1, 13), DateTime(2026, 1, 20)]);
+    expect(reminderText(item), 'A loan is due or needs renewing soon.');
+    expect(reminderText(item), isNot(contains('Asha')));
+  });
+
   test('each bill consumes its own funding account balance in date order', () {
     final app = decodeBook(null, 'Fixture');
     app.addAccount(
@@ -204,6 +228,29 @@ void main() {
       350000,
     );
     expect(app.paymentShortfalls(asOf: day, account: 'cash'), isEmpty);
+
+    // The bank already runs short, so nothing extra is safe from it.
+    expect(app.coveredExtraPayment('bank', 100000, asOf: day), 0);
+    app.addTransaction(
+      LedgerTransaction(
+        id: 'top-up',
+        workspaceId: 'me',
+        title: 'Top-up',
+        date: day,
+        kind: TransactionKind.income,
+        postings: [
+          const Posting('bank', 1200000),
+          const Posting('income', -1200000),
+        ],
+      ),
+    );
+    expect(app.coveredExtraPayment('bank', 1500000, asOf: day), 1050000);
+    expect(app.coveredExtraPayment('bank', 500000, asOf: day), 500000);
+    expect(
+      app.paymentShortfalls(asOf: day, account: 'bank', extra: 1050000),
+      isEmpty,
+    );
+    expect(app.coveredExtraPayment('missing', 500000, asOf: day), 0);
   });
 
   test('weekly, monthly, extra and target plans use calendar dates', () {
@@ -384,10 +431,7 @@ void main() {
       await tester.pumpWidget(
         BookScope(
           controller: app,
-          child: MaterialApp(
-            theme: buildTheme(),
-            home: const PlannerScreen(PlanType.loan),
-          ),
+          child: MaterialApp(theme: buildTheme(), home: const DebtsScreen()),
         ),
       );
       await tester.pumpAndSettle();
@@ -398,11 +442,11 @@ void main() {
 
       expect(find.text('Gold loans'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Active'),
+        find.text('Gold pledges'),
         150,
         scrollable: verticalScroll.last,
       );
-      expect(find.text('Active'), findsOneWidget);
+      expect(find.text('Gold pledges'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Car loan'),
         150,
@@ -548,4 +592,91 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a payment that leaves a bill short offers a smaller amount', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 2000);
+    addTearDown(tester.view.reset);
+    final today = DateUtils.dateOnly(DateTime.now());
+    DateTime day(int n) => DateTime(today.year, today.month, today.day + n);
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    app.addAccount(
+      const LedgerAccount(
+        id: 'bank',
+        name: 'Bank',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+        openingPaise: 2000000,
+      ),
+    );
+    app.saveItem(
+      PlannerItem(
+        id: 'rent',
+        workspace: 'me',
+        type: PlanType.bill,
+        title: 'Rent',
+        account: 'bank',
+        date: day(4),
+        amount: 1500000,
+      ),
+    );
+    for (final id in ['a', 'b']) {
+      app.createGoldLoan(
+        GoldLoan(
+          id: id,
+          borrower: id,
+          lender: 'SBI',
+          opening: id == 'a' ? 5000000 : 2000000,
+          unpaid: 0,
+          terms: [PledgeTerms(today, 1100, day(300), day(300))],
+        ),
+      );
+    }
+    await tester.pumpWidget(
+      BookScope(
+        controller: app,
+        child: MaterialApp(theme: buildTheme(), home: const GoldLoansScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Record payment').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).first, '9000');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paying account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bank').last);
+    await tester.pumpAndSettle();
+    final offer = find.text('Pay ₹5,000 to stay covered');
+    await tester.ensureVisible(offer);
+    await tester.pumpAndSettle();
+    await tester.tap(offer);
+    await tester.pumpAndSettle();
+    expect(offer, findsNothing);
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .controller
+          .text,
+      '5000',
+    );
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Payoff plans'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).at(0), '1000');
+    await tester.enterText(find.byType(EditableText).at(1), '5000');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('saves the most interest on a'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Its next renewal is'), findsOneWidget);
+  });
 }

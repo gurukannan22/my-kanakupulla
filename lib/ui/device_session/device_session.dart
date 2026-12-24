@@ -6,6 +6,7 @@ import '../common/app_language.dart';
 import '../../application/app_controller.dart';
 import '../../application/book_session.dart';
 import '../../application/device_services.dart';
+import '../../domain/gold_loan.dart';
 import '../common/brand.dart';
 import '../theme.dart';
 
@@ -148,8 +149,15 @@ class _DeviceSessionState extends State<DeviceSession>
 
   /// Reminders are a convenience, so a failure must not disturb opening.
   void syncReminders() {
-    final items = book?.items.toList();
-    if (items != null) widget.services.syncReminders(items).ignore();
+    final current = book;
+    if (current == null) return;
+    final today = DateTime.now();
+    widget.services.syncReminders([
+      ...current.items,
+      for (final loan in current.goldLoans)
+        if (loan.balance(today) case final b when b.principal + b.interest > 0)
+          renewalReminder(loan),
+    ]).ignore();
   }
 
   Future<void> scanIfEnabled() async {

@@ -80,6 +80,17 @@ class PledgePayment {
   );
 }
 
+/// The reminder set by itself for a pledge: a week before its renewal, then on
+/// the day. Its id differs from the one an owner adds for a day of their own.
+PlannerItem renewalReminder(GoldLoan loan) => PlannerItem(
+  id: 'renewal-${loan.id}',
+  workspace: 'me',
+  type: PlanType.loan,
+  title: loan.title,
+  date: loan.terms.last.renewal,
+  payment: const PlannedPayment(remindDays: 7),
+);
+
 typedef LoanBalance = ({int principal, int interest});
 typedef Payoff = ({DateTime day, int interest});
 
@@ -213,6 +224,7 @@ class GoldLoan {
   GoldLoan corrected({
     required String borrower,
     required String lender,
+    required String branch,
     required String reference,
     required DateTime started,
     required List<PledgedPiece> pieces,

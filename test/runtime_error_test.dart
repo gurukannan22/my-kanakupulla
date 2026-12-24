@@ -257,8 +257,15 @@ void main() {
       ('Import statement', 'Review a statement'),
       ('Statistics', 'Statistics'),
       ('Lists', 'Lists'),
+      ('Debts and loans', 'Debts and loans'),
       for (final e in planLabels.entries.where(
-        (e) => e.key != PlanType.bill && e.key != PlanType.shopping,
+        (e) => !const [
+          PlanType.bill,
+          PlanType.shopping,
+          PlanType.loan,
+          PlanType.card,
+          PlanType.investment,
+        ].contains(e.key),
       ))
         (e.value, e.value),
     ];
@@ -269,6 +276,7 @@ void main() {
       final plan =
           option == 'Budgets' ||
           option == 'Lists' ||
+          option == 'Debts and loans' ||
           planLabels.entries.any(
             (e) =>
                 e.value == option &&

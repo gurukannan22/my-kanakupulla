@@ -37,6 +37,9 @@ class PlanEditor extends ConsumerStatefulWidget implements TintedPage {
   });
   final PlanType type;
   final PlannerItem? existing;
+
+  /// The account this is for: the one to fund, the card of a statement or the
+  /// investment of a valuation.
   final LedgerAccount? fundingAccount;
   final String? initialGoalId;
   @override
@@ -89,7 +92,8 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
   late String destinationAccount =
       widget.existing?.destinationAccount ?? widget.fundingAccount?.id ?? '';
   late bool transfer =
-      widget.existing?.isTransfer ?? (widget.fundingAccount != null);
+      widget.existing?.isTransfer ??
+      (widget.type == PlanType.bill && widget.fundingAccount != null);
   String? goalId;
   bool goalInitialized = false;
   late String linkedListId = widget.existing?.linkedListId ?? '';
@@ -115,7 +119,9 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
     _setPhoto(widget.existing?.attachment);
     record = widget.existing?.recordId;
     cycle = widget.existing?.cycleStart;
-    account = widget.existing?.account;
+    account =
+        widget.existing?.account ??
+        (widget.type == PlanType.investment ? widget.fundingAccount?.id : null);
   }
 
   @override
@@ -506,7 +512,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
               SheetSelectField<String>(
                 value:
                     app.activeAccounts.any(
-                      (a) => a.id == account && a.isInvestmentAccount,
+                      (a) => a.id == account && app.isInvestmentHolding(a),
                     )
                     ? account
                     : '',
@@ -514,7 +520,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                 options: [
                   const SheetSelectOption(value: '', label: 'Track separately'),
                   for (final a in app.activeAccounts.where(
-                    (a) => a.isInvestmentAccount,
+                    app.isInvestmentHolding,
                   ))
                     SheetSelectOption(
                       value: a.id,
