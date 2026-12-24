@@ -97,6 +97,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Choose statement'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Show'));
+    await tester.pumpAndSettle();
     expect(
       find.textContaining('Already saved from a payment alert'),
       findsOneWidget,

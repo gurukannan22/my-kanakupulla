@@ -119,8 +119,29 @@ abstract class _BookState {
   int get durableRevision => _durableRevision;
 
   void _notifyDurable() {
+    if (_together > 0) {
+      _changedTogether = true;
+      return;
+    }
     _durableRevision++;
     _notifyListeners();
+  }
+
+  int _together = 0;
+  bool _changedTogether = false;
+
+  /// Makes many changes and then saves and redraws once.
+  T _asOneChange<T>(T Function() change) {
+    _together++;
+    try {
+      return change();
+    } finally {
+      _together--;
+      if (_together == 0 && _changedTogether) {
+        _changedTogether = false;
+        _notifyDurable();
+      }
+    }
   }
 
   final List<Map<String, dynamic>> history = [];
@@ -231,6 +252,21 @@ abstract class _BookState {
     final shortcut = _shortcutRequest;
     _shortcutRequest = null;
     return shortcut;
+  }
+
+  /// The statement another app shared, waiting to open its page.
+  SharedFile? get sharedStatement => _sharedStatement;
+  SharedFile? _sharedStatement;
+
+  void requestSharedStatement(SharedFile file) {
+    _sharedStatement = file;
+    _notifyListeners();
+  }
+
+  SharedFile? takeSharedStatement() {
+    final file = _sharedStatement;
+    _sharedStatement = null;
+    return file;
   }
 
   /// The payment reminder waiting to open its page. The shell takes it with

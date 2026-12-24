@@ -16,6 +16,9 @@ class PickedStatement {
   final String? note;
 }
 
+/// A statement shared to the app from a mail, chat or file app.
+typedef SharedFile = ({String name, Uint8List bytes});
+
 /// Asks for a PDF's password. [wrong] is true after a password that failed.
 typedef AskPassword = Future<String?> Function({required bool wrong});
 
@@ -103,6 +106,18 @@ abstract interface class DeviceServices {
     required AskPassword askPassword,
     required AskColumns askColumns,
   });
+
+  /// Reads a file that was shared to the app, the same way as a picked one.
+  Future<PickedStatement?> readStatement(
+    SharedFile file, {
+    required bool card,
+    required AskPassword askPassword,
+    required AskColumns askColumns,
+  });
+
+  /// The statement shared to the app, once. Throws [ImportUnavailable] when the
+  /// other app no longer lets it be read.
+  Future<SharedFile?> takeSharedStatement();
   Future<bool> exportActivity(Iterable<LedgerTransaction> records);
 
   /// Saves a backup file where the owner chooses. False when they cancel.

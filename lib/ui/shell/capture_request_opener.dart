@@ -7,6 +7,7 @@ import '../common/book_scope.dart';
 import '../common/push_page.dart';
 import '../screens/dues/dues_screen.dart';
 import '../screens/entry_form/entry_form_screen.dart';
+import '../screens/import_review/import_review.dart';
 import '../screens/lists/lists_screen.dart';
 
 /// Opens the Quick log form when a payment prompt asks for one, and the page
@@ -44,6 +45,11 @@ class _CaptureRequestOpenerState extends ConsumerState<CaptureRequestOpener> {
       if (app.takeReminderRequest() case final reminder?) {
         openReminder(context, app, reminder);
       }
+      if (app.takeSharedStatement() case final file?) {
+        // Statements belong to the private book.
+        if (app.together) app.setWorkspace('me');
+        pushPage(context, ImportReview(file: file));
+      }
       switch (app.takeShortcutRequest()) {
         case AppShortcut.expense:
           openEntryForm(context, EntryKind.expense);
@@ -77,6 +83,12 @@ class _CaptureRequestOpenerState extends ConsumerState<CaptureRequestOpener> {
       bookStateProvider.select((book) => book.controller.reminderRequest),
       (_, reminder) {
         if (reminder != null) _schedule();
+      },
+    );
+    ref.listen(
+      bookStateProvider.select((book) => book.controller.sharedStatement),
+      (_, file) {
+        if (file != null) _schedule();
       },
     );
     return widget.child;

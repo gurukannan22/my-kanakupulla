@@ -24,6 +24,9 @@ import 'statements.dart';
 /// Far more than a lifetime of records.
 const _largestBackup = 60000000;
 
+bool _isPdf(Uint8List bytes) =>
+    latin1.decode(bytes.take(1024).toList()).contains('%PDF-');
+
 class PlatformDeviceServices implements DeviceServices {
   const PlatformDeviceServices();
 
@@ -112,9 +115,35 @@ class PlatformDeviceServices implements DeviceServices {
       if ((await file.length() ?? 8000001) > 8000000) {
         throw const FormatException('Choose a file smaller than 8 MB.');
       }
-      final bytes = await file.readAsBytes();
+      return await readStatement(
+        (name: file.name, bytes: await file.readAsBytes()),
+        card: card,
+        askPassword: askPassword,
+        askColumns: askColumns,
+      );
+    } on PlatformException catch (error) {
+      throw ImportUnavailable(permissionDenied: error.code == 'denied');
+    }
+  }
+
+  @override
+  Future<SharedFile?> takeSharedStatement() => takeSharedFile();
+
+  @override
+  Future<PickedStatement?> readStatement(
+    SharedFile file, {
+    required bool card,
+    required AskPassword askPassword,
+    required AskColumns askColumns,
+  }) async {
+    final bytes = file.bytes;
+    if (bytes.length > 8000000) {
+      throw const FormatException('Choose a file smaller than 8 MB.');
+    }
+    try {
       ReadStatement read;
-      if (file.extension?.toLowerCase() == 'pdf') {
+      // What is inside decides, because a shared file can have any name.
+      if (_isPdf(bytes)) {
         final words = await readStatementPdf(bytes, askPassword: askPassword);
         if (words == null) return null;
         read = await compute(

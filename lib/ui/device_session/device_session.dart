@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -56,6 +57,7 @@ class _DeviceSessionState extends State<DeviceSession>
         unawaited(scanIfEnabled());
         unawaited(_openShortcut());
         unawaited(_openReminder());
+        unawaited(_openSharedStatement());
         unawaited(drainCaptures());
         book!.recordDueBills(DateTime.now());
         syncReminders();
@@ -110,6 +112,7 @@ class _DeviceSessionState extends State<DeviceSession>
       unawaited(scanIfEnabled());
       unawaited(_openShortcut());
       unawaited(_openReminder());
+      unawaited(_openSharedStatement());
       unawaited(drainCaptures());
       unawaited(book?.cloudBackup?.sync(quiet: true));
       _startLiveChecks();
@@ -149,6 +152,7 @@ class _DeviceSessionState extends State<DeviceSession>
         unawaited(scanIfEnabled());
         unawaited(_openShortcut());
         unawaited(_openReminder());
+        unawaited(_openSharedStatement());
         unawaited(drainCaptures());
         unawaited(book?.cloudBackup?.sync(quiet: true));
         _startLiveChecks();
@@ -221,6 +225,24 @@ class _DeviceSessionState extends State<DeviceSession>
       final reminder = await widget.services.takeOpenedReminder();
       if (reminder != null && identical(book, current)) {
         current.requestReminder(reminder);
+      }
+    } catch (_) {
+      /* The app still opens as usual. */
+    }
+  }
+
+  /// Opens a statement shared from another app, once the app is unlocked.
+  Future<void> _openSharedStatement() async {
+    final current = book;
+    if (locked || current == null) return;
+    try {
+      final file = await widget.services.takeSharedStatement();
+      if (file != null && identical(book, current)) {
+        current.requestSharedStatement(file);
+      }
+    } on ImportUnavailable {
+      if (identical(book, current)) {
+        current.requestSharedStatement((name: '', bytes: Uint8List(0)));
       }
     } catch (_) {
       /* The app still opens as usual. */
