@@ -84,6 +84,10 @@ class ImportUnavailable implements Exception {
   final bool permissionDenied;
 }
 
+/// What a shortcut on the app icon opens. The names are also in
+/// `AppShortcuts.kt`.
+enum AppShortcut { expense, income, transfer, shopping }
+
 abstract interface class DeviceServices {
   Future<bool> authenticate(String reason);
   Future<List<StatementLine>> readSms({required bool askPermission});
@@ -125,6 +129,9 @@ abstract interface class DeviceServices {
 
   /// The key of the payment prompt whose Add details opened the app, once.
   Future<String?> takeOpenedCapture();
+
+  /// The icon shortcut that opened the app, once.
+  Future<AppShortcut?> takeShortcut();
 
   /// Categories picked on payment prompts since the last call, by prompt key.
   Future<Map<String, String>> takeCaptureChoices();

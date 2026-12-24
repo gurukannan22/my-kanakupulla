@@ -28,7 +28,8 @@ class BudgetLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final limit = budget.limitPaise;
-    final over = spent > limit;
+    final status = budgetStatus(spent, limit);
+    final over = status == BudgetStatus.over;
     final large = AdaptivePair.isLarge(context);
     final percent = (spent * 100 / limit).round();
     final color = deepTint(AppFeature.budgets.color);
@@ -83,7 +84,12 @@ class BudgetLine extends StatelessWidget {
                                 color: over ? K.destructive : K.text,
                               ),
                             ),
-                            Text('$percent%', style: K.small),
+                            Text(
+                              status == BudgetStatus.close
+                                  ? '$percent%, close'
+                                  : '$percent%',
+                              style: K.small,
+                            ),
                           ],
                         ),
                 ),

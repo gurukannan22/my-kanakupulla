@@ -450,7 +450,7 @@ class PlanCard extends ConsumerWidget {
             children: [
               if (card) ...[
                 const Text(
-                  'This creates a new transfer. If the payment is already in Activity, don’t record it again.',
+                  'This creates a new transfer. If the payment is already in Records, don’t record it again.',
                 ),
                 const SizedBox(height: 12),
               ],

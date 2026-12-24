@@ -137,13 +137,14 @@ class ChoiceRow extends StatelessWidget {
 class QuickChip extends StatelessWidget {
   const QuickChip({
     super.key,
-    required this.icon,
-    required this.label,
+    this.icon,
+    this.label,
     required this.tooltip,
     required this.onTap,
-  });
-  final IconData icon;
-  final String label, tooltip;
+  }) : assert(icon != null || label != null);
+  final IconData? icon;
+  final String? label;
+  final String tooltip;
   final VoidCallback onTap;
 
   @override
@@ -166,20 +167,21 @@ class QuickChip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 18, color: K.onTint),
-                  const SizedBox(width: 6),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 74),
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: K.label.copyWith(
-                        color: K.onTint,
-                        fontWeight: FontWeight.w600,
+                  if (icon != null) Icon(icon, size: 18, color: K.onTint),
+                  if (icon != null && label != null) const SizedBox(width: 6),
+                  if (label case final label?)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 74),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: K.label.copyWith(
+                          color: K.onTint,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

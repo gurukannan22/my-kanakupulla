@@ -23,6 +23,49 @@ class Budget {
   final DateTime? startDate, endDate;
 
   bool get oneTime => startDate != null && endDate != null;
+
+  /// Whether everything [other] counts is also counted here.
+  bool covers(Budget other) {
+    if (workspaceId != other.workspaceId) return false;
+    if (category != null &&
+        category!.toLowerCase() != other.category?.toLowerCase()) {
+      return false;
+    }
+    if (oneTime != other.oneTime) return false;
+    return oneTime
+        ? !startDate!.isAfter(other.startDate!) &&
+              !endDate!.isBefore(other.endDate!)
+        : periodMonths == other.periodMonths;
+  }
+}
+
+enum BudgetStatus { within, close, over }
+
+/// A budget is close to its limit once nine tenths of it is spent.
+BudgetStatus budgetStatus(int spentPaise, int limitPaise) =>
+    spentPaise > limitPaise
+    ? BudgetStatus.over
+    : spentPaise * 10 >= limitPaise * 9
+    ? BudgetStatus.close
+    : BudgetStatus.within;
+
+/// The budgets that make up one total, so no spending is counted twice: a
+/// budget inside a wider one, such as Groceries inside the whole month, is
+/// left out. Of two that count the same spending, the lower limit is kept.
+List<Budget> budgetsForTotal(List<Budget> budgets) {
+  bool replaces(int a, int b) {
+    if (!budgets[a].covers(budgets[b])) return false;
+    if (!budgets[b].covers(budgets[a])) return true;
+    final byLimit = budgets[a].limitPaise.compareTo(budgets[b].limitPaise);
+    return byLimit < 0 || (byLimit == 0 && a < b);
+  }
+
+  return [
+    for (final (i, budget) in budgets.indexed)
+      if (!Iterable<int>.generate(budgets.length)
+          .any((other) => other != i && replaces(other, i)))
+        budget,
+  ];
 }
 
 /// Calendar day as stored: `yyyy-mm-dd`.

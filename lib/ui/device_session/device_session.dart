@@ -54,6 +54,7 @@ class _DeviceSessionState extends State<DeviceSession>
       locked = book!.lockEnabled;
       if (!locked) {
         unawaited(scanIfEnabled());
+        unawaited(_openShortcut());
         unawaited(drainCaptures());
         book!.recordDueBills(DateTime.now());
         syncReminders();
@@ -106,6 +107,7 @@ class _DeviceSessionState extends State<DeviceSession>
       book?.recordDueBills(DateTime.now());
       syncReminders();
       unawaited(scanIfEnabled());
+      unawaited(_openShortcut());
       unawaited(drainCaptures());
       unawaited(book?.cloudBackup?.sync(quiet: true));
       _startLiveChecks();
@@ -139,6 +141,7 @@ class _DeviceSessionState extends State<DeviceSession>
         book?.recordDueBills(DateTime.now());
         syncReminders();
         unawaited(scanIfEnabled());
+        unawaited(_openShortcut());
         unawaited(drainCaptures());
         unawaited(book?.cloudBackup?.sync(quiet: true));
         _startLiveChecks();
@@ -190,6 +193,20 @@ class _DeviceSessionState extends State<DeviceSession>
       await widget.services.setCaptureHints(current.captureHints());
     } catch (_) {
       /* The prompt still works without a suggestion. */
+    }
+  }
+
+  /// Opens what was chosen by holding the app icon, once the app is unlocked.
+  Future<void> _openShortcut() async {
+    final current = book;
+    if (locked || current == null) return;
+    try {
+      final shortcut = await widget.services.takeShortcut();
+      if (shortcut != null && identical(book, current)) {
+        current.requestShortcut(shortcut);
+      }
+    } catch (_) {
+      /* The app still opens as usual. */
     }
   }
 

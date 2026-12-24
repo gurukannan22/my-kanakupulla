@@ -118,7 +118,7 @@ class DepositMaturityCard extends ConsumerWidget {
                   match = await showSnappyDialog<LedgerTransaction>(
                     context: context,
                     builder: (dialog) => SimpleDialog(
-                      title: const Text('Match the payout in Activity'),
+                      title: const Text('Match the payout in Records'),
                       children: [
                         for (final record in matches)
                           SimpleDialogOption(
@@ -144,7 +144,7 @@ class DepositMaturityCard extends ConsumerWidget {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      ok ? 'Deposit payout recorded.' : 'Check the payout date, deposit balance and any matching entry in Activity.',
+                      ok ? 'Deposit payout recorded.' : 'Check the payout date, deposit balance and any matching entry in Records.',
                     ),
                   ),
                 );

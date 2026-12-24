@@ -654,9 +654,15 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         : partnerName;
     final now = DateTime.now();
     final spent = current.spendingIn(now);
-    final left =
-        current.budgets.fold(0, (sum, b) => sum + b.limitPaise) -
-        spent * current.budgets.length;
+    // Every shared budget counts all shared spending, so the lowest limit is
+    // the one that is reached first.
+    final lowest =
+        current.budgets.fold<int?>(
+          null,
+          (low, b) => low == null || b.limitPaise < low ? b.limitPaise : low,
+        ) ??
+        0;
+    final left = lowest - spent;
     void openLists() => pushPage(
       context,
       const ListsScreen(initialVisibility: ListVisibility.together),
@@ -752,8 +758,13 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
               ),
               if (current.budgets.isEmpty)
                 const _Quiet('Add one to watch joint spending this month.')
-              else
+              else ...[
                 for (final b in current.budgets) _budgetRow(b, spent),
+                if (current.budgets.length > 1)
+                  const _Quiet(
+                    'Each budget counts all shared spending this month.',
+                  ),
+              ],
               const SizedBox(height: K.s3),
               SectionTitle(
                 'Shared goals',

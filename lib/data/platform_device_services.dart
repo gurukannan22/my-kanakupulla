@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../application/device_services.dart';
+import 'app_shortcut_channel.dart';
 import '../domain/ledger.dart';
 import '../domain/list_pdf_model.dart';
 import '../domain/payment_capture_rules.dart';
@@ -45,6 +46,9 @@ class PlatformDeviceServices implements DeviceServices {
 
   @override
   Future<String?> takeOpenedCapture() => capture.takeOpenedCapture();
+
+  @override
+  Future<AppShortcut?> takeShortcut() => takeOpenedShortcut();
 
   @override
   Future<Map<String, String>> takeCaptureChoices() =>

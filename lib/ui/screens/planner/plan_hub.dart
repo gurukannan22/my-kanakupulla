@@ -74,33 +74,41 @@ List<Budget> _currentBudgets(AppController app, DateTime today) => app.budgets
     )
     .toList();
 
-int budgetsOver(AppController app, DateTime now) {
+/// The budgets running today that have reached [status].
+List<Budget> _budgetsAt(AppController app, DateTime now, BudgetStatus status) {
   final today = DateUtils.dateOnly(now);
   final transactions = app.transactions;
-  return _currentBudgets(app, today)
-      .where(
-        (b) =>
-            budgetSpent(b, transactions, today, through: today) > b.limitPaise,
-      )
-      .length;
+  return [
+    for (final b in _currentBudgets(app, today))
+      if (budgetStatus(
+            budgetSpent(b, transactions, today, through: today),
+            b.limitPaise,
+          ) ==
+          status)
+        b,
+  ];
 }
+
+int budgetsOver(AppController app, DateTime now) =>
+    _budgetsAt(app, now, BudgetStatus.over).length;
 
 /// Which budgets need a look now.
 String budgetSummary(AppController app, DateTime now) {
-  final today = DateUtils.dateOnly(now);
-  final current = _currentBudgets(app, today);
+  final current = _currentBudgets(app, DateUtils.dateOnly(now));
   if (current.isEmpty) return 'Set a limit for what you spend';
-  final over = budgetsOver(app, today);
-  if (over > 0) return '$over over the limit';
-  final transactions = app.transactions;
-  final near = current
-      .where(
-        (b) =>
-            budgetSpent(b, transactions, today, through: today) * 10 >=
-            b.limitPaise * 9,
-      )
-      .length;
-  if (near > 0) return '$near close to the limit';
+  for (final (status, words) in const [
+    (BudgetStatus.over, 'over the limit'),
+    (BudgetStatus.close, 'close to the limit'),
+  ]) {
+    switch (_budgetsAt(app, now, status)) {
+      case []:
+        break;
+      case [final one]:
+        return '${one.title} $words';
+      case final many:
+        return '${many.length} $words';
+    }
+  }
   return current.length == 1
       ? 'Within the limit'
       : 'All ${current.length} within the limit';

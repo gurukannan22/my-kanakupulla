@@ -35,7 +35,7 @@ class GoalPurchases extends ConsumerWidget {
             final purchase = await showSnappyDialog<LedgerTransaction>(
               context: context,
               builder: (dialog) => SimpleDialog(
-                title: const Text('Link a purchase from Activity'),
+                title: const Text('Link a purchase from Records'),
                 children: [
                   for (final record in available)
                     SimpleDialogOption(

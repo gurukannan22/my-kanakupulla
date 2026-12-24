@@ -426,7 +426,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
               ),
               if (preset == PaymentPreset.creditCardEmi)
                 const Text(
-                  'Use when the original card purchase is already in Activity.',
+                  'Use when the original card purchase is already in Records.',
                 ),
               if (preset == PaymentPreset.jewellery)
                 const Text(

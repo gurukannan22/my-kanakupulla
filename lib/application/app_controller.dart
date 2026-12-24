@@ -217,6 +217,22 @@ abstract class _BookState {
     return id;
   }
 
+  /// The icon shortcut waiting to open its page. The shell takes it with
+  /// [takeShortcutRequest].
+  AppShortcut? get shortcutRequest => _shortcutRequest;
+  AppShortcut? _shortcutRequest;
+
+  void requestShortcut(AppShortcut shortcut) {
+    _shortcutRequest = shortcut;
+    _notifyListeners();
+  }
+
+  AppShortcut? takeShortcutRequest() {
+    final shortcut = _shortcutRequest;
+    _shortcutRequest = null;
+    return shortcut;
+  }
+
   /// Drops raw texts that storage has kept (or could not keep).
   void clearCaptureTexts(int count) =>
       _captureTexts.removeRange(0, count.clamp(0, _captureTexts.length));
