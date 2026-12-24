@@ -28,7 +28,11 @@ class FinanceApp extends StatelessWidget {
     this.together,
     this.providers,
     this.updates,
+    this.justSignedIn = false,
   });
+
+  /// Offers the short setup when the book is still empty.
+  final bool justSignedIn;
 
   /// Sign-in provider. Null (as in tests) skips the sign-in screen.
   final AuthService? auth;
@@ -54,6 +58,7 @@ class FinanceApp extends StatelessWidget {
         togetherRepositoryProvider.overrideWithValue(together),
         providerDirectoryProvider.overrideWithValue(providers),
         appUpdatesProvider.overrideWithValue(updates),
+        justSignedInProvider.overrideWithValue(justSignedIn),
       ],
       child: const _FinanceView(),
     );

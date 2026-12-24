@@ -24,6 +24,7 @@ import '../payment_popup/payment_popup_screen.dart';
 import '../planner/plan_hub.dart';
 import '../planner/planner_screen.dart';
 import '../reports/reports_screen.dart';
+import '../setup/setup_screen.dart';
 import '../tag_settings/tag_settings_screen.dart';
 import '../trackers/trackers_screen.dart';
 
@@ -175,6 +176,14 @@ enum AppFeature {
     Icons.notifications_active_outlined,
     Color(0xff5767b8),
     'upi gpay phonepe paytm notification automatic popup',
+  ),
+  setup(
+    FeatureGroup.settings,
+    'Set up accounts',
+    'Tick your banks and cards, then type balances',
+    Icons.checklist_rounded,
+    Color(0xff3f6fc0),
+    'start begin first new bank card balance onboarding many',
   ),
   tags(
     FeatureGroup.settings,
@@ -424,6 +433,8 @@ enum AppFeature {
         go(const CaptureInboxScreen());
       case paymentPopup:
         go(const PaymentPopupScreen());
+      case setup:
+        go(const SetupScreen());
       case tags:
         go(const TagSettingsScreen());
       case templates:

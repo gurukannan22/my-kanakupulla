@@ -25,7 +25,14 @@ void showSaved(
   String message, {
   required VoidCallback view,
   VoidCallback? undo,
-}) {
+}) => showWithActions(messenger, message, {'View': view, 'Undo': ?undo});
+
+/// Says what happened with one or two things to do next, by their labels.
+void showWithActions(
+  ScaffoldMessengerState messenger,
+  String message,
+  Map<String, VoidCallback> actions,
+) {
   Widget button(String label, VoidCallback onPressed) => TextButton(
     style: TextButton.styleFrom(
       foregroundColor: K.onTint,
@@ -54,11 +61,10 @@ void showSaved(
               padding: const EdgeInsets.symmetric(vertical: K.s3),
               child: Text(message),
             ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
               children: [
-                button('View', view),
-                if (undo != null) button('Undo', undo),
+                for (final MapEntry(:key, :value) in actions.entries)
+                  button(key, value),
               ],
             ),
           ],

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../dues/dues_screen.dart' show remindAboutCard;
+import '../../common/undo_snack.dart';
+import '../setup/add_records_sheet.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
 import '../../../domain/gold_investment.dart';
@@ -234,8 +236,14 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       return;
     }
     if (_type == 'card' && _card.due != null) remindAboutCard(ref, id);
-    Navigator.pop(context);
-    messenger.showSnackBar(SnackBar(content: Text('$name added.')));
+    final canImport = !together && (_type == 'bank' || _type == 'card');
+    final navigator = Navigator.of(context)..pop();
+    showWithActions(messenger, '$name added.', {
+      if (canImport)
+        'Add its records': () {
+          if (navigator.mounted) showAddRecords(navigator.context, id, name);
+        },
+    });
   }
 
   /// Continues in the same form that Gold loans uses, with what is typed.
