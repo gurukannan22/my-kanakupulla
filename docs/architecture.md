@@ -43,6 +43,19 @@ screens and observes the Flutter lifecycle. The Android activity registers
 separate SMS and PDF channels, and the existing SMS parser continues to
 classify messages before they cross the channel.
 
+`StartCoordinator` waits for unlock and gives the first Android launch checks
+up to two seconds to hand over a request. A requested page takes priority over
+the tutorial, permissions and account setup. Each launch check can run
+independently on resume. On a new phone, `DeviceBookStore` tries to restore the
+cloud copy before showing the book. Account setup still waits for the cloud
+check to confirm the book is empty.
+
+Android classifies the install on its first launch with this feature by
+comparing its package's first install and last update times. An install updated
+before that launch will skip the automatic pages. Android preferences excluded
+from backup and device transfer keep each owner's tutorial and permission
+versions. The app saves a version when the owner finishes or skips its page.
+
 ## Personal records
 
 The Android entry point opens a separate device book for each authenticated

@@ -229,11 +229,11 @@ class _DuePaymentState extends ConsumerState<DuePaymentScreen> {
 
 /// Opens a tapped reminder. Paid on a payment that was recorded meanwhile only
 /// shows it, so nothing is saved twice.
-void openReminder(
+Future<void> openReminder(
   BuildContext context,
   AppController app,
   ({String id, DateTime on, bool pay}) reminder,
-) {
+) async {
   final id = reminder.id;
   // Reminders cover both books, so show the one this payment is in.
   final space = app.linked && app.itemsFor('together').any((i) => i.id == id)
@@ -248,15 +248,16 @@ void openReminder(
         .firstOrNull;
     if (due == null) return;
     if (reminder.pay && due.amount > 0) {
-      return repayCard(context, app, due.card);
+      await repayCard(context, app, due.card);
+      return;
     }
-    pushPage<void>(context, const DuesScreen());
+    await pushPage<void>(context, const DuesScreen());
     return;
   }
   final item = app.items.where((i) => i.id == id).firstOrNull;
   if (item == null) {
     // A pledge renewal, or a payment that is gone.
-    pushPage<void>(context, const DuesScreen());
+    await pushPage<void>(context, const DuesScreen());
     return;
   }
   final pay =
@@ -265,11 +266,12 @@ void openReminder(
       item.date != null &&
       !DateUtils.dateOnly(item.date!).isAfter(reminder.on);
   if (item.isTracked) {
-    pushPage<void>(context, TrackerDetailScreen(id));
-    if (pay) payTracked(context, item);
+    final detail = pushPage<void>(context, TrackerDetailScreen(id));
+    if (pay) await payTracked(context, item);
+    await detail;
     return;
   }
-  pushPage<void>(context, DuePaymentScreen(id, pay: pay));
+  await pushPage<void>(context, DuePaymentScreen(id, pay: pay));
 }
 
 /// Asks to allow notifications once a card has a due date. Refreshing the
@@ -289,7 +291,7 @@ void remindAboutCard(WidgetRef ref, String cardId) {
 
 /// Opens the repayment form for a card or loan. A card starts with its
 /// estimated bill, and both with the account they are usually paid from.
-void repayCard(
+Future<void> repayCard(
   BuildContext context,
   AppController app,
   LedgerAccount account, {
@@ -301,7 +303,7 @@ void repayCard(
       .where((d) => d.card.id == account.id)
       .firstOrNull;
   final balance = accountBalanceOn(account, app.transactions, today);
-  openEntryForm(
+  return openEntryForm(
     context,
     EntryKind.transfer,
     accountId: app.usualPayerOf(account),

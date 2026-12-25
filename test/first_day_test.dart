@@ -13,8 +13,7 @@ import 'package:finance_app/ui/common/card_catalogue_picker.dart';
 import 'package:finance_app/ui/screens/home/home_screen.dart';
 import 'package:finance_app/ui/screens/import_review/import_review.dart';
 import 'package:finance_app/ui/screens/setup/setup_screen.dart';
-import 'package:finance_app/ui/shell/capture_request_opener.dart';
-import 'package:finance_app/ui/shell/first_setup_opener.dart';
+import 'package:finance_app/ui/shell/start_coordinator.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_test/flutter_test.dart';
@@ -218,7 +217,7 @@ void main() {
   ) async {
     await open(
       tester,
-      const FirstSetupOpener(child: Scaffold()),
+      const StartCoordinator(child: Scaffold()),
       signedIn: true,
     );
     expect(find.byType(SetupScreen), findsOneWidget);
@@ -228,7 +227,7 @@ void main() {
     app.addAccount(_bank('b'));
     await open(
       tester,
-      const FirstSetupOpener(child: Scaffold()),
+      const StartCoordinator(child: Scaffold()),
       signedIn: true,
     );
     expect(find.byType(SetupScreen), findsNothing);
@@ -258,7 +257,7 @@ void main() {
     app.addAccount(_bank('b'));
     app.addAccount(_bank('c', 'Other bank'));
     app.requestSharedStatement(_file);
-    await open(tester, const CaptureRequestOpener(child: Scaffold()));
+    await open(tester, const StartCoordinator(child: Scaffold()));
     expect(find.byType(ImportReview), findsOneWidget);
     expect(device.read, isEmpty);
     expect(find.textContaining('dec.pdf is ready'), findsOneWidget);

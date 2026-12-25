@@ -7,7 +7,7 @@ import 'package:finance_app/domain/record_form.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
 import 'package:finance_app/ui/screens/lists/lists_screen.dart';
-import 'package:finance_app/ui/shell/capture_request_opener.dart';
+import 'package:finance_app/ui/shell/start_coordinator.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_test/flutter_test.dart';
@@ -68,7 +68,7 @@ Future<void> _mount(
               .copyWith(textScaler: TextScaler.linear(text)),
           child: child!,
         ),
-        home: CaptureRequestOpener(
+        home: StartCoordinator(
           child: Builder(
             builder: (context) => Scaffold(
               body: TextButton(

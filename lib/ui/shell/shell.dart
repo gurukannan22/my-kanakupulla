@@ -22,8 +22,7 @@ import '../screens/online_couple/together_tab.dart';
 import '../screens/planner/plan_hub.dart';
 import '../screens/transactions/transactions_screen.dart';
 import '../theme.dart';
-import 'capture_request_opener.dart';
-import 'first_setup_opener.dart';
+import 'start_coordinator.dart';
 
 SpringSimulation _newShellSpring() => SpringSimulation(
   shellSpring,
@@ -207,7 +206,7 @@ class _ShellState extends ConsumerState<Shell>
         ),
       ),
     );
-    return CaptureRequestOpener(child: FirstSetupOpener(child: shell));
+    return StartCoordinator(child: shell);
   }
 }
 
