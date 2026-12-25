@@ -10,6 +10,7 @@ class _SpendingTab extends StatelessWidget {
     return Column(
       children: [
         _SpendingCard(stats, key: ValueKey(stats.chartKey)),
+        if (stats.shown && stats.before.expenseCount > 0) _MovesCard(stats),
         if (stats.now.expense > 0) _NeedCard(stats),
       ],
     );
@@ -37,7 +38,7 @@ class _SpendingCard extends StatefulWidget {
 
 class _SpendingCardState extends State<_SpendingCard> {
   int? _at;
-  bool _labels = false;
+  StatGroup _by = StatGroup.category;
 
   @override
   Widget build(BuildContext context) {
@@ -46,12 +47,7 @@ class _SpendingCardState extends State<_SpendingCard> {
     final span = _at == null ? s.period.span : spans[_at!];
     final when = _at == null ? s.periodLabel : s.slots[_at!].full;
     final total = flowIn(s.entries, span).expense;
-    final groups = groupStats(
-      s.entries,
-      span,
-      s.period.previous,
-      byLabel: _labels,
-    );
+    final groups = groupStats(s.entries, span, s.period.previous, by: _by);
     final largest = groups.isEmpty ? 0 : groups.first.amount;
     final usual = s.chosen != null
         ? null
@@ -98,10 +94,10 @@ class _SpendingCardState extends State<_SpendingCard> {
               style: K.small,
             ),
           const SizedBox(height: K.s3),
-          Segmented<bool>(
-            options: const {false: 'Categories', true: 'Labels'},
-            value: _labels,
-            onChanged: (v) => setState(() => _labels = v),
+          Segmented<StatGroup>(
+            options: {for (final g in StatGroup.values) g: g.title},
+            value: _by,
+            onChanged: (v) => setState(() => _by = v),
           ),
           const SizedBox(height: K.s2),
           if (groups.isEmpty)
@@ -110,7 +106,7 @@ class _SpendingCardState extends State<_SpendingCard> {
               child: Text('Nothing spent in this time.', style: K.body),
             )
           else
-            _Rows(key: ValueKey((_labels, _at)), [
+            _Rows(key: ValueKey((_by, _at)), [
               for (final g in groups)
                 _Row(
                   onTap: () => pushPage(
@@ -120,19 +116,19 @@ class _SpendingCardState extends State<_SpendingCard> {
                       span: span,
                       when: when,
                       accounts: s.chosen,
-                      byLabel: _labels,
+                      by: _by,
                     ),
                   ),
-                  leading: _GroupCircle(g.name, byLabel: _labels),
+                  leading: _GroupCircle(g.name, by: _by),
                   child: _AmountBar(
-                    label: _nameOf(g.name, byLabel: _labels),
+                    label: _nameOf(g.name, by: _by),
                     amount: s.amount(g.amount),
                     part: s.part(g.amount, largest),
-                    color: _groupColor(g.name, byLabel: _labels),
+                    color: _groupColor(context, g.name, by: _by),
                     note: s.shown ? _note(s, g, total) : null,
                   ),
                 ),
-            ], _labels ? 'labels' : 'categories'),
+            ], _by.noun),
         ]),
       ],
     );
@@ -153,6 +149,51 @@ class _SpendingCardState extends State<_SpendingCard> {
 
 /// Whole rupees for figures that are only typical.
 int _wholeRupees(int paise) => (paise / 100).round() * 100;
+
+/// The categories behind a change in total spending.
+class _MovesCard extends StatelessWidget {
+  const _MovesCard(this.stats);
+  final _Stats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stats;
+    final span = s.period.span, previous = s.period.previous;
+    final moves = spendingMoves(s.entries, span, previous).take(5).toList();
+    if (moves.isEmpty) return const SizedBox.shrink();
+    return _StatCard(
+      'What changed',
+      'What made my spending go up or down? '
+          'Compared with ${s.beforeLabel}.',
+      [
+        for (final m in moves)
+          _Row(
+            // One that stopped has its records in the time before.
+            onTap: () => pushPage(
+              context,
+              CategoryRecordsScreen(
+                category: m.name,
+                span: m.now == 0 ? previous : span,
+                when: m.now == 0 ? 'Before' : s.periodLabel,
+                accounts: s.chosen,
+              ),
+            ),
+            leading: _GroupCircle(m.name),
+            child: _ChangeBar(
+              s,
+              _nameOf(m.name),
+              m.change,
+              largest: moves.first.change.abs(),
+              goodWhenMore: false,
+              note: m.before == 0
+                  ? 'Nothing before'
+                  : 'Was ${planAmount(m.before)}, now ${planAmount(m.now)}',
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 class _NeedCard extends StatelessWidget {
   const _NeedCard(this.stats);

@@ -1,8 +1,9 @@
 part of 'reports_screen.dart';
 
 class _AssetsTab extends StatefulWidget {
-  const _AssetsTab(this.stats);
+  const _AssetsTab(this.stats, {required this.onInvestments});
   final _Stats stats;
+  final VoidCallback onInvestments;
 
   @override
   State<_AssetsTab> createState() => _AssetsTabState();
@@ -26,7 +27,7 @@ class _AssetsTabState extends State<_AssetsTab> {
     final scale = sheet.ownedTotal > sheet.owedTotal
         ? sheet.ownedTotal
         : sheet.owedTotal;
-    final invested = investedPaise(sheet);
+    final invested = s.investments.held;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -37,6 +38,7 @@ class _AssetsTabState extends State<_AssetsTab> {
           at: _at,
           onAt: (i) => setState(() => _at = i),
         ),
+        if (s.shown) ?_change(s),
         _StatCard('What I have and owe', 'Do I own more than I owe today?', [
           _AmountBar(
             label: 'You have',
@@ -62,6 +64,18 @@ class _AssetsTabState extends State<_AssetsTab> {
               ),
             _Line('Gold, deposits and investments', s.amount(invested)),
             _Line('Everything else', s.amount(sheet.ownedTotal - invested)),
+            if (invested > 0)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: widget.onInvestments,
+                  child: const Text('See each investment'),
+                ),
+              ),
           ]),
         ..._groups('What you have', sheet.owned, ChartColors.moneyIn),
         ..._groups('What you owe', sheet.owed, ChartColors.moneyOut),
@@ -80,6 +94,40 @@ class _AssetsTabState extends State<_AssetsTab> {
         ],
       ],
     );
+  }
+
+  /// Why net worth is not what it was, or null when nothing moved it.
+  Widget? _change(_Stats s) {
+    final change = worthChange(
+      s.accounts,
+      s.transactions,
+      s.period.span,
+      investments: {for (final w in s.investments.each) w.account.id},
+    );
+    final parts = [
+      ('Income', change.earned, null),
+      (
+        'Spending',
+        -change.spent,
+        // Shared bills are counted in full here, unlike under Spending.
+        change.spent ==
+                flowIn(cashEntries(s.transactions), s.period.span).expense
+            ? null
+            : 'Full amounts paid, with the shares of others',
+      ),
+      ('Investments revalued', change.revalued, null),
+      ('Debts, corrections and other', change.other, null),
+    ].where((p) => p.$2 != 0).toList();
+    if (parts.isEmpty) return null;
+    final largest = parts
+        .map((p) => p.$2.abs())
+        .reduce((a, b) => a > b ? a : b);
+    return _StatCard('Why it changed', 'What moved my net worth ${s.during}?', [
+      for (final (label, value, note) in parts)
+        _Row(
+          child: _ChangeBar(s, label, value, largest: largest, note: note),
+        ),
+    ]);
   }
 
   List<Widget> _groups(String title, List<WorthGroup> groups, Color color) {

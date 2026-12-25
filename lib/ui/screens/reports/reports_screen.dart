@@ -10,11 +10,14 @@ import '../../common/k_progress.dart';
 import '../../common/category_circle.dart';
 import '../../common/sub_page.dart';
 import '../../common/thumb_bar.dart';
+import '../../common/full_date.dart';
 import '../../common/header_block.dart';
 import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/insights.dart';
+import '../../../domain/investment_worth.dart';
 import '../../../domain/ledger.dart';
+import '../../../domain/planner.dart';
 import '../../../domain/statistics.dart';
 import '../../../domain/statistics_period.dart';
 import '../../../domain/tracked_plan.dart';
@@ -28,10 +31,12 @@ import '../../common/money_label.dart';
 import '../../common/pill_choices.dart';
 import '../../common/push_page.dart';
 import '../../common/record_label_chip.dart';
+import '../../common/row_actions.dart';
 import '../../common/segmented.dart';
 import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
 import '../debts/debts_screen.dart';
+import '../plan_editor/plan_editor.dart';
 import '../planner/plan_presentation.dart';
 import '../trackers/trackers_screen.dart';
 import 'category_records_screen.dart';
@@ -43,6 +48,7 @@ part 'assets_tab.dart';
 part 'balance_tab.dart';
 part 'cash_flow_tab.dart';
 part 'credit_tab.dart';
+part 'investments_tab.dart';
 part 'outlook_tab.dart';
 part 'report_tab.dart';
 part 'spending_tab.dart';
@@ -52,6 +58,7 @@ enum StatTab {
   spending('Spending', ranged: true, byAccount: true),
   cashFlow('Cash flow', ranged: true, byAccount: true),
   balance('Balance', ranged: true, byAccount: true),
+  investments('Investments', ranged: true),
   outlook('Outlook'),
   credit('Credit'),
   assets('Assets', ranged: true),
@@ -178,7 +185,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                   StatTab.balance => _BalanceTab(stats),
                   StatTab.outlook => _OutlookTab(stats),
                   StatTab.credit => _CreditTab(stats),
-                  StatTab.assets => _AssetsTab(stats),
+                  StatTab.investments => _InvestmentsTab(stats),
+                  StatTab.assets => _AssetsTab(
+                    stats,
+                    onInvestments: () =>
+                        _tabs.animateTo(StatTab.investments.index),
+                  ),
                   StatTab.report => _ReportTab(stats),
                 },
               ],
@@ -212,6 +224,27 @@ class _Stats {
   late final Flow now = flowIn(entries, period.span);
   late final Flow before = flowIn(entries, period.previous);
 
+  /// The day before the range, which its changes are counted from.
+  late final DateTime eve = DateTime(
+    period.span.start.year,
+    period.span.start.month,
+    period.span.start.day - 1,
+  );
+
+  /// Every investment ever used, on [eve] and at the end of each bucket.
+  late final InvestmentTotals investments = InvestmentTotals([
+    ...investmentWorths(
+      accounts: [
+        for (final a in accounts)
+          if (a.kind == AccountKind.asset && app.isInvestmentHolding(a)) a,
+      ],
+      transactions: transactions,
+      items: app.items,
+      days: [eve, for (final b in period.buckets) b.last],
+      today: today,
+    ).where((w) => w.used),
+  ]);
+
   /// Resets a picked bar when the chart under it changes.
   late final Object chartKey = Object.hash(
     range,
@@ -219,6 +252,15 @@ class _Stats {
   );
 
   bool counts(LedgerAccount a) => chosen == null || chosen!.contains(a.id);
+
+  /// With a plus or minus in front, for growth and changes.
+  String signed(int paise) => !shown
+      ? K.masked
+      : '${paise > 0
+            ? '+'
+            : paise < 0
+            ? '−'
+            : ''}${planAmount(paise.abs())}';
   String amount(int paise) => shown ? planAmount(paise) : K.masked;
   double part(int value, int whole) =>
       shown && whole > 0 ? (value / whole).clamp(0.0, 1.0) : 0;
@@ -234,6 +276,12 @@ class _Stats {
   String get periodLabel => switch (range) {
     StatRange.month => monthYear(today),
     _ => 'Last ${range.label}',
+  };
+
+  /// [periodLabel] inside a sentence.
+  String get during => switch (range) {
+    StatRange.month => 'this month',
+    _ => 'in the last ${range.label}',
   };
 
   String get beforeLabel => switch (range) {

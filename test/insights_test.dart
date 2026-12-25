@@ -164,7 +164,7 @@ void main() {
       entries,
       month.span,
       month.previous,
-      byLabel: true,
+      by: StatGroup.label,
     );
     expect(
       {for (final g in byLabel) g.name: g.amount},

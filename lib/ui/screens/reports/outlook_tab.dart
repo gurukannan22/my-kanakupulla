@@ -262,7 +262,7 @@ class _DueCategoriesCard extends StatelessWidget {
                 label: g.key,
                 amount: stats.amount(g.value),
                 part: stats.part(g.value, groups.first.value),
-                color: _groupColor(g.key),
+                color: _groupColor(context, g.key),
               ),
             ),
         ], 'categories'),

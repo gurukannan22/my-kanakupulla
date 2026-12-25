@@ -59,6 +59,15 @@ enum AppFeature {
     Color(0xff7357b8),
     'reports charts graph trend spending income net worth outlook category',
   ),
+  investments(
+    FeatureGroup.money,
+    'Investment growth',
+    'What each investment earns',
+    Icons.trending_up_rounded,
+    Color(0xff2f8f63),
+    'gain loss profit return share portfolio valuation gold fd rd deposit '
+        'mutual fund sip stock graph chart',
+  ),
   budgets(
     FeatureGroup.plan,
     'Budgets',
@@ -322,6 +331,7 @@ enum AppFeature {
   String get shortTitle => switch (this) {
     trackers => 'Subscriptions',
     statementImport => 'Import statement',
+    investments => 'Investments',
     _ => title,
   };
 
@@ -342,6 +352,7 @@ enum AppFeature {
       debtPlan => 'Clear debts',
       lists => 'Shopping',
       statistics => monthYear(today),
+      investments => 'Growth',
       statementImport => 'Statement',
       _ => group.label,
     };
@@ -377,6 +388,8 @@ enum AppFeature {
         go(const AccountsScreen());
       case statistics:
         go(const ReportsScreen());
+      case investments:
+        go(const ReportsScreen(tab: StatTab.investments));
       case budgets:
         go(const BudgetsScreen());
       case goals:

@@ -25,50 +25,46 @@ class CategoryRecordsScreen extends ConsumerWidget implements TintedPage {
     required this.when,
     this.accounts,
     this.income = false,
-    this.byLabel = false,
+    this.by = StatGroup.category,
   });
 
-  /// A category, or a label when [byLabel]. Empty stands for none.
+  /// The category, label or payee, as [by] says. Empty stands for none.
   final String category;
   final StatSpan span;
 
   /// [span] in words.
   final String when;
   final Set<String>? accounts;
-  final bool income, byLabel;
+  final bool income;
+  final StatGroup by;
 
   @override
-  Color pageTint(BuildContext context) => category.isEmpty
+  Color pageTint(BuildContext context) =>
+      category.isEmpty || by == StatGroup.payee
       ? AppFeature.statistics.color
       : deepTint(
-          solidTone(byLabel ? labelTone(category) : categoryTone(category)),
+          solidTone(
+            by == StatGroup.label
+                ? labelTone(category)
+                : categoryTone(category),
+          ),
         );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
     int value(CashEntry e) => income ? e.income : e.expense;
-    bool matches(CashEntry e) => !byLabel
-        ? e.category.trim() == category
-        : category.isEmpty
-        ? e.record.labels.isEmpty
-        : e.record.labels.contains(category);
-    final found = [
-      for (final e in cashEntries(app.transactions, accounts: accounts))
-        if (value(e) != 0 && span.contains(e.date) && matches(e)) e,
-    ]..sort((a, b) => b.date.compareTo(a.date));
+    final found = entriesOf(
+      cashEntries(app.transactions, accounts: accounts),
+      span,
+      category,
+      income: income,
+      by: by,
+    )..sort((a, b) => b.date.compareTo(a.date));
     final total = found.fold<int>(0, (sum, e) => sum + value(e));
     final today = DateUtils.dateOnly(DateTime.now());
     return Scaffold(
-      appBar: AppBar(
-        title: PageTitle(
-          category.isNotEmpty
-              ? category
-              : byLabel
-              ? 'No label'
-              : 'Other',
-        ),
-      ),
+      appBar: AppBar(title: PageTitle(category.isEmpty ? by.none : category)),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [

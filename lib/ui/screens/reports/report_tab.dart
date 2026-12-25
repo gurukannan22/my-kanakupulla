@@ -77,7 +77,7 @@ class _ReportTab extends StatelessWidget {
               label: _nameOf(g.name),
               amount: s.amount(g.amount),
               part: s.part(g.amount, groups.first.amount),
-              color: _groupColor(g.name),
+              color: _groupColor(context, g.name),
               note: s.shown ? s.change(g.amount, g.before) : null,
             ),
           ),

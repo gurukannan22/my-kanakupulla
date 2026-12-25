@@ -50,6 +50,10 @@ class _HomeInvestments extends ConsumerWidget {
         'Investments',
         summary:
             'Worth ${app.showBalance ? money(total) : K.masked} · ${accounts.length} ${accounts.length == 1 ? 'holding' : 'holdings'}',
+        action: 'Growth',
+        tooltip: 'See how your investments grow',
+        onAction: () =>
+            pushPage(context, const ReportsScreen(tab: StatTab.investments)),
       ),
       children: [
         for (final (index, account) in accounts)
