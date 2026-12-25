@@ -75,13 +75,38 @@ class SupabaseAuthService implements AuthService {
 
 /// The ID of one sign-in, read from its own access token. It names the device
 /// in the signed-in list and is never used to allow anything.
-String? sessionIdIn(Session? session) {
+String? sessionIdIn(Session? session) =>
+    switch (_sessionClaims(session)?['session_id']) {
+      final String id => id,
+      _ => null,
+    };
+
+/// Authentication timestamps belong to the session and survive token refresh.
+DateTime? sessionStartIn(Session? session) {
+  final methods = _sessionClaims(session)?['amr'];
+  if (methods is! List) return null;
+  int? first;
+  for (final method in methods) {
+    final seconds = method is Map ? method['timestamp'] : null;
+    if (seconds is int &&
+        seconds > 0 &&
+        seconds <= 8640000000000 &&
+        (first == null || seconds < first)) {
+      first = seconds;
+    }
+  }
+  return first == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(first * 1000, isUtc: true);
+}
+
+Map<String, dynamic>? _sessionClaims(Session? session) {
   try {
     final part = session!.accessToken.split('.')[1];
     final claims = jsonDecode(
       utf8.decode(base64Url.decode(base64Url.normalize(part))),
     );
-    return (claims as Map)['session_id'] as String?;
+    return claims as Map<String, dynamic>;
   } catch (_) {
     return null;
   }

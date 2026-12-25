@@ -152,12 +152,34 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     final state = ref.watch(cloudBackupProvider);
     final backup = state?.backup;
     final devices = state?.devices ?? const <SignedInDevice>[];
-    final others = devices.where((d) => d.id != backup?.thisDeviceId);
+    final signedIn = devices.where((d) => !d.signOut).toList();
+    final waiting = devices.where((d) => d.signOut);
+    final others = signedIn.any((d) => d.id != backup?.thisDeviceId);
     final thisId = backup?.thisDeviceId;
     final isMain = backup?.isMain ?? false;
+    Widget deviceRow(SignedInDevice device) => MenuRow(
+      icon: Icons.smartphone_rounded,
+      color: device.id == thisId ? null : PageTint.quiet,
+      title: device.name,
+      subtitle: _details(context, device, device.id == thisId),
+      trailing: device.id == thisId
+          ? Icon(Icons.check_circle_rounded, color: K.positive)
+          : device.signOut || !isMain
+          ? const SizedBox.shrink()
+          : RowActions(
+              children: [
+                TextButton(
+                  onPressed: _working || backup == null
+                      ? null
+                      : () => _signOut(backup, device),
+                  child: const Text('Sign out'),
+                ),
+              ],
+            ),
+    );
     return SubPage(
       title: 'Signed-in devices',
-      bottom: backup != null && others.any((d) => !d.signOut)
+      bottom: backup != null && others
           ? SoftButton(
               onPressed: _working
                   ? null
@@ -176,29 +198,13 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
           )
         else ...[
           SectionTitle(
-            devices.length == 1 ? '1 device' : '${devices.length} devices',
+            signedIn.length == 1 ? '1 device' : '${signedIn.length} devices',
           ),
-          for (final d in devices)
-            MenuRow(
-              icon: Icons.smartphone_rounded,
-              color: d.id == thisId ? null : PageTint.quiet,
-              title: d.name,
-              subtitle: _details(context, d, d.id == thisId),
-              trailing: d.id == thisId
-                  ? Icon(Icons.check_circle_rounded, color: K.positive)
-                  : d.signOut || !isMain
-                  ? const SizedBox.shrink()
-                  : RowActions(
-                      children: [
-                        TextButton(
-                          onPressed: _working
-                              ? null
-                              : () => _signOut(backup, d),
-                          child: const Text('Sign out'),
-                        ),
-                      ],
-                    ),
-            ),
+          for (final device in signedIn) deviceRow(device),
+          if (waiting.isNotEmpty) ...[
+            const SectionTitle('Waiting to sign out'),
+            for (final device in waiting) deviceRow(device),
+          ],
           const SizedBox(height: K.s3),
           Notice(
             isMain

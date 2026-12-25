@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -367,9 +368,14 @@ class PlatformDeviceServices implements DeviceServices {
 }
 
 /// The phone's maker and model, its Android version and the app's version.
-typedef DeviceDetails = ({String name, String system, String app});
+typedef DeviceDetails = ({
+  String name,
+  String system,
+  String app,
+  String? phone,
+});
 
-Future<DeviceDetails> readDeviceDetails() async {
+Future<DeviceDetails> readDeviceDetails(String owner) async {
   const channel = MethodChannel('kanakupulla/app');
   Future<String> read(String what) async {
     try {
@@ -384,5 +390,18 @@ Future<DeviceDetails> readDeviceDetails() async {
     name: name.isEmpty ? 'Phone' : name,
     system: await read('system'),
     app: await read('version'),
+    phone: await _phoneKey(owner, await read('phoneId')),
   );
+}
+
+Future<String?> _phoneKey(String owner, String id) async {
+  final normalized = id.trim().toLowerCase();
+  if (normalized.isEmpty || normalized == '9774d56d682e549c') return null;
+  final input = utf8.encode(
+    jsonEncode(['kanakupulla-phone', owner, normalized]),
+  );
+  final hash = await Sha256().hash(input);
+  return hash.bytes
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join();
 }

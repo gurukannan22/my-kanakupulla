@@ -26,6 +26,7 @@ class SignedInDevice {
     DateTime? since,
     this.system = '',
     this.app = '',
+    this.phone,
     this.main = false,
     this.signOut = false,
   }) : since = since ?? seen;
@@ -35,6 +36,7 @@ class SignedInDevice {
   /// Its system and app version, such as "Android 16" and "1.0.0 (1)". Empty
   /// when not known.
   final String system, app;
+  final String? phone;
 
   /// When it signed in and when it was last used.
   final DateTime since, seen;
@@ -56,13 +58,21 @@ class SignedInDevice {
         since: since,
         system: system,
         app: app,
+        phone: phone,
         main: main,
         signOut: signOut,
       );
 }
 
 /// What this device tells the others about itself.
-typedef ThisDevice = ({String id, String name, String system, String app});
+typedef ThisDevice = ({
+  String id,
+  String name,
+  String system,
+  String app,
+  String? phone,
+  DateTime? signedInAt,
+});
 
 /// What the cloud copy says about itself, without its records.
 ///
@@ -470,9 +480,9 @@ class CloudBackup {
     await upload.send(next);
     if (_disposed) return;
     _devices = _sorted(next.devices);
-    for (final d in next.devices) {
-      if (d.signOut) _signOut.remove(d.id);
-    }
+    _signOut.removeWhere(
+      (id) => !next.devices.any((d) => d.id == id && !d.signOut),
+    );
     if (isMain) _takeMain = false;
     _sent = revision;
     await _markSaved(changed: true);
@@ -519,6 +529,8 @@ class CloudBackup {
             a[i].id == b[i].id &&
             a[i].name == b[i].name &&
             a[i].seen == b[i].seen &&
+            a[i].since == b[i].since &&
+            a[i].phone == b[i].phone &&
             a[i].app == b[i].app &&
             a[i].system == b[i].system &&
             a[i].main == b[i].main &&
@@ -539,6 +551,8 @@ class CloudBackup {
     if (self == null) return false;
     final listed = cloud?.devices.where((d) => d.id == self.id).firstOrNull;
     return listed == null ||
+        self.phone != listed.phone ||
+        (cloud?.devices.any((d) => _superseded(d, self)) ?? false) ||
         listed.app != self.app ||
         listed.system != self.system ||
         now().difference(listed.seen) > _checkInEvery;
@@ -553,11 +567,40 @@ class CloudBackup {
     return [for (final d in all) d.id == first.id ? d.asMain(true) : d];
   }
 
+  bool _samePhone(SignedInDevice row, ThisDevice self) =>
+      self.phone != null && row.phone == self.phone;
+
+  bool _superseded(SignedInDevice row, ThisDevice self) {
+    if (_leaving || row.id == self.id || self.phone == null) return false;
+    if (_samePhone(row, self)) return true;
+    // A refreshed token or a restarted app does not start a new sign-in.
+    final signedInAt = self.signedInAt;
+    return row.phone == null &&
+        (!row.main || _takeMain) &&
+        !row.signOut &&
+        !_signOut.contains(row.id) &&
+        self.system.isNotEmpty &&
+        self.name != 'Phone' &&
+        row.name == self.name &&
+        row.system == self.system &&
+        signedInAt != null &&
+        row.seen.isBefore(signedInAt);
+  }
+
   List<SignedInDevice> _nextDevices(CloudState? cloud) {
     final self = copy.thisDevice;
     final at = now();
     final listed = cloud?.devices ?? const <SignedInDevice>[];
     final before = listed.where((d) => d.id == self?.id).firstOrNull;
+    final samePhone = [
+      if (self != null && !_leaving)
+        for (final d in listed)
+          if (_samePhone(d, self)) d,
+    ];
+    var since = before?.since ?? self?.signedInAt ?? at;
+    for (final d in samePhone) {
+      if (d.since.isBefore(since)) since = d.since;
+    }
     return _withMain([
       if (self != null && !_leaving)
         SignedInDevice(
@@ -566,14 +609,18 @@ class CloudBackup {
           system: self.system,
           app: self.app,
           seen: at,
-          since: before?.since,
-          main: _takeMain || (before?.main ?? false),
+          phone: self.phone,
+          since: since,
+          main:
+              _takeMain ||
+              (before?.main ?? false) ||
+              samePhone.any((d) => d.main),
         ),
       for (final d in listed)
-        if (d.id != self?.id)
+        if (d.id != self?.id && (self == null || !_superseded(d, self)))
           _signOut.contains(d.id)
               ? d.leaving()
-              : _takeMain
+              : _takeMain && !_leaving
               ? d.asMain(false)
               : d,
     ]);

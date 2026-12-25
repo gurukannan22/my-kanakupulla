@@ -44,12 +44,12 @@ class DeviceBookStore {
   final Future<void> Function()? onSignedOut;
 
   /// Names this phone in the list of signed-in devices.
-  final Future<DeviceDetails> Function()? deviceDetails;
+  final Future<DeviceDetails> Function(String owner)? deviceDetails;
 
   Future<OpenBook> open({required String owner, required String name}) async {
     final key = 'kanakupulla.private.v1.$owner';
     // Asked for now, so the answer is here by the time the book is read.
-    final device = cloudClient == null ? null : _deviceDetails();
+    final device = cloudClient == null ? null : _deviceDetails(owner);
     LocalDatabase? db;
     try {
       db = await openDb(owner);
@@ -175,13 +175,13 @@ class DeviceBookStore {
     return legacy == null ? null : decodeBook(legacy, 'there');
   }
 
-  Future<DeviceDetails> _deviceDetails() async {
+  Future<DeviceDetails> _deviceDetails(String owner) async {
     try {
-      if (await deviceDetails?.call() case final found?) return found;
+      if (await deviceDetails?.call(owner) case final found?) return found;
     } catch (_) {
       // The list still shows when this phone was last used.
     }
-    return (name: 'Phone', system: '', app: '');
+    return (name: 'Phone', system: '', app: '', phone: null);
   }
 
   OpenBook _openedDatabase(
