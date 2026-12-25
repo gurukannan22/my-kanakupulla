@@ -44,6 +44,7 @@ IconData? recordArrow(LedgerTransaction t) {
 
 /// The record's heading: its category, or what kind of record it is.
 String recordHeading(LedgerTransaction t) {
+  if (t.isValuation) return 'Valuation change';
   if (t.balanceAdjustmentPaise != null) return 'Balance adjustment';
   if (t.refundOf != null) return 'Refund';
   if (t.kind == TransactionKind.transfer) return 'Transfer';

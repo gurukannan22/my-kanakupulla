@@ -77,7 +77,7 @@ class _AccountTileGrid extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final catalogue =
         ref.watch(cardCatalogueProvider).value ?? CardCatalogue.empty;
-    final transactions = app.transactions;
+    final transactions = recordsToday(app.transactions);
     final workspaceId = app.workspace;
     return LayoutBuilder(
       builder: (context, constraints) {

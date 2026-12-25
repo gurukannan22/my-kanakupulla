@@ -733,8 +733,38 @@ abstract class _BookState {
     _notifyDurable();
   }
 
+  /// Takes [change] into the first valuation of its account after [date], so
+  /// what the investment was worth on that later day stays as it was checked.
+  bool _shiftNextValuation(Posting change, DateTime date) {
+    final end = DateTime(date.year, date.month, date.day + 1);
+    LedgerTransaction? next;
+    for (final t in _repo.transactionsFor('me')) {
+      if (t.isValuation &&
+          !t.date.isBefore(end) &&
+          t.postings.any((p) => p.accountId == change.accountId) &&
+          (next == null || t.date.isBefore(next.date))) {
+        next = t;
+      }
+    }
+    if (next == null) return false;
+    final paise = next.balanceAdjustmentPaise! + change.amountPaise;
+    revise(
+      next,
+      paise == 0
+          ? null
+          : next.revised(
+              postings: [
+                Posting(change.accountId, paise),
+                Posting('equity', -paise),
+              ],
+            ),
+    );
+    return true;
+  }
+
   /// Deletes [record]. Returns a way to put it back, or null when deleting it
-  /// also changed a debt, list, goal, bill, refund or captured payment.
+  /// also changed a debt, list, goal, bill, refund, later valuation or
+  /// captured payment.
   void Function()? deleteRecord(LedgerTransaction record) {
     final id = record.id;
     final alone =
@@ -760,6 +790,12 @@ abstract class _BookState {
     };
     final before = held();
     revise(record, null);
+    if (record.isValuation) {
+      final posting = record.postings.firstWhere(
+        (p) => p.accountId != 'equity',
+      );
+      if (_shiftNextValuation(posting, record.date)) return null;
+    }
     if (!alone) return null;
     return () {
       final space = record.workspaceId;
@@ -945,6 +981,8 @@ abstract class _BookState {
 
   void _clearSmsAccountSelection(String accountId);
 
+  /// Sets what the account holds today. Records dated after today still count
+  /// on their own date, so they are not part of [expectedBalance].
   /// Applies the exact change previewed on Account Detail. If the ledger or
   /// account changed while the dialog was open, require a fresh preview.
   bool reconcileAccountBalance(
@@ -963,7 +1001,11 @@ abstract class _BookState {
     }
     if ((space == 'together' && !linked) ||
         latest != account ||
-        accountBalance(account, _repo.transactionsFor(space)) !=
+        accountBalanceOn(
+              account,
+              _repo.transactionsFor(space),
+              DateTime.now(),
+            ) !=
             expectedBalance) {
       throw StateError(
         'This account changed. Reopen Adjust balance to try again.',

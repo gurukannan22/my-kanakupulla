@@ -543,7 +543,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('−25%'), findsOneWidget);
       expect(
-        find.text('Ledger balance includes future-dated records.'),
+        find.text(
+          'Figures are through today. With future-dated records: ₹1,500.00.',
+        ),
         findsOneWidget,
       );
       final list = find

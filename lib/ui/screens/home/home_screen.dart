@@ -101,7 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
     final backup = ref.watch(cloudBackupProvider);
-    final tx = app.transactions;
+    final tx = app.transactions, current = recordsToday(tx);
     final review = app.together ? 0 : app.pendingReviewCount;
     final nonInvestment = app.activeAccounts
         .where((a) => !app.isMatured(a) && !app.isInvestmentHolding(a))
@@ -112,10 +112,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final creditCards = nonInvestment.where(isCreditCardAccount).toList();
     final everydayBalance = everydayAccounts.fold<int>(
       0,
-      (sum, a) => sum + accountBalance(a, tx),
+      (sum, a) => sum + accountBalance(a, current),
     );
     final cardsOwed = creditCards.fold<int>(0, (sum, c) {
-      final bal = accountBalance(c, tx);
+      final bal = accountBalance(c, current);
       return sum + (bal < 0 ? -bal : 0);
     });
     bool shown(String key) => !app.hiddenSections.contains(key);

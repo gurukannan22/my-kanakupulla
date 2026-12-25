@@ -11,7 +11,7 @@ class _BalanceTab extends StatelessWidget {
     final held = <AccountShare>[], owed = <AccountShare>[];
     for (final a in s.accounts) {
       if (!s.counts(a) || !(isSpendable(a) || a.icon == 'card')) continue;
-      final balance = accountBalance(a, s.transactions);
+      final balance = accountBalance(a, recordsToday(s.transactions));
       if (balance < 0) {
         owed.add((account: a, amount: -balance));
       } else if (balance > 0) {

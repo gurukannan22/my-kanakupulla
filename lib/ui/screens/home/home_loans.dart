@@ -8,7 +8,7 @@ class _HomeLoans extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    final transactions = app.transactions;
+    final transactions = recordsToday(app.transactions);
     final loans = app.activeAccounts
         .where((a) => !app.isMatured(a))
         .indexed

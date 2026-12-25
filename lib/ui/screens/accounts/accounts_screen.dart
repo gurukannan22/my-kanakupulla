@@ -94,12 +94,16 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
     }
 
     final workspaces = [
-      ('me', financialAccounts('me'), app.ledger.transactionsFor('me')),
+      (
+        'me',
+        financialAccounts('me'),
+        recordsToday(app.ledger.transactionsFor('me')),
+      ),
       if (app.linked)
         (
           'together',
           financialAccounts('together'),
-          app.ledger.transactionsFor('together'),
+          recordsToday(app.ledger.transactionsFor('together')),
         ),
     ];
     return SubPage(

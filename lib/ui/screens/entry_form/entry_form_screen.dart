@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Split, Visibility;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../common/record_presentation.dart' show recordHeading;
 import '../../common/page_tint.dart';
 import '../../common/sub_page.dart';
 import '../../common/amount_dialog.dart';
@@ -1164,7 +1165,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
 
   String _balanceText(AppController app, LedgerAccount account) => _shown(
     app,
-    accountBalance(account, app.ledger.transactionsFor(_space(app))),
+    accountBalance(
+      account,
+      recordsToday(app.ledger.transactionsFor(_space(app))),
+    ),
   );
 
   /// The owner's part of a shared expense of [paise].
@@ -1551,7 +1555,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
           ? Icons.swap_horiz_rounded
           : null,
       heading: adjustment != null
-          ? 'Balance adjustment'
+          ? recordHeading(t!)
           : t?.refundOf != null
           ? 'Refund'
           : transfer && !oneSided

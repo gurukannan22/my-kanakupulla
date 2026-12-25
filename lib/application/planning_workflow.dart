@@ -125,16 +125,12 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     if (item.type != PlanType.investment ||
         !items.contains(item) ||
         account == null ||
-        item.date == null) {
+        item.date == null ||
+        paymentDay(item.date!).isAfter(paymentDay(DateTime.now()))) {
       return false;
     }
-    final end = DateTime(item.date!.year, item.date!.month, item.date!.day + 1);
     final difference =
-        item.amount -
-        accountBalance(
-          account,
-          transactions.where((t) => t.date.isBefore(end)),
-        );
+        item.amount - accountBalanceOn(account, transactions, item.date!);
     if (difference == 0) return false;
     final t = LedgerTransaction(
       id: 'value-${DateTime.now().microsecondsSinceEpoch}',
@@ -151,6 +147,9 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       ],
     );
     addTransaction(t);
+    if (workspace == 'me') {
+      _shiftNextValuation(Posting(account.id, -difference), item.date!);
+    }
     return true;
   }
 

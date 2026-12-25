@@ -14,7 +14,7 @@ class _HomeInvestments extends ConsumerWidget {
     if (accounts.isEmpty) return const SizedBox.shrink();
 
     final workspaceId = app.workspace;
-    final transactions = app.transactions;
+    final transactions = recordsToday(app.transactions);
     Widget row(int index, LedgerAccount account) => MenuRow(
       icon: ledgerAccountIcon(account),
       leading: AccountBadge(

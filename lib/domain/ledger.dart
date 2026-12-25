@@ -147,11 +147,15 @@ class LedgerTransaction {
   /// The ID discriminator falls outside manually entered category names.
   int? get balanceAdjustmentPaise =>
       kind == TransactionKind.transfer &&
-          id.startsWith('adj-') &&
+          (id.startsWith('adj-') || id.startsWith('value-')) &&
           postings.length == 2 &&
           postings.any((p) => p.accountId == 'equity')
       ? postings.firstWhere((p) => p.accountId != 'equity').amountPaise
       : null;
+
+  /// The change that brings an investment to its value on the record's date.
+  bool get isValuation =>
+      id.startsWith('value-') && balanceAdjustmentPaise != null;
 
   int get spendingPaise => refundOf == null ? mySharePaise : -mySharePaise;
   LedgerTransaction revised({
@@ -257,9 +261,36 @@ class RecordList extends UnmodifiableListView<LedgerTransaction> {
     _expenseCategories(this),
   );
 
+  RecordList? _today;
+  DateTime? _todayIs;
+
+  /// These records without the ones dated after today.
+  RecordList get today {
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1);
+    if (_todayIs != next) {
+      _todayIs = next;
+      _today = every((t) => t.date.isBefore(next))
+          ? this
+          : RecordList([
+              for (final t in this)
+                if (t.date.isBefore(next)) t,
+            ]);
+    }
+    return _today!;
+  }
+
   /// Everything posted to [accountId], added up.
   int changeOf(String accountId) => _changes[accountId] ?? 0;
 }
+
+/// What a balance shown as current counts: records dated up to today. Later
+/// ones count from their own date.
+RecordList recordsToday(Iterable<LedgerTransaction> transactions) =>
+    (transactions is RecordList
+            ? transactions
+            : RecordList(transactions.toList()))
+        .today;
 
 /// [transactions] in a form that can be read more than once.
 Iterable<LedgerTransaction> rereadable(
@@ -540,6 +571,16 @@ int accountBalance(LedgerAccount account, Iterable<LedgerTransaction> tx) =>
                 .where((p) => p.accountId == account.id)
                 .fold<int>(0, (s, p) => s + p.amountPaise),
       );
+
+/// The balance at the end of [day], leaving out records dated after it.
+int accountBalanceOn(
+  LedgerAccount account,
+  Iterable<LedgerTransaction> tx,
+  DateTime day,
+) {
+  final next = DateTime(day.year, day.month, day.day + 1);
+  return accountBalance(account, tx.where((t) => t.date.isBefore(next)));
+}
 
 /// A visibility check for presentation only, never a substitute for backend rules.
 bool canSeeTransaction({

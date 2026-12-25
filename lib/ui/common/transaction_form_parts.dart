@@ -261,7 +261,10 @@ class _TransactionAccountSheetState extends State<_TransactionAccountSheet> {
                   SectionTitle(_groupOf(a)),
                 Builder(
                   builder: (context) {
-                    final bal = accountBalance(a, widget.transactions);
+                    final bal = accountBalance(
+                      a,
+                      recordsToday(widget.transactions),
+                    );
                     final balText = widget.showBalance ? money(bal) : K.masked;
                     final balStyle = K.title.copyWith(
                       color: widget.showBalance ? K.text : K.muted,
