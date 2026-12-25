@@ -4,6 +4,7 @@ import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/screens/more/more_screen.dart';
+import 'package:finance_app/ui/screens/devices/devices_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -186,6 +187,24 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(auth.signedIn, isTrue);
+  });
+
+  testWidgets('waiting devices have their own heading and do not count', (
+    tester,
+  ) async {
+    await addTablet(DateTime.now().add(const Duration(minutes: 1)));
+    expect(await app.cloudBackup!.signOutDevices('tablet'), isTrue);
+    await tester.pumpWidget(
+      BookScope(
+        controller: app,
+        child: MaterialApp(theme: buildTheme(), home: const DevicesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 device'), findsOneWidget);
+    expect(find.text('2 devices'), findsNothing);
+    expect(find.text('Waiting to sign out'), findsOneWidget);
+    expect(find.text('Tablet'), findsOneWidget);
   });
 
   testWidgets('another phone must become the main one first', (tester) async {

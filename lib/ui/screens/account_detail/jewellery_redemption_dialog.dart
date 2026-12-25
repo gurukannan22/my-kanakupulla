@@ -54,12 +54,14 @@ class _JewelleryRedemptionDialogState extends State<JewelleryRedemptionDialog> {
       key: form,
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
             'Use this when the store applies your advance to a new purchase.',
           ),
           if (widget.showAmount)
             Text('Available ${money(widget.balance, showPaise: true)}'),
+          const SizedBox(height: 12),
           AmountField(
             controller: advance,
             labelText: 'Advance applied',
@@ -71,6 +73,7 @@ class _JewelleryRedemptionDialogState extends State<JewelleryRedemptionDialog> {
             },
           ),
           if (widget.sources.isNotEmpty) ...[
+            const SizedBox(height: 12),
             AmountField(
               controller: topUp,
               labelText: 'Extra paid (optional)',
@@ -104,6 +107,7 @@ class _JewelleryRedemptionDialogState extends State<JewelleryRedemptionDialog> {
               ),
             ],
           ],
+          const SizedBox(height: 12),
           CalendarDateField(
             label: 'Purchase date',
             value: date,

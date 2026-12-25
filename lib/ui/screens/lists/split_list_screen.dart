@@ -1,9 +1,11 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/person_circle.dart';
 import '../../../application/app_controller.dart';
+import '../../../domain/flat_and_food.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/list_pdf_model.dart';
 import '../../../domain/list_split_engine.dart';
@@ -17,6 +19,7 @@ import '../../common/book_scope.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/contact_picker.dart';
+import '../../common/name_suggestions.dart';
 import '../../common/control_animation.dart';
 import '../../common/keyboard_motion.dart';
 import '../../common/empty_state.dart';
@@ -271,6 +274,12 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
     final seen = {for (final name in existing) name.toLowerCase()};
     for (final name in picked) {
       final trimmed = name.trim();
+      if (app.existingSplitPartnerName(list.id, trimmed) case final partner?) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$partner is already a member.')),
+        );
+        continue;
+      }
       if (trimmed.isEmpty || !seen.add(trimmed.toLowerCase())) continue;
       app.addSplitMember(listId: list.id, name: trimmed);
     }
@@ -473,6 +482,7 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
             list: list,
             summary: summary,
             entries: entries,
+            payments: payments,
             memberMap: memberMap,
             meMemberId: meMember?.id,
             fmt: fmt,
@@ -550,6 +560,7 @@ class _EntriesTab extends StatefulWidget {
     required this.list,
     required this.summary,
     required this.entries,
+    required this.payments,
     required this.memberMap,
     required this.meMemberId,
     required this.fmt,
@@ -562,6 +573,7 @@ class _EntriesTab extends StatefulWidget {
   final AppList list;
   final SplitListSummary summary;
   final List<ListEntry> entries;
+  final List<ListPayment> payments;
   final Map<String, ListMember> memberMap;
   final String? meMemberId;
   final String Function(int paise, {bool signed}) fmt;
@@ -597,6 +609,13 @@ class _EntriesTabState extends State<_EntriesTab> {
       if (hasRefunds) 'Refunds',
     ];
     final activeFilter = filterOptions.contains(_filter) ? _filter : 'All';
+    final recordedShares = friendPaidUnsettledShares(
+      list: list,
+      meMemberId: meMemberId,
+      entries: entries,
+      sharesForEntry: app.sharesForEntry,
+      payments: widget.payments,
+    );
     final visibleEntries = entries.where((e) {
       if (activeFilter == 'Paid by me') return e.payerMemberId == meMemberId;
       if (activeFilter == 'Payer needed') return e.needsPayer;
@@ -626,6 +645,42 @@ class _EntriesTabState extends State<_EntriesTab> {
           const SizedBox(height: K.s2),
           const Notice(
             'List is locked for final settlement. Unlock to edit entries.',
+          ),
+        ],
+        if (recordedShares.isNotEmpty) ...[
+          const SizedBox(height: K.s3),
+          Container(
+            padding: const EdgeInsets.all(K.s3),
+            decoration: BoxDecoration(
+              color: K.soft,
+              borderRadius: BorderRadius.circular(K.rMd),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Your recorded share', style: K.title),
+                const SizedBox(height: 2),
+                Text(
+                  'Friend-paid, not settled yet. Info only — not added to Spending.',
+                  style: K.small,
+                ),
+                const SizedBox(height: K.s2),
+                for (final row in recordedShares)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: AdaptivePair(
+                      primary: Text(
+                        '${monthYear(row.month)} · ${row.category}',
+                        style: K.body,
+                      ),
+                      secondary: MoneyLabel(
+                        app.showBalance ? fmt(row.amountPaise) : K.masked,
+                        style: K.amount,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
         if (alone) ...[
@@ -1265,6 +1320,8 @@ class _SplitItemDraft {
 class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
   bool _edited = false;
   final _formKey = GlobalKey<FormState>();
+  final _shareBalanceKey = GlobalKey();
+  bool _shareTotalRejected = false;
   late final TextEditingController _title;
   late final TextEditingController _inrAmount;
   late final TextEditingController _foreignAmount;
@@ -1280,6 +1337,7 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
   late String _currency;
   late String _payerMemberId;
   late String _category;
+  bool _categoryMissing = false;
   late DateTime _date;
   late SplitMode _splitMode;
   final Set<String> _selectedIds = {};
@@ -1297,7 +1355,7 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
     _linkedTransactionId = e?.linkedTransactionId;
     _currency = e?.currencyCode ?? widget.list.currency;
     _payerMemberId = e?.payerMemberId ?? me?.id ?? '';
-    _category = e?.category ?? 'Dining out';
+    _category = e?.category ?? '';
     _date = e?.date ?? DateTime.now();
     _splitMode = e?.splitMode ?? SplitMode.equal;
 
@@ -1448,6 +1506,7 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
       _title.text = picked.title;
       _date = picked.date;
       _category = picked.category;
+      _categoryMissing = false;
       _inrAmount.text = editableRupees(picked.amountPaise);
       if (me != null) _payerMemberId = me.id;
       final active = allMembers
@@ -1485,9 +1544,75 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
     );
   }
 
+  int? _memberShare(String text) =>
+      parseRupees(text, allowZero: _splitMode == SplitMode.exact);
+
+  ({int difference, bool canUseEqual})? _shareBalance(
+    int? inrPaise,
+    List<ListMember> sharing,
+  ) {
+    final percent = _splitMode == SplitMode.percent;
+    if (_kind != ListEntryKind.expense ||
+        (!percent && _splitMode != SplitMode.exact) ||
+        inrPaise == null ||
+        inrPaise <= 0 ||
+        sharing.isEmpty) {
+      return null;
+    }
+    final values = <int>[];
+    for (final member in sharing) {
+      final text = _memberValueControllers[member.id]?.text.trim() ?? '';
+      final value = text.isEmpty ? 0 : _memberShare(text);
+      if (value == null) return null;
+      values.add(value);
+    }
+    final difference =
+        (percent ? 10000 : inrPaise) -
+        values.fold<int>(0, (total, value) => total + value);
+    final truncatedEqual = 10000 ~/ sharing.length;
+    return (
+      difference: difference,
+      canUseEqual:
+          percent &&
+          difference > 0 &&
+          truncatedEqual > 0 &&
+          values.every((value) => value == truncatedEqual),
+    );
+  }
+
+  String _shareBalanceMessage(int difference) {
+    final amount = difference.abs();
+    final fraction = amount % 100;
+    final percent = switch (fraction) {
+      0 => '${amount ~/ 100}',
+      _ when fraction % 10 == 0 => '${amount ~/ 100}.${fraction ~/ 10}',
+      _ => editableRupees(amount),
+    };
+    final formatted = _splitMode == SplitMode.percent
+        ? '$percent%'
+        : money(amount);
+    return difference > 0 ? '$formatted left to share' : '$formatted too much';
+  }
+
+  void _rejectShareTotal(String message) {
+    setState(() => _shareTotalRejected = true);
+    FocusManager.instance.primaryFocus?.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final line = _shareBalanceKey.currentContext;
+      if (line == null) return;
+      Scrollable.ensureVisible(line, alignment: 0.25);
+      SemanticsService.sendAnnouncement(
+        View.of(line),
+        message,
+        Directionality.of(line),
+      );
+    });
+  }
+
   void _switchMode(SplitMode next, List<ListMember> members) {
     setState(() {
       _splitMode = next;
+      _shareTotalRejected = false;
       for (final m in members) {
         final ctrl = _memberValueControllers[m.id];
         if (ctrl == null) continue;
@@ -1535,9 +1660,32 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
         if (!m.archived || m.id == _payerMemberId) m,
     ];
     final previewInr = _computedInrPaise();
+    final sharing = visibleMembers
+        .where((m) => _selectedIds.contains(m.id))
+        .toList();
+    final balance = _shareBalance(previewInr, sharing);
+    final difference = balance?.difference;
+    if (difference == 0 || _kind != ListEntryKind.expense) {
+      _shareTotalRejected = false;
+    }
+    final balanceMessage = difference == null || difference == 0
+        ? null
+        : _shareBalanceMessage(difference);
 
     void save() {
-      if (!(_formKey.currentState?.validate() ?? false)) return;
+      final valid = _formKey.currentState?.validate() ?? false;
+      if (balanceMessage != null) {
+        _rejectShareTotal(balanceMessage);
+        return;
+      }
+      if (!valid) return;
+      if (_category.trim().isEmpty) {
+        setState(() => _categoryMissing = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose a category.')),
+        );
+        return;
+      }
       final originalMinor = _computedOriginalMinor();
       final rateMicros = _computedRateMicros();
       final inrPaise = _computedInrPaise();
@@ -1550,7 +1698,7 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
 
       final participants = _splitMode == SplitMode.item
           ? visibleMembers.where((m) => !m.isKitty).toList()
-          : visibleMembers.where((m) => _selectedIds.contains(m.id)).toList();
+          : sharing;
       final inputValues = <String, int>{};
       final itemInputs =
           <
@@ -1610,55 +1758,19 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
             );
             return;
           }
-        } else if (_splitMode == SplitMode.exact) {
-          var sum = 0;
+        } else if (_splitMode == SplitMode.exact ||
+            _splitMode == SplitMode.percent) {
           for (final p in participants) {
-            final val = parseRupees(
-              _memberValueControllers[p.id]?.text ?? '',
-              allowZero: true,
-            );
+            final val = _memberShare(_memberValueControllers[p.id]?.text ?? '');
             if (val == null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Enter a valid share for ${p.name}.')),
-              );
+              final message = _splitMode == SplitMode.percent
+                  ? 'Enter a positive percentage for ${p.name}.'
+                  : 'Enter a valid share for ${p.name}.';
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(message)));
               return;
             }
             inputValues[p.id] = val;
-            sum += val;
-          }
-          if (sum != inrPaise) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Exact shares (${money(sum)}) must equal ${money(inrPaise)}.',
-                ),
-              ),
-            );
-            return;
-          }
-        } else if (_splitMode == SplitMode.percent) {
-          var totalBps = 0;
-          for (final p in participants) {
-            final bps = _parseMinor(
-              'USD',
-              _memberValueControllers[p.id]?.text ?? '',
-            );
-            if (bps == null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Enter a positive percentage for ${p.name}.'),
-                ),
-              );
-              return;
-            }
-            inputValues[p.id] = bps;
-            totalBps += bps;
-          }
-          if (totalBps != 10000) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Percentages must add up to 100%.')),
-            );
-            return;
           }
         } else if (_splitMode == SplitMode.shares) {
           for (final p in participants) {
@@ -1733,9 +1845,6 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
     }
 
     // What each person pays when everyone shares equally.
-    final sharing = visibleMembers
-        .where((m) => _selectedIds.contains(m.id))
-        .toList();
     final equal =
         _splitMode == SplitMode.equal &&
             (previewInr ?? 0) > 0 &&
@@ -1898,7 +2007,11 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
               child: CategoryField(
                 value: _category,
                 history: widget.app.transactions,
-                onChanged: (v) => setState(() => _category = v),
+                errorText: _categoryMissing ? 'Choose a category' : null,
+                onChanged: (v) => setState(() {
+                  _category = v;
+                  _categoryMissing = false;
+                }),
               ),
             ),
             const SizedBox(width: K.s3),
@@ -2091,6 +2204,44 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
                 ],
               ),
             ],
+          if (balanceMessage != null)
+            Padding(
+              key: _shareBalanceKey,
+              padding: const EdgeInsets.only(top: K.s2),
+              child: Row(
+                children: [
+                  if (_shareTotalRejected) ...[
+                    Icon(
+                      Icons.error_outline_rounded,
+                      color: Theme.of(context).colorScheme.error,
+                      size: 18,
+                    ),
+                    const SizedBox(width: K.s2),
+                  ],
+                  Expanded(
+                    child: Text(
+                      balanceMessage,
+                      style: K.small.copyWith(
+                        color: _shareTotalRejected
+                            ? Theme.of(context).colorScheme.error
+                            : K.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (balance?.canUseEqual ?? false)
+            Padding(
+              padding: const EdgeInsets.only(top: K.s2),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SoftButton(
+                  label: 'Use equal split',
+                  onPressed: () => _switchMode(SplitMode.equal, visibleMembers),
+                ),
+              ),
+            ),
         ],
         const SizedBox(height: K.s3),
         TextFormField(
@@ -2469,6 +2620,17 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _upi;
+  ({String name, String address})? _suggestedUpi;
+  final _nameFocus = FocusNode();
+  late final _known = widget.app.knownPeopleFor(
+    together: widget.app.listById(widget.listId)?.isTogether == true,
+  );
+
+  /// Names the others in this list have.
+  late final _others = [
+    for (final m in widget.app.membersForList(widget.listId))
+      if (!m.archived && m.id != widget.existing?.id) m.name,
+  ];
   late final TextEditingController _coupleUnit;
   late bool _isKitty;
   late DateTime _joinedAt;
@@ -2483,15 +2645,24 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
       text: e?.name ?? (widget.initialIsKitty ? 'Trip Kitty' : ''),
     );
     _upi = TextEditingController(text: e?.upiId ?? '');
+    _name.addListener(_clearOldUpiSuggestion);
     _coupleUnit = TextEditingController(text: e?.coupleUnitId ?? '');
     _joinedAt = e?.joinedAt ?? DateTime.now();
     _leftAt = e?.leftAt;
+  }
+
+  void _clearOldUpiSuggestion() {
+    final suggested = _suggestedUpi;
+    if (suggested == null || _name.text.trim() == suggested.name) return;
+    _suggestedUpi = null;
+    if (_upi.text == suggested.address) _upi.clear();
   }
 
   @override
   void dispose() {
     _name.dispose();
     _upi.dispose();
+    _nameFocus.dispose();
     _coupleUnit.dispose();
     super.dispose();
   }
@@ -2499,6 +2670,10 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
   @override
   Widget build(BuildContext context) {
     final existing = widget.existing;
+    ref.watch(bookStateProvider);
+    final partner = existing == null
+        ? null
+        : widget.app.partnerLinkForMember(existing);
     final canToggleKitty = existing == null || !existing.isMe;
     return SafeArea(
       child: KeyboardPadding(
@@ -2514,9 +2689,26 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
                   existing == null ? 'Add member' : 'Edit member',
                   style: K.h2,
                 ),
+                if (existing != null && partner != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: () {
+                        if (widget.app.linkSplitMemberToPartner(
+                          widget.listId,
+                          existing.id,
+                          partner.id,
+                        )) {
+                          Navigator.pop(context, true);
+                        }
+                      },
+                      child: Text('This is ${partner.name}'),
+                    ),
+                  ),
                 const SizedBox(height: K.s4),
                 TextFormField(
                   controller: _name,
+                  focusNode: _nameFocus,
                   autofocus: existing == null,
                   textCapitalization: TextCapitalization.words,
                   decoration: InputDecoration(
@@ -2534,8 +2726,40 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
                       },
                     ),
                   ),
-                  validator: (v) =>
-                      (v ?? '').trim().isEmpty ? 'Enter a name' : null,
+                  validator: (v) {
+                    final name = (v ?? '').trim();
+                    if (name.isEmpty) return 'Enter a name';
+                    final partner = existing == null
+                        ? widget.app.existingSplitPartnerName(
+                            widget.listId,
+                            name,
+                          )
+                        : null;
+                    if (partner != null) return '$partner is already a member.';
+                    return _others.any(
+                          (o) => o.toLowerCase() == name.toLowerCase(),
+                        )
+                        ? 'Someone here already has this name'
+                        : null;
+                  },
+                ),
+                PeopleSuggestions(
+                  controller: _name,
+                  focusNode: _nameFocus,
+                  known: [for (final p in _known) p.name],
+                  skip: _others,
+                  enabled: !_isKitty,
+                  onPicked: (name) => setState(() {
+                    _name.text = name;
+                    final upi = _known
+                        .where((p) => p.name == name)
+                        .firstOrNull
+                        ?.upiId;
+                    if (upi != null && _upi.text.trim().isEmpty) {
+                      _suggestedUpi = (name: name, address: upi);
+                      _upi.text = upi;
+                    }
+                  }),
                 ),
                 const SizedBox(height: K.s3),
                 TextFormField(

@@ -210,7 +210,8 @@ void main() {
     for (final key in ['2', '5', '0']) {
       await _tapText(tester, key);
     }
-    await tester.tap(find.text('Salary account').last);
+    // The form starts with the account the last expense used.
+    await tester.tap(find.text('Account').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Wallet').last);
     await tester.pumpAndSettle();

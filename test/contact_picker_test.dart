@@ -4,9 +4,11 @@ import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/lists.dart';
 import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/contact_picker.dart';
+import 'package:finance_app/ui/common/name_suggestions.dart';
 import 'package:finance_app/ui/screens/debt_form/debt_form_page.dart';
 import 'package:finance_app/ui/screens/lists/lists_screen.dart';
 import 'package:finance_app/ui/screens/lists/split_list_screen.dart';
@@ -16,17 +18,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeContactDeviceServices extends PlatformDeviceServices {
-  _FakeContactDeviceServices(this.responses);
+  _FakeContactDeviceServices({this.grants = true});
 
-  final List<ContactDirectory> responses;
-  int _index = 0;
+  /// Whether access is allowed already, and what the owner answers if asked.
+  bool allowed = false, grants;
+  int asked = 0;
 
   @override
-  Future<ContactDirectory> readContacts() async {
-    if (_index >= responses.length) {
-      return (contacts: const <DeviceContact>[], denied: false);
+  Future<ContactDirectory> readContacts({bool ask = true}) async {
+    if (!allowed && ask) {
+      asked++;
+      allowed = grants;
     }
-    return responses[_index++];
+    return allowed
+        ? (contacts: _sampleContacts, denied: false)
+        : (contacts: const <DeviceContact>[], denied: true);
   }
 }
 
@@ -87,15 +93,14 @@ void main() {
   setUpAll(() => kUseGoogleFonts = false);
   tearDownAll(() => kUseGoogleFonts = true);
 
-  test('appendContactName and appendContactNames deduplicate', () {
-    expect(appendContactName('', 'Arun'), 'Arun');
-    expect(appendContactName('Arun', 'Divya'), 'Arun, Divya');
-    expect(appendContactName('Arun, Divya', 'arun'), 'Arun, Divya');
-    expect(
-      appendContactNames('Arun', ['divya', 'ARUN', 'Meera']),
-      'Arun, divya, Meera',
-    );
-    expect(parseCommaNames(' Arun , , Divya '), ['Arun', 'Divya']);
+  setUp(ContactSuggestions.forgetRefusal);
+
+  test('addNames trims and leaves out blanks and repeats', () {
+    expect(addNames(['Arun'], [' divya ', 'ARUN', '', 'Meera']), [
+      'Arun',
+      'divya',
+      'Meera',
+    ]);
   });
 
   testWidgets(
@@ -106,12 +111,7 @@ void main() {
       addTearDown(tester.view.reset);
       final app = _book();
       addTearDown(app.dispose);
-      final services = _FakeContactDeviceServices([
-        (contacts: _sampleContacts, denied: false),
-        (contacts: _sampleContacts, denied: false),
-        (contacts: _sampleContacts, denied: false),
-        (contacts: const <DeviceContact>[], denied: true),
-      ]);
+      final services = _FakeContactDeviceServices();
 
       await tester.pumpWidget(_wrap(app, const ListsScreen(), services));
       await tester.pumpAndSettle();
@@ -149,7 +149,8 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('contact-picker-confirm')));
       await tester.pumpAndSettle();
-      expect(find.text('Arun Kumar, Meera Nair'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Arun Kumar'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Meera Nair'), findsOneWidget);
 
       await tester.tap(find.text('Create list'));
       await tester.pumpAndSettle();
@@ -195,6 +196,9 @@ void main() {
       expect(find.text('Karthik Raja'), findsOneWidget);
 
       // Permission denied shows snackbar fallback.
+      services
+        ..allowed = false
+        ..grants = false;
       await tester.tap(find.byTooltip('Add member'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Choose from contacts'));
@@ -206,86 +210,231 @@ void main() {
     },
   );
 
-  testWidgets(
-    'the debt form and new and saved records search and select contacts',
-    (tester) async {
-      final app = _book();
-      addTearDown(app.dispose);
-      final services = _FakeContactDeviceServices([
-        (contacts: _sampleContacts, denied: false),
-        (contacts: _sampleContacts, denied: false),
-        (contacts: _sampleContacts, denied: false),
-      ]);
+  testWidgets('the debt form searches and selects contacts', (tester) async {
+    final app = _book();
+    addTearDown(app.dispose);
+    final services = _FakeContactDeviceServices();
 
-      // DebtFormPage searches by phone number and picks Arun Kumar.
-      await tester.pumpWidget(
-        _wrap(app, const DebtFormPage(kind: DebtKind.lent), services),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Choose from contacts'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('contact-picker-search')),
-        '98765',
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Arun Kumar'));
-      await tester.pumpAndSettle();
-      expect(find.text('Arun Kumar'), findsWidgets);
+    // DebtFormPage searches by phone number and picks Arun Kumar.
+    await tester.pumpWidget(
+      _wrap(app, const DebtFormPage(kind: DebtKind.lent), services),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Choose from contacts'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('contact-picker-search')),
+      '98765',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Arun Kumar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Arun Kumar'), findsWidgets);
+  });
 
-      // EntryFormScreen searches and picks Meera Nair as payee/payer.
-      await tester.pumpWidget(
-        _wrap(app, const EntryFormScreen(entry: EntryKind.repayment), services),
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byTooltip('More record details'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('More record details'));
-      await tester.pumpAndSettle();
+  Future<void> type(WidgetTester tester, Finder field, String text) async {
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, text);
+    await tester.pumpAndSettle();
+  }
 
-      final contactBtn = find.byTooltip('Choose from contacts');
-      await tester.ensureVisible(contactBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(contactBtn);
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('contact-picker-search')),
-        'meera',
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Meera Nair'));
-      await tester.pumpAndSettle();
-      expect(find.text('Meera Nair'), findsWidgets);
+  Future<Finder> newSplit(
+    WidgetTester tester,
+    AppController app,
+    DeviceServices services,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_wrap(app, const ListsScreen(), services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New list'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'List name'),
+      'Coorg trip',
+    );
+    await tester.tap(find.text('Split').last);
+    await tester.pumpAndSettle();
+    return find.widgetWithText(TextField, 'Friends (optional)');
+  }
 
-      // A saved record allows choosing a searched custom contact name ("Use ...").
-      final tx = LedgerTransaction(
-        id: 'tx-edit',
+  List<String> members(AppController app) => [
+    for (final m in app.membersForList(app.allLists.single.id))
+      if (!m.isMe) m.name,
+  ];
+
+  testWidgets('typing a friend offers contacts without opening the list', (
+    tester,
+  ) async {
+    final app = _book();
+    addTearDown(app.dispose);
+    final services = _FakeContactDeviceServices();
+    final field = await newSplit(tester, app, services);
+    expect(services.asked, 0, reason: 'asked only when the field is used');
+
+    await type(tester, field, 'ku');
+    expect(services.asked, 1);
+    expect(find.text('Arun Kumar'), findsOneWidget);
+    expect(find.text('+91 98765 43210'), findsOneWidget);
+    expect(find.text('Divya S'), findsNothing);
+    await tester.tap(find.text('Arun Kumar'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, 'Arun Kumar'), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+
+    // Chosen people are not offered again, and a number finds a person too.
+    await type(tester, field, 'arun');
+    expect(find.text('+91 98765 43210'), findsNothing);
+    await type(tester, field, '91234');
+    await tester.tap(find.text('Divya S'));
+    await tester.pumpAndSettle();
+
+    // A comma adds a name, a repeat is left out, and what is still being
+    // typed is saved with the list.
+    await type(tester, field, 'Ravi, arun kumar, Sana');
+    expect(find.widgetWithText(InputChip, 'Ravi'), findsOneWidget);
+    await tester.tap(find.byTooltip('Remove Divya S'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Create list'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create list'));
+    await tester.pumpAndSettle();
+    expect(members(app), ['Arun Kumar', 'Ravi', 'Sana']);
+  });
+
+  testWidgets('names can be typed when contacts are refused', (tester) async {
+    final app = _book();
+    addTearDown(app.dispose);
+    final services = _FakeContactDeviceServices(grants: false);
+    final field = await newSplit(tester, app, services);
+    await type(tester, field, 'Arun');
+    expect(find.text('Arun Kumar'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.tap(find.text('Add “Arun”'));
+    await tester.pumpAndSettle();
+    await type(tester, field, 'Divya');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Create list'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create list'));
+    await tester.pumpAndSettle();
+    expect(members(app), ['Arun', 'Divya']);
+
+    // A refusal holds: the next field does not ask again.
+    await tester.tap(find.textContaining('Members'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add member'));
+    await tester.pumpAndSettle();
+    expect(services.asked, 1);
+  });
+
+  testWidgets('a member is completed from earlier lists and contacts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = _book();
+    addTearDown(app.dispose);
+    app.createSplitList(
+      name: 'Old trip',
+      visibility: ListVisibility.private,
+      myName: 'Leo',
+      initialMembers: [(name: 'Karan', upiId: 'karan@okaxis')],
+    );
+    final list = app.createSplitList(
+      name: 'New trip',
+      visibility: ListVisibility.private,
+      myName: 'Leo',
+      initialMembers: [(name: 'Meera Nair', upiId: null)],
+    );
+    await tester.pumpWidget(
+      _wrap(
+        app,
+        SplitListScreen(listId: list.id),
+        _FakeContactDeviceServices(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Members'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add member'));
+    await tester.pumpAndSettle();
+    final name = find.widgetWithText(TextFormField, 'Name');
+
+    // Two people here with one name could not be told apart.
+    await tester.enterText(name, 'meera nair');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add member').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Someone here already has this name'), findsOneWidget);
+
+    await tester.enterText(name, 'kar');
+    await tester.pumpAndSettle();
+    expect(find.text('Karthik Raja'), findsOneWidget);
+    await tester.tap(find.text('Karan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Karthik Raja'), findsNothing);
+    expect(find.text('karan@okaxis'), findsOneWidget);
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Add member').last,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Add member').last);
+    await tester.pumpAndSettle();
+    expect(app.membersForList(list.id).last.upiId, 'karan@okaxis');
+  });
+
+  testWidgets('a note offers earlier notes and never asks for contacts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = _book();
+    addTearDown(app.dispose);
+    app.addTransaction(
+      LedgerTransaction(
+        id: 'old',
         workspaceId: 'me',
-        title: 'Old Note',
+        title: 'Metro card',
         date: DateTime(2026, 12, 16),
         kind: TransactionKind.expense,
-        category: 'Other',
+        category: 'Public transport',
         accountLabel: 'HDFC Bank',
         status: RecordStatus.verified,
         postings: const [Posting('bank', -10000), Posting('expense', 10000)],
-      );
-      app.addTransaction(tx);
+      ),
+    );
+    final services = _FakeContactDeviceServices();
+    await tester.pumpWidget(
+      _wrap(app, const EntryFormScreen(entry: EntryKind.expense), services),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add a note'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Choose from contacts'), findsNothing);
+    final note = find.widgetWithText(TextField, 'Note');
+    await type(tester, note, 'me');
+    expect(find.widgetWithText(ActionChip, 'Metro card'), findsOneWidget);
+    expect(find.text('Meera Nair'), findsNothing);
+    expect(services.asked, 0);
 
-      await tester.pumpWidget(_wrap(app, EntryFormScreen.saved(tx), services));
-      await tester.pumpAndSettle();
-      final editContactBtn = find.byTooltip('Choose from contacts');
-      await tester.ensureVisible(editContactBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(editContactBtn);
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('contact-picker-search')),
-        'Vikram',
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Use “Vikram”'));
-      await tester.pumpAndSettle();
-      expect(find.text('Vikram'), findsWidgets);
-    },
-  );
+    // Once allowed, for a split list say, people are offered here too.
+    services.allowed = true;
+    await type(tester, note, 'mee');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ActionChip, 'Meera Nair'), findsOneWidget);
+    await type(tester, note, 'met');
+    final chip = find.widgetWithText(ActionChip, 'Metro card');
+    await tester.ensureVisible(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(find.text('Metro card'), findsWidgets);
+    expect(chip, findsNothing);
+    expect(find.text('Public transport'), findsWidgets);
+  });
 }

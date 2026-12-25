@@ -7,10 +7,10 @@ import '../../../domain/list_split_engine.dart';
 import '../../../domain/lists.dart';
 import '../../../domain/money.dart';
 import '../../common/add_action.dart';
-import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/contact_picker.dart';
+import '../../common/name_suggestions.dart';
 import '../../common/control_animation.dart';
 import '../../common/keyboard_motion.dart';
 import '../../common/empty_state.dart';
@@ -427,6 +427,7 @@ class _CreateListSheet extends ConsumerStatefulWidget {
 class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
   final _nameController = TextEditingController();
   final _membersController = TextEditingController();
+  var _members = const <String>[];
   final _formKey = GlobalKey<FormState>();
   late var _selectedType = widget.initialType;
   late var _selectedVisibility = widget.initialVisibility;
@@ -442,6 +443,10 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(bookStateProvider);
+    final partnerName = _selectedVisibility == ListVisibility.together
+        ? widget.app.newTogetherSplitPartnerName
+        : null;
     final candidate = _selectedType == ListType.shopping
         ? widget.app.shoppingCarryCandidate(visibility: _selectedVisibility)
         : null;
@@ -498,36 +503,20 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                     },
                   ),
                   const SizedBox(height: K.s3),
-                  TextFormField(
+                  PeopleField(
                     controller: _membersController,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: InputDecoration(
-                      labelText: 'Friends (optional, comma-separated)',
-                      hintText: 'Arun, Divya',
-                      helperText: "You're added automatically. Tap contacts to search & select.",
-                      suffixIcon: ContactPickerIconButton(
-                        tooltip: 'Add from contacts',
-                        onPressed: () async {
-                          final picked = await pickContactNames(
-                            context,
-                            ref.read(deviceServicesProvider),
-                            title: 'Add friends',
-                            existingNames: parseCommaNames(
-                              _membersController.text,
-                            ),
-                          );
-                          if (picked != null && picked.isNotEmpty && mounted) {
-                            setState(() {
-                              _membersController.text = appendContactNames(
-                                _membersController.text,
-                                picked,
-                              );
-                            });
-                          }
-                        },
-                      ),
-                    ),
+                    names: _members,
+                    onChanged: (names) => setState(() => _members = names),
+                    labelText: 'Friends (optional)',
+                    hintText: 'Type a name',
+                    helperText: "You're added automatically.",
+                    pickerTitle: 'Add friends',
+                    known: [for (final p in widget.app.knownPeople) p.name],
                   ),
+                  if (partnerName != null) ...[
+                    const SizedBox(height: K.s1),
+                    Text('$partnerName is already in.', style: K.small),
+                  ],
                 ],
                 if (widget.app.linked) ...[
                   const SizedBox(height: K.s2),
@@ -591,10 +580,17 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                     }
                     final AppList list;
                     if (_selectedType == ListType.split) {
+                      // A UPI ID joins a Together list only when typed there.
+                      final upiIds = {
+                        if (_selectedVisibility == ListVisibility.private)
+                          for (final p in widget.app.knownPeople)
+                            p.name.toLowerCase(): p.upiId,
+                      };
                       final friends = [
-                        for (final raw in _membersController.text.split(','))
-                          if (raw.trim().isNotEmpty)
-                            (name: raw.trim(), upiId: null),
+                        for (final name in addNames(_members, [
+                          _membersController.text,
+                        ]))
+                          (name: name, upiId: upiIds[name.toLowerCase()]),
                       ];
                       list = widget.app.createSplitList(
                         name: _nameController.text,

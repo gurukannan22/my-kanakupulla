@@ -1,26 +1,35 @@
 import 'package:flutter/material.dart';
 
 import '../../../application/app_controller.dart';
+import '../../../application/dues.dart';
+import '../../../domain/dues.dart';
 import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
 import '../../common/appearance_picker.dart';
 import '../../common/chosen_account.dart' show isLoanAccount;
+import '../../common/page_tint.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart' show monthYear;
 import '../accounts/accounts_screen.dart';
 import '../budgets/budgets_screen.dart';
 import '../capture_inbox/capture_inbox_screen.dart';
 import '../data_controls/data_controls.dart';
+import '../debt_plan/debt_plan_screen.dart';
 import '../debts/debts_screen.dart';
+import '../dues/dues_screen.dart';
 import '../backup_file/backup_file_screen.dart';
 import '../earlier_copies/earlier_copies_screen.dart';
 import '../gold_loans/gold_loans_screen.dart';
+import '../home_widgets/home_widgets_screen.dart';
 import '../import_review/import_review.dart';
 import '../lists/lists_screen.dart';
 import '../payment_popup/payment_popup_screen.dart';
 import '../planner/plan_hub.dart';
 import '../planner/planner_screen.dart';
 import '../reports/reports_screen.dart';
+import '../setup/setup_screen.dart';
+import '../start_pages/permissions_screen.dart';
+import '../start_pages/tutorial_screen.dart';
 import '../tag_settings/tag_settings_screen.dart';
 import '../trackers/trackers_screen.dart';
 
@@ -58,6 +67,15 @@ enum AppFeature {
     Color(0xff7357b8),
     'reports charts graph trend spending income net worth outlook category',
   ),
+  investments(
+    FeatureGroup.money,
+    'Investments',
+    'What each investment earns',
+    Icons.trending_up_rounded,
+    Color(0xff2f8f63),
+    'gain loss profit return share portfolio valuation gold fd rd deposit '
+        'mutual fund sip stock graph chart',
+  ),
   budgets(
     FeatureGroup.plan,
     'Budgets',
@@ -73,6 +91,15 @@ enum AppFeature {
     Icons.flag_outlined,
     Color(0xffc8456f),
     'save saving target trip gold purchase',
+  ),
+  dues(
+    FeatureGroup.plan,
+    'Dues',
+    'Cards, EMIs and bills by date',
+    Icons.event_available_outlined,
+    Color(0xffb5533c),
+    'credit card due date bill emi rent pay late overdue reminder statement '
+        'renewal upcoming',
   ),
   bills(
     FeatureGroup.plan,
@@ -107,6 +134,15 @@ enum AppFeature {
     Icons.diamond_outlined,
     Color(0xffb07a12),
     'pledge jewellery interest renewal payoff',
+  ),
+  debtPlan(
+    FeatureGroup.owed,
+    'Debt-free plan',
+    'The fastest way to clear what you owe',
+    Icons.trending_down_rounded,
+    Color(0xff0f7a6c),
+    'payoff prepay prepayment extra emi loan card interest clear close early '
+        'snowball avalanche',
   ),
   lists(
     FeatureGroup.keep,
@@ -164,6 +200,30 @@ enum AppFeature {
     Color(0xff5767b8),
     'upi gpay phonepe paytm notification automatic popup',
   ),
+  setup(
+    FeatureGroup.settings,
+    'Set up accounts',
+    'Tick your banks and cards, then type balances',
+    Icons.checklist_rounded,
+    Color(0xff3f6fc0),
+    'start begin first new bank card balance onboarding many',
+  ),
+  tutorial(
+    FeatureGroup.settings,
+    'Tutorial',
+    'See how to get started',
+    Icons.play_circle_outline_rounded,
+    PageTint.slate,
+    'tour onboarding help',
+  ),
+  permissions(
+    FeatureGroup.settings,
+    'Permissions',
+    'Manage bank SMS and notification access',
+    Icons.phonelink_lock_rounded,
+    PageTint.slate,
+    'allow android settings payment alerts',
+  ),
   tags(
     FeatureGroup.settings,
     'Categories & labels',
@@ -187,6 +247,14 @@ enum AppFeature {
     Icons.rule_rounded,
     Color(0xff6b52b8),
     'category automatic shop merchant label',
+  ),
+  widgets(
+    FeatureGroup.settings,
+    'Home screen widgets',
+    'Quick add, left to spend, dues and shopping',
+    Icons.widgets_outlined,
+    Color(0xff3d7d5a),
+    'widget home screen launcher quick add shopping due left amounts',
   ),
   appearance(
     FeatureGroup.settings,
@@ -252,11 +320,11 @@ enum AppFeature {
 
   /// False when this phone or book cannot use it.
   bool available(AppController app, {required bool onDevice}) => switch (this) {
-    paymentPopup => onDevice,
+    paymentPopup || permissions => onDevice,
     captureInbox => onDevice || app.capturesToReview.isNotEmpty,
     earlierCopies => app.earlierCopies != null,
     backupFile => app.transfer != null,
-    goldLoans => app.workspace == 'me',
+    goldLoans || debtPlan => app.workspace == 'me',
     _ => true,
   };
 
@@ -271,6 +339,13 @@ enum AppFeature {
       },
       budgets => budgetSummary(app, today),
       goals => goalSummary(app),
+      dues => switch (_late(app, today, everything: true)) {
+        0 => switch (app.duesWithin(30, now: today).firstOrNull) {
+          null => about,
+          final next => 'Next: ${dueInWords(next.date, today).toLowerCase()}',
+        },
+        final n => '$n late',
+      },
       bills => switch (_late(app, today)) {
         0 => billSummary(app),
         final n => '$n overdue',
@@ -289,6 +364,7 @@ enum AppFeature {
         0 => about,
         final n => '$n active',
       },
+      debtPlan => debtPlanSummary(app, today) ?? about,
       lists => listSummary(app),
       warranties => saved(PlanType.warranty),
       receipts => saved(PlanType.receipt),
@@ -311,6 +387,7 @@ enum AppFeature {
   String get shortTitle => switch (this) {
     trackers => 'Subscriptions',
     statementImport => 'Import statement',
+    investments => 'Investments',
     _ => title,
   };
 
@@ -326,27 +403,40 @@ enum AppFeature {
       },
       goals => 'Save up',
       trackers => 'Renewals',
+      dues => 'By date',
       bills => 'Bills',
       debts => 'With people',
+      debtPlan => 'Clear debts',
       lists => 'Shopping',
       statistics => monthYear(today),
+      investments => 'Worth and holdings',
       statementImport => 'Statement',
       _ => group.label,
     };
   }
 
   /// Planned payments past their date. Tracked plans count in [trackers].
-  static int _late(AppController app, DateTime today) => app.items
-      .where(
-        (i) =>
-            i.type == PlanType.bill &&
-            !i.isTracked &&
-            !i.done &&
-            !app.planPastMaturity(i) &&
-            i.date != null &&
-            DateUtils.dateOnly(i.date!).isBefore(today),
-      )
-      .length;
+  /// With [everything], cards, tracked plans and renewals count too.
+  static int _late(
+    AppController app,
+    DateTime today, {
+    bool everything = false,
+  }) => everything
+      ? app
+            .duesWithin(0, now: today, repeats: false)
+            .where((d) => d.date.isBefore(DateUtils.dateOnly(today)))
+            .length
+      : app.items
+            .where(
+              (i) =>
+                  i.type == PlanType.bill &&
+                  !i.isTracked &&
+                  !i.done &&
+                  !app.planPastMaturity(i) &&
+                  i.date != null &&
+                  DateUtils.dateOnly(i.date!).isBefore(today),
+            )
+            .length;
 
   /// True when something there is late, over or waiting, so its tile stands out.
   bool needsYou(AppController app, DateTime today) => switch (this) {
@@ -355,6 +445,7 @@ enum AppFeature {
     trackers => trackersWaiting(app, today) > 0,
     budgets => budgetsOver(app, today) > 0,
     bills => _late(app, today) > 0,
+    dues => _late(app, today, everything: true) > 0,
     _ => false,
   };
 
@@ -365,10 +456,14 @@ enum AppFeature {
         go(const AccountsScreen());
       case statistics:
         go(const ReportsScreen());
+      case investments:
+        go(const ReportsScreen(tab: StatTab.investments));
       case budgets:
         go(const BudgetsScreen());
       case goals:
         openGoals(context);
+      case dues:
+        go(const DuesScreen());
       case bills:
         go(const PlannerScreen(PlanType.bill));
       case trackers:
@@ -377,6 +472,8 @@ enum AppFeature {
         go(const DebtsScreen());
       case goldLoans:
         go(const GoldLoansScreen());
+      case debtPlan:
+        go(const DebtPlanScreen());
       case lists:
         go(const ListsScreen());
       case warranties:
@@ -391,12 +488,20 @@ enum AppFeature {
         go(const CaptureInboxScreen());
       case paymentPopup:
         go(const PaymentPopupScreen());
+      case setup:
+        go(const SetupScreen());
+      case tutorial:
+        pushPage<bool>(context, const TutorialScreen());
+      case permissions:
+        pushPage<bool>(context, const PermissionsScreen());
       case tags:
         go(const TagSettingsScreen());
       case templates:
         go(const PlannerScreen(PlanType.template));
       case rules:
         go(const PlannerScreen(PlanType.rule));
+      case widgets:
+        go(const HomeWidgetsScreen());
       case appearance:
         showAppearancePicker(context, app);
       case dataControls:

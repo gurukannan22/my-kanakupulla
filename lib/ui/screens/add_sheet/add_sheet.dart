@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/app_controller.dart';
+import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../../domain/quick_fill.dart';
 import '../../common/book_scope.dart';
@@ -75,36 +76,15 @@ class _AddSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
     final again = _addAgain(app);
-    final tiles = [
-      (
-        EntryKind.expense,
-        Icons.south_east_rounded,
-        'Expense',
-        Color(0xffa3300f),
-      ),
-      (EntryKind.income, Icons.north_west_rounded, 'Income', Color(0xff12693b)),
-      if (!app.together)
-        (
-          EntryKind.transfer,
-          Icons.swap_horiz_rounded,
-          'Transfer',
-          Color(0xff0b4da2),
-        ),
-      if (!app.together)
-        (
-          EntryKind.repayment,
-          Icons.call_received_rounded,
-          'Repayment',
-          Color(0xff7a5a0f),
-        ),
-      if (app.linked)
-        (
-          EntryKind.shared,
-          Icons.handshake_outlined,
-          'Shared expense',
-          PageTint.together,
-        ),
-    ];
+    Widget button(EntryKind entry, String label, IconData icon, Color color) =>
+        _RecordButton(
+          label: label,
+          icon: icon,
+          color: color,
+          onTap: () => _open(context, entry),
+        );
+    Widget kind(EntryKind entry, TransactionKind kind) =>
+        button(entry, kindLabel(kind), kindIcon(kind), kindFill(kind));
     final record = [
       if (again.isNotEmpty) ...[
         Text('Add again', style: K.title),
@@ -144,15 +124,26 @@ class _AddSheet extends ConsumerWidget {
         ),
       ],
       const SizedBox(height: K.s4),
-      _RecordButtons([
-        for (final (entry, icon, label, color) in tiles)
-          _RecordButton(
-            label: label,
-            icon: icon,
-            color: color,
-            onTap: () => _open(context, entry),
-          ),
-      ]),
+      _RecordButtons(
+        more: [
+          if (!app.together) ...[
+            kind(EntryKind.transfer, TransactionKind.transfer),
+            kind(EntryKind.repayment, TransactionKind.repayment),
+          ],
+          if (app.linked)
+            button(
+              EntryKind.shared,
+              'Shared expense',
+              Icons.people_rounded,
+              PageTint.together,
+            ),
+        ],
+        // Expense is used most, so it sits under the thumb.
+        main: [
+          kind(EntryKind.income, TransactionKind.income),
+          kind(EntryKind.expense, TransactionKind.expense),
+        ],
+      ),
     ];
     Future<void> Function(BuildContext) to(Widget page) =>
         (context) => pushPage<void>(context, page);
@@ -249,36 +240,36 @@ class _AddSheet extends ConsumerWidget {
   }
 }
 
-/// What gets recorded most, as big coloured buttons: three across, then two.
+/// The types of record as big coloured buttons. [main] is the last row, the
+/// nearest to the thumb, with [more] above it.
 class _RecordButtons extends StatelessWidget {
-  const _RecordButtons(this.buttons);
-  final List<Widget> buttons;
+  const _RecordButtons({required this.more, required this.main});
+  final List<Widget> more, main;
 
   @override
   Widget build(BuildContext context) {
     final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-    final across = large || buttons.length < 5 ? 2 : 3;
-    Widget row(List<Widget> items) => IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, item) in items.indexed) ...[
-            if (i > 0) const SizedBox(width: K.s2),
-            Expanded(child: item),
-          ],
-        ],
-      ),
-    );
+    final across = large ? 2 : 3;
     final rows = [
-      buttons.take(across).toList(),
-      for (var i = across; i < buttons.length; i += 2)
-        buttons.skip(i).take(2).toList(),
+      for (var i = 0; i < more.length; i += across)
+        more.skip(i).take(across).toList(),
+      main,
     ];
     return Column(
       children: [
         for (final (i, items) in rows.indexed) ...[
           if (i > 0) const SizedBox(height: K.s2),
-          row(items),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, item) in items.indexed) ...[
+                  if (i > 0) const SizedBox(width: K.s2),
+                  Expanded(child: item),
+                ],
+              ],
+            ),
+          ),
         ],
       ],
     );

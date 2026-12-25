@@ -538,18 +538,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Plan payoff'));
       await tester.pumpAndSettle();
-      expect(find.text('Payoff planner'), findsOneWidget);
-      expect(find.text('Selected pledges'), findsOneWidget);
+      expect(find.text('Payoff plan'), findsOneWidget);
+      expect(find.text('Owed today'), findsOneWidget);
       final payoffScroll = find.descendant(
         of: find.byType(SubPage),
         matching: verticalScroll,
       );
       await tester.scrollUntilVisible(
-        find.text('Forecast'),
+        find.text('Finish sooner'),
         150,
         scrollable: payoffScroll.last,
       );
-      expect(find.text('Forecast'), findsOneWidget);
+      expect(find.text('Finish sooner'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -667,16 +667,25 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Payoff plans'));
+    await tester.tap(find.textContaining('a · SBI').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plan payoff'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(EditableText).at(0), '1000');
+    await tester.pumpAndSettle();
+    expect(find.text('Cleared by'), findsOneWidget);
     await tester.enterText(find.byType(EditableText).at(1), '5000');
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.textContaining('saves the most interest on a'),
-      120,
-      scrollable: find.byType(Scrollable).first,
+    expect(
+      find.textContaining('The extra payment clears it'),
+      findsOneWidget,
     );
-    expect(find.textContaining('Its next renewal is'), findsOneWidget);
+    await tester.tap(find.text('Save plan'));
+    await tester.pumpAndSettle();
+    expect(app.goldLoans.first.schedule?.amount, 100000);
+
+    await tester.tap(find.text('Debt-free plan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pay this month'), findsOneWidget);
   });
 }

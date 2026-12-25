@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:finance_app/application/app_controller.dart';
+import 'package:finance_app/ui/common/choice_dialog.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
@@ -69,7 +70,7 @@ void main() {
     expect(find.text('Add separately'), findsOneWidget);
     Future<void> chooseOriginal() async {
       await tap(find.text('Correct existing expense'));
-      await tap(find.textContaining('SMS debit ·'));
+      await tap(find.widgetWithText(ChoiceDialogRow, 'SMS debit'));
       expect(find.text('₹640.00'), findsOneWidget);
       expect(find.text('₹620.00'), findsNWidgets(2));
     }
@@ -88,6 +89,7 @@ void main() {
     expect(summarize(entries, DateTime(2026, 11)).expensePaise, 62000);
 
     await tap(find.text('Choose statement'));
+    await tap(find.text('Show'));
     expect(find.textContaining('Already imported'), findsOneWidget);
     expect(find.text('Correct existing expense'), findsNothing);
     expect(find.text('Approve'), findsNothing);

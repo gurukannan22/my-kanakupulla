@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -14,12 +15,14 @@ import '../data/supabase_config.dart';
 import '../data/supabase_provider_directory.dart';
 import '../data/supabase_together_repository.dart';
 import '../ui/common/app_services.dart';
+import '../ui/common/start_pages_store.dart';
 import '../ui/device_session/device_session.dart';
 import '../ui/finance_app/finance_app.dart';
 import '../ui/screens/sign_in/sign_in_app.dart';
 
 Future<Widget> openKanakupulla({
   Future<void> Function()? initializeBackend,
+  Stopwatch? openingClock,
 }) async {
   const services = PlatformDeviceServices();
   final logos = BankLogoCache();
@@ -45,11 +48,15 @@ Future<Widget> openKanakupulla({
     }
     return DeviceSession(
       key: ValueKey(last.id),
+      openingClock: openingClock,
       openBook: () =>
           const DeviceBookStore().open(owner: last.id, name: last.name),
       services: services,
       builder: (controller) => FinanceApp(
         controller: controller,
+        startPages: defaultTargetPlatform == TargetPlatform.android
+            ? StartPagesStore(last.id)
+            : null,
         services: services,
         bankLogos: logos,
       ),
@@ -59,6 +66,7 @@ Future<Widget> openKanakupulla({
   final client = Supabase.instance.client;
   final auth = SupabaseAuthService(client.auth);
   var signedOutElsewhere = false;
+  var askedToSignIn = false;
   final store = DeviceBookStore(
     cloudClient: client,
     deviceDetails: readDeviceDetails,
@@ -80,8 +88,11 @@ Future<Widget> openKanakupulla({
         final userId = auth.userId;
         if (userId == null) {
           if (previousUserId != null) unawaited(lastOwner.forget());
+          // The next owner must not see this one's figures on a widget.
+          services.clearWidgets().ignore();
           previousUserId = null;
           together = null;
+          askedToSignIn = true;
           return SignInApp(
             auth: auth,
             updates: updates,
@@ -100,12 +111,17 @@ Future<Widget> openKanakupulla({
         }
         return DeviceSession(
           key: ValueKey(userId),
+          openingClock: askedToSignIn ? null : openingClock,
           openBook: () => store.open(owner: userId, name: name),
           services: services,
           builder: (controller) => FinanceApp(
             together: together,
             providers: providers,
             updates: updates,
+            justSignedIn: askedToSignIn,
+            startPages: defaultTargetPlatform == TargetPlatform.android
+                ? StartPagesStore(userId)
+                : null,
             controller: controller,
             services: services,
             bankLogos: logos,

@@ -62,6 +62,15 @@ internal object CaptureAllowList {
         "tamil nadu grama bank",
     )
 
+    /** Banks that send mail without a sender name. */
+    val mailBankAddresses = setOf(
+        "credit_cards@icici.bank.in",
+        "bankalerts@kotak.bank.in",
+        "cbsalerts.sbi@alerts.sbi.bank.in",
+        "alerts@hdfcbank.bank.in",
+        "alerts@axis.bank.in",
+    )
+
     private val operatorPrefix = Regex("^[A-Z]{2}-")
     private val typeSuffix = Regex("-[A-Z]$")
 
@@ -78,9 +87,13 @@ internal object CaptureAllowList {
     fun allowsMailApp(packageName: String?): Boolean =
         packageName != null && packageName in mailAppPackages
 
-    /** Same rule as `mailBank` in Dart: the sender name starts with a bank. */
+    /**
+     * Same senders as `mailBank` in Dart: the name starts with a bank, or is a
+     * bank's address or the part before its @. Dart then checks which bank.
+     */
     fun allowsMailSender(title: String?): Boolean {
         val name = title?.trim()?.lowercase() ?: return false
-        return mailBankSenders.any { name == it || name.startsWith("$it ") }
+        return mailBankSenders.any { name == it || name.startsWith("$it ") } ||
+            mailBankAddresses.any { name == it || name == it.substringBefore('@') }
     }
 }

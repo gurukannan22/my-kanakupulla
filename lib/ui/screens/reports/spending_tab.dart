@@ -10,6 +10,8 @@ class _SpendingTab extends StatelessWidget {
     return Column(
       children: [
         _SpendingCard(stats, key: ValueKey(stats.chartKey)),
+        if (!stats.app.together) _FlatAndFoodCard(stats),
+        if (stats.shown && stats.before.expenseCount > 0) _MovesCard(stats),
         if (stats.now.expense > 0) _NeedCard(stats),
       ],
     );
@@ -37,21 +39,20 @@ class _SpendingCard extends StatefulWidget {
 
 class _SpendingCardState extends State<_SpendingCard> {
   int? _at;
-  bool _labels = false;
+  StatGroup _by = StatGroup.category;
 
   @override
   Widget build(BuildContext context) {
     final s = widget.stats;
+    final showByWho = !s.app.together && s.app.hasOtherSpentFor;
+    final by = _by == StatGroup.recipient && !showByWho
+        ? StatGroup.category
+        : _by;
     final spans = s.period.buckets;
     final span = _at == null ? s.period.span : spans[_at!];
     final when = _at == null ? s.periodLabel : s.slots[_at!].full;
     final total = flowIn(s.entries, span).expense;
-    final groups = groupStats(
-      s.entries,
-      span,
-      s.period.previous,
-      byLabel: _labels,
-    );
+    final groups = groupStats(s.entries, span, s.period.previous, by: by);
     final largest = groups.isEmpty ? 0 : groups.first.amount;
     final usual = s.chosen != null
         ? null
@@ -98,10 +99,13 @@ class _SpendingCardState extends State<_SpendingCard> {
               style: K.small,
             ),
           const SizedBox(height: K.s3),
-          Segmented<bool>(
-            options: const {false: 'Categories', true: 'Labels'},
-            value: _labels,
-            onChanged: (v) => setState(() => _labels = v),
+          Segmented<StatGroup>(
+            options: {
+              for (final g in StatGroup.values)
+                if (g != StatGroup.recipient || showByWho) g: g.title,
+            },
+            value: by,
+            onChanged: (v) => setState(() => _by = v),
           ),
           const SizedBox(height: K.s2),
           if (groups.isEmpty)
@@ -110,7 +114,7 @@ class _SpendingCardState extends State<_SpendingCard> {
               child: Text('Nothing spent in this time.', style: K.body),
             )
           else
-            _Rows(key: ValueKey((_labels, _at)), [
+            _Rows(key: ValueKey((by, _at)), [
               for (final g in groups)
                 _Row(
                   onTap: () => pushPage(
@@ -120,19 +124,19 @@ class _SpendingCardState extends State<_SpendingCard> {
                       span: span,
                       when: when,
                       accounts: s.chosen,
-                      byLabel: _labels,
+                      by: by,
                     ),
                   ),
-                  leading: _GroupCircle(g.name, byLabel: _labels),
+                  leading: _GroupCircle(g.name, by: by),
                   child: _AmountBar(
-                    label: _nameOf(g.name, byLabel: _labels),
+                    label: _nameOf(g.name, by: by),
                     amount: s.amount(g.amount),
                     part: s.part(g.amount, largest),
-                    color: _groupColor(g.name, byLabel: _labels),
+                    color: _groupColor(context, g.name, by: by),
                     note: s.shown ? _note(s, g, total) : null,
                   ),
                 ),
-            ], _labels ? 'labels' : 'categories'),
+            ], by.noun),
         ]),
       ],
     );
@@ -153,6 +157,51 @@ class _SpendingCardState extends State<_SpendingCard> {
 
 /// Whole rupees for figures that are only typical.
 int _wholeRupees(int paise) => (paise / 100).round() * 100;
+
+/// The categories behind a change in total spending.
+class _MovesCard extends StatelessWidget {
+  const _MovesCard(this.stats);
+  final _Stats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stats;
+    final span = s.period.span, previous = s.period.previous;
+    final moves = spendingMoves(s.entries, span, previous).take(5).toList();
+    if (moves.isEmpty) return const SizedBox.shrink();
+    return _StatCard(
+      'What changed',
+      'What made my spending go up or down? '
+          'Compared with ${s.beforeLabel}.',
+      [
+        for (final m in moves)
+          _Row(
+            // One that stopped has its records in the time before.
+            onTap: () => pushPage(
+              context,
+              CategoryRecordsScreen(
+                category: m.name,
+                span: m.now == 0 ? previous : span,
+                when: m.now == 0 ? 'Before' : s.periodLabel,
+                accounts: s.chosen,
+              ),
+            ),
+            leading: _GroupCircle(m.name),
+            child: _ChangeBar(
+              s,
+              _nameOf(m.name),
+              m.change,
+              largest: moves.first.change.abs(),
+              goodWhenMore: false,
+              note: m.before == 0
+                  ? 'Nothing before'
+                  : 'Was ${planAmount(m.before)}, now ${planAmount(m.now)}',
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 class _NeedCard extends StatelessWidget {
   const _NeedCard(this.stats);
@@ -201,5 +250,81 @@ class _NeedCard extends StatelessWidget {
                 '${names[need]!.length > 4 ? ' and ${names[need]!.length - 4} more' : ''}',
           ),
     ]);
+  }
+}
+
+class _FlatAndFoodCard extends StatelessWidget {
+  const _FlatAndFoodCard(this.stats);
+  final _Stats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stats;
+    final summary = flatAndFoodSummary(s.entries, s.period.span);
+    if (!summary.hasAny) return const SizedBox.shrink();
+    void open(String title, Set<String> categories) => pushPage(
+      context,
+      CategoryRecordsScreen(
+        category: '',
+        title: title,
+        categories: categories,
+        ownOnly: true,
+        span: s.period.span,
+        when: s.periodLabel,
+        accounts: s.chosen,
+      ),
+    );
+    Widget box(String label, int paise, Set<String> categories) => PressInk(
+      borderRadius: BorderRadius.circular(K.rSm),
+      onTap: () => open(label, categories),
+      child: Container(
+        padding: const EdgeInsets.all(K.s3),
+        decoration: BoxDecoration(
+          color: K.soft,
+          borderRadius: BorderRadius.circular(K.rSm),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: K.small),
+            const SizedBox(height: 4),
+            MoneyLabel(s.amount(paise), style: K.title),
+          ],
+        ),
+      ),
+    );
+    return _StatCard(
+      'Flat and food',
+      'Your share only · ${s.periodLabel}',
+      [
+        if (summary.flatCount > 0) ...[
+          PressInk(
+            borderRadius: BorderRadius.circular(K.rSm),
+            onTap: () => open('Living in the flat', flatCategories),
+            child: _Line(
+              'Living in the flat',
+              s.amount(summary.flatPaise),
+              strong: true,
+              note: 'Rent, maintenance, electricity, water/RO, gas, house help',
+            ),
+          ),
+          const SizedBox(height: K.s3),
+        ],
+        if (summary.groceriesCount > 0 || summary.eatingOutCount > 0)
+          AdaptivePair(
+            even: true,
+            primary: box('Groceries for home', summary.groceriesPaise, {
+              groceriesCategory,
+            }),
+            secondary: box(
+              'Dining out & delivery',
+              summary.eatingOutPaise,
+              eatingOutCategories,
+            ),
+          ),
+        const SizedBox(height: K.s2),
+        Text('Excludes money spent for someone else.', style: K.small),
+      ],
+    );
   }
 }

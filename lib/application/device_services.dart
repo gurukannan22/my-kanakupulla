@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../domain/home_board.dart';
 import '../domain/ledger.dart';
 import '../domain/list_pdf_model.dart';
 import '../domain/money_message.dart';
@@ -15,6 +16,9 @@ class PickedStatement {
   final String source;
   final String? note;
 }
+
+/// A statement shared to the app from a mail, chat or file app.
+typedef SharedFile = ({String name, Uint8List bytes});
 
 /// Asks for a PDF's password. [wrong] is true after a password that failed.
 typedef AskPassword = Future<String?> Function({required bool wrong});
@@ -35,6 +39,7 @@ typedef CapturedMessage = ({
   String sender,
   String text,
   DateTime receivedAt,
+  bool possibleDuplicate,
 });
 
 /// The phone's Autostart switch (Xiaomi, Oppo, Vivo, Realme, Huawei). While
@@ -84,9 +89,39 @@ class ImportUnavailable implements Exception {
   final bool permissionDenied;
 }
 
+/// What a shortcut on the app icon opens. The names are also in
+/// `AppShortcuts.kt`.
+enum AppShortcut { expense, income, transfer, shopping }
+
+/// A payment reminder that was tapped: which payment, the date it is about and
+/// whether Paid was pressed.
+typedef OpenedReminder = ({String id, DateTime on, bool pay});
+
 abstract interface class DeviceServices {
   Future<bool> authenticate(String reason);
   Future<List<StatementLine>> readSms({required bool askPermission});
+
+  /// Which home screen widgets are on the phone, whether they may show amounts
+  /// and whether the app can offer to add one.
+  Future<({bool amounts, Set<HomeWidget> added, bool canAdd})> widgetState();
+
+  /// Lets the widgets show amounts. Kept on this phone only.
+  Future<void> setWidgetAmounts(bool show);
+
+  /// Draws the widgets from a board made by `homeBoard`.
+  Future<void> showWidgetBoard(String board);
+
+  /// Empties the widgets. [keepChoice] keeps the answer about amounts.
+  Future<void> clearWidgets({bool keepChoice = false});
+
+  /// Shopping items ticked on a widget since the last call.
+  Future<List<WidgetTick>> takeWidgetTicks();
+
+  /// What was tapped on a widget to open the app, once.
+  Future<WidgetRequest?> takeWidgetRequest();
+
+  /// Asks Android to put a widget on the home screen. False when it can't.
+  Future<bool> addWidget(HomeWidget widget);
 
   /// Lets the owner pick a statement and reads it on the device. [card] is for
   /// a credit card account, whose statement lists spending without a sign.
@@ -95,6 +130,18 @@ abstract interface class DeviceServices {
     required AskPassword askPassword,
     required AskColumns askColumns,
   });
+
+  /// Reads a file that was shared to the app, the same way as a picked one.
+  Future<PickedStatement?> readStatement(
+    SharedFile file, {
+    required bool card,
+    required AskPassword askPassword,
+    required AskColumns askColumns,
+  });
+
+  /// The statement shared to the app, once. Throws [ImportUnavailable] when the
+  /// other app no longer lets it be read.
+  Future<SharedFile?> takeSharedStatement();
   Future<bool> exportActivity(Iterable<LedgerTransaction> records);
 
   /// Saves a backup file where the owner chooses. False when they cancel.
@@ -111,7 +158,10 @@ abstract interface class DeviceServices {
     required ListPdfReport report,
   });
   Future<bool> shareText({required String subject, required String text});
-  Future<ContactDirectory> readContacts();
+
+  /// The phone's contacts, which stay on it. With [ask] off, Android's
+  /// question is not shown and contacts count as denied until allowed.
+  Future<ContactDirectory> readContacts({bool ask = true});
   Future<ScannedReceipt?> scanReceipt();
   Future<bool> scheduleReminder(PlannerItem item);
   Future<void> cancelReminder(PlannerItem item);
@@ -119,12 +169,18 @@ abstract interface class DeviceServices {
   /// Puts back the reminders of [items] without asking for permission.
   Future<void> syncReminders(List<PlannerItem> items);
 
+  /// The payment reminder that opened the app, once.
+  Future<OpenedReminder?> takeOpenedReminder();
+
   /// Takes the payment messages that arrived while the app was closed.
   /// Returns an empty list when capture is unavailable.
   Future<List<CapturedMessage>> drainCapturedMessages();
 
   /// The key of the payment prompt whose Add details opened the app, once.
   Future<String?> takeOpenedCapture();
+
+  /// The icon shortcut that opened the app, once.
+  Future<AppShortcut?> takeShortcut();
 
   /// Categories picked on payment prompts since the last call, by prompt key.
   Future<Map<String, String>> takeCaptureChoices();

@@ -48,6 +48,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
         }
       }
     }
+    if (item.workspace == 'me') _rememberSpentFor(item.spentFor);
     restorePlanItem(item);
     _notifyDurable();
   }
@@ -118,40 +119,176 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     return true;
   }
 
-  bool applyValuation(PlannerItem item) {
-    final account = activeAccounts
-        .where((a) => a.id == item.account && isInvestmentHolding(a))
-        .firstOrNull;
+  DateTime? _dateAfterSkippedMonth(PlannerItem item, DateTime today) {
+    final date = item.date;
+    if (workspace != 'me' ||
+        item.workspace != 'me' ||
+        item.type != PlanType.bill ||
+        item.done ||
+        item.payment.dateUnknown ||
+        date == null ||
+        date.year != today.year ||
+        date.month != today.month ||
+        !_items.contains(item) ||
+        occurrenceRecorded(item, date)) {
+      return null;
+    }
+    final anchor = item.anchorDay == 0 ? date.day : item.anchorDay;
+    DateTime next;
+    if (item.payment.stock != null || !item.repeats) {
+      next = nextMonth(date, 1, anchor);
+    } else if (item.payment.everyDays > 0) {
+      final daysLeft = DateTime.utc(
+        today.year,
+        today.month + 1,
+      ).difference(paymentDay(date)).inDays;
+      final every = item.payment.everyDays;
+      next = DateTime(
+        date.year,
+        date.month,
+        date.day + ((daysLeft + every - 1) ~/ every) * every,
+      );
+    } else {
+      next = nextMonth(date, item.interval, anchor);
+    }
+    final end = item.payment.endDate;
+    if ((end != null && paymentDay(next).isAfter(paymentDay(end))) ||
+        planPastMaturity(
+          PlannerItem.fromJson({
+            ...item.toJson(),
+            'date': next.toIso8601String(),
+          }),
+        )) {
+      return null;
+    }
+    return next;
+  }
+
+  bool canSkipPlanThisMonth(PlannerItem item, DateTime today) =>
+      _dateAfterSkippedMonth(item, today) != null;
+
+  /// Moves just this month's scheduled payments, keeping the original terms
+  /// and writing neither a payment nor a paid occurrence.
+  void Function()? skipPlanThisMonth(PlannerItem item, {DateTime? today}) {
+    final next = _dateAfterSkippedMonth(item, today ?? DateTime.now());
+    if (next == null) return null;
+    final updated = PlannerItem.fromJson({
+      ...item.toJson(),
+      'date': next.toIso8601String(),
+      'anchor': item.anchorDay == 0 ? item.date!.day : item.anchorDay,
+    });
+    _storeItem(updated);
+    _notifyDurable();
+    return () {
+      if (workspace != 'me' ||
+          !_items.contains(updated) ||
+          occurrenceRecorded(updated, next)) {
+        return;
+      }
+      _storeItem(item);
+      _notifyDurable();
+    };
+  }
+
+  LedgerAccount? _valuationAccount(PlannerItem item) {
+    final date = item.date;
     if (item.type != PlanType.investment ||
-        !items.contains(item) ||
-        account == null ||
-        item.date == null) {
+        (item.workspace != 'me' && (item.workspace != 'together' || !linked)) ||
+        item.amount < 0 ||
+        date == null ||
+        paymentDay(date).isAfter(paymentDay(DateTime.now()))) {
+      return null;
+    }
+    return activeAccountsFor(item.workspace)
+        .where(
+          (a) =>
+              a.id == item.account && isInvestmentHolding(a) && !isMatured(a),
+        )
+        .firstOrNull;
+  }
+
+  /// Saves a new value and its optional balance change in one book revision.
+  bool saveInvestmentValuation(
+    PlannerItem item, {
+    required bool updateBalance,
+  }) {
+    if (!item.tracksValuationApplication ||
+        item.done ||
+        _valuationAccount(item) == null ||
+        itemsFor(item.workspace).any((existing) => existing.id == item.id)) {
       return false;
     }
-    final end = DateTime(item.date!.year, item.date!.month, item.date!.day + 1);
+    return _asOneChange(() {
+      _items.add(item);
+      _notifyDurable();
+      return !updateBalance || _applyValuation(item);
+    });
+  }
+
+  bool canApplySavedValuation(PlannerItem item) {
+    final account = _valuationAccount(item);
+    if (account == null || !itemsFor(item.workspace).contains(item)) {
+      return false;
+    }
+    final today = DateTime.now();
+    final worth = investmentWorths(
+      accounts: [account],
+      transactions: _repo.transactionsFor(item.workspace),
+      items: itemsFor(item.workspace),
+      days: [today],
+      today: today,
+    ).single;
+    return worth.waitingValues.contains(item);
+  }
+
+  bool applyValuation(PlannerItem item) {
+    if (item.tracksValuationApplication && !canApplySavedValuation(item)) {
+      return false;
+    }
+    return _applyValuation(item);
+  }
+
+  bool _applyValuation(PlannerItem item) {
+    final account = _valuationAccount(item);
+    if (account == null ||
+        (item.tracksValuationApplication && item.done) ||
+        !itemsFor(item.workspace).contains(item)) {
+      return false;
+    }
+    final date = item.date!;
     final difference =
         item.amount -
-        accountBalance(
-          account,
-          transactions.where((t) => t.date.isBefore(end)),
+        accountBalanceOn(account, _repo.transactionsFor(item.workspace), date);
+    if (difference == 0 && !item.tracksValuationApplication) {
+      return false;
+    }
+    return _asOneChange(() {
+      if (difference != 0) {
+        addTransaction(
+          _valuationPosting(
+            account,
+            workspace: item.workspace,
+            title: item.title,
+            date: date,
+            difference: difference,
+            id: item.tracksValuationApplication ? 'value-${item.id}' : null,
+          ),
         );
-    if (difference == 0) return false;
-    final t = LedgerTransaction(
-      id: 'value-${DateTime.now().microsecondsSinceEpoch}',
-      workspaceId: workspace,
-      title: item.title,
-      date: item.date!,
-      kind: TransactionKind.transfer,
-      category: 'Valuation adjustment',
-      accountLabel: account.name,
-      status: RecordStatus.verified,
-      postings: [
-        Posting(account.id, difference),
-        Posting('equity', -difference),
-      ],
-    );
-    addTransaction(t);
-    return true;
+        _shiftNextValuation(
+          Posting(account.id, -difference),
+          date,
+          workspaceId: item.workspace,
+        );
+      }
+      if (item.tracksValuationApplication) {
+        _items[_items.indexOf(item)] = PlannerItem.fromJson({
+          ...item.toJson(),
+          'done': true,
+        });
+        _notifyDurable();
+      }
+      return true;
+    });
   }
 
   List<LedgerAccount> repaymentDestinations(PlanType type) => activeAccounts
@@ -255,8 +392,22 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
   static String _refillSuffix(PlannerItem item) =>
       item.payment.stock == null ? '' : '-r${item.payment.stock!.refills}';
 
-  static String _occurrenceId(PlannerItem item) =>
-      'bill-${item.id}-${item.date!.toIso8601String()}${_refillSuffix(item)}';
+  static String _occurrenceId(PlannerItem item, [DateTime? date]) =>
+      'bill-${item.id}-${(date ?? item.date!).toIso8601String()}${_refillSuffix(item)}';
+
+  static String _occurrenceKey(PlannerItem item, DateTime date) =>
+      '${item.id}@${savingsDay(date)}${_refillSuffix(item)}';
+
+  /// Whether the payment of [item] on [date] is already in the records, such
+  /// as one recorded ahead of its day.
+  bool occurrenceRecorded(PlannerItem item, DateTime date) {
+    return _savings.paymentOccurrences.containsValue(
+          _occurrenceKey(item, date),
+        ) ||
+        _repo
+            .transactionsFor(item.workspace)
+            .any((t) => t.id == _occurrenceId(item, date));
+  }
 
   bool needsPlanConfirmation(PlannerItem item) =>
       item.type == PlanType.bill &&
@@ -452,9 +603,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       return _PlanRecordResult.unchanged;
     }
     final confirmed = needsPlanConfirmation(item);
-    final occurrence = bill
-        ? '${item.id}@${savingsDay(date)}${_refillSuffix(item)}'
-        : '';
+    final occurrence = bill ? _occurrenceKey(item, date) : '';
     final paymentEnd = item.payment.endDate;
     if ((confirmed &&
             paymentDay(actualDate).isAfter(paymentDay(DateTime.now()))) ||
@@ -570,6 +719,9 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
           ? account.name
           : '${account.name} → ${destination.name}',
       status: RecordStatus.verified,
+      spentFor: space == 'me' && destination == null
+          ? (match?.spentFor ?? item.spentFor)
+          : null,
       labels: match?.labels ?? const [],
       foreignAmount: match?.foreignAmount,
       postings: [

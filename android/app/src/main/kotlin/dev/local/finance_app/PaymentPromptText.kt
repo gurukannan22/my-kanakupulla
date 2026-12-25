@@ -11,7 +11,7 @@ internal object PaymentPromptText {
         RegexOption.IGNORE_CASE,
     )
     private val debit = Regex(
-        """\b(debited|sent|paid|spent|withdrawn|purchase|transferred|payment of)\b""",
+        """\b(debited|sent|paid|spent|withdrawn|purchase|transferred|payment of|used for a transaction of|standing instruction has been processed)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val skip = Regex(
@@ -25,6 +25,24 @@ internal object PaymentPromptText {
     )
     private val lite = Regex("""\bupi[ -]?lite\b""", RegexOption.IGNORE_CASE)
     private val credit = Regex("""\b(credited|received)\b""", RegexOption.IGNORE_CASE)
+
+    // Advice at the end of a mail is not a sign that it carries an OTP.
+    private val advice = Regex(
+        """\b(?:never|do not|don't)\s+share\b[^.]*\.?""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Mail text without its closing advice. */
+    fun withoutAdvice(text: String): String = text.replace(advice, "")
+
+    /**
+     * Whether a bank's mail may be about money paid or received, so it is kept
+     * for Dart to read. Offers, statements and OTPs are dropped here or there.
+     */
+    fun isMoneyMail(text: String): Boolean =
+        !skip.containsMatchIn(text) &&
+            amount.containsMatchIn(text) &&
+            (debit.containsMatchIn(text) || credit.containsMatchIn(text))
 
     /** The paid amount in paise, or null when no prompt should show. */
     fun debitPaise(text: String): Long? {

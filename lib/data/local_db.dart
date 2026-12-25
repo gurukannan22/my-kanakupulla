@@ -22,6 +22,7 @@ import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/planned_payment.dart';
 import '../domain/record_tags.dart';
+import '../domain/spent_for.dart';
 import 'in_memory_ledger.dart';
 import 'tracked_tables.dart';
 
@@ -313,6 +314,23 @@ class LocalDatabase {
     final hidden = meta['hidden'] != null
         ? Set<String>.from(jsonDecode(meta['hidden']!) as List)
         : <String>{};
+    final spentForMeta = _decodeSavingsPlanning(meta['spent_for']);
+    final spentForMap = spentForMeta is Map ? spentForMeta : const {};
+    Map<String, String> stringMap(Object? raw) => {
+      if (raw is Map)
+        for (final e in raw.entries)
+          if (e.key is String && e.value is String)
+            e.key as String: e.value as String,
+    };
+    final txSpentFor = stringMap(spentForMap['entries']);
+    final itemSpentFor = stringMap(spentForMap['items']);
+    final budgetScope = stringMap(spentForMap['budgets']);
+    final rawSpentForChoices = spentForMap['choices'];
+    app.loadSpentForChoices([
+      if (rawSpentForChoices is List)
+        for (final c in rawSpentForChoices)
+          if (c is String) c,
+    ]);
 
     for (final a in accountRows) {
       repo.addAccount(
@@ -378,6 +396,7 @@ class LocalDatabase {
           settlesDebtId: t['settles_debt_id'] as String?,
           linkedListId: t['linked_list_id'] as String?,
           linkedListEntryId: t['linked_list_entry_id'] as String?,
+          spentFor: normalizeSpentFor(txSpentFor[id]),
           foreignAmount: ForeignAmount.restore(
             t['foreign_currency'],
             t['foreign_minor'],
@@ -414,6 +433,7 @@ class LocalDatabase {
       if (tagRows is List)
         for (final t in tagRows) ?RecordTag.fromJson(t),
     ]);
+    app.loadDeviceBalanceChecks(_decodeSavingsPlanning(meta['balance_checks']));
     app.hydrateFromDb(
       togetherLists: _decodeSavingsPlanning(meta['together_lists']),
       goldLoanData: _decodeSavingsPlanning(meta['gold_loans']),
@@ -440,9 +460,19 @@ class LocalDatabase {
             category: b['category'] as String?,
             startDate: parseBudgetRange(b['start_date'], b['end_date']).$1,
             endDate: parseBudgetRange(b['start_date'], b['end_date']).$2,
+            everyone: budgetScope[b['id'] as String] != 'me',
           ),
       ],
-      loadedItems: _plansInOrder(itemRows, trackedRows),
+      loadedItems: [
+        for (final item in _plansInOrder(itemRows, trackedRows))
+          switch (normalizeSpentFor(itemSpentFor[item.id])) {
+            final value? => PlannerItem.fromJson({
+              ...item.toJson(),
+              'spentFor': value,
+            }),
+            null => item,
+          },
+      ],
       loadedDebts: [
         for (final d in debtRows)
           Debt(
@@ -632,6 +662,8 @@ class LocalDatabase {
       {'key': 'profile_name', 'value': app.profileName},
       {'key': 'gold_loans', 'value': jsonEncode(app.personalGoldLoanData)},
       {'key': 'savings_planning', 'value': jsonEncode(app.savingsPlanning)},
+      if (app.deviceBalanceChecks.isNotEmpty)
+        {'key': 'balance_checks', 'value': jsonEncode(app.deviceBalanceChecks)},
       {
         'key': 'hidden',
         'value': jsonEncode(app.hiddenSections.toList()..sort()),
@@ -641,6 +673,28 @@ class LocalDatabase {
         'key': 'tags',
         'value': jsonEncode([for (final t in app.tags.all) t.toJson()]),
       },
+      if (app.ledger.transactionsFor('me').any((t) => t.spentFor != null) ||
+          app.itemsFor('me').any((i) => i.spentFor != null) ||
+          app.budgetsFor('me').any((b) => !b.everyone) ||
+          app.spentForChoices.isNotEmpty)
+        {
+          'key': 'spent_for',
+          'value': jsonEncode({
+            'entries': {
+              for (final t in app.ledger.transactionsFor('me'))
+                if (t.spentFor != null) t.id: t.spentFor!,
+            },
+            'items': {
+              for (final i in app.itemsFor('me'))
+                if (i.spentFor != null) i.id: i.spentFor!,
+            },
+            'budgets': {
+              for (final b in app.budgetsFor('me'))
+                if (!b.everyone) b.id: 'me',
+            },
+            'choices': app.spentForChoices,
+          }),
+        },
       {
         'key': 'capture_app_accounts',
         'value': jsonEncode(app.captureQueue.appLinkedAccounts),

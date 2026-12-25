@@ -5,7 +5,7 @@ import 'package:finance_app/domain/money_message.dart';
 import 'package:finance_app/domain/payment_capture.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
-import 'package:finance_app/ui/shell/capture_request_opener.dart';
+import 'package:finance_app/ui/shell/start_coordinator.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Split, Visibility;
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +22,7 @@ String _ingest(AppController app) {
       sender: 'VM-HDFCBK',
       text: _hdfc,
       receivedAt: DateTime(2026, 12, 5, 10, 22),
+      possibleDuplicate: false,
     ),
   ]);
   return app.captureQueue.captures.single.id;
@@ -93,6 +94,7 @@ void main() {
           sender: 'VM-HDFCBK',
           text: _hdfc.replaceFirst('434512345678', '434599999999'),
           receivedAt: DateTime(2026, 12, 6, 9),
+          possibleDuplicate: false,
         ),
       ]);
       final next = app.captureQueue.captures.firstWhere(
@@ -175,7 +177,7 @@ void main() {
         controller: app,
         child: MaterialApp(
           theme: buildTheme(),
-          home: const CaptureRequestOpener(child: Scaffold(body: Text('Home'))),
+          home: const StartCoordinator(child: Scaffold(body: Text('Home'))),
         ),
       ),
     );

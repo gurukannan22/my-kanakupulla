@@ -33,17 +33,18 @@ int recordSignedPaise(LedgerTransaction t) {
   };
 }
 
-/// ↘ for money out, ↖ for money in, both ways for a transfer.
+/// ↗ for money out, ↙ for money in, both ways for a transfer.
 IconData? recordArrow(LedgerTransaction t) {
   if (t.balanceAdjustmentPaise != null) return null;
-  if (t.kind == TransactionKind.transfer) return Icons.swap_horiz_rounded;
+  if (t.kind == TransactionKind.transfer) return kindIcon(t.kind);
   final signed = recordSignedPaise(t);
-  if (signed > 0) return Icons.north_west_rounded;
-  return signed < 0 ? Icons.south_east_rounded : null;
+  if (signed > 0) return kindIcon(TransactionKind.income);
+  return signed < 0 ? kindIcon(TransactionKind.expense) : null;
 }
 
 /// The record's heading: its category, or what kind of record it is.
 String recordHeading(LedgerTransaction t) {
+  if (t.isValuation) return 'Valuation change';
   if (t.balanceAdjustmentPaise != null) return 'Balance adjustment';
   if (t.refundOf != null) return 'Refund';
   if (t.kind == TransactionKind.transfer) return 'Transfer';

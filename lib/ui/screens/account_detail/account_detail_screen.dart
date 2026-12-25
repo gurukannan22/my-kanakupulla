@@ -4,9 +4,12 @@ import '../../common/k_progress.dart';
 import '../../../domain/planner.dart';
 import '../plan_editor/plan_editor.dart';
 import '../planner/plan_card.dart';
+import '../reports/stat_charts.dart' show ChartKey;
 import '../planner/plan_presentation.dart' show planIcons;
 import '../../common/menu_row.dart';
 import '../entry_form/entry_form_screen.dart';
+import '../../../application/dues.dart';
+import '../dues/dues_screen.dart';
 import '../../common/push_page.dart';
 import '../../common/notice.dart';
 import '../../common/empty_state.dart';
@@ -29,6 +32,7 @@ import '../../../application/app_controller.dart';
 import '../../../domain/account_credit.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
+import '../../../domain/investment_worth.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
 import '../../../domain/term_deposit.dart';
@@ -115,40 +119,57 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     LedgerAccount account,
     int currentPaise,
   ) async {
-    final mode = await showSnappyDialog<BalanceAdjustmentMode>(
+    final choice = await showSnappyDialog<({BalanceAdjustmentMode? mode})>(
       context: context,
       builder: (c) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         scrollable: true,
         title: const Text('Adjust balance'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (app.canCheckBalance(account)) ...[
+              _AdjustOption(
+                title: account.icon == 'cash' ? 'Count cash' : 'Check balance',
+                subtitle: 'Compare what you have with the balance here.',
+                onTap: () => Navigator.pop(c, (mode: null)),
+              ),
+              const SizedBox(height: K.s3),
+            ],
             _AdjustOption(
               title: 'Record balance adjustment',
               subtitle: 'Add a dated entry for the difference. It won’t count as income or spending.',
-              onTap: () => Navigator.pop(c, BalanceAdjustmentMode.record),
+              onTap: () =>
+                  Navigator.pop(c, (mode: BalanceAdjustmentMode.record)),
             ),
             const SizedBox(height: 10),
             _AdjustOption(
               title: 'Change opening balance',
               subtitle: 'Correct the starting balance. Existing entries stay unchanged and no new entry is added.',
-              onTap: () => Navigator.pop(c, BalanceAdjustmentMode.opening),
+              onTap: () =>
+                  Navigator.pop(c, (mode: BalanceAdjustmentMode.opening)),
             ),
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Cancel'),
+              ),
+            ],
           ),
         ],
       ),
     );
-    if (mode == null || !context.mounted) return;
+    if (choice == null || !context.mounted) return;
+    final mode = choice.mode;
     final recording = mode == BalanceAdjustmentMode.record;
+    final checking = mode == null;
+    final checkTitle = account.icon == 'cash' ? 'Count cash' : 'Check balance';
     var input = '';
-    var negative = currentPaise < 0;
+    final owes = account.kind == AccountKind.liability;
+    var negative = currentPaise < 0 || (owes && currentPaise == 0);
     String? conflict;
     final formKey = GlobalKey<FormState>();
     final applied = await showSnappyDialog<bool>(
@@ -160,13 +181,11 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           final delta = target == null ? null : target - currentPaise;
           String exact(int amount) => money(amount, showPaise: true);
           return AlertDialog(
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 20,
-            ),
             scrollable: true,
             title: Text(
-              recording
+              checking
+                  ? checkTitle
+                  : recording
                   ? 'Record balance adjustment'
                   : 'Change opening balance',
             ),
@@ -184,9 +203,15 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                             MediaQuery.textScalerOf(c).scale(13) * 20
                         ? Axis.vertical
                         : Axis.horizontal,
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Positive (+)')),
-                      ButtonSegment(value: true, label: Text('Negative (−)')),
+                    segments: [
+                      ButtonSegment(
+                        value: false,
+                        label: Text(owes ? 'In credit (+)' : 'Positive (+)'),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        label: Text(owes ? 'Owed (−)' : 'Negative (−)'),
+                      ),
                     ],
                     selected: {negative},
                     onSelectionChanged: (selection) =>
@@ -197,14 +222,29 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                     initialValue: input,
                     selectAllOnFocus: true,
                     textInputAction: TextInputAction.done,
-                    labelText: 'New current balance',
+                    labelText: checking
+                        ? 'Actual balance'
+                        : 'New current balance',
                     onChanged: (value) => setState(() => input = value),
                     validator: (_) => target == null
                         ? 'Enter a rupee amount with up to two decimal places'
                         : null,
                   ),
                   const SizedBox(height: 12),
-                  if (input.trim().isEmpty)
+                  if (checking) ...[
+                    if (delta == null)
+                      const Text('Enter what you have today.')
+                    else if (delta == 0)
+                      const Text('The balances match.')
+                    else ...[
+                      Text(
+                        '${exact(delta.abs())} ${delta < 0 ? 'less' : 'more'} than recorded',
+                      ),
+                      const Text(
+                        'Keep this difference open. No record is added.',
+                      ),
+                    ],
+                  ] else if (input.trim().isEmpty)
                     const Text('Enter a different balance to save.')
                   else if (delta == 0)
                     const Text('The balance is unchanged.')
@@ -242,24 +282,36 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   ),
                   FilledButton(
                     onPressed:
-                        input.trim().isEmpty || delta == 0 || conflict != null
+                        input.trim().isEmpty ||
+                            (!checking && delta == 0) ||
+                            conflict != null
                         ? null
                         : () {
                             if (!formKey.currentState!.validate()) return;
                             try {
-                              final changed = app.reconcileAccountBalance(
-                                account,
-                                expectedBalance: currentPaise,
-                                targetPaise: target!,
-                                mode: mode,
-                              );
+                              final changed = mode == null
+                                  ? app.saveBalanceCheck(
+                                      account,
+                                      expectedBalance: currentPaise,
+                                      targetPaise: target!,
+                                    )
+                                  : app.reconcileAccountBalance(
+                                      account,
+                                      expectedBalance: currentPaise,
+                                      targetPaise: target!,
+                                      mode: mode,
+                                    );
                               Navigator.pop(c, changed);
                             } on StateError catch (error) {
                               setState(() => conflict = error.message);
                             }
                           },
                     child: Text(
-                      recording
+                      checking
+                          ? (delta == 0
+                                ? 'Confirm balance'
+                                : 'Keep difference open')
+                          : recording
                           ? 'Record adjustment'
                           : 'Update opening balance',
                     ),
@@ -275,7 +327,9 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            recording
+            checking
+                ? 'Balance check saved.'
+                : recording
                 ? 'Balance adjustment recorded.'
                 : 'Opening balance updated.',
           ),
@@ -334,11 +388,8 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         : null;
     final nextDay = DateTime(now.year, now.month, now.day + 1);
     final hasFutureRecords = txs.any((t) => !t.date.isBefore(nextDay));
-    // The card summary is a through-today view. Balance adjustments still
-    // use the full ledger, including future-dated records.
-    final cardBalance = card != null && hasFutureRecords
-        ? accountBalance(account, txs.where((t) => t.date.isBefore(nextDay)))
-        : balance;
+    // What the account holds today. Records dated later count on their date.
+    final todayBalance = accountBalanceOn(account, txs, now);
     final lastPayment = card == null
         ? null
         : latestCardPayment(
@@ -347,7 +398,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             txs,
             asOf: nextDay.subtract(const Duration(microseconds: 1)),
           );
-    final available = card?.availablePaise(cardBalance);
+    final available = card?.availablePaise(todayBalance);
     final limit = card?.limitPaise;
     final availableFirst =
         card?.showAvailableFirst == true && available != null;
@@ -360,12 +411,12 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         ? 'Available credit (est.)'
         : 'Amount owed';
     final mainPaise = owedLoan
-        ? -balance
+        ? -todayBalance
         : card == null
-        ? balance
+        ? todayBalance
         : availableFirst
         ? available
-        : card.owedPaise(cardBalance);
+        : card.owedPaise(todayBalance);
     final monthStart = AccountRecordRange.month.startDate(now);
     final monthStartBalance = accountBalance(
       account,
@@ -402,8 +453,23 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         kindLabel.trim().toLowerCase() != account.name.trim().toLowerCase();
     String hidden(String text) => app.showBalance ? text : K.masked;
 
+    InvestmentWorth worthOn(List<DateTime> days) => investmentWorths(
+      accounts: [account],
+      transactions: txs,
+      items: app.itemsFor(widget.workspaceId),
+      days: days,
+      today: now,
+    ).single;
+    final worth = investment ? worthOn([now]) : null;
+
     final catalogue =
         ref.watch(cardCatalogueProvider).value ?? CardCatalogue.empty;
+    final cardDue = card == null
+        ? null
+        : app
+              .cardDuesOn(DateTime.now())
+              .where((d) => d.card.id == account.id)
+              .firstOrNull;
     final cardBadge = AccountBadge(
       account,
       size: 52,
@@ -473,13 +539,13 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   fit: false,
                 )
               : Text(K.masked, style: K.heroAmount),
-          note: card?.paymentDue == null
+          note: cardDue == null
               ? (!app.showBalance
                     ? null
                     : monthMovement == 0
                     ? 'No change in the last 30 days'
                     : '$movementLabel in the last 30 days')
-              : 'Payment due ${fullDate(card!.paymentDue!)}',
+              : 'Payment due ${fullDate(cardDue.date)}',
         ),
         const SizedBox(height: K.s4),
         Row(
@@ -499,7 +565,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   ? HeaderAction(
                       icon: Icons.payments_outlined,
                       label: 'Repay',
-                      onTap: () => add(EntryKind.transfer, to: account.id),
+                      onTap: () => repayCard(context, app, account),
                     )
                   : HeaderAction(
                       icon: Icons.swap_horiz_rounded,
@@ -511,8 +577,12 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                 icon: Icons.tune_rounded,
                 label: 'Adjust',
                 tooltip: 'Adjust balance',
-                onTap: () =>
-                    _showBalanceAdjustModal(context, app, account, balance),
+                onTap: () => _showBalanceAdjustModal(
+                  context,
+                  app,
+                  account,
+                  todayBalance,
+                ),
               ),
             if (bankDetails != null)
               HeaderAction(
@@ -539,19 +609,25 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           availableFirst
               ? DetailRow(
                   'Amount owed',
-                  hidden(money(card.owedPaise(cardBalance), showPaise: true)),
+                  hidden(money(card.owedPaise(todayBalance), showPaise: true)),
                 )
               : DetailRow(
                   'Available credit (est.)',
                   hidden(money(available, showPaise: true)),
                 ),
         if (limit != null) DetailRow('Credit limit', hidden(money(limit))),
-        if (app.showBalance && cardBalance > 0)
-          DetailRow('Credit on card', money(cardBalance, showPaise: true)),
+        if (app.showBalance && todayBalance > 0)
+          DetailRow('Credit on card', money(todayBalance, showPaise: true)),
         if (card.billingDay case final day?)
           DetailRow('Billing cycle day', '$day'),
-        if (card.paymentDue case final date?)
-          DetailRow('Payment due', fullDate(date)),
+        if (cardDue != null) ...[
+          DetailRow('Payment due', fullDate(cardDue.date)),
+          if (cardDue.amount > 0)
+            DetailRow(
+              cardDue.billed ? 'Bill to pay (est.)' : 'Owed so far',
+              hidden(money(cardDue.amount, showPaise: true)),
+            ),
+        ],
         if (lastPayment case final payment?) ...[
           DetailRow('Last bill paid', fullDate(payment.date.toLocal())),
           DetailRow(
@@ -559,6 +635,19 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
             hidden(money(payment.amountPaise, showPaise: true)),
           ),
         ],
+      ],
+      if (worth != null && worth.used) ...[
+        DetailRow('Money put in', hidden(money(worth.invested))),
+        DetailRow(
+          worth.growth < 0 ? 'Loss' : 'Growth',
+          hidden(
+            [
+              money(worth.growth, signed: worth.growth != 0),
+              if (worth.percent case final percent? when percent != 0)
+                '(${percent.abs()}%)',
+            ].join(' '),
+          ),
+        ),
       ],
       if (product != null) ...[
         if (account.bankDetails?.investmentDescription case final description?)
@@ -573,10 +662,8 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
       if (card != null && lastPayment == null)
         'No bank-to-card payments recorded yet.',
       if (app.showBalance && hasFutureRecords)
-        card == null
-            ? 'Ledger balance includes future-dated records.'
-            : 'Card figures are through today. Balance adjustments include '
-                  'future-dated records.',
+        'Figures are through today. With future-dated records: '
+            '${money(balance, showPaise: true)}.',
     ];
 
     final emptyAccount = EmptyState(
@@ -624,11 +711,14 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                     limit != null &&
                     limit > 0 &&
                     app.showBalance)
-                  _CreditUsage(owed: card.owedPaise(cardBalance), limit: limit),
+                  _CreditUsage(
+                    owed: card.owedPaise(todayBalance),
+                    limit: limit,
+                  ),
                 ...divided(cardRows),
                 if (app.showBalance &&
                     card != null &&
-                    card.isLowAvailable(cardBalance))
+                    card.isLowAvailable(todayBalance))
                   const Notice(
                     'Low available credit',
                     icon: Icons.warning_amber_rounded,
@@ -730,7 +820,26 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                           points.add((transaction.date, runningBalance));
                         }
                         points.add((end, runningBalance));
-                        return _BalanceHistory(points: points);
+                        // Against the owner's own money in it, a gap is growth.
+                        final own = !investment
+                            ? null
+                            : worthOn([
+                                DateTime(
+                                  start.year,
+                                  start.month,
+                                  start.day - 1,
+                                ),
+                                for (final (date, _) in points.skip(1)) date,
+                              ]).putIn;
+                        return _BalanceHistory(
+                          points: points,
+                          putIn: own == null
+                              ? null
+                              : [
+                                  for (final (i, (date, _)) in points.indexed)
+                                    (date, own[i]),
+                                ],
+                        );
                       },
                     ),
                   const SizedBox(height: K.s2),

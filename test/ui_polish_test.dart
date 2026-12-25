@@ -136,15 +136,15 @@ void main() {
       final sem = tester.ensureSemantics();
       try {
         app.addTransaction(
-          _expense('prior', _dashboardDay(-1, 10), 100000, 'Travel'),
+          _expense('prior', _dashboardDay(-1, 1), 100000, 'Travel'),
         );
         app.addTransaction(
-          _expense('current', _dashboardDay(0, 10), 100000, _category),
+          _expense('current', _dashboardDay(0, 1), 100000, _category),
         );
         app.addTransaction(
           _expense(
             'refund',
-            _dashboardDay(0, 12),
+            _dashboardDay(0, 1),
             -60000,
             'Travel',
             refundOf: 'prior',
@@ -157,7 +157,7 @@ void main() {
         );
 
         expect(
-          find.text('₹400 this month · −60% vs last month'),
+          find.textContaining('₹400 this month · −60% vs '),
           findsOneWidget,
         );
         expect(find.text(_category), findsOneWidget);
@@ -171,7 +171,7 @@ void main() {
           find.bySemanticsLabel(RegExp(r'₹(400|1,000|1000)')),
           findsNothing,
         );
-        expect(find.textContaining('vs last month'), findsNothing);
+        expect(find.textContaining(' vs '), findsNothing);
       } finally {
         sem.dispose();
       }
@@ -339,7 +339,7 @@ void main() {
       find.descendant(of: find.byType(TxRow), matching: find.text('₹600')),
       findsOneWidget,
     );
-    expect(find.byIcon(Icons.north_west_rounded), findsWidgets);
+    expect(find.byIcon(Icons.south_west_rounded), findsWidgets);
     expect(find.text('Cash · Refund'), findsOneWidget);
     expect(find.text('−₹600'), findsNothing);
   });
@@ -439,7 +439,10 @@ void main() {
   testWidgets(
     'home screen shows everyday total, quick actions, unframed cash flow card, and budgets empty action',
     (tester) async {
-      final app = _fixture();
+      final app = _fixture()
+        ..addTransaction(
+          _expense('home-spent', DateTime.now(), 5500, _category),
+        );
       kUseGoogleFonts = false;
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -497,6 +500,46 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Home replaces left with a private balance check at large text', (
+    tester,
+  ) async {
+    final app = _fixture();
+    await _mount(tester, app, HomeScreen(onTab: (_) {}, onAdd: () {}));
+    expect(find.byType(MonthCard), findsNothing);
+    final cash = app.accounts.single;
+    app.addTransaction(
+      _expense('home-cash-spent', DateTime.now(), 5500, _category),
+    );
+    await tester.pumpAndSettle();
+    final line = find.textContaining(
+      'Spent ₹55 · Debt paid ₹0 · Invested ₹0 · Saved ₹0',
+    );
+    await tester.scrollUntilVisible(line, 200, scrollable: _scrollable.first);
+    expect(find.textContaining('Left −₹55'), findsOneWidget);
+
+    expect(
+      app.saveBalanceCheck(cash, expectedBalance: -5500, targetPaise: 0),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+    expect(line, findsOneWidget);
+    expect(find.textContaining('Left −₹55'), findsNothing);
+    final check = find.text("Check cash balance to see what's left");
+    await tester.scrollUntilVisible(check, -200, scrollable: _scrollable.first);
+    expect(check, findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    app.toggleBalance();
+    await tester.pumpAndSettle();
+    expect(find.byType(MonthCard), findsNothing);
+    expect(check, findsNothing);
+    app.toggleBalance();
+    app.setOnlineTogetherLinked(linked: true);
+    app.setWorkspace('together');
+    await tester.pumpAndSettle();
+    expect(check, findsNothing);
+  });
 
   testWidgets('home Loans section stays visible and lists any non-card debt', (
     tester,
@@ -809,7 +852,7 @@ void main() {
       expect(find.text('₹1,180'), findsOneWidget);
       expect(find.text('₹5,000'), findsOneWidget);
       expect(find.text('Est. ₹2,400'), findsOneWidget);
-      expect(find.textContaining('Overdue ·'), findsOneWidget);
+      expect(find.text('2 days late'), findsOneWidget);
       expect(find.text('Due today'), findsOneWidget);
 
       final billRight = tester.getTopRight(find.text('₹1,180')).dx;

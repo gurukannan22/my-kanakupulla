@@ -230,8 +230,63 @@ class _AmountBar extends StatelessWidget {
   );
 }
 
-String _nameOf(String category, {bool byLabel = false}) =>
-    category.isNotEmpty ? category : (byLabel ? 'No label' : 'Other');
+/// Name and signed amount above a bar that leaves the middle to the right for
+/// more and to the left for less.
+class _ChangeBar extends StatelessWidget {
+  const _ChangeBar(
+    this.stats,
+    this.label,
+    this.change, {
+    required this.largest,
+    this.goodWhenMore = true,
+    this.color,
+    this.note,
+  });
+  final _Stats stats;
+  final String label;
+  final int change;
+
+  /// The largest change beside it, whichever way it went.
+  final int largest;
+
+  /// Off for spending, where more is the direction to watch.
+  final bool goodWhenMore;
+
+  /// For a change that is neither good nor bad.
+  final Color? color;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: K.s3,
+        children: [
+          Text(label, style: K.bodyStrong),
+          MoneyLabel(stats.signed(change), style: K.bodyStrong),
+        ],
+      ),
+      const SizedBox(height: K.s1),
+      if (stats.shown)
+        StatDelta(
+          largest == 0 ? 0 : change / largest,
+          color ??
+              ((change > 0) == goodWhenMore
+                  ? ChartColors.moneyIn
+                  : ChartColors.moneyOut),
+        ),
+      if (note != null) ...[
+        const SizedBox(height: K.s1),
+        Text(note!, style: K.small),
+      ],
+    ],
+  );
+}
+
+String _nameOf(String name, {StatGroup by = StatGroup.category}) =>
+    name.isEmpty ? by.none : name;
 
 /// A share of a whole as a ring, with what it means beside it.
 class _Share extends StatelessWidget {
@@ -301,21 +356,45 @@ class _AccountStrip extends StatelessWidget {
   }
 }
 
-/// A category's or label's colour, strong enough for white icons.
-Color _groupColor(String name, {bool byLabel = false}) =>
-    solidTone(byLabel ? labelTone(name) : categoryTone(name));
+/// A category's or label's colour, strong enough for white icons. Payees have
+/// none of their own.
+Color _groupColor(
+  BuildContext context,
+  String name, {
+  StatGroup by = StatGroup.category,
+}) => switch (by) {
+  StatGroup.category => solidTone(categoryTone(name)),
+  StatGroup.label => solidTone(labelTone(name)),
+  StatGroup.payee || StatGroup.recipient => context.tintInk,
+};
 
 class _GroupCircle extends StatelessWidget {
-  const _GroupCircle(this.name, {this.byLabel = false});
+  const _GroupCircle(this.name, {this.by = StatGroup.category});
   final String name;
-  final bool byLabel;
+  final StatGroup by;
 
   @override
-  Widget build(BuildContext context) => byLabel
-      ? CircleAvatar(
+  Widget build(BuildContext context) => by == StatGroup.category
+      ? CategoryCircle(name)
+      : CircleAvatar(
           radius: 21,
-          backgroundColor: _groupColor(name, byLabel: true),
-          child: Icon(labelIcon(name), size: 22, color: Colors.white),
-        )
-      : CategoryCircle(name);
+          backgroundColor: by == StatGroup.payee || by == StatGroup.recipient
+              ? context.tint
+              : _groupColor(context, name, by: by),
+          child: Icon(
+            switch (by) {
+              StatGroup.payee => Icons.storefront_outlined,
+              StatGroup.recipient when name.isEmpty =>
+                Icons.help_outline_rounded,
+              StatGroup.recipient when name == 'Me' =>
+                Icons.person_outline_rounded,
+              StatGroup.recipient when name == 'Household' =>
+                Icons.home_outlined,
+              StatGroup.recipient => Icons.group_outlined,
+              _ => labelIcon(name),
+            },
+            size: 22,
+            color: Colors.white,
+          ),
+        );
 }

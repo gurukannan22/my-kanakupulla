@@ -6,7 +6,9 @@ import '../../common/ledger_icons.dart';
 import '../../common/header_block.dart';
 import '../../common/day_band.dart';
 import '../explore/app_features.dart';
+import '../../../domain/flat_and_food.dart';
 import '../../../domain/insights.dart';
+import '../../../domain/money_review.dart';
 import '../../../domain/statistics_period.dart';
 import '../../common/book_scope.dart';
 import '../../common/empty_state.dart';
@@ -25,49 +27,71 @@ class CategoryRecordsScreen extends ConsumerWidget implements TintedPage {
     required this.when,
     this.accounts,
     this.income = false,
-    this.byLabel = false,
+    this.by = StatGroup.category,
+    this.title,
+    this.categories,
+    this.ownOnly = false,
+    this.reviewOnly = false,
   });
 
-  /// A category, or a label when [byLabel]. Empty stands for none.
+  /// The category, label or payee, as [by] says. Empty stands for none.
   final String category;
   final StatSpan span;
 
   /// [span] in words.
   final String when;
   final Set<String>? accounts;
-  final bool income, byLabel;
+  final bool income;
+  final StatGroup by;
+
+  /// Optional override for grouped views such as "Living in the flat".
+  final String? title;
+  final Set<String>? categories;
+  final bool ownOnly;
+  final bool reviewOnly;
 
   @override
-  Color pageTint(BuildContext context) => category.isEmpty
+  Color pageTint(BuildContext context) =>
+      categories != null ||
+          category.isEmpty ||
+          by == StatGroup.payee ||
+          by == StatGroup.recipient
       ? AppFeature.statistics.color
       : deepTint(
-          solidTone(byLabel ? labelTone(category) : categoryTone(category)),
+          solidTone(
+            by == StatGroup.label
+                ? labelTone(category)
+                : categoryTone(category),
+          ),
         );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
     int value(CashEntry e) => income ? e.income : e.expense;
-    bool matches(CashEntry e) => !byLabel
-        ? e.category.trim() == category
-        : category.isEmpty
-        ? e.record.labels.isEmpty
-        : e.record.labels.contains(category);
-    final found = [
-      for (final e in cashEntries(app.transactions, accounts: accounts))
-        if (value(e) != 0 && span.contains(e.date) && matches(e)) e,
-    ]..sort((a, b) => b.date.compareTo(a.date));
+    final all = cashEntries(app.transactions, accounts: accounts);
+    final found =
+        (categories == null
+              ? entriesOf(all, span, category, income: income, by: by)
+              : [
+                  for (final e in all)
+                    if (value(e) != 0 &&
+                        span.contains(e.date) &&
+                        (!ownOnly || isOwnSpending(e.spentFor)) &&
+                        (!reviewOnly || isPersonalReviewEntry(e)) &&
+                        categories!.any(
+                          (c) =>
+                              c.toLowerCase() ==
+                              e.category.trim().toLowerCase(),
+                        ))
+                      e,
+                ])
+          ..sort((a, b) => b.date.compareTo(a.date));
     final total = found.fold<int>(0, (sum, e) => sum + value(e));
     final today = DateUtils.dateOnly(DateTime.now());
     return Scaffold(
       appBar: AppBar(
-        title: PageTitle(
-          category.isNotEmpty
-              ? category
-              : byLabel
-              ? 'No label'
-              : 'Other',
-        ),
+        title: PageTitle(title ?? (category.isEmpty ? by.none : category)),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 40),

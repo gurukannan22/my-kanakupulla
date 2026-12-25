@@ -9,12 +9,12 @@ import '../../common/book_scope.dart';
 import '../../common/full_date.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart';
+import '../dues/dues_screen.dart';
 import 'upcoming_bill.dart';
 import '../../shell/tab_page.dart';
 import '../explore/app_features.dart';
 import '../explore/feature_tile.dart';
 import '../goals/goals_screen.dart';
-import 'planner_screen.dart';
 import '../../common/reveal.dart';
 import '../../common/section_title.dart';
 import '../../common/workspace_switch.dart';
@@ -74,33 +74,47 @@ List<Budget> _currentBudgets(AppController app, DateTime today) => app.budgets
     )
     .toList();
 
-int budgetsOver(AppController app, DateTime now) {
+/// The budgets running today that have reached [status].
+List<Budget> _budgetsAt(AppController app, DateTime now, BudgetStatus status) {
   final today = DateUtils.dateOnly(now);
   final transactions = app.transactions;
-  return _currentBudgets(app, today)
-      .where(
-        (b) =>
-            budgetSpent(b, transactions, today, through: today) > b.limitPaise,
-      )
-      .length;
+  return [
+    for (final b in _currentBudgets(app, today))
+      if (budgetStatus(
+            budgetSpent(
+              b,
+              transactions,
+              today,
+              through: today,
+              budgets: app.budgets,
+            ),
+            b.limitPaise,
+          ) ==
+          status)
+        b,
+  ];
 }
+
+int budgetsOver(AppController app, DateTime now) =>
+    _budgetsAt(app, now, BudgetStatus.over).length;
 
 /// Which budgets need a look now.
 String budgetSummary(AppController app, DateTime now) {
-  final today = DateUtils.dateOnly(now);
-  final current = _currentBudgets(app, today);
+  final current = _currentBudgets(app, DateUtils.dateOnly(now));
   if (current.isEmpty) return 'Set a limit for what you spend';
-  final over = budgetsOver(app, today);
-  if (over > 0) return '$over over the limit';
-  final transactions = app.transactions;
-  final near = current
-      .where(
-        (b) =>
-            budgetSpent(b, transactions, today, through: today) * 10 >=
-            b.limitPaise * 9,
-      )
-      .length;
-  if (near > 0) return '$near close to the limit';
+  for (final (status, words) in const [
+    (BudgetStatus.over, 'over the limit'),
+    (BudgetStatus.close, 'close to the limit'),
+  ]) {
+    switch (_budgetsAt(app, now, status)) {
+      case []:
+        break;
+      case [final one]:
+        return '${one.title} $words';
+      case final many:
+        return '${many.length} $words';
+    }
+  }
   return current.length == 1
       ? 'Within the limit'
       : 'All ${current.length} within the limit';
@@ -117,39 +131,23 @@ String? savedSummary(AppController app, PlanType type) {
   return count == 0 ? null : '$count saved';
 }
 
-/// The next few dated payments and renewals, soonest first.
-List<PlannerItem> comingUp(AppController app, {int limit = 3}) {
-  final items =
-      app.items
-          .where(
-            (i) =>
-                i.type == PlanType.bill &&
-                !i.done &&
-                !i.payment.dateUnknown &&
-                i.date != null &&
-                !app.planPastMaturity(i),
-          )
-          .toList()
-        ..sort((a, b) => a.date!.compareTo(b.date!));
-  return items.take(limit).toList();
-}
-
 class PlanHub extends ConsumerWidget {
   const PlanHub({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    final next = comingUp(app);
+    final next = comingDues(app, limit: 3);
     const first = [
+      AppFeature.dues,
+      AppFeature.bills,
       AppFeature.budgets,
       AppFeature.goals,
-      AppFeature.bills,
       AppFeature.trackers,
       AppFeature.debts,
       AppFeature.goldLoans,
+      AppFeature.debtPlan,
       AppFeature.lists,
-      AppFeature.warranties,
     ];
     const groups = [FeatureGroup.plan, FeatureGroup.owed, FeatureGroup.keep];
     return TabPage(
@@ -165,10 +163,9 @@ class PlanHub extends ConsumerWidget {
               SectionTitle(
                 'Coming up',
                 action: 'See all',
-                onAction: () =>
-                    pushPage(context, const PlannerScreen(PlanType.bill)),
+                onAction: () => pushPage(context, const DuesScreen()),
               ),
-              for (final item in next) UpcomingBill(item),
+              for (final due in next) DueRow(due),
               const SizedBox(height: K.s5),
             ],
             FeatureRows(

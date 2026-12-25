@@ -36,6 +36,9 @@ class ListMember {
   final int sortOrder;
   final bool archived;
 
+  /// Legacy Together migration used 'partner' when no account was known.
+  String? get accountUserId => userId == 'partner' ? null : userId;
+
   /// The name with a mark for the owner of the book, for pickers.
   String get label => isMe && name != unnamedMe ? '$name (You)' : name;
 

@@ -1,4 +1,5 @@
 import 'planned_payment.dart';
+import 'spent_for.dart';
 
 enum PlanType {
   bill,
@@ -33,6 +34,7 @@ class PlannerItem {
     this.recordId,
     this.cycleStart,
     this.basis = 0,
+    this.spentFor,
     this.payment = const PlannedPayment(),
   });
   final String id, workspace, title, note, account, destinationAccount;
@@ -42,11 +44,17 @@ class PlannerItem {
       type == PlanType.card && destinationAccount.isNotEmpty
       ? destinationAccount
       : null;
+
+  /// New valuations use the existing done field for explicit confirmation.
+  /// Older values are still read using their dated ledger balance.
+  bool get tracksValuationApplication =>
+      type == PlanType.investment && id.startsWith('valuation-');
+
   final PlanType type;
   final int amount, interval, anchorDay, basis;
   final DateTime? date;
   final bool done, autoPost;
-  final String? attachment, recordId;
+  final String? attachment, recordId, spentFor;
   final DateTime? cycleStart;
   final PlannedPayment payment;
   String? get linkedListId => payment.linkedListId;
@@ -122,6 +130,7 @@ class PlannerItem {
       attachment: attachment,
       recordId: recordId,
       cycleStart: cycleStart,
+      spentFor: spentFor,
     );
   }
 
@@ -143,6 +152,7 @@ class PlannerItem {
     'attachment': attachment,
     'recordId': recordId,
     'cycleStart': cycleStart?.toIso8601String(),
+    if (spentFor != null) 'spentFor': spentFor,
     if (!payment.isDefault) 'payment': payment.toJson(),
   };
   factory PlannerItem.fromJson(Map<String, dynamic> j) => PlannerItem(
@@ -166,6 +176,7 @@ class PlannerItem {
     attachment: j['attachment'] as String?,
     recordId: j['recordId'] as String?,
     cycleStart: DateTime.tryParse((j['cycleStart'] ?? '').toString()),
+    spentFor: normalizeSpentFor(j['spentFor'] as String?),
     payment: PlannedPayment.fromJson(j['payment']),
   );
 }

@@ -48,3 +48,17 @@ class StatementLine {
     );
   }
 }
+
+final _transferWords = RegExp(
+  r'\b(atm|cash (w/?d|wdl|withdrawal|deposit)|nwd|awb|atw|credit card|'
+  r'cc ?(bill|pay|payment)|cred club|card ?payment|payment received|self|'
+  r'own a/?c|own account|sweep|fd|rd|ppf|nps|sip|mutual fund|zerodha|groww|'
+  r'kuvera|bill ?desk ?card)\b',
+  caseSensitive: false,
+);
+
+/// Whether a statement row reads like money moved between the owner's own
+/// accounts. Counting it as spending or income would be wrong, so it is left
+/// for the owner to decide.
+bool looksLikeTransfer(String description) =>
+    _transferWords.hasMatch(description.replaceAll(RegExp('[-_/.]+'), ' '));

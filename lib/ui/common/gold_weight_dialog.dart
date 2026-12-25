@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/gold_weight.dart';
 import 'control_animation.dart';
+import 'dialog_actions.dart';
 
 Future<int?> goldWeightDialog(
   BuildContext context, {
@@ -32,22 +33,26 @@ Future<int?> goldWeightDialog(
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog),
-          child: const Text('Cancel'),
-        ),
-        if (optional)
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, 0),
-            child: const Text('Skip for now'),
-          ),
-        FilledButton(
-          onPressed: () {
-            if (form.currentState!.validate()) {
-              Navigator.pop(dialog, parseGoldWeight(weight));
-            }
-          },
-          child: const Text('Save'),
+        DialogActions(
+          children: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
+            ),
+            if (optional)
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, 0),
+                child: const Text('Skip for now'),
+              ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate()) {
+                  Navigator.pop(dialog, parseGoldWeight(weight));
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
         ),
       ],
     ),

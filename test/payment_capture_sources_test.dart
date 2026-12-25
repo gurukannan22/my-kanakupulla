@@ -32,6 +32,7 @@ CapturedMessage _sms(
   sender: sender,
   text: text,
   receivedAt: DateTime(2026, 12, 5, 10, 22),
+  possibleDuplicate: false,
 );
 
 void main() {
@@ -47,6 +48,7 @@ void main() {
     test('Kotlin mail apps and bank names match the Dart lists', () {
       expect(_kotlinSet('mailAppPackages'), mailAppPackages);
       expect(_kotlinSet('mailBankSenders'), mailBankSenders.keys.toSet());
+      expect(_kotlinSet('mailBankAddresses'), mailBankAddresses.keys.toSet());
     });
 
     test('the manifest declares both capture sources', () {
@@ -85,6 +87,7 @@ void main() {
         },
       ]);
       expect(rows.single.key, 'prompt-1');
+      expect(rows.single.possibleDuplicate, isFalse);
       expect(rows.single.source, CaptureSource.notification);
       expect(rows.single.sender, 'com.phonepe.app');
       expect(
@@ -160,6 +163,7 @@ void main() {
           sender: 'com.google.android.apps.nbu.paisa.user',
           text: '₹250 paid to Saravana Bhavan',
           receivedAt: DateTime(2026, 12, 5, 10, 22),
+          possibleDuplicate: false,
         ),
         _sms(
           'Sent Rs.250.00 From HDFC Bank A/C *1234 To SARAVANA BHAVAN '
@@ -183,6 +187,7 @@ void main() {
           sender: 'com.google.android.apps.nbu.paisa.user',
           text: '₹250 paid to Saravana Bhavan',
           receivedAt: DateTime(2026, 12, 5, 10, 22),
+          possibleDuplicate: false,
         ),
         _sms(hdfc, key: 'sms-1'),
       ]);

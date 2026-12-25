@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Padded like assets/brand/logo_foreground.svg. The mark fits the centred 192dp safe circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:scaleX="0.78" android:scaleY="0.78"
+        android:translateX="98.6" android:translateY="15.92">
+        <group android:pivotX="512" android:pivotY="540" android:rotation="15">
+            <path android:fillColor="#F4F6EF"
+                android:pathData="M364,550 A50,50 0,0 1,414 600 V780 A50,50 0,0 1,314 780 V600 A50,50 0,0 1,364 550 Z" />
+            <path android:fillColor="#A8C98C"
+                android:pathData="M512,410 A50,50 0,0 1,562 460 V780 A50,50 0,0 1,462 780 V460 A50,50 0,0 1,512 410 Z" />
+            <path android:fillColor="#DBE7C9"
+                android:pathData="M660,490 A50,50 0,0 1,710 540 V780 A50,50 0,0 1,610 780 V540 A50,50 0,0 1,660 490 Z" />
+        </group>
+        <path android:fillColor="#C9DBB0"
+            android:pathData="M736,790 A34,34 0,1 0,804 790 A34,34 0,1 0,736 790 Z" />
+    </group>
+</vector>

@@ -15,9 +15,13 @@ class _AccountHome extends ConsumerWidget {
         .where((t) => t.postings.any((p) => p.accountId == account.id))
         .take(6)
         .toList();
-    final coming = upcomingBills(app)
+    final coming = app
+        .duesWithin(366, repeats: false)
         .where(
-          (b) => b.account == account.id || b.destinationAccount == account.id,
+          (d) =>
+              d.card?.id == account.id ||
+              d.plan?.account == account.id ||
+              d.plan?.destinationAccount == account.id,
         )
         .take(4)
         .toList();
@@ -66,7 +70,12 @@ class _AccountHome extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Current balance', style: K.headerNote),
-                          _HeroMoney(accountBalance(account, app.transactions)),
+                          _HeroMoney(
+                            accountBalance(
+                              account,
+                              recordsToday(app.transactions),
+                            ),
+                          ),
                         ],
                       ),
               ),
@@ -75,23 +84,23 @@ class _AccountHome extends ConsumerWidget {
                 padding: const EdgeInsets.only(right: K.s3),
                 child: Row(
                   children: [
-                    HeaderAction(
-                      icon: Icons.south_east_rounded,
-                      label: 'Expense',
-                      onTap: () => add(EntryKind.expense, from: account.id),
-                    ),
                     if (card && !app.together)
                       HeaderAction(
                         icon: Icons.payments_outlined,
                         label: 'Repay',
-                        onTap: () => add(EntryKind.transfer, to: account.id),
+                        onTap: () => repayCard(context, app, account),
                       )
                     else
                       HeaderAction(
-                        icon: Icons.north_west_rounded,
+                        icon: kindIcon(TransactionKind.income),
                         label: 'Income',
                         onTap: () => add(EntryKind.income, from: account.id),
                       ),
+                    HeaderAction(
+                      icon: kindIcon(TransactionKind.expense),
+                      label: 'Expense',
+                      onTap: () => add(EntryKind.expense, from: account.id),
+                    ),
                     if (!app.together)
                       HeaderAction(
                         icon: Icons.swap_horiz_rounded,
@@ -139,12 +148,9 @@ class _AccountHome extends ConsumerWidget {
           _HomeSection(
             child: _DashCard(
               title: homeSectionTitles['Upcoming planned payments']!,
-              onMore: () =>
-                  pushPage(context, const PlannerScreen(PlanType.bill)),
+              onMore: () => pushPage(context, const DuesScreen()),
               padChild: false,
-              child: Column(
-                children: [for (final b in coming) UpcomingBill(b)],
-              ),
+              child: Column(children: [for (final due in coming) DueRow(due)]),
             ),
           ),
         const _HomeSection(child: _ShortcutsSection()),
@@ -161,14 +167,18 @@ class _CardFigure extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
-    final balance = accountBalance(account, app.transactions);
+    final balance = accountBalance(account, recordsToday(app.transactions));
     final owed = balance < 0 ? -balance : 0;
     final limit = account.cardDetails?.limitPaise ?? 0;
-    final due = account.cardDetails?.paymentDue;
+    final due = app
+        .cardDuesOn(DateTime.now())
+        .where((d) => d.card.id == account.id)
+        .firstOrNull
+        ?.date;
     final note = [
       if (limit > 0 && app.showBalance)
         '${money(owed)} used of ${money(limit)}',
-      if (due != null && owed > 0) 'Due ${dayMonth(due)}',
+      if (due != null && owed > 0) dueInWords(due, DateTime.now()),
     ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

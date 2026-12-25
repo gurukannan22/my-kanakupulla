@@ -7,7 +7,7 @@ class _CreditTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = stats;
-    final cards = cardUse(s.app.activeAccounts, s.transactions);
+    final cards = cardUse(s.app.activeAccounts, recordsToday(s.transactions));
     final load = debtLoad(s.app.items, s.accounts, s.transactions, s.today);
     final gold = s.app.goldLoans.fold<int>(
       0,

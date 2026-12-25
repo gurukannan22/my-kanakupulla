@@ -55,3 +55,37 @@ List<Posting> recordPostings(
   ],
   TransactionKind.expense => [Posting(from, -paise), Posting('expense', paise)],
 };
+
+/// The accounts the latest record of [kind] used, for a new one to start with.
+/// [records] come newest first. Refunds, corrections and records dated ahead
+/// say nothing about habit, so they are passed over.
+({String? from, String? to}) usualAccounts(
+  TransactionKind kind,
+  Iterable<LedgerTransaction> records, {
+  required Set<String> usable,
+  required DateTime now,
+}) {
+  for (final t in records) {
+    if (t.kind != kind ||
+        t.refundOf != null ||
+        t.balanceAdjustmentPaise != null ||
+        t.postings.length != 2 ||
+        t.date.isAfter(now)) {
+      continue;
+    }
+    final own = [
+      for (final p in t.postings)
+        if (usable.contains(p.accountId)) p,
+    ];
+    if (kind != TransactionKind.transfer) {
+      if (own.length == 1) return (from: own.first.accountId, to: null);
+    } else if (own.length == 2) {
+      final out = own.where((p) => p.amountPaise < 0).firstOrNull;
+      final into = own.where((p) => p.amountPaise > 0).firstOrNull;
+      if (out != null && into != null) {
+        return (from: out.accountId, to: into.accountId);
+      }
+    }
+  }
+  return (from: null, to: null);
+}

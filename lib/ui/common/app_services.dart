@@ -13,6 +13,9 @@ final deviceServicesProvider = Provider<DeviceServices?>(
   (ref) => null,
   dependencies: [],
 );
+
+/// Whether someone signed in on this phone since the app started.
+final justSignedInProvider = Provider<bool>((ref) => false, dependencies: []);
 final bankLogoSourceProvider = Provider<BankLogoSource?>(
   (ref) => null,
   dependencies: [],

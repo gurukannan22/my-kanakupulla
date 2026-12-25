@@ -9,13 +9,14 @@ class _SectionHeader extends StatelessWidget {
     this.action,
     this.tooltip,
     this.onAction,
+    this.onTitleTap,
   });
   final String title;
   final String? summary;
 
   /// The word on the right, such as "See all", and what it does in full.
   final String? action, tooltip;
-  final VoidCallback? onAction;
+  final VoidCallback? onAction, onTitleTap;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +34,21 @@ class _SectionHeader extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Semantics(header: true, child: Text(title, style: K.h3)),
+                  Semantics(
+                    header: true,
+                    child: onTitleTap == null
+                        ? Text(title, style: K.h3)
+                        : PressInk(
+                            onTap: onTitleTap,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(title, style: K.h3),
+                              ),
+                            ),
+                          ),
+                  ),
                   if (summary case final text?) ...[
                     const SizedBox(height: 1),
                     SnappySwitcher(

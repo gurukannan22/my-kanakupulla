@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/auth_service.dart';
@@ -39,6 +40,44 @@ class _NoAuth implements AuthService {
 }
 
 void main() {
+  test('Android matches the Flutter launch colour in both modes', () {
+    String resource(String path) =>
+        File('android/app/src/main/res/$path').readAsStringSync();
+    for (final qualifier in ['values', 'values-night']) {
+      expect(
+        resource('$qualifier/colors.xml'),
+        contains('<color name="launch_background">#245C43</color>'),
+      );
+      expect(
+        resource('$qualifier/styles.xml'),
+        contains('name="android:windowBackground">@color/launch_background'),
+      );
+      final splash = resource('$qualifier-v31/styles.xml');
+      expect(
+        splash,
+        contains(
+          'name="android:windowSplashScreenBackground">@color/launch_background',
+        ),
+      );
+      expect(
+        splash,
+        contains(
+          'name="android:windowSplashScreenAnimatedIcon">@drawable/launch_logo',
+        ),
+      );
+    }
+    for (final qualifier in ['drawable', 'drawable-v21']) {
+      expect(
+        resource('$qualifier/launch_background.xml'),
+        contains('@drawable/launch_logo'),
+      );
+    }
+    final logo = resource('drawable/launch_logo.xml');
+    expect(logo, contains('android:width="288dp"'));
+    expect(logo, contains('android:height="288dp"'));
+    expect(BrandAssets.tileColor, const Color(0xff245c43));
+  });
+
   testWidgets('all assets/brand files are bundled and loadable', (
     tester,
   ) async {
@@ -49,6 +88,7 @@ void main() {
       BrandAssets.logoMarkSvg,
       BrandAssets.logoForeground,
       BrandAssets.logoForegroundSvg,
+      'assets/brand/google_g.svg',
     ];
     for (final path in assets) {
       final data = await tester.runAsync(() => rootBundle.load(path));

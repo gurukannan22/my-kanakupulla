@@ -104,6 +104,7 @@ IconData usualCategoryIcon(String category) => switch (category) {
   'Rent' => Icons.key_outlined,
   'Shared flat' => Icons.group_outlined,
   'Utilities' => Icons.bolt_rounded,
+  'Electricity' => Icons.electric_bolt_outlined,
   'Cooking gas' => Icons.propane_tank_outlined,
   'Drinking water' => Icons.water_drop_outlined,
   'Maintenance' => Icons.apartment_outlined,
@@ -111,6 +112,7 @@ IconData usualCategoryIcon(String category) => switch (category) {
   'Home' => Icons.chair_outlined,
   'Repairs' => Icons.handyman_outlined,
   'Transport' => Icons.directions_bus_outlined,
+  'Travel home' => Icons.home_work_outlined,
   'Cab and auto' => Icons.local_taxi_outlined,
   'Fuel' => Icons.local_gas_station_outlined,
   'Vehicle care' => Icons.two_wheeler_outlined,
@@ -120,6 +122,7 @@ IconData usualCategoryIcon(String category) => switch (category) {
   'Friends' => Icons.groups_outlined,
   'Kids' => Icons.child_care_outlined,
   'Gifts' => Icons.card_giftcard_outlined,
+  'Weddings & functions' => Icons.event_outlined,
   'Festivals' => Icons.celebration_outlined,
   'Donations' => Icons.volunteer_activism_outlined,
   'Pets' => Icons.pets_outlined,
@@ -135,6 +138,7 @@ IconData usualCategoryIcon(String category) => switch (category) {
   'Insurance' => Icons.health_and_safety_outlined,
   'Documents & fees' => Icons.description_outlined,
   'Bank charges' => Icons.account_balance_outlined,
+  'Loan interest' => Icons.percent_rounded,
   'Taxes' => Icons.receipt_outlined,
   'Movies and outings' => Icons.movie_outlined,
   'Trips' => Icons.flight_takeoff_rounded,
@@ -143,7 +147,7 @@ IconData usualCategoryIcon(String category) => switch (category) {
   'Hobbies' => Icons.sports_esports_outlined,
   'Education' => Icons.school_outlined,
   'Work expenses' => Icons.work_outline_rounded,
-  'Salary' => Icons.north_west_rounded,
+  'Salary' => kindIcon(TransactionKind.income),
   'Bonus' => Icons.stars_outlined,
   'Freelance' => Icons.laptop_mac_rounded,
   'Business income' => Icons.storefront_outlined,
@@ -157,7 +161,7 @@ IconData usualCategoryIcon(String category) => switch (category) {
   'Card repayment' => Icons.swap_horiz_rounded,
   'Debt' => Icons.handshake_outlined,
   'Debt repayment' => Icons.payments_outlined,
-  'Repayment' => Icons.call_received_rounded,
+  'Repayment' => Icons.handshake_outlined,
   _ => switch (categoryLike(category)?.name) {
     final like? when like != category => usualCategoryIcon(like),
     _ => Icons.receipt_long_outlined,
@@ -185,6 +189,23 @@ Tone usualCategoryTone(String category) => switch (category) {
     CategoryGroup.growth => K.lilac,
     CategoryGroup.income || null => K.sage,
   },
+};
+
+/// The icon of each type of record, the same wherever one is added or shown:
+/// ↗ out, ↙ in, both ways between own accounts, a handshake when paid back.
+IconData kindIcon(TransactionKind kind) => switch (kind) {
+  TransactionKind.income => Icons.south_west_rounded,
+  TransactionKind.expense => Icons.north_east_rounded,
+  TransactionKind.transfer => Icons.swap_horiz_rounded,
+  TransactionKind.repayment => usualCategoryIcon('Repayment'),
+};
+
+/// The colour of each type of record under white text, in light and dark.
+Color kindFill(TransactionKind kind) => switch (kind) {
+  TransactionKind.income => const Color(0xff12693b),
+  TransactionKind.expense => const Color(0xffb4521a),
+  TransactionKind.transfer => const Color(0xff2f62b5),
+  TransactionKind.repayment => const Color(0xff7a5a0f),
 };
 
 String kindLabel(TransactionKind kind) => switch (kind) {

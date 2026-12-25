@@ -18,17 +18,20 @@ class BudgetLine extends StatelessWidget {
     required this.budget,
     required this.spent,
     required this.hidden,
+    this.notSetSpent = 0,
     this.onTap,
   });
   final Budget budget;
   final int spent;
+  final int notSetSpent;
   final bool hidden;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final limit = budget.limitPaise;
-    final over = spent > limit;
+    final status = budgetStatus(spent, limit);
+    final over = status == BudgetStatus.over;
     final large = AdaptivePair.isLarge(context);
     final percent = (spent * 100 / limit).round();
     final color = deepTint(AppFeature.budgets.color);
@@ -83,7 +86,12 @@ class BudgetLine extends StatelessWidget {
                                 color: over ? K.destructive : K.text,
                               ),
                             ),
-                            Text('$percent%', style: K.small),
+                            Text(
+                              status == BudgetStatus.close
+                                  ? '$percent%, close'
+                                  : '$percent%',
+                              style: K.small,
+                            ),
                           ],
                         ),
                 ),
@@ -99,6 +107,13 @@ class BudgetLine extends StatelessWidget {
                 fill: over ? K.destructive : K.pick(paleTint(color), color),
               ),
             ),
+            if (!budget.everyone && notSetSpent > 0) ...[
+              const SizedBox(height: K.s1),
+              Text(
+                'Not set: ${money(notSetSpent)} (not counted)',
+                style: K.small,
+              ),
+            ],
           ],
         ],
       ),

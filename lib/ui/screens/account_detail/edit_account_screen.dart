@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme.dart';
+import '../dues/dues_screen.dart' show remindAboutCard;
 import '../../common/chosen_account.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
@@ -82,6 +83,10 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
       _icon == 'gold' && _goldType == GoldInvestmentType.offlinePlan;
   TermDepositType? get _depositType => TermDepositType.fromIcon(_icon);
   bool get _owed => account.kind == AccountKind.liability;
+
+  /// An overdrawn bank account or a card in credit keeps its sign here.
+  bool get _openingNegative =>
+      account.openingPaise == 0 ? _owed : account.openingPaise < 0;
   bool get _isInvestment =>
       _icon == 'invest' ||
       _depositType != null ||
@@ -210,7 +215,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
     final opening = _balanceFollowsPaid
         ? _earlier!.totalPaise
         : optionalRupees(_opening.text)!;
-    final signedOpening = _owed ? -opening : opening;
+    final signedOpening = _openingNegative ? -opening : opening;
     ref
         .read(bookControllerProvider)
         .editAccount(
@@ -251,6 +256,9 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
                   annualRateBasisPoints: parseDepositRate(_annualRate),
                 ),
         );
+    if (_card.due != null && _card.due != account.cardDetails?.paymentDue) {
+      remindAboutCard(ref, account.id);
+    }
     Navigator.pop(context);
   }
 
@@ -531,7 +539,11 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
         AmountField(
           key: const ValueKey('edit-opening-balance'),
           controller: _opening,
-          labelText: _owed
+          labelText: _owed && !_openingNegative
+              ? 'Opening balance in credit (optional)'
+              : !_owed && _openingNegative
+              ? 'Opening balance overdrawn (optional)'
+              : _owed
               ? 'Opening balance owed (optional)'
               : _isInvestment
               ? 'Existing / opening balance (optional)'

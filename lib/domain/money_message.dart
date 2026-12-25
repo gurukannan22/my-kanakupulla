@@ -169,14 +169,33 @@ const mailBankSenders = <String, String>{
   'tamil nadu grama bank': 'TNGB',
 };
 
+/// Alert addresses of banks that send mail without a sender name, to bank
+/// codes. A mail app then shows the address, or the part before the @. Only
+/// banks can own a `.bank.in` address.
+const mailBankAddresses = <String, String>{
+  'credit_cards@icici.bank.in': 'ICICI',
+  'bankalerts@kotak.bank.in': 'KOTAK',
+  'cbsalerts.sbi@alerts.sbi.bank.in': 'SBI',
+  'alerts@hdfcbank.bank.in': 'HDFC',
+  'alerts@axis.bank.in': 'AXIS',
+};
+
 /// The bank a mail notification's title names, or null. The title must start
-/// with the bank name, so "Offers from HDFC Bank" does not match.
-String? mailBank(String title) {
+/// with the bank name, so "Offers from HDFC Bank" does not match. When more
+/// than one bank uses the same short name, such as "alerts", [message] has to
+/// name the bank.
+String? mailBank(String title, [String message = '']) {
   final name = title.trim().toLowerCase();
   for (final MapEntry(key: bank, value: code) in mailBankSenders.entries) {
     if (name == bank || name.startsWith('$bank ')) return code;
   }
-  return null;
+  final banks = {
+    for (final MapEntry(key: address, value: code) in mailBankAddresses.entries)
+      if (name == address || name == address.split('@').first) code,
+  };
+  if (banks.length < 2) return banks.firstOrNull;
+  final named = _bankInText(message);
+  return banks.contains(named) ? named : null;
 }
 
 /// Display name for an app package, for the source chip.
@@ -251,7 +270,9 @@ final _promo = _re(
   r'exclusive|coupon|voucher|click here|download|eligible for|upto|up to \d+% off)\b',
 );
 final _debitVerb = _re(
-  r'\b(?:debited|spent|paid(?! you)|sent(?! you)|withdrawn|deducted|transferred|purchase of|payment of)\b',
+  r'\b(?:debited|spent|paid(?! you)|sent(?! you)|withdrawn|deducted|transferred|purchase of|payment of|'
+  // ICICI card mail, and Kotak standing instruction mail
+  r'used for a transaction of|standing instruction has been processed)\b',
 );
 final _creditVerb = _re(
   r'\b(?:credited|received|deposited|paid you|sent you)\b',
@@ -266,9 +287,9 @@ final _balanceBefore = _re(
   r'(?:avl\.?\s*bal|avail(?:able)?\.?\s*bal(?:ance)?|\bbal(?:ance)?\b|limit)[^0-9]{0,12}$',
 );
 final _suffix = _re(
-  r'(?:a/c|acct|account|\bac\b|card)(?:\s*no\.?)?\s*(?:ending(?:\s*with)?\s*)?'
-  r'\d{0,6}(?:[x*•.]+\s*)(\d{3,4})(?!\d)|'
-  r'(?:a/c|acct|account|card)\s+ending(?:\s*with)?\s*(\d{4})(?!\d)|'
+  r'(?:a/c|acct|account|\bac\b|card)(?:\s*(?:number|no\b\.?))?:?\s*(?:ending(?:\s*(?:with|in))?\s*)?'
+  r'\d{0,6}(?:[x*•.]+\s*)\d{0,8}?(\d{3,4})(?!\d)|'
+  r'(?:a/c|acct|account|card)\s+ending(?:\s*(?:with|in))?\s*(\d{4})(?!\d)|'
   r'[•*]{2,}\s*(\d{4})(?!\d)|'
   r'\bcard\s+(\d{4})(?!\d)',
 );
@@ -284,6 +305,34 @@ final _vpaName = _re(
   r'#vpa#\s*[(:-]?\s*(?!(?:on|via|from|ref|upi|using|is|for|has|to|and|your|with)\b)'
   r'([a-z][^.;()\n]*?)(?=\s+(?:on|upi|ref|your|is|has)\b|[.;)]|$)',
 );
+
+/// Advice at the end of a mail, such as "Never share your OTP". It is not a
+/// sign that the mail carries one.
+final _advice = _re(r"\b(?:never|do not|don't)\s+share\b[^.]*\.?");
+// "Transferred to Mr. Ravi": the dot would end the name.
+final _honorific = _re(r'\b(mr|mrs|ms|dr)\.\s*(?=[a-z])');
+// The other side of a transfer into a loan, which has its own debit mail.
+final _loanCredit = _re(r'\bloan\s+(?:a/c|account)\b.{0,40}\bcredited\b');
+final _mailPayees = <RegExp>[
+  // ICICI card: "Info: UPI-123456789012-Tea shop. The Available"
+  _re(r'\binfo:\s*(?:upi-\d{12}-)?(.+?)(?=\.(?:\s|$)|$)'),
+  // Axis card: "Merchant Name: PTM*TEA SHOP Axis Bank Credit Card No."
+  _re(
+    r'\bmerchant name:\s*(?:[a-z]{2,4}\*)?(.+?)(?=\s+(?:axis bank|date)\b|[.;]|$)',
+  ),
+  // Kotak: "Beneficiary Name: RAVI K Transaction Date:"
+  _re(r'\bbeneficiary\s+name:\s*(.+?)(?=\s+transaction\b|[.;]|$)'),
+  _vpaName,
+  // HDFC card: "towards TEA SHOP on 14 Oct"
+  _re(
+    r'\btowards\s+(?!vpa\b)(.+?)(?=\s+(?:on|with|via|from|for)\b|/\d|[.;\n(]|$)',
+  ),
+];
+// HDFC: "Sender: RAVI KUMAR (VPA: ...)"
+final _mailPayers = <RegExp>[
+  _re(r'\bsender:\s*(.+?)(?=\s*\(|\s+[a-z]\.\s|[.;]|$)'),
+  _vpaName,
+];
 final _cardWord = _re(r'\b(?:credit card|debit card|card)\b');
 final _ref = _re(
   r'\b(?:upi|ref(?:erence)?|rrn|utr|txn|transaction)(?:[^0-9]{0,24}?)(\d{12})(?!\d)',
@@ -321,8 +370,11 @@ final _notName = _re(
 
 /// Merchant words to category names used elsewhere in the app.
 const merchantCategories = <String, String>{
-  'swiggy': 'Dining out',
-  'zomato': 'Dining out',
+  'swiggy instamart': 'Groceries',
+  'swiggyinstamart': 'Groceries',
+  'instamart': 'Groceries',
+  'swiggy': 'Food delivery',
+  'zomato': 'Food delivery',
   'restaurant': 'Dining out',
   'hotel': 'Dining out',
   'bhavan': 'Dining out',
@@ -352,11 +404,11 @@ const merchantCategories = <String, String>{
   'spotify': 'Subscriptions',
   'hotstar': 'Subscriptions',
   'prime video': 'Subscriptions',
-  'electricity': 'Utilities',
-  'tneb': 'Utilities',
-  'airtel': 'Utilities',
-  'jio': 'Utilities',
-  'broadband': 'Utilities',
+  'electricity': 'Electricity',
+  'tneb': 'Electricity',
+  'airtel': 'Mobile & internet',
+  'jio': 'Mobile & internet',
+  'broadband': 'Mobile & internet',
   'amazon': 'Shopping',
   'flipkart': 'Shopping',
   'myntra': 'Shopping',
@@ -390,13 +442,20 @@ ParsedMoneyMessage? parseMoneyMessage({
   final fromMail = source == CaptureSource.mail;
   // A mail notification is the sender's name, then the subject and preview.
   final titleEnd = fromMail ? text.indexOf('\n') : -1;
-  final mailedBy = titleEnd < 0 ? null : mailBank(text.substring(0, titleEnd));
+  final mailedBy = titleEnd < 0
+      ? null
+      : mailBank(text.substring(0, titleEnd), text.substring(titleEnd + 1));
   if (fromMail && mailedBy == null) return null;
-  final message = text
+  var message = text
       .substring(titleEnd + 1)
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
-  if (fromMail && _notYet.hasMatch(message)) return null;
+  if (fromMail) {
+    message = message
+        .replaceAll(_advice, '')
+        .replaceAllMapped(_honorific, (m) => '${m.group(1)} ');
+    if (_notYet.hasMatch(message) || _loanCredit.hasMatch(message)) return null;
+  }
   if (message.isEmpty || _otp.hasMatch(message)) return null;
   if (_collect.hasMatch(message) && !_debitVerb.hasMatch(message)) return null;
   if (_mandateSetup.hasMatch(message) &&
@@ -442,10 +501,10 @@ ParsedMoneyMessage? parseMoneyMessage({
       : cardSpend
       ? [_atName, ..._payeePatterns]
       : _payeePatterns;
-  final vpa = _vpa.firstMatch(message)?.group(1)?.toLowerCase();
+  final vpa = _shownVpa(message);
   // Hide VPAs so a dot inside one does not cut a name short.
   final name = _payee(message.replaceAll(_vpa, _vpaMark), [
-    if (fromMail) _vpaName,
+    if (fromMail) ...(direction.isInflow ? _mailPayers : _mailPayees),
     ...payeeSide,
   ]);
   final bank = switch (source) {
@@ -471,6 +530,15 @@ ParsedMoneyMessage? parseMoneyMessage({
     balancePaise: balance,
     merchantHint: merchantCategory('${name ?? ''} ${vpa ?? ''} $message'),
   );
+}
+
+/// The UPI ID in [message], or null when the bank hid part of it, as in
+/// "*****shop@bank". Half an ID must not pass for a different payee.
+String? _shownVpa(String message) {
+  final match = _vpa.firstMatch(message);
+  if (match == null) return null;
+  if (match.start > 0 && '*•'.contains(message[match.start - 1])) return null;
+  return match.group(1)!.toLowerCase();
 }
 
 String? _firstGroup(RegExpMatch? match) {

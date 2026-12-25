@@ -11,7 +11,7 @@ class _BalanceTab extends StatelessWidget {
     final held = <AccountShare>[], owed = <AccountShare>[];
     for (final a in s.accounts) {
       if (!s.counts(a) || !(isSpendable(a) || a.icon == 'card')) continue;
-      final balance = accountBalance(a, s.transactions);
+      final balance = accountBalance(a, recordsToday(s.transactions));
       if (balance < 0) {
         owed.add((account: a, amount: -balance));
       } else if (balance > 0) {
@@ -57,7 +57,7 @@ class _BalanceTab extends StatelessWidget {
 
 void _openAccount(BuildContext context, _Stats s, LedgerAccount a) => pushPage(
   context,
-  AccountDetailScreen(accountId: a.id, workspaceId: s.app.workspace),
+  AccountDetailScreen(accountId: a.id, workspaceId: s.workspace),
 );
 
 class _NoAccounts extends StatelessWidget {

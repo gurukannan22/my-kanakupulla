@@ -13,6 +13,7 @@ import '../common/app_update_state.dart';
 import '../common/book_scope.dart';
 import '../common/keyboard_motion.dart';
 import '../common/screenshot_gesture_guard.dart';
+import '../common/start_pages_store.dart';
 import '../screens/app_update/update_gate.dart';
 import '../screens/sign_in/auth_gate.dart';
 import '../shell/shell.dart';
@@ -28,7 +29,13 @@ class FinanceApp extends StatelessWidget {
     this.together,
     this.providers,
     this.updates,
+    this.justSignedIn = false,
+    this.startPages,
   });
+
+  /// Offers the short setup when the book is still empty.
+  final bool justSignedIn;
+  final StartPagesStore? startPages;
 
   /// Sign-in provider. Null (as in tests) skips the sign-in screen.
   final AuthService? auth;
@@ -54,6 +61,8 @@ class FinanceApp extends StatelessWidget {
         togetherRepositoryProvider.overrideWithValue(together),
         providerDirectoryProvider.overrideWithValue(providers),
         appUpdatesProvider.overrideWithValue(updates),
+        justSignedInProvider.overrideWithValue(justSignedIn),
+        startPagesStoreProvider.overrideWithValue(startPages),
       ],
       child: const _FinanceView(),
     );

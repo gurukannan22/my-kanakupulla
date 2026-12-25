@@ -84,9 +84,28 @@ class _CashFlowCardState extends State<_CashFlowCard> {
             part: s.part(flow.expense, _larger(flow)),
             color: ChartColors.moneyOut,
           ),
+          if (s.shown && flow.income > 0) ...[
+            const SizedBox(height: K.s2),
+            _Line(
+              kept < 0 ? 'Spent of your income' : 'Kept of your income',
+              '${_percentOf(kept < 0 ? flow.expense : kept, flow.income)}%',
+              strong: true,
+              note: _at != null || s.before.income <= 0 ? null : _keptBefore(s),
+            ),
+          ],
         ]),
       ],
     );
+  }
+
+  static int _percentOf(int part, int whole) => (part * 100 / whole).round();
+
+  static String _keptBefore(_Stats s) {
+    final kept = s.before.income - s.before.expense;
+    return kept < 0
+        ? 'You spent more than you earned in ${s.beforeLabel}'
+        : 'You kept ${_percentOf(kept, s.before.income)}% '
+              'in ${s.beforeLabel}';
   }
 
   static int _larger(Flow f) => f.income > f.expense ? f.income : f.expense;

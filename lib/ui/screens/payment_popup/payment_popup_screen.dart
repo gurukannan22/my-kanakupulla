@@ -4,9 +4,7 @@ import '../../common/pill_choices.dart';
 import '../../common/section_title.dart';
 import '../../common/row_actions.dart';
 import '../../common/menu_row.dart';
-import '../../common/dialog_actions.dart';
 import '../explore/app_features.dart';
-import '../../common/control_animation.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,9 +12,12 @@ import '../../../application/device_services.dart';
 import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
 import '../../common/notice.dart';
+import '../../common/payment_permissions.dart';
+import '../../common/restricted_settings_help.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../../common/page_tint.dart';
+import '../../common/transaction_form_parts.dart' show recordDateLabel;
 
 /// Settings > Payment pop-up: turns payment capture on and checks each
 /// permission it needs. Every permission is asked for only after a short
@@ -34,6 +35,7 @@ class PaymentPopupScreen extends ConsumerStatefulWidget implements TintedPage {
 class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
   CaptureAccess? _access;
   bool _busy = false;
+  Set<String> _settings = const {};
   late final AppLifecycleListener _lifecycle;
 
   DeviceServices? get _device => ref.read(deviceServicesProvider);
@@ -54,7 +56,12 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
 
   Future<void> _refresh() async {
     final access = await _device?.captureAccess() ?? noCaptureAccess;
-    if (mounted) setState(() => _access = access);
+    final settings = await paymentPermissionSettings();
+    if (!mounted) return;
+    setState(() {
+      _access = access;
+      _settings = settings;
+    });
   }
 
   Future<void> _run(Future<void> Function(DeviceServices device) step) async {
@@ -74,7 +81,8 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
       await device.setCaptureEnabled(false);
       return;
     }
-    final agreed = await _disclose(
+    final agreed = await showPaymentDisclosure(
+      context,
       title: 'Log payments as they happen',
       points: const [
         (
@@ -98,19 +106,21 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
     );
     if (!agreed) return;
     final access = await device.captureAccess();
-    if (!access.sms) await device.requestCaptureSms();
+    final smsRefused = !access.sms && !await device.requestCaptureSms();
     if (!access.prompts) await device.requestPromptPermission();
     await device.setCaptureEnabled(true);
+    if (mounted && smsRefused) offerSmsHelp(context, device);
   });
 
   Future<void> _setMail(bool on) => _run((device) async {
     if (on) {
-      final agreed = await _disclose(
+      final agreed = await showPaymentDisclosure(
+        context,
         title: 'Read bank mail alerts',
         points: const [
           (
             Icons.mail_rounded,
-            'Catches small UPI payments when your bank sends mail but no SMS.',
+            'Catches small payments when your bank sends mail but no SMS.',
           ),
           (
             Icons.notifications_rounded,
@@ -132,15 +142,35 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
     await device.setMailCaptureEnabled(on);
   });
 
-  /// Android blocks this access for apps installed from a downloaded file.
-  static const _restricted = (
-    Icons.lock_open_rounded,
-    'If Android says Restricted setting, open App info for Kanakupulla, tap ⋮ and choose Allow restricted settings.',
+  Future<void> _mailHelp() => showPaymentDisclosure(
+    context,
+    title: 'If bank mail does not show here',
+    points: const [
+      (
+        Icons.notifications_active_rounded,
+        'In Gmail, open Settings, tap your account and set Notifications to All.',
+      ),
+      (
+        Icons.label_rounded,
+        'If a filter moves bank mail out of your inbox, open Manage labels there, tap the label, and turn on Label notifications and Notify for every message.',
+      ),
+      (
+        Icons.alternate_email_rounded,
+        'Check that your bank has your email address and that mail alerts are on.',
+      ),
+      (
+        Icons.history_rounded,
+        'Only new mail is read. Add earlier payments from a statement.',
+      ),
+    ],
+    action: 'Got it',
+    dismiss: null,
   );
 
   Future<void> _setOverApps(bool on) => _run((device) async {
     if (on) {
-      final agreed = await _disclose(
+      final agreed = await showPaymentDisclosure(
+        context,
         title: 'Show over other apps',
         points: const [
           (
@@ -155,7 +185,7 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
             Icons.info_rounded,
             'Some payment apps hide the card or ask you to turn it off. The notification still shows.',
           ),
-          _restricted,
+          restrictedPaymentAccess,
         ],
         action: 'Turn on',
       );
@@ -184,7 +214,8 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
   Future<void> _setAutoSave(bool on) async {
     final app = ref.read(bookControllerProvider);
     if (on) {
-      final agreed = await _disclose(
+      final agreed = await showPaymentDisclosure(
+        context,
         title: 'Save small payments for you',
         points: const [
           (
@@ -210,56 +241,6 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
   static const _limits = [50000, 100000, 200000];
   static String _limitLabel(int paise) => 'Up to ${money(paise)}';
 
-  Future<void> _allowSms() => _run((device) async {
-    final agreed = await _disclose(
-      title: 'Allow bank SMS',
-      points: const [
-        (Icons.sms_rounded, 'Android lets the app see new SMS as they arrive.'),
-        (
-          Icons.filter_alt_rounded,
-          'Only messages from listed bank senders are kept; the rest are ignored at once.',
-        ),
-        (Icons.block_rounded, 'OTPs and promotions are never kept.'),
-      ],
-      action: 'Continue',
-    );
-    if (agreed && !await device.requestCaptureSms()) {
-      _offerAppSettings(
-        device,
-        'SMS access is off. Turn it on in Android settings.',
-      );
-    }
-  });
-
-  Future<void> _allowAlerts() => _run((device) async {
-    final agreed = await _disclose(
-      title: 'Allow payment-app alerts',
-      points: const [
-        (
-          Icons.notifications_active_rounded,
-          'Catches payments that send no SMS, such as GPay, PhonePe and Paytm.',
-        ),
-        (
-          Icons.filter_alt_rounded,
-          'Only alerts from listed payment and bank apps are read; others are ignored at once.',
-        ),
-        (Icons.settings_rounded, 'On the next screen, turn on Kanakupulla.'),
-        _restricted,
-      ],
-      action: 'Open settings',
-    );
-    if (agreed) await device.openNotificationAccess();
-  });
-
-  Future<void> _allowPrompts() => _run((device) async {
-    if (!await device.requestPromptPermission()) {
-      _offerAppSettings(
-        device,
-        'Notifications are off. Turn them on in Android settings.',
-      );
-    }
-  });
-
   Future<void> _openBattery() => _run((device) async {
     await device.openBatterySettings();
   });
@@ -268,84 +249,12 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
     await device.openAutostartSettings();
   });
 
-  void _offerAppSettings(DeviceServices device, String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: SnackBarAction(
-          label: 'Open',
-          onPressed: () => device.openAppSettings(),
-        ),
-      ),
-    );
-  }
-
-  Future<bool> _disclose({
-    required String title,
-    required List<(IconData, String)> points,
-    required String action,
-  }) async {
-    final agreed = await showModalBottomSheet<bool>(
-      context: context,
-      sheetAnimationStyle: sheetStyleOf(context),
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            K.pad + K.rowPad,
-            0,
-            K.pad + K.rowPad,
-            K.s4,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: K.h2),
-              const SizedBox(height: K.s4),
-              for (final (icon, text) in points)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: K.s4),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 19,
-                        backgroundColor: context.tint,
-                        child: Icon(icon, size: 20, color: K.onTint),
-                      ),
-                      const SizedBox(width: K.s3),
-                      Expanded(child: Text(text, style: K.bodyStrong)),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: K.s1),
-              DialogActions(
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Not now'),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: Text(action),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return agreed ?? false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final access = _access;
-    final limit = ref.watch(bookStateProvider).controller.captureAutoSaveLimit;
+    final app = ref.watch(bookStateProvider).controller;
+    final limit = app.captureAutoSaveLimit;
+    final bankMail = app.lastBankMail;
     final device = ref.watch(deviceServicesProvider);
     return SubPage(
       title: 'Payment pop-up',
@@ -376,6 +285,22 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
               value: access.mail,
               onChanged: _busy ? null : _setMail,
             ),
+            if (access.mail)
+              MenuRow(
+                icon: Icons.mail_rounded,
+                color: bankMail.isEmpty ? PageTint.quiet : context.tint,
+                title: bankMail.isEmpty
+                    ? 'No bank mail read yet'
+                    : 'Last bank mail read',
+                subtitle: bankMail.isEmpty
+                    ? 'What to check in Gmail'
+                    : [
+                        for (final MapEntry(key: bank, value: at)
+                            in bankMail.entries)
+                          '$bank ${recordDateLabel(at)}',
+                      ].join(' · '),
+                onTap: _mailHelp,
+              ),
             SwitchListTile(
               title: const Text('Show over other apps'),
               subtitle: Text(
@@ -405,30 +330,17 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
           ],
           const SizedBox(height: K.s3),
           const SectionTitle('Reliability check'),
-          _Check(
-            icon: Icons.sms_rounded,
-            title: 'Bank SMS',
-            subtitle: 'See bank debit SMS as they arrive',
-            ok: access.sms,
-            action: 'Allow',
-            onFix: _busy ? null : _allowSms,
-          ),
-          _Check(
-            icon: Icons.notifications_active_rounded,
-            title: 'Payment-app alerts',
-            subtitle: 'Read alerts from GPay, PhonePe and bank apps',
-            ok: access.notifications,
-            action: 'Turn on',
-            onFix: _busy ? null : _allowAlerts,
-          ),
-          _Check(
-            icon: Icons.chat_bubble_rounded,
-            title: 'Pop-up notifications',
-            subtitle: 'Show the prompt after a payment',
-            ok: access.prompts,
-            action: 'Allow',
-            onFix: _busy ? null : _allowPrompts,
-          ),
+          for (final permission in PaymentPermission.values)
+            _Check(
+              icon: permission.icon,
+              title: permission.title,
+              subtitle: permission.reason,
+              ok: permission.granted(access),
+              action: permission.actionLabel(_settings),
+              onFix: _busy
+                  ? null
+                  : () => _run((device) => permission.request(context, device)),
+            ),
           if (access.enabled && access.overApps)
             _Check(
               icon: Icons.picture_in_picture_alt_rounded,
@@ -460,6 +372,13 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
                   ? 'Turn on'
                   : 'Open',
               onFix: _busy ? null : _openAutostart,
+            ),
+          if (!access.sms || !access.notifications)
+            MenuRow(
+              icon: Icons.help_outline_rounded,
+              color: PageTint.quiet,
+              title: 'Android denied access?',
+              onTap: () => showRestrictedSettingsHelp(context, device),
             ),
           if (access.enabled)
             MenuRow(

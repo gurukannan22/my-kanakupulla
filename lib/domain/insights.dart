@@ -1,6 +1,7 @@
 import 'categories.dart';
 import 'ledger.dart';
 import 'planner.dart';
+import 'spent_for.dart';
 import 'statistics.dart';
 import 'statistics_period.dart';
 import 'tracked_plan.dart';
@@ -13,10 +14,12 @@ class CashEntry {
     this.category, {
     this.income = 0,
     this.expense = 0,
+    this.spentFor,
   });
   final LedgerTransaction record;
   final String category;
   final int income, expense;
+  final String? spentFor;
   DateTime get date => record.date;
 }
 
@@ -29,6 +32,7 @@ List<CashEntry> cashEntries(
   final records = rereadable(transactions);
   final shares = expenseShares(records);
   final names = expenseCategories(records);
+  final recipients = expenseSpentFor(records);
   return [
     for (final t in records)
       if (accounts == null ||
@@ -36,7 +40,12 @@ List<CashEntry> cashEntries(
         if (t.kind == TransactionKind.income)
           CashEntry(t, t.category, income: t.amountPaise)
         else if (t.kind == TransactionKind.expense)
-          CashEntry(t, names[t] ?? t.category, expense: shares[t] ?? 0)
+          CashEntry(
+            t,
+            names[t] ?? t.category,
+            expense: shares[t] ?? 0,
+            spentFor: recipients[t],
+          )
         else if (t.depositPayoutInterestPaise != 0)
           CashEntry(t, 'Interest', income: t.depositPayoutInterestPaise),
   ];
@@ -77,21 +86,37 @@ List<int> runningTotal(Iterable<int> values) {
 int? percentChange(int now, int before) =>
     before <= 0 ? null : ((now - before) * 100 / before).round();
 
+/// What spending or income is added up by.
+enum StatGroup {
+  category('Categories', 'categories', 'Other'),
+  label('Labels', 'labels', 'No label'),
+  payee('Paid to', 'names', 'No name'),
+  recipient('By who', 'people', spentForUnset);
+
+  const StatGroup(this.title, this.noun, this.none);
+  final String title, noun;
+
+  /// The name of the group for records without one.
+  final String none;
+}
+
 typedef GroupStat = ({String name, int amount, int before, int count});
 
 /// Spending or income in [now] by category, largest first, next to [before].
 /// By label, a record with two labels counts under both, and a refund without
-/// labels lowers those of its purchase.
+/// labels lowers those of its purchase. By payee, names that differ only in
+/// small words count as one and a refund lowers its purchase's payee.
 List<GroupStat> groupStats(
   Iterable<CashEntry> entries,
   StatSpan now,
   StatSpan before, {
   bool income = false,
-  bool byLabel = false,
+  StatGroup by = StatGroup.category,
 }) {
   final sums = <String, (int, int, int)>{};
+  final payees = by == StatGroup.payee ? _Payees(entries) : null;
   final labels = {
-    if (byLabel)
+    if (by == StatGroup.label)
       for (final e in entries) e.record.id: e.record.labels,
   };
   Set<String> labelsOf(LedgerTransaction t) {
@@ -104,7 +129,12 @@ List<GroupStat> groupStats(
     if (value == 0) continue;
     final current = now.contains(e.date);
     if (!current && !before.contains(e.date)) continue;
-    final names = byLabel ? labelsOf(e.record) : {e.category.trim()};
+    final names = switch (by) {
+      StatGroup.category => {e.category.trim()},
+      StatGroup.label => labelsOf(e.record),
+      StatGroup.payee => {payees!.of(e.record)},
+      StatGroup.recipient => {normalizeSpentFor(e.spentFor) ?? ''},
+    };
     for (final name in names) {
       final (a, b, n) = sums[name] ?? (0, 0, 0);
       sums[name] = current ? (a + value, b, n + 1) : (a, b + value, n);
@@ -125,6 +155,76 @@ List<GroupStat> groupStats(
   });
 }
 
+/// Finds who a record was paid to. Every spelling of one name reads as its
+/// newest one.
+class _Payees {
+  _Payees(Iterable<CashEntry> entries) {
+    for (final e in entries) {
+      _titles[e.record.id] = e.record.title;
+      if (e.record.refundOf != null) continue;
+      final key = _key(e.record.title);
+      final held = _newest[key];
+      if (held == null || e.date.isAfter(held.date)) _newest[key] = e.record;
+    }
+  }
+  final _titles = <String, String>{}, _keys = <String, String>{};
+  final _newest = <String, LedgerTransaction>{};
+
+  String _key(String title) => _keys.putIfAbsent(title, () => titleKey(title));
+
+  String of(LedgerTransaction t) {
+    final title = _titles[t.refundOf] ?? t.title;
+    return (_newest[_key(title)]?.title ?? title).trim();
+  }
+}
+
+/// The spending in [span] that [groupStats] counts under [name].
+List<CashEntry> entriesOf(
+  Iterable<CashEntry> entries,
+  StatSpan span,
+  String name, {
+  bool income = false,
+  StatGroup by = StatGroup.category,
+}) {
+  final payees = by == StatGroup.payee ? _Payees(entries) : null;
+  return [
+    for (final e in entries)
+      if ((income ? e.income : e.expense) != 0 && span.contains(e.date))
+        if (switch (by) {
+          StatGroup.category => e.category.trim() == name,
+          StatGroup.label when name.isEmpty => e.record.labels.isEmpty,
+          StatGroup.label => e.record.labels.contains(name),
+          StatGroup.payee => payees!.of(e.record) == name,
+          StatGroup.recipient => (normalizeSpentFor(e.spentFor) ?? '') == name,
+        })
+          e,
+  ];
+}
+
+/// How much more or less was spent on a category than before.
+typedef SpendingMove = ({String name, int change, int now, int before});
+
+/// The categories that moved spending the most, largest change first. One that
+/// stopped completely counts too.
+List<SpendingMove> spendingMoves(
+  Iterable<CashEntry> entries,
+  StatSpan now,
+  StatSpan before,
+) {
+  final list = entries.toList();
+  final sums = {
+    for (final g in groupStats(list, before, now)) g.name: (g.before, g.amount),
+    for (final g in groupStats(list, now, before)) g.name: (g.amount, g.before),
+  };
+  return [
+    for (final MapEntry(key: name, value: (a, b)) in sums.entries)
+      if (a != b) (name: name, change: a - b, now: a, before: b),
+  ]..sort((a, b) {
+    final bySize = b.change.abs().compareTo(a.change.abs());
+    return bySize != 0 ? bySize : a.name.compareTo(b.name);
+  });
+}
+
 /// How free a person is to skip a cost.
 enum SpendingNeed {
   must('Must', 'Rent, bills, health and other costs you cannot skip'),
@@ -136,14 +236,15 @@ enum SpendingNeed {
 }
 
 const _must = {
-  'Rent', 'Shared flat', 'Utilities', 'Cooking gas', 'Drinking water', //
-  'Maintenance', 'Health', 'Medicines', 'Insurance', 'Taxes',
+  'Rent', 'Shared flat', 'Utilities', 'Electricity', 'Cooking gas', //
+  'Drinking water', 'Maintenance', 'Health', 'Medicines', 'Insurance', 'Taxes',
   'Mobile & internet', 'Documents & fees', 'Bank charges', 'Education',
 };
 const _need = {
   'Groceries', 'Office lunch', 'House help', 'Home', 'Repairs', 'Transport', //
-  'Cab and auto', 'Fuel', 'Vehicle care', 'Parking and tolls', 'Family',
-  'Kids', 'Pets', 'Personal care', 'Clothes', 'Work expenses',
+  'Travel home', 'Cab and auto', 'Fuel', 'Vehicle care', 'Parking and tolls',
+  'Family', 'Kids', 'Weddings & functions', 'Pets', 'Personal care', 'Clothes',
+  'Work expenses',
 };
 
 /// Null for a category the app cannot place, so it is never guessed.
@@ -189,15 +290,20 @@ typedef DuePayment = ({PlannerItem item, DateTime date, int amount});
 
 /// Every payment due up to [until], overdue ones first. Follows each plan's
 /// own repeat rule. A card statement counts once.
-List<DuePayment> duePayments(Iterable<PlannerItem> items, DateTime until) => [
+List<DuePayment> duePayments(
+  Iterable<PlannerItem> items,
+  DateTime until, {
+  bool Function(PlannerItem occurrence)? include,
+}) => [
   for (final item in items)
     if (item.type == PlanType.bill)
-      ...occurrencesUntil(item, until)
+      ...occurrencesUntil(item, until, include: include)
     else if (item.repaymentCardId != null)
       if (!item.done &&
           item.amount > 0 &&
           item.date != null &&
-          !localDay(item.date!).isAfter(localDay(until)))
+          !localDay(item.date!).isAfter(localDay(until)) &&
+          (include?.call(item) ?? true))
         (item: item, date: item.date!, amount: item.amount),
 ]..sort((a, b) => a.date.compareTo(b.date));
 
@@ -458,10 +564,3 @@ DebtLoad debtLoad(
         : null,
   );
 }
-
-/// Groups of [balanceSheet] that hold savings meant to grow.
-const investedGroups = {'Gold', 'Deposits', 'Investments'};
-
-int investedPaise(BalanceSheet sheet) => sheet.owned
-    .where((g) => investedGroups.contains(g.label))
-    .fold(0, (sum, g) => sum + g.amount);

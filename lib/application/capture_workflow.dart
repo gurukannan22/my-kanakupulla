@@ -18,6 +18,19 @@ mixin _CaptureWorkflow on _BookState {
       [...captureQueue.inbox, ...captureQueue.pendingTopups]
         ..sort((a, b) => b.txnTime.compareTo(a.txnTime));
 
+  /// When each bank's mail was last read, by bank code, newest first.
+  Map<String, DateTime> get lastBankMail {
+    final last = <String, DateTime>{};
+    for (final c in captureQueue.captures) {
+      final bank = c.bankCode;
+      if (bank == null || !c.mergedFrom.contains(CaptureSource.mail.name)) {
+        continue;
+      }
+      last.putIfAbsent(bank, () => c.txnTime);
+    }
+    return last;
+  }
+
   /// Saves the payments whose category was picked on the pop-up, by prompt
   /// key. One that still needs an account, or that is not a plain expense,
   /// stays in the list with the picked category. Returns the saved records.
@@ -36,7 +49,7 @@ mixin _CaptureWorkflow on _BookState {
       if (draft == null ||
           draft.kind != TransactionKind.expense ||
           draft.refundOf != null ||
-          capture.possibleDuplicateOf != null) {
+          capture.needsDuplicateReview) {
         continue;
       }
       if (saveCapture(capture.id) case final record?) saved.add(record);
@@ -81,6 +94,8 @@ mixin _CaptureWorkflow on _BookState {
       amountPaise: d.amountPaise,
       date: d.date,
       category: category ?? d.category,
+      categoryPicked:
+          (category != null && category.trim().isNotEmpty) || d.categoryPicked,
       categories: d.categories,
       accountId: accountId ?? d.accountId,
       toAccountId: d.toAccountId,
@@ -135,7 +150,13 @@ mixin _CaptureWorkflow on _BookState {
         Posting(other, inflow ? -paise : paise),
       ],
     );
-    return recordCapture(id, record) ? record.id : null;
+    return recordCapture(
+          id,
+          record,
+          categoryChosen: draft.categoryPicked,
+        )
+        ? record.id
+        : null;
   }
 
   /// Deletes records made from captures, which puts the payments back in the
@@ -175,7 +196,7 @@ mixin _CaptureWorkflow on _BookState {
         amount > limit ||
         capture.autoSaved ||
         capture.direction.isInflow ||
-        capture.possibleDuplicateOf != null ||
+        capture.needsDuplicateReview ||
         capture.id == _captureRequest) {
       return false;
     }

@@ -77,6 +77,7 @@ CapturedMessage _credit({String from = 'Arun', String ref = '123456789012'}) =>
       text:
           'Rs.500.00 credited to HDFC Bank a/c XX1234 from $from UPI Ref $ref',
       receivedAt: _day,
+      possibleDuplicate: false,
     );
 
 Debt _lent({int amount = 50000, int repaid = 0}) => Debt(
@@ -169,6 +170,48 @@ void main() {
   });
 
   group('repeated payment messages', () {
+    for (final skipped in [false, true]) {
+      test(
+        'undo import restores a ${skipped ? 'skipped' : 'pending'} alert',
+        () {
+          final app = _book();
+          const ref = '123456789012';
+          final capture = app.captureQueue
+              .ingest(
+                ParsedMoneyMessage(
+                  source: CaptureSource.sms,
+                  sender: 'HDFCBK',
+                  direction: CaptureDirection.debit,
+                  amountPaise: 25000,
+                  upiRef: ref,
+                  receivedAt: _day,
+                ),
+              )
+              .capture!;
+          if (skipped) app.skipCapture(capture.id);
+          final bank = _bank(app);
+          final line = StatementLine(
+            'undo-import',
+            _day,
+            'Shop UPI $ref',
+            -25000,
+          );
+          List<String> add() =>
+              app.addImportLines([(line, bank)], 'csv', sms: false);
+          final ids = add();
+          expect(ids, hasLength(1));
+          expect(app.captureQueue[capture.id]?.status, CaptureStatus.recorded);
+          expect(app.undoImport(ids), 0);
+          expect(
+            app.captureQueue[capture.id]?.status,
+            skipped ? CaptureStatus.skipped : CaptureStatus.pending,
+          );
+          expect(app.matchedImports.values, isNot(contains(ids.single)));
+          expect(add(), ids);
+        },
+      );
+    }
+
     test('a reference that arrives after saving stops a statement copy', () {
       final app = _book();
       final capture = app.captureQueue
@@ -197,6 +240,7 @@ void main() {
               'Sent Rs.250.00\nFrom HDFC Bank A/C *1234\nTo Tea Shop\n'
               'On 05/12/26\nRef 633912345678',
           receivedAt: _day.add(const Duration(seconds: 20)),
+          possibleDuplicate: false,
         ),
       ]);
       expect(app.captureQueue.captures, hasLength(1));
@@ -357,7 +401,7 @@ void main() {
       cashEntries(records),
       span,
       before,
-      byLabel: true,
+      by: StatGroup.label,
     );
     expect(groups.map((g) => (g.name, g.amount)), [('Trip', 6000)]);
   });

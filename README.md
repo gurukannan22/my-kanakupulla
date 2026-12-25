@@ -25,6 +25,14 @@ call out planned paths.
 
 ### 1. Open the app and find your way around
 
+On a new Android install, the tutorial comes first, then optional permissions
+for bank SMS, payment app alerts and Kanakupulla notifications. You can skip
+either page. On a new phone, the app checks for a cloud copy before opening
+the book. Owners who sign in to an empty book can get account setup, including
+after an update. Opening the app from a widget, reminder, payment prompt or
+shared statement gives that page priority. **More → Tutorial** and
+**More → Permissions** open the pages again any time, including after an update.
+
 ```mermaid
 flowchart TD
     open([Open Kanakupulla]) --> unlock["Unlock if device lock is on"]
@@ -32,7 +40,11 @@ flowchart TD
     entry -->|No| signin["Sign in with Google"]
     entry -->|Yes, also without internet| book["Your private book"]
     signin --> book
-    book --> setup["Start with Cash or add bank and card accounts"]
+    book -->|New install| tutorial["Tutorial, then optional permissions"]
+    tutorial --> ready{"Is account setup needed?"}
+    book -->|Existing install| ready
+    ready -->|Yes| setup["Start with Cash or add bank and card accounts"]
+    ready -->|No| home
     setup --> home["Home: balances, spending, and savings"]
     home --> records["Records<br/>Search, edit, label, and refund"]
     home --> add["Add a transaction<br/>Income, expense, or transfer"]
@@ -125,10 +137,13 @@ bill, refund or captured payment have no Undo.
 
 Open **More → Statistics** and pick a tab. **Spending**, **Cash flow** and
 **Report** show where money went and what was left. **Balance** and **Assets**
-show what you have, what you owe and how that moved. **Outlook** estimates your
+show what you have, what you owe and how that moved. **Investments** compares
+what each investment is worth with the money you put in, so you can see which one
+holds or earns the most. Its growth comes from the valuations you save and use.
+**Outlook** estimates your
 bank and cash balance from planned payments and usual spending. **Credit** shows
 how much of your card limit and income goes to debt. Tap a category to see its
-records.
+records, or group spending by who you paid.
 
 ### Check your backup
 
@@ -165,11 +180,11 @@ Open **More > Categories & labels** to add your own categories and labels and ch
 
 Turn on **More > Payment pop-up**. After a UPI payment a notification asks what it was for. For a payee you have saved before, tap the category on it; the record is saved when you next open the app. **Add details** opens the form for a note, and **Later** keeps the payment in **More > Payments to save**. **Show over other apps** also puts a small card with your categories on top of the payment app. **Send a test pop-up** shows a sample.
 
-If you installed the app from a downloaded file and Android says **Restricted setting**, open App info for Kanakupulla, tap ⋮ and choose **Allow restricted settings**.
+If Android shows **Restricted setting** or **App was denied access**, look for **Android denied access?** under **Reliability check** or tap **Help** after an SMS refusal. Tap **Open App info**, then look for **Allow restricted settings** in the three-dot menu. If it appears, choose it, follow the on-screen steps, then return and try turning on access again. The option may appear only after Android blocks access once, and its location varies by phone.
 
 ### Payments your bank does not text about
 
-Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app shows a payment mail from a listed bank, the payment appears in **More > Payments to save** and on Home. Pick a category and tap **Save**, or save all ready ones together. **Save small payments for me** saves familiar payees up to your limit and lists each one with Undo. Your mail app's notifications must be on and show the message preview.
+Turn on **More > Payment pop-up**, then **Bank mail alerts**. When your mail app shows a payment mail from a listed bank, the payment appears in **More > Payments to save** and on Home. Pick a category and tap **Save**, or save all ready ones together. **Save small payments for me** saves familiar payees up to your limit and lists each one with Undo. Your mail app's notifications must be on and show the message preview. If a filter moves bank mail out of your inbox, turn on notifications for that label. Payment pop-up shows the last mail read from each bank.
 
 ### Subscriptions and refills
 
@@ -219,7 +234,18 @@ Choose **Add pledge**, enter the borrower, select a bank or lender, add its bran
 
 Choose **Preview or record payment** to enter a payment on its actual date. Select the paying account and confirm the receipt’s interest split. If the same debit already exists, select it to avoid paying twice in the book. Record renewals separately to preserve old terms. After final settlement, mark the gold collected when you receive it.
 
-**Compare payoff plans** accepts weekly, monthly and individually dated payments. Save a plan to reuse it after recording payments. Compare a one-off extra payment or choose a target closure date. With several pledges, the page shows their total interest and which one the extra payment helps most. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
+**Plan payoff** on a pledge accepts weekly, monthly and individually dated payments and shows when that pledge is cleared. Save a plan to reuse it after recording payments, compare an extra payment today, or choose a date to finish by. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
+
+### Get out of debt sooner
+
+Open **Plan → Debt-free plan**, or the same row in **Debts and loans**. It puts gold loans, credit cards, other loans and money borrowed from people into one plan and shows the month you become debt-free, the interest until then and what to pay this month.
+
+1. Choose **Set monthly amount** and enter what you can put towards debts each month. Regular payments come first and the rest goes to one debt at a time. When a debt is cleared, its payment moves to the next one.
+2. Pick **Highest interest**, which costs least, or **Smallest balance**, which usually ends one debt sooner.
+3. Under **Finish sooner**, compare larger monthly amounts, a one-time payment, or a date to be debt-free by.
+4. Tap a debt to add its interest rate and monthly payment. Until then the plan uses a typical rate and marks it as assumed.
+
+A card whose balance is only recent purchases is left out, because a bill paid in full costs no interest. The plan is an estimate and never records a payment.
 
 Home flags the earliest projected shortfall among overdue payments and those due within 30 days. Open **Planned payments → Review upcoming shortfalls** for the list. The loan payment preview also checks the selected account after the proposed debit, and offers the most you can pay while your other payments stay covered. Expected income remains separate until its recorded date.
 

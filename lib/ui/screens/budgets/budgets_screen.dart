@@ -92,7 +92,23 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final transactions = app.transactions;
     final spentOf = {
       for (final b in budgets)
-        b.id: budgetSpent(b, transactions, month, through: today),
+        b.id: budgetSpent(
+          b,
+          transactions,
+          month,
+          through: today,
+          budgets: app.budgets,
+        ),
+    };
+    final notSetOf = {
+      for (final b in budgets)
+        b.id: budgetNotSetSpent(
+          b,
+          transactions,
+          month,
+          through: today,
+          budgets: app.budgets,
+        ),
     };
     if (_byUsage) {
       budgets.sort(
@@ -106,8 +122,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         : today.isAfter(end)
         ? end
         : today;
-    final limit = budgets.fold<int>(0, (sum, b) => sum + b.limitPaise);
-    final spent = budgets.fold<int>(0, (sum, b) => sum + spentOf[b.id]!);
+    final counted = budgetsForTotal(budgets);
+    final limit = counted.fold<int>(0, (sum, b) => sum + b.limitPaise);
+    final spent = counted.fold<int>(0, (sum, b) => sum + spentOf[b.id]!);
     // Count dates, not hours; local daylight-saving changes can shorten a day.
     DateTime calendarDate(DateTime date) =>
         DateTime.utc(date.year, date.month, date.day);
@@ -120,7 +137,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final forecast = today.isBefore(month)
         ? 0
         : (spent * days / elapsed).round();
-    final over = budgets.where((b) => spentOf[b.id]! > b.limitPaise).length;
+    int having(BudgetStatus status) => budgets
+        .where((b) => budgetStatus(spentOf[b.id]!, b.limitPaise) == status)
+        .length;
     final visible = app.showBalance;
     final shortTitle = period == 1
         ? monthShort(month.month)
@@ -182,7 +201,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
       tools: [
         if (budgets.length > 1)
           IconButton(
-            tooltip: _byUsage ? 'Sort by name' : 'Sort by amount used',
+            tooltip: _byUsage ? 'Sort by when added' : 'Sort by amount used',
             isSelected: _byUsage,
             onPressed: () => setState(() => _byUsage = !_byUsage),
             icon: const Icon(Icons.sort_rounded),
@@ -207,16 +226,21 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           : [
               SectionTitle(
                 oneTime ? 'One-time' : periodTitle,
-                note: over == 0
-                    ? '${budgets.length} on track'
-                    : over == budgets.length
-                    ? '$over over'
-                    : '${budgets.length - over} on track, $over over',
+                note: [
+                  for (final (status, words) in const [
+                    (BudgetStatus.within, 'on track'),
+                    (BudgetStatus.close, 'close'),
+                    (BudgetStatus.over, 'over'),
+                  ])
+                    if (having(status) case final count when count > 0)
+                      '$count $words',
+                ].join(', '),
               ),
               for (final budget in budgets)
                 BudgetLine(
                   budget: budget,
                   spent: spentOf[budget.id]!,
+                  notSetSpent: notSetOf[budget.id]!,
                   hidden: !visible,
                   onTap: () => _edit(context, budget),
                 ),

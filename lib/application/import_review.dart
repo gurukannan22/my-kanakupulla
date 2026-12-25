@@ -164,9 +164,9 @@ mixin _ImportReview on _BookState {
 
   /// A payment still waiting to be saved needs no saving once its statement
   /// row has a record.
-  void _closeWaitingCapture(StatementLine line, String recordId) {
+  PaymentCapture? _closeWaitingCapture(StatementLine line, String recordId) {
     final refs = _upiRefs(line).toSet();
-    if (refs.isEmpty) return;
+    if (refs.isEmpty) return null;
     for (final c in captureQueue.captures) {
       if (!refs.contains(c.upiRef) ||
           !(c.status == CaptureStatus.pending ||
@@ -179,8 +179,9 @@ mixin _ImportReview on _BookState {
       matchedImports['capture:${c.id}'] = recordId;
       matchedImports.putIfAbsent('upi-ref:${c.upiRef}', () => recordId);
       captureQueue.record(c.id, recordId);
-      return;
+      return c;
     }
+    return null;
   }
 
   bool addStatementLine(
@@ -202,6 +203,69 @@ mixin _ImportReview on _BookState {
     addTransaction(record);
     return true;
   }
+
+  final _skippedBeforeImport = <String, String>{};
+
+  /// Adds every one of [lines] that has no record yet, as one change. Returns
+  /// the new records' ids for [undoImport].
+  List<String> addImportLines(
+    Iterable<(StatementLine, LedgerAccount)> lines,
+    String source, {
+    required bool sms,
+  }) {
+    // Checked before any is added, so the records are read once.
+    final chosen = <String>{};
+    final ready = [
+      for (final (line, account) in lines)
+        if (sms
+            ? _canUseSmsAccount(line, account) && !smsRecorded(line)
+            : account.visibility == Visibility.private &&
+                  _repo.accountsFor('me').any((a) => a.id == account.id) &&
+                  recordedFromAlert(line, account) == null)
+          if (line.entry('me', account, sms ? 'SMS' : source) case final record
+              when !hasImportedRecord(record.id) && chosen.add(record.id))
+            (line, record),
+    ];
+    _asOneChange(() {
+      for (final (line, record) in ready) {
+        if (sms) {
+          _rememberSmsDelivery(line, record.id);
+        } else {
+          _rememberStatementEvidence(line, record.id, record.id);
+          final capture = _closeWaitingCapture(line, record.id);
+          if (capture != null && capture.status == CaptureStatus.skipped) {
+            _skippedBeforeImport[record.id] = capture.id;
+          }
+        }
+        addTransaction(record);
+      }
+    });
+    return [for (final (_, record) in ready) record.id];
+  }
+
+  /// Takes back what [addImportLines] added, so the rows can be added again.
+  /// Returns how many stayed because something else depends on them now.
+  int undoImport(List<String> ids) => _asOneChange(() {
+    final wanted = ids.toSet();
+    var kept = 0;
+    for (final record in [
+      for (final t in _repo.transactionsFor('me'))
+        if (wanted.contains(t.id)) t,
+    ]) {
+      try {
+        final skipped = _skippedBeforeImport[record.id];
+        final restoreSkip =
+            skipped != null &&
+            captureQueue[skipped]?.transactionId == record.id;
+        revise(record, null);
+        _skippedBeforeImport.remove(record.id);
+        if (restoreSkip) captureQueue.skip(skipped);
+      } on StateError {
+        kept++;
+      }
+    }
+    return kept;
+  });
 
   /// Imports a positive credit statement line directly as a `Repayment` linked
   /// to an open `DebtKind.lent` debt.
@@ -235,7 +299,7 @@ mixin _ImportReview on _BookState {
     );
     _rememberStatementEvidence(line, record.id, record.id);
     _closeWaitingCapture(line, record.id);
-    addTransaction(record);
+    addTransaction(record, categoryChosen: true);
     return (this as AppController).applyDebtRepaymentProgress(
       debt.id,
       line.signed,
@@ -277,7 +341,7 @@ mixin _ImportReview on _BookState {
         Posting('equity', -line.signed),
       ],
     );
-    addTransaction(record);
+    addTransaction(record, categoryChosen: true);
     final payment = (this as AppController).recordSplitPayment(
       listId: list.id,
       fromMemberId: fromMember.id,

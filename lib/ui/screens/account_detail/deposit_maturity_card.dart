@@ -10,6 +10,7 @@ import '../../common/book_scope.dart';
 import '../../common/deposit_fields.dart';
 import '../../common/detail_row.dart';
 import '../../theme.dart';
+import '../../common/choice_dialog.dart';
 import 'deposit_payout_dialog.dart';
 import '../../common/full_date.dart';
 import '../../common/control_animation.dart';
@@ -115,22 +116,12 @@ class DepositMaturityCard extends ConsumerWidget {
                 );
                 LedgerTransaction? match;
                 if (matches.isNotEmpty) {
-                  match = await showSnappyDialog<LedgerTransaction>(
-                    context: context,
-                    builder: (dialog) => SimpleDialog(
-                      title: const Text('Match the payout in Activity'),
-                      children: [
-                        for (final record in matches)
-                          SimpleDialogOption(
-                            onPressed: () => Navigator.pop(dialog, record),
-                            child: Text(record.title),
-                          ),
-                        SimpleDialogOption(
-                          onPressed: () => Navigator.pop(dialog),
-                          child: const Text('Cancel'),
-                        ),
-                      ],
-                    ),
+                  match = await showChoiceDialog(
+                    context,
+                    title: 'Match the payout in Records',
+                    choices: matches,
+                    label: (record) => record.title,
+                    detail: (record) => fullDate(record.date),
                   );
                   if (match == null || !context.mounted) return;
                 }
@@ -144,7 +135,7 @@ class DepositMaturityCard extends ConsumerWidget {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      ok ? 'Deposit payout recorded.' : 'Check the payout date, deposit balance and any matching entry in Activity.',
+                      ok ? 'Deposit payout recorded.' : 'Check the payout date, deposit balance and any matching entry in Records.',
                     ),
                   ),
                 );

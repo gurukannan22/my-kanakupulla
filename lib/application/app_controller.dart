@@ -7,25 +7,35 @@ import '../domain/budget.dart';
 import '../domain/categories.dart';
 import '../domain/couple_link.dart';
 import '../domain/debt.dart';
+import '../domain/debt_plan.dart';
+import '../domain/dues.dart' show cardDues;
 import '../domain/gold_investment.dart';
 import '../domain/gold_loan.dart';
+import '../domain/home_board.dart';
+import '../domain/insights.dart';
 import '../domain/investment_funding.dart';
+import '../domain/investment_worth.dart';
 import '../domain/ledger.dart';
 import '../domain/list_pdf_model.dart';
 import '../domain/list_split_engine.dart';
 import '../domain/lists.dart';
+import '../domain/loan_type.dart';
 import '../domain/money.dart';
+import '../domain/month_money.dart' as monthly;
 import '../domain/money_message.dart';
 import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/tracked_plan.dart';
 import '../domain/record_tags.dart';
+import '../domain/spent_for.dart' as recipient;
 import '../domain/savings_planning.dart';
 import '../domain/earlier_instalments.dart';
 import '../domain/shared_finances.dart';
 import '../domain/statement_line.dart';
+import '../domain/statistics_period.dart';
 import '../domain/term_deposit.dart';
+import '../domain/together_budget_spending.dart';
 import 'capture_queue.dart';
 import 'cloud_backup.dart';
 import 'book_transfer.dart';
@@ -40,6 +50,7 @@ part 'debt_workflow.dart';
 part 'planning_workflow.dart';
 part 'savings_workflow.dart';
 part 'gold_loan_workflow.dart';
+part 'debt_plan_workflow.dart';
 part 'lists_workflow.dart';
 part 'tag_workflow.dart';
 part 'capture_workflow.dart';
@@ -58,6 +69,7 @@ typedef CaptureDraft = ({
   int amountPaise,
   DateTime date,
   String category,
+  bool categoryPicked,
   List<String> categories,
   String? accountId,
   String? toAccountId,
@@ -74,6 +86,7 @@ class AppController extends _BookState
         _SavingsWorkflow,
         _PlanningWorkflow,
         _GoldLoanWorkflow,
+        _DebtPlanWorkflow,
         _ListsWorkflow,
         _CaptureWorkflow,
         _TagWorkflow {
@@ -83,6 +96,44 @@ class AppController extends _BookState
     super.profileName,
     super.local,
   });
+
+  monthly.MonthMoney? personalMonthMoney(DateTime today) {
+    if (together) return null;
+    final privateAccounts = accounts;
+    final investments = privateAccounts
+        .where(isInvestmentHolding)
+        .map((a) => a.id)
+        .toSet();
+    return monthly.monthMoney(
+      records: transactions,
+      today: today,
+      cashAccounts: {
+        for (final a in privateAccounts)
+          if (a.kind == AccountKind.asset && !investments.contains(a.id)) a.id,
+      },
+      loanAccounts: {
+        for (final a in privateAccounts)
+          if (a.kind == AccountKind.liability &&
+              a.icon != 'card' &&
+              a.cardDetails == null)
+            a.id,
+      },
+      investments: investments,
+      goalDestination: (record) {
+        final link = _savings.fundingByTransfer[record.id];
+        return link != null &&
+                _isTransferBetween(record, link.fromAccountId, link.toAccountId)
+            ? link.toAccountId
+            : null;
+      },
+      repaidBorrowing: (record) =>
+          record.postings.any(
+            (p) => p.accountId == 'equity' && p.amountPaise > 0,
+          ) &&
+          (debtRepaidBy(record)?.kind == DebtKind.borrowed ||
+              record.id.startsWith('debt-repay-')),
+    );
+  }
 
   static String normalizeAppearance(Object? value) =>
       value == 'light' || value == 'dark' ? value as String : 'system';
@@ -119,8 +170,29 @@ abstract class _BookState {
   int get durableRevision => _durableRevision;
 
   void _notifyDurable() {
+    if (_together > 0) {
+      _changedTogether = true;
+      return;
+    }
     _durableRevision++;
     _notifyListeners();
+  }
+
+  int _together = 0;
+  bool _changedTogether = false;
+
+  /// Makes many changes and then saves and redraws once.
+  T _asOneChange<T>(T Function() change) {
+    _together++;
+    try {
+      return change();
+    } finally {
+      _together--;
+      if (_together == 0 && _changedTogether) {
+        _changedTogether = false;
+        _notifyDurable();
+      }
+    }
   }
 
   final List<Map<String, dynamic>> history = [];
@@ -217,6 +289,68 @@ abstract class _BookState {
     return id;
   }
 
+  /// The icon shortcut waiting to open its page. The shell takes it with
+  /// [takeShortcutRequest].
+  AppShortcut? get shortcutRequest => _shortcutRequest;
+  AppShortcut? _shortcutRequest;
+
+  void requestShortcut(AppShortcut shortcut) {
+    _shortcutRequest = shortcut;
+    _notifyListeners();
+  }
+
+  AppShortcut? takeShortcutRequest() {
+    final shortcut = _shortcutRequest;
+    _shortcutRequest = null;
+    return shortcut;
+  }
+
+  /// What was tapped on a home screen widget, waiting to open its page.
+  WidgetRequest? get widgetRequest => _widgetRequest;
+  WidgetRequest? _widgetRequest;
+
+  void requestWidget(WidgetRequest request) {
+    _widgetRequest = request;
+    _notifyListeners();
+  }
+
+  WidgetRequest? takeWidgetRequest() {
+    final request = _widgetRequest;
+    _widgetRequest = null;
+    return request;
+  }
+
+  /// The statement another app shared, waiting to open its page.
+  SharedFile? get sharedStatement => _sharedStatement;
+  SharedFile? _sharedStatement;
+
+  void requestSharedStatement(SharedFile file) {
+    _sharedStatement = file;
+    _notifyListeners();
+  }
+
+  SharedFile? takeSharedStatement() {
+    final file = _sharedStatement;
+    _sharedStatement = null;
+    return file;
+  }
+
+  /// The payment reminder waiting to open its page. The shell takes it with
+  /// [takeReminderRequest].
+  OpenedReminder? get reminderRequest => _reminderRequest;
+  OpenedReminder? _reminderRequest;
+
+  void requestReminder(OpenedReminder reminder) {
+    _reminderRequest = reminder;
+    _notifyListeners();
+  }
+
+  OpenedReminder? takeReminderRequest() {
+    final reminder = _reminderRequest;
+    _reminderRequest = null;
+    return reminder;
+  }
+
   /// Drops raw texts that storage has kept (or could not keep).
   void clearCaptureTexts(int count) =>
       _captureTexts.removeRange(0, count.clamp(0, _captureTexts.length));
@@ -255,7 +389,10 @@ abstract class _BookState {
         receivedAt: message.receivedAt,
       );
       if (parsed == null) continue;
-      final outcome = captureQueue.ingest(parsed);
+      final outcome = captureQueue.ingest(
+        parsed,
+        possibleRepost: message.possibleDuplicate,
+      );
       final capture = outcome.capture;
       if (capture == null) continue;
       changed++;
@@ -281,6 +418,9 @@ abstract class _BookState {
   }
 
   final Map<String, GoldLoan> _goldLoans = {};
+
+  /// Pledges are private, so Together shows none.
+  List<GoldLoan> get ownGoldLoans => List.unmodifiable(_goldLoans.values);
   List<GoldLoan> get goldLoans =>
       workspace == 'me' ? List.unmodifiable(_goldLoans.values) : const [];
   List<Map<String, dynamic>> get personalGoldLoanData => [
@@ -307,6 +447,45 @@ abstract class _BookState {
 
   /// The owner's own categories and labels, and new looks for ready-made ones.
   RecordTags tags = RecordTags();
+
+  /// Custom private "For" names (e.g., "Mum", "Me + Anu"). Never shared.
+  final List<String> _spentForChoices = [];
+  List<String> get spentForChoices => List.unmodifiable(_spentForChoices);
+
+  List<String> get availableSpentFor => recipient.spentForChoices(
+    saved: _spentForChoices,
+    transactions: _repo.transactionsFor('me'),
+    items: _items.where((i) => i.workspace == 'me'),
+  );
+
+  bool get hasOtherSpentFor =>
+      workspace == 'me' &&
+      recipient.hasOtherSpentFor(
+        _repo.transactionsFor('me'),
+        _items.where((i) => i.workspace == 'me'),
+      );
+
+  void _rememberSpentFor(String? raw) {
+    final clean = recipient.normalizeSpentFor(raw);
+    if (clean == null) return;
+    final key = recipient.spentForKey(clean);
+    if (key == 'me' || key == 'household') return;
+    if (_spentForChoices.any((c) => recipient.spentForKey(c) == key)) return;
+    _spentForChoices.add(clean);
+  }
+
+  void addSpentForChoice(String name) {
+    final before = _spentForChoices.length;
+    _rememberSpentFor(name);
+    if (_spentForChoices.length != before) _notifyDurable();
+  }
+
+  void loadSpentForChoices(Iterable<String> choices) {
+    _spentForChoices.clear();
+    for (final name in choices) {
+      _rememberSpentFor(name);
+    }
+  }
 
   bool autoSms = false;
   int? _captureAutoSaveLimit;
@@ -526,6 +705,7 @@ abstract class _BookState {
     hiddenSections = {...restored.hiddenSections};
     homeOrder = restored.homeOrder;
     tags = restored.tags;
+    loadSpentForChoices(restored.spentForChoices);
     debtRepaymentsMigratedV1 = restored.debtRepaymentsMigratedV1;
     debtRepaymentMigrationNotice = restored.debtRepaymentMigrationNotice;
     (this as AppController).migrateLegacyShoppingPlans();
@@ -552,12 +732,26 @@ abstract class _BookState {
   List<Budget> get budgets => budgetsFor(workspace);
   void saveBudget(Budget budget) {
     if (budget.workspaceId == 'together' && !linked) return;
+    // Together budgets always count everyone.
+    final stored = budget.workspaceId == 'together' && !budget.everyone
+        ? Budget(
+            id: budget.id,
+            workspaceId: budget.workspaceId,
+            title: budget.title,
+            limitPaise: budget.limitPaise,
+            category: budget.category,
+            periodMonths: budget.periodMonths,
+            startDate: budget.startDate,
+            endDate: budget.endDate,
+            everyone: true,
+          )
+        : budget;
     _budgets.removeWhere(
       (existing) =>
-          existing.id == budget.id &&
-          existing.workspaceId == budget.workspaceId,
+          existing.id == stored.id &&
+          existing.workspaceId == stored.workspaceId,
     );
-    _budgets.add(budget);
+    _budgets.add(stored);
     _notifyDurable();
   }
 
@@ -726,15 +920,119 @@ abstract class _BookState {
       (this as AppController)._unlinkDeletedTransactionFromLists(old.id);
     }
     _repo.removeTransaction(old.workspaceId, old.id);
-    if (replacement != null) _repo.addTransaction(replacement);
+    if (replacement != null) {
+      var next = replacement;
+      if (next.workspaceId == 'together' ||
+          next.visibility == Visibility.shared ||
+          next.kind != TransactionKind.expense) {
+        if (next.spentFor != null) next = next.revised(clearSpentFor: true);
+      } else {
+        final clean = recipient.normalizeSpentFor(next.spentFor);
+        if (clean != next.spentFor) {
+          next = next.revised(
+            spentFor: clean,
+            clearSpentFor: clean == null,
+          );
+        }
+        _rememberSpentFor(clean);
+      }
+      _repo.addTransaction(next);
+    }
     if (revisedDebt != null) _debts[debtIndex] = revisedDebt;
     if (resized != null) lists._resizeSplitEntry(resized, replacement!);
     if (settled != null) lists._resizeSplitPayment(settled, replacement!);
     _notifyDurable();
   }
 
+  LedgerTransaction _valuationPosting(
+    LedgerAccount account, {
+    required String workspace,
+    required String title,
+    required DateTime date,
+    required int difference,
+    String? id,
+  }) => LedgerTransaction(
+    id: id ?? 'value-${DateTime.now().microsecondsSinceEpoch}',
+    workspaceId: workspace,
+    title: title,
+    date: date,
+    kind: TransactionKind.transfer,
+    category: 'Valuation adjustment',
+    accountLabel: account.name,
+    visibility: account.visibility,
+    status: RecordStatus.verified,
+    postings: [Posting(account.id, difference), Posting('equity', -difference)],
+  );
+
+  /// Takes [change] into the first valuation of its account after [date], so
+  /// what the investment was worth on that later day stays as it was checked.
+  bool _shiftNextValuation(
+    Posting change,
+    DateTime date, {
+    String workspaceId = 'me',
+  }) {
+    final end = DateTime(date.year, date.month, date.day + 1);
+    LedgerTransaction? next;
+    for (final t in _repo.transactionsFor(workspaceId)) {
+      if (t.isValuation &&
+          !t.date.isBefore(end) &&
+          t.postings.any((p) => p.accountId == change.accountId) &&
+          (next == null || t.date.isBefore(next.date))) {
+        next = t;
+      }
+    }
+    // An explicitly applied valuation can have no posting when its amount
+    // already matched the balance. It still fixes the value on its day.
+    final anchors =
+        itemsFor(workspaceId)
+            .where(
+              (item) =>
+                  item.tracksValuationApplication &&
+                  item.done &&
+                  item.account == change.accountId &&
+                  item.date != null &&
+                  !item.date!.isBefore(end),
+            )
+            .toList()
+          ..sort((a, b) => a.date!.compareTo(b.date!));
+    final anchor = anchors.firstOrNull;
+    if (anchor != null &&
+        (next == null ||
+            paymentDay(anchor.date!).isBefore(paymentDay(next.date)))) {
+      final account = _repo
+          .accountsFor(workspaceId)
+          .firstWhere((a) => a.id == change.accountId);
+      addTransaction(
+        _valuationPosting(
+          account,
+          workspace: workspaceId,
+          title: anchor.title,
+          date: anchor.date!,
+          difference: change.amountPaise,
+          id: 'value-${anchor.id}',
+        ),
+      );
+      return true;
+    }
+    if (next == null) return false;
+    final paise = next.balanceAdjustmentPaise! + change.amountPaise;
+    revise(
+      next,
+      paise == 0
+          ? null
+          : next.revised(
+              postings: [
+                Posting(change.accountId, paise),
+                Posting('equity', -paise),
+              ],
+            ),
+    );
+    return true;
+  }
+
   /// Deletes [record]. Returns a way to put it back, or null when deleting it
   /// also changed a debt, list, goal, bill, refund or captured payment.
+  /// A legacy valuation that shifted a later value has no undo.
   void Function()? deleteRecord(LedgerTransaction record) {
     final id = record.id;
     final alone =
@@ -759,8 +1057,32 @@ abstract class _BookState {
         if (record.postings.any((p) => p.accountId == a.id)) a.id,
     };
     final before = held();
-    revise(record, null);
-    if (!alone) return null;
+    final applied = record.isValuation
+        ? itemsFor(record.workspaceId)
+              .where(
+                (item) =>
+                    item.tracksValuationApplication &&
+                    item.done &&
+                    'value-${item.id}' == id,
+              )
+              .firstOrNull
+        : null;
+    if (applied != null && alone) {
+      return _deleteAppliedValuation(record, applied);
+    }
+    final shifted = _asOneChange(() {
+      revise(record, null);
+      if (!record.isValuation) return false;
+      final posting = record.postings.firstWhere(
+        (p) => p.accountId != 'equity',
+      );
+      return _shiftNextValuation(
+        posting,
+        record.date,
+        workspaceId: record.workspaceId,
+      );
+    });
+    if (shifted || !alone) return null;
     return () {
       final space = record.workspaceId;
       if (_repo.transactionsFor(space).any((t) => t.id == id) ||
@@ -772,6 +1094,57 @@ abstract class _BookState {
       matchedImports.addAll(imports);
       audit(space, 'Restored', record);
       _notifyDurable();
+    };
+  }
+
+  /// Undo restores both the dated posting and any later valuation it shifted.
+  void Function() _deleteAppliedValuation(
+    LedgerTransaction record,
+    PlannerItem applied,
+  ) {
+    final space = record.workspaceId;
+    final accountId = applied.account;
+    Map<String, LedgerTransaction> adjustments() => {
+      for (final t in _repo.transactionsFor(space))
+        if (t.isValuation && t.postings.any((p) => p.accountId == accountId))
+          t.id: t,
+    };
+    final before = adjustments();
+    final pending = PlannerItem.fromJson({...applied.toJson(), 'done': false});
+    final posting = record.postings.firstWhere((p) => p.accountId == accountId);
+    _asOneChange(() {
+      revise(record, null);
+      _items[_items.indexOf(applied)] = pending;
+      _shiftNextValuation(posting, record.date, workspaceId: space);
+      _notifyDurable();
+    });
+    final after = adjustments();
+    final affected = {
+      for (final id in {...before.keys, ...after.keys})
+        if (before[id] != after[id]) id,
+    };
+    return () {
+      final index = _items.indexOf(pending);
+      if (index < 0 ||
+          (space == 'together' && !linked) ||
+          !_repo.accountsFor(space).any((a) => a.id == accountId)) {
+        return;
+      }
+      final current = adjustments();
+      if (current.length != after.length ||
+          after.entries.any((e) => current[e.key] != e.value) ||
+          _repo.transactionsFor(space).any((t) => t.id == record.id)) {
+        return;
+      }
+      _asOneChange(() {
+        for (final id in affected) {
+          if (after.containsKey(id)) _repo.removeTransaction(space, id);
+          if (before[id] case final t?) _repo.addTransaction(t);
+        }
+        _items[index] = applied;
+        audit(space, 'Restored', record);
+        _notifyDurable();
+      });
     };
   }
 
@@ -940,13 +1313,103 @@ abstract class _BookState {
     _savings.annualRateByAccount.remove(account.id);
     _savings.offlineGoldPlans.remove(account.id);
     _savings.earlierInstalments.remove(account.id);
+    _savings.debtPlan = _savings.debtPlan.without(account.id);
     _clearSmsAccountSelection(account.id);
   }
 
   void _clearSmsAccountSelection(String accountId);
 
-  /// Applies the exact change previewed on Account Detail. If the ledger or
-  /// account changed while the dialog was open, require a fresh preview.
+  // A real balance supplied by the owner, kept only on this device.
+  final _balanceChecks = <String, ({DateTime day, int amount})>{};
+
+  bool canCheckBalance(LedgerAccount account) =>
+      account.visibility == Visibility.private &&
+      account.kind == AccountKind.asset &&
+      !account.archived &&
+      !isInvestmentHolding(account);
+
+  Map<String, Object> get deviceBalanceChecks => {
+    for (final entry in _balanceChecks.entries)
+      entry.key: {
+        'day': entry.value.day.toIso8601String(),
+        'amount': entry.value.amount,
+      },
+  };
+
+  void loadDeviceBalanceChecks(Object? raw) {
+    _balanceChecks.clear();
+    if (raw is! Map) return;
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (value is! Map || entry.key is! String || value['amount'] is! int) {
+        continue;
+      }
+      final day = DateTime.tryParse('${value['day']}');
+      if (day != null) {
+        _balanceChecks[entry.key as String] = (
+          day: day,
+          amount: value['amount'] as int,
+        );
+      }
+    }
+  }
+
+  LedgerAccount? get openBalanceGap {
+    if (workspace != 'me' || _balanceChecks.isEmpty) return null;
+    final records = _repo.transactionsFor('me');
+    return activeAccounts.where((a) {
+      final check = _balanceChecks[a.id];
+      return check != null &&
+          canCheckBalance(a) &&
+          accountBalanceOn(a, records, check.day) != check.amount;
+    }).firstOrNull;
+  }
+
+  /// Saves the observation beside the book without posting a record.
+  bool saveBalanceCheck(
+    LedgerAccount account, {
+    required int expectedBalance,
+    required int targetPaise,
+  }) {
+    if (!canCheckBalance(account)) return false;
+    final now = DateTime.now();
+    _verifyBalancePreview(account, 'me', expectedBalance, now);
+    if (targetPaise == expectedBalance) {
+      if (_balanceChecks.remove(account.id) != null) _notifyDurable();
+    } else {
+      _balanceChecks[account.id] = (
+        day: DateTime(now.year, now.month, now.day),
+        amount: targetPaise,
+      );
+      _notifyDurable();
+    }
+    return true;
+  }
+
+  void _verifyBalancePreview(
+    LedgerAccount account,
+    String space,
+    int expectedBalance,
+    DateTime now,
+  ) {
+    if (_goldLoans.containsKey(account.id)) {
+      throw StateError('Record payments from Gold loans.');
+    }
+    final latest = _repo
+        .accountsFor(space)
+        .where((a) => a.id == account.id)
+        .firstOrNull;
+    if ((space == 'together' && !linked) ||
+        latest != account ||
+        accountBalanceOn(account, _repo.transactionsFor(space), now) !=
+            expectedBalance) {
+      throw StateError(
+        'This account changed. Reopen Adjust balance to try again.',
+      );
+    }
+  }
+
+  /// Applies the previewed adjustment to the balance as of today.
   bool reconcileAccountBalance(
     LedgerAccount account, {
     required int expectedBalance,
@@ -954,27 +1417,14 @@ abstract class _BookState {
     required BalanceAdjustmentMode mode,
   }) {
     final space = account.visibility == Visibility.shared ? 'together' : 'me';
-    final latest = _repo
-        .accountsFor(space)
-        .where((a) => a.id == account.id)
-        .firstOrNull;
-    if (_goldLoans.containsKey(account.id)) {
-      throw StateError('Record payments from Gold loans.');
-    }
-    if ((space == 'together' && !linked) ||
-        latest != account ||
-        accountBalance(account, _repo.transactionsFor(space)) !=
-            expectedBalance) {
-      throw StateError(
-        'This account changed. Reopen Adjust balance to try again.',
-      );
-    }
+    final now = DateTime.now();
+    _verifyBalancePreview(account, space, expectedBalance, now);
     final delta = targetPaise - expectedBalance;
     if (delta == 0) return false;
+    if (space == 'me') _balanceChecks.remove(account.id);
     if (mode == BalanceAdjustmentMode.opening) {
       editAccount(account, account.name, account.openingPaise + delta);
     } else {
-      final now = DateTime.now();
       addTransaction(
         LedgerTransaction(
           id: 'adj-${now.microsecondsSinceEpoch}',
@@ -990,6 +1440,7 @@ abstract class _BookState {
           visibility: account.visibility,
           postings: [Posting(account.id, delta), Posting('equity', -delta)],
         ),
+        categoryChosen: true,
       );
     }
     return true;
@@ -1026,6 +1477,9 @@ abstract class _BookState {
       status: RecordStatus.verified,
       visibility: t.visibility,
       split: t.split,
+      spentFor: t.workspaceId == 'me' && t.visibility == Visibility.private
+          ? t.spentFor
+          : null,
       postings: [
         Posting(assetPosting.accountId, amount),
         Posting('expense', -amount),
@@ -1142,6 +1596,7 @@ abstract class _BookState {
 
   /// The shared space the Together lists on this phone belong to.
   String? _listSpace;
+  ({String memberId, String partnerId, String? partnerName})? _listHousehold;
 
   /// The Together lists as last shared with the partner.
   TogetherListsSnapshot _sharedLists = const TogetherListsSnapshot();
@@ -1220,16 +1675,31 @@ abstract class _BookState {
     _notifyDurable();
   }
 
-  void addTransaction(LedgerTransaction t) {
-    final rule = _items
-        .where(
-          (i) =>
-              i.workspace == t.workspaceId &&
-              i.type == PlanType.rule &&
-              i.title.trim().isNotEmpty &&
-              t.title.toLowerCase().contains(i.title.trim().toLowerCase()),
-        )
-        .firstOrNull;
+  void addTransaction(LedgerTransaction t, {bool categoryChosen = false}) {
+    if (t.workspaceId == 'together' ||
+        t.visibility == Visibility.shared ||
+        t.kind != TransactionKind.expense) {
+      if (t.spentFor != null) t = t.revised(clearSpentFor: true);
+    } else {
+      final clean = recipient.normalizeSpentFor(t.spentFor);
+      if (clean != t.spentFor) {
+        t = t.revised(spentFor: clean, clearSpentFor: clean == null);
+      }
+      _rememberSpentFor(clean);
+    }
+    final rule = categoryChosen
+        ? null
+        : _items
+              .where(
+                (i) =>
+                    i.workspace == t.workspaceId &&
+                    i.type == PlanType.rule &&
+                    i.title.trim().isNotEmpty &&
+                    t.title.toLowerCase().contains(
+                      i.title.trim().toLowerCase(),
+                    ),
+              )
+              .firstOrNull;
     if (rule != null &&
         t.kind != TransactionKind.transfer &&
         t.kind != TransactionKind.repayment) {
@@ -1302,6 +1772,11 @@ abstract class _BookState {
       amountPaise: amount,
       date: capture.txnTime,
       category: category,
+      categoryPicked:
+          original != null ||
+          (kind == TransactionKind.expense &&
+              picked != null &&
+              picked.trim().isNotEmpty),
       categories: kind == TransactionKind.expense && original == null
           ? {?picked, ?suggestion.category, ...suggestion.mostUsed}.toList()
           : const <String>[],
@@ -1320,7 +1795,12 @@ abstract class _BookState {
   /// `capture:<id>` and `upi-ref:<ref>` so imports skip it, marks the
   /// capture recorded and learns the payee's category and account. Only the
   /// private book takes captures. Returns false when nothing was saved.
-  bool recordCapture(String id, LedgerTransaction t, {bool always = false}) {
+  bool recordCapture(
+    String id,
+    LedgerTransaction t, {
+    bool always = false,
+    bool categoryChosen = false,
+  }) {
     final capture = captureQueue[id];
     if (capture == null ||
         capture.status != CaptureStatus.pending ||
@@ -1361,7 +1841,7 @@ abstract class _BookState {
       if (learned != null) payeeRules[learned.payeeKey] = learned;
     }
     if (_captureRequest == id) _captureRequest = null;
-    addTransaction(t);
+    addTransaction(t, categoryChosen: categoryChosen);
     return true;
   }
 

@@ -13,7 +13,7 @@ import 'exact_book.dart';
 /// exact copy of the book, written in the same step as the rows. A restore
 /// reads the exact copy and falls back to the rows when there is none.
 const _exactKey = 'exact_copy';
-const exactVersion = 3;
+const exactVersion = 5;
 
 /// Adds the exact copy to [meta], inside the one column that keeps unknown
 /// keys. App versions that do not know the key drop it on their next upload,
@@ -48,6 +48,7 @@ Map<String, dynamic> withState(Map<String, dynamic> payload, CloudState state) {
               {
                 'id': d.id,
                 'name': d.name,
+                if (d.phone != null) 'phone': d.phone,
                 'seen': d.seen.toUtc().toIso8601String(),
                 'since': d.since.toUtc().toIso8601String(),
                 if (d.system.isNotEmpty) 'system': d.system,
@@ -86,6 +87,9 @@ CloudState readState(Map<dynamic, dynamic> row) {
             SignedInDevice(
               id: d['id'] as String,
               name: d['name'] is String ? d['name'] as String : 'Phone',
+              phone: d['phone'] is String && (d['phone'] as String).isNotEmpty
+                  ? d['phone'] as String
+                  : null,
               seen:
                   DateTime.tryParse('${d['seen']}')?.toLocal() ??
                   DateTime.fromMillisecondsSinceEpoch(0),

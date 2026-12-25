@@ -95,8 +95,16 @@ String reminderText(PlannerItem item) => switch (item.trackerKind) {
   TrackerKind.subscription => 'A subscription is due soon.',
   null when item.type == PlanType.loan =>
     'A loan is due or needs renewing soon.',
-  null => 'Open your planner to review an upcoming item.',
+  null when item.type == PlanType.card => 'A card payment is due soon.',
+  null when item.type == PlanType.warranty => 'A warranty ends soon.',
+  null => 'A planned payment is due soon.',
 };
+
+/// Whether a reminder can offer Paid. Stock and cover have nothing to pay.
+bool canRecordFromReminder(PlannerItem item) =>
+    item.type == PlanType.bill ||
+    item.type == PlanType.card ||
+    item.type == PlanType.loan;
 
 /// How often a plan repeats, or null when it is paid once.
 String? cadenceLabel(PlannerItem item) {

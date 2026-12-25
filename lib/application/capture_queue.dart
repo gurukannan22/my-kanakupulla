@@ -41,20 +41,29 @@ class CaptureQueue {
   /// Adds [message] to the queue: merges it with the capture it repeats,
   /// flags a possible duplicate when that is unclear, or adds a new one.
   ({IngestResult result, PaymentCapture? capture}) ingest(
-    ParsedMoneyMessage message,
-  ) {
+    ParsedMoneyMessage message, {
+    bool possibleRepost = false,
+  }) {
     if (message.isUnparsed && message.upiRef == null) {
       return (result: IngestResult.ignored, capture: null);
     }
     PaymentCapture? ambiguousWith;
-    final known = captures;
+    // Keep Android reposts for review regardless of when the first alert arrived.
+    final known = possibleRepost ? const <PaymentCapture>[] : captures;
     for (final existing in [
       // The same reference decides before a similar amount and time.
       for (final c in known)
-        if (message.upiRef != null && c.upiRef == message.upiRef) c,
+        if (!c.possibleRepost &&
+            message.upiRef != null &&
+            c.upiRef == message.upiRef)
+          c,
       ...known,
     ]) {
-      if (existing.status == CaptureStatus.notPayment) continue;
+      if (existing.status == CaptureStatus.notPayment ||
+          (existing.possibleRepost &&
+              (message.upiRef == null || existing.upiRef != message.upiRef))) {
+        continue;
+      }
       switch (relationTo(existing, message)) {
         case CaptureRelation.same:
           final merged = mergeCapture(existing, message);
@@ -66,18 +75,18 @@ class CaptureQueue {
           break;
       }
     }
-    var capture = PaymentCapture.fromMessage(_newId(), message);
-    if (ambiguousWith != null) {
-      capture = capture.copyWith(possibleDuplicateOf: ambiguousWith.id);
-    }
+    var capture = PaymentCapture.fromMessage(_newId(), message).copyWith(
+      possibleDuplicateOf: ambiguousWith?.id,
+      possibleRepost: possibleRepost,
+    );
     if (originalFor(capture, _captures.values) case final original?) {
       capture = capture.copyWith(linkedCaptureId: original.id);
     }
     _captures[capture.id] = capture;
     return (
-      result: ambiguousWith == null
-          ? IngestResult.added
-          : IngestResult.possibleDuplicate,
+      result: capture.needsDuplicateReview
+          ? IngestResult.possibleDuplicate
+          : IngestResult.added,
       capture: capture,
     );
   }
@@ -91,7 +100,7 @@ class CaptureQueue {
     for (final c in captures.reversed)
       if (c.isPromptable &&
           c.promptedAt == null &&
-          c.possibleDuplicateOf == null &&
+          !c.needsDuplicateReview &&
           now.difference(c.txnTime) < captureHeadsUpLimit &&
           (c.mergedFrom.length > 1 ||
               now.difference(c.createdAt) >= captureMergeWindow))

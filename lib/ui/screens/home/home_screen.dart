@@ -8,6 +8,11 @@ import '../planner/payment_shortfall.dart';
 import '../gold_loans/gold_loans_screen.dart';
 import '../../../application/app_controller.dart';
 import '../../../application/cloud_backup.dart';
+import '../../../application/dues.dart';
+import '../../../domain/dues.dart';
+import '../dues/dues_screen.dart';
+import '../dues/payday_line.dart';
+import '../../../domain/month_money.dart';
 import '../../../domain/account_credit.dart' show paymentNetworkKey;
 import '../../../domain/budget.dart';
 import '../../../domain/debt.dart';
@@ -59,11 +64,18 @@ import '../explore/app_features.dart';
 import '../explore/feature_tile.dart';
 import '../explore/find_screen.dart';
 import '../import_review/import_review.dart';
+import '../setup/setup_screen.dart';
+import '../../../domain/first_setup.dart';
+import '../../common/row_chevron.dart';
+import '../../common/row_inset.dart';
+import '../../common/section_title.dart';
+import '../../common/tick_mark.dart';
 import '../planner/plan_hub.dart';
 import '../planner/planner_screen.dart';
 import '../planner/upcoming_bill.dart';
 import '../reports/reports_screen.dart';
 import 'home_layout.dart';
+import 'money_review_row.dart';
 import 'month_card.dart';
 import 'net_worth_card.dart';
 import 'spending_card.dart';
@@ -82,6 +94,7 @@ part 'section_header.dart';
 part 'action_notice.dart';
 part 'balance_hero.dart';
 part 'shortcuts.dart';
+part 'start_card.dart';
 part 'upcoming_bills_card.dart';
 part 'wallet_accounts_grid.dart';
 
@@ -101,26 +114,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
     final backup = ref.watch(cloudBackupProvider);
-    final tx = app.transactions;
+    final tx = app.transactions, current = recordsToday(tx);
     final review = app.together ? 0 : app.pendingReviewCount;
+    final today = DateTime.now();
+    final monthMoney = app.showBalance ? app.personalMonthMoney(today) : null;
     final nonInvestment = app.activeAccounts
         .where((a) => !app.isMatured(a) && !app.isInvestmentHolding(a))
         .toList();
-    final everydayAccounts = nonInvestment
-        .where((a) => !isCreditCardAccount(a) && !isLoanAccount(a))
-        .toList();
+    final everydayAccounts = app.bankAndCashAccounts;
     final creditCards = nonInvestment.where(isCreditCardAccount).toList();
     final everydayBalance = everydayAccounts.fold<int>(
       0,
-      (sum, a) => sum + accountBalance(a, tx),
+      (sum, a) => sum + accountBalance(a, current),
     );
     final cardsOwed = creditCards.fold<int>(0, (sum, c) {
-      final bal = accountBalance(c, tx);
+      final bal = accountBalance(c, current);
       return sum + (bal < 0 ? -bal : 0);
     });
     bool shown(String key) => !app.hiddenSections.contains(key);
 
     final chosen = chosenAccount(app, ref.watch(chosenAccountProvider));
+    final comingUp =
+        chosen == null &&
+        shown('Upcoming planned payments') &&
+        comingDues(app, limit: 1).isNotEmpty;
+    final warning = comingUp ? app.paymentShortfalls().firstOrNull : null;
     final sections = chosen != null
         ? const <(String, Widget)>[]
         : [
@@ -133,6 +151,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       everydayCount: everydayAccounts.length,
                       creditCardCount: creditCards.length,
                       cardsOwed: cardsOwed,
+                      today: today,
+                      monthMoney: monthMoney,
+                      comingUp: comingUp,
+                      warning: warning,
                     )
                     case final section?)
                   (key, section),
@@ -160,14 +182,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   : revealAll([
                       _BalanceHero(
                         balance: everydayBalance,
+                        warning: warning,
                         onAccounts: () => _push(const AccountsScreen()),
                         onStatistics: () => _push(const ReportsScreen()),
+                        onDues: () => _push(const DuesScreen()),
                       ),
                       if (app.linked)
                         const Padding(
                           padding: EdgeInsets.fromLTRB(K.pad, K.s3, K.pad, 0),
                           child: WorkspaceSwitch(),
                         ),
+                      if (!app.together) const MoneyReviewRow(),
+                      if (!app.together && shown(_startKey))
+                        if (firstSteps(app.activeAccounts, tx) case final steps
+                            when needsFirstSteps(steps, tx.length))
+                          _StartCard(
+                            steps: steps,
+                            onHide: () => app.setHidden(_startKey, true),
+                          ),
                       if (!app.together &&
                           backup?.status == BackupStatus.outdated)
                         _ActionNotice(
@@ -221,7 +253,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               !debtNotice.dismissed &&
                               debtNotice.needsReview > 0)
                         _ActionNotice(
-                          icon: Icons.call_received_rounded,
+                          icon: kindIcon(TransactionKind.repayment),
                           tone: K.notice,
                           title: debtNotice.needsReview == 1
                               ? '1 possible debt repayment needs review'
@@ -296,6 +328,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required int everydayCount,
     required int creditCardCount,
     required int cardsOwed,
+    required DateTime today,
+    required MonthMoney? monthMoney,
+    required bool comingUp,
+    required PaymentShortfall? warning,
   }) {
     final goals = app.goals.where((g) => g.active).take(2).toList();
     String amount(int paise) => app.showBalance ? money(paise) : K.masked;
@@ -344,7 +380,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   for (final budget in app.budgets.take(3))
                     BudgetLine(
                       budget: budget,
-                      spent: budgetSpent(budget, tx, app.month),
+                      spent: budgetSpent(
+                        budget,
+                        tx,
+                        app.month,
+                        through: DateTime.now(),
+                        budgets: app.budgets,
+                      ),
+                      notSetSpent: budgetNotSetSpent(
+                        budget,
+                        tx,
+                        app.month,
+                        through: DateTime.now(),
+                        budgets: app.budgets,
+                      ),
                       hidden: !app.showBalance,
                     ),
                 ],
@@ -372,10 +421,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
       ),
       'Loans' => const _HomeLoans(),
-      'Investments'
-          when app.activeAccounts.any(
-            (a) => !app.isMatured(a) && app.isInvestmentHolding(a),
-          ) =>
+      'Investments' when app.investmentAccountsFor(app.workspace).isNotEmpty =>
         const _HomeInvestments(),
       'Quick actions' => const _ShortcutsSection(),
       'Spending breakdown' => _DashCard(
@@ -414,19 +460,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         onMore: () => _push(const ReportsScreen(tab: StatTab.assets)),
         child: const NetWorthCard(),
       ),
-      'Upcoming planned payments' when upcomingBills(app).isNotEmpty =>
-        const _UpcomingBillsCard(),
-      'Monthly summary' => Column(
+      'Upcoming planned payments' when comingUp => _UpcomingBillsCard(
+        warning: warning,
+      ),
+      'Monthly summary' when app.together || monthMoney != null => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _SectionHeader(
             homeCardTitles[key]!,
-            summary: '${monthYear(app.month)} so far',
+            summary: '${monthYear(app.together ? app.month : today)} so far',
             action: 'See all',
             tooltip: 'See all, ${homeCardTitles[key]!}',
             onAction: () => _push(const ReportsScreen()),
           ),
-          const MonthCard(),
+          MonthCard(moneySoFar: monthMoney),
         ],
       ),
       _ => null,

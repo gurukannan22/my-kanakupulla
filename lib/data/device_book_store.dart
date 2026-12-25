@@ -44,12 +44,12 @@ class DeviceBookStore {
   final Future<void> Function()? onSignedOut;
 
   /// Names this phone in the list of signed-in devices.
-  final Future<DeviceDetails> Function()? deviceDetails;
+  final Future<DeviceDetails> Function(String owner)? deviceDetails;
 
   Future<OpenBook> open({required String owner, required String name}) async {
     final key = 'kanakupulla.private.v1.$owner';
     // Asked for now, so the answer is here by the time the book is read.
-    final device = cloudClient == null ? null : _deviceDetails();
+    final device = cloudClient == null ? null : _deviceDetails(owner);
     LocalDatabase? db;
     try {
       db = await openDb(owner);
@@ -104,9 +104,11 @@ class DeviceBookStore {
         if (legacy != null) {
           book.dispose();
           book = decodeBook(legacy, name)..autoSms = auto == 'yes';
+          await _loadBalanceChecks(book, key);
           await db.saveBook(book);
           await storage.delete(key: key);
           await storage.delete(key: '$key.autoSms');
+          await storage.delete(key: '$key.balanceChecks');
         } else {
           final backup = await backupFor(book);
           await backup?.restoreNewPhone();
@@ -175,13 +177,13 @@ class DeviceBookStore {
     return legacy == null ? null : decodeBook(legacy, 'there');
   }
 
-  Future<DeviceDetails> _deviceDetails() async {
+  Future<DeviceDetails> _deviceDetails(String owner) async {
     try {
-      if (await deviceDetails?.call() case final found?) return found;
+      if (await deviceDetails?.call(owner) case final found?) return found;
     } catch (_) {
       // The list still shows when this phone was last used.
     }
-    return (name: 'Phone', system: '', app: '');
+    return (name: 'Phone', system: '', app: '', phone: null);
   }
 
   OpenBook _openedDatabase(
@@ -225,10 +227,22 @@ class DeviceBookStore {
     app.clearCaptureTexts(texts.length);
   }
 
+  Future<void> _loadBalanceChecks(AppController book, String key) async {
+    final checks = await storage.read(key: '$key.balanceChecks');
+    if (checks == null) return;
+    try {
+      book.loadDeviceBalanceChecks(jsonDecode(checks));
+    } on FormatException {
+      // A balance check is optional device data.
+    }
+  }
+
   Future<OpenBook> _openSecureBook(String key, String name) async {
     final raw = await storage.read(key: key);
     final auto = await storage.read(key: '$key.autoSms');
     final book = decodeBook(raw, name)..autoSms = auto == 'yes';
+    await _loadBalanceChecks(book, key);
+    var lastSavedChecks = jsonEncode(book.deviceBalanceChecks);
     var lastSavedBook = encodeBook(book);
     var lastSavedAutoSms = book.autoSms;
     return OpenBook(
@@ -238,11 +252,20 @@ class DeviceBookStore {
         app.clearCaptureTexts(app.pendingCaptureTexts.length);
         final encoded = encodeBook(app);
         final autoSms = app.autoSms;
-        if (encoded == lastSavedBook && autoSms == lastSavedAutoSms) return;
-        await storage.write(key: key, value: encoded);
-        await storage.write(key: '$key.autoSms', value: autoSms ? 'yes' : 'no');
-        lastSavedBook = encoded;
-        lastSavedAutoSms = autoSms;
+        if (encoded != lastSavedBook || autoSms != lastSavedAutoSms) {
+          await storage.write(key: key, value: encoded);
+          await storage.write(
+            key: '$key.autoSms',
+            value: autoSms ? 'yes' : 'no',
+          );
+          lastSavedBook = encoded;
+          lastSavedAutoSms = autoSms;
+        }
+        final checks = jsonEncode(app.deviceBalanceChecks);
+        if (checks != lastSavedChecks) {
+          await storage.write(key: '$key.balanceChecks', value: checks);
+          lastSavedChecks = checks;
+        }
       },
       close: () async {},
     );

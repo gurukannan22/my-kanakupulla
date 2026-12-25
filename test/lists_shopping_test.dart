@@ -652,6 +652,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Lists'),
+        200,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
       await tester.ensureVisible(find.text('Lists'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lists'));

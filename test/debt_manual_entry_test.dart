@@ -58,12 +58,16 @@ void main() {
     );
     final name = find.byType(TextField).first;
     await tester.enterText(name, 'Sample person');
+    await tester.pumpAndSettle();
     expect(find.text('Sample person'), findsOneWidget);
+    // Typing a name asks once, quietly. A refusal leaves a plain field.
+    expect(calls, ['permissions.request']);
+    expect(find.byType(SnackBar), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byTooltip('Choose from contacts'));
     await tester.pumpAndSettle();
-    expect(calls, ['permissions.request']);
+    expect(calls, ['permissions.request', 'permissions.request']);
     expect(find.text('Sample person'), findsOneWidget);
     expect(
       find.text('Contacts access is off. Type the name instead.'),

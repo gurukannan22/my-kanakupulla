@@ -1,7 +1,8 @@
 part of 'home_screen.dart';
 
 class _UpcomingBillsCard extends ConsumerWidget {
-  const _UpcomingBillsCard();
+  const _UpcomingBillsCard({required this.warning});
+  final PaymentShortfall? warning;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -10,17 +11,17 @@ class _UpcomingBillsCard extends ConsumerWidget {
       title: homeSectionTitles['Upcoming planned payments']!,
       onMore: () {
         HapticFeedback.selectionClick();
-        pushPage(context, const PlannerScreen(PlanType.bill));
+        pushPage(context, const DuesScreen());
       },
       padChild: false,
       child: Column(
         children: [
-          if (app.paymentShortfalls().firstOrNull case final warning?)
+          if (warning case final shown?)
             Padding(
               padding: const EdgeInsets.only(bottom: K.s2),
-              child: PaymentShortfallCard(warning),
+              child: PaymentShortfallCard(shown),
             ),
-          for (final b in upcomingBills(app).take(4)) UpcomingBill(b),
+          for (final due in comingDues(app)) DueRow(due),
         ],
       ),
     );

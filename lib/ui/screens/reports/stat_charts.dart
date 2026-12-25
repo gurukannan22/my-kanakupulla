@@ -117,7 +117,10 @@ class StatChart extends StatelessWidget {
           Wrap(
             spacing: K.s4,
             runSpacing: K.s1,
-            children: [for (final s in series) ChartKey(s.name, s.color)],
+            children: [
+              for (final s in series)
+                ChartKey(s.name, s.color, dashed: s.dashed),
+            ],
           ),
           const SizedBox(height: K.s3),
         ],
@@ -417,28 +420,112 @@ class _ChartPainter extends CustomPainter {
       old.surface != surface;
 }
 
-/// A coloured dot with its name.
+/// A coloured dot, or a short dashed line, with its name.
 class ChartKey extends StatelessWidget {
-  const ChartKey(this.label, this.color, {super.key});
+  const ChartKey(this.label, this.color, {super.key, this.dashed = false});
   final String label;
+  final Color color;
+  final bool dashed;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget mark(double width, double height) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(K.rBar),
+      ),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (dashed) ...[
+          for (var i = 0; i < 3; i++) ...[
+            if (i > 0) const SizedBox(width: 3),
+            mark(4, 3),
+          ],
+        ] else
+          mark(10, 10),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            style: OnHeader.of(context)
+                ? K.label.copyWith(color: K.onTint)
+                : K.label,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A change as a bar from a line in the middle: more to the right, less to the
+/// left. The figure beside it says the same with a sign.
+class StatDelta extends StatelessWidget {
+  const StatDelta(this.part, this.color, {super.key});
+
+  /// From -1 to 1, as a part of the largest change shown.
+  final double part;
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(K.rBar),
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox(
+      height: 12,
+      child: SpringValue(
+        value: part.clamp(-1.0, 1.0),
+        builder: (_, value, _) => CustomPaint(
+          size: Size.infinite,
+          painter: _DeltaPainter(value, color, K.track, K.outline),
         ),
       ),
-      const SizedBox(width: 6),
-      Flexible(child: Text(label, style: K.label)),
-    ],
+    ),
   );
+}
+
+class _DeltaPainter extends CustomPainter {
+  const _DeltaPainter(this.part, this.color, this.track, this.zero);
+  final double part;
+  final Color color, track, zero;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const bar = 8.0;
+    final top = (size.height - bar) / 2, middle = size.width / 2;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, top, size.width, bar),
+        const Radius.circular(bar / 2),
+      ),
+      Paint()..color = track,
+    );
+    if (part != 0) {
+      // A small change still shows as a sliver.
+      final reach = math.min(middle, math.max(3.0, middle * part.abs()));
+      final end = Radius.circular(math.min(bar / 2, reach));
+      final up = part > 0;
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(up ? middle : middle - reach, top, reach, bar),
+          topLeft: up ? Radius.zero : end,
+          bottomLeft: up ? Radius.zero : end,
+          topRight: up ? end : Radius.zero,
+          bottomRight: up ? end : Radius.zero,
+        ),
+        Paint()..color = color,
+      );
+    }
+    canvas.drawRect(
+      Rect.fromLTWH(middle - 1, 0, 2, size.height),
+      Paint()..color = zero,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DeltaPainter old) =>
+      old.part != part || old.color != color || old.track != track;
 }
 
 /// One share of a whole as a ring, with the percentage in the middle.

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../dues/dues_screen.dart' show remindAboutCard;
+import '../../common/undo_snack.dart';
+import '../setup/add_records_sheet.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
 import '../../../domain/gold_investment.dart';
@@ -32,6 +35,7 @@ Future<void> openAddAccount(
   BuildContext context, {
   String initialType = 'bank',
   bool fromPlannedPayment = false,
+  bool investmentsOnly = false,
   bool? initiallyTogether,
   BankDetails? loanDetails,
 }) => Navigator.of(context).push(
@@ -39,6 +43,7 @@ Future<void> openAddAccount(
     fullscreenDialog: true,
     builder: (_) => AddAccountScreen(
       initialType: initialType,
+      investmentsOnly: investmentsOnly,
       fromPlannedPayment: fromPlannedPayment,
       initiallyTogether: initiallyTogether,
       loanDetails: loanDetails,
@@ -51,17 +56,20 @@ class AddAccountScreen extends ConsumerStatefulWidget implements TintedPage {
     super.key,
     this.initialType = 'bank',
     this.fromPlannedPayment = false,
+    this.investmentsOnly = false,
     this.initiallyTogether,
     this.loanDetails,
   });
   final String initialType;
   final bool fromPlannedPayment;
+  final bool investmentsOnly;
   final bool? initiallyTogether;
 
   /// Carried back from the gold pledge form when another loan type is picked.
   final BankDetails? loanDetails;
   @override
-  Color pageTint(BuildContext context) => AccountTypeTiles.colorOf(initialType);
+  Color pageTint(BuildContext context) =>
+      AccountTypeTiles.colorOf(investmentsOnly ? 'invest' : initialType);
 
   @override
   ConsumerState<AddAccountScreen> createState() => _AddAccountScreenState();
@@ -129,7 +137,11 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   late GoldInvestmentType? _goldType = GoldInvestmentType.fromIcon(
     widget.initialType,
   );
-  late String _type = _goldType == null ? widget.initialType : 'gold';
+  late String _type = widget.investmentsOnly
+      ? 'invest'
+      : _goldType == null
+      ? widget.initialType
+      : 'gold';
   bool get _offlinePlan =>
       _type == 'gold' && _goldType == GoldInvestmentType.offlinePlan;
   OfflineGoldPlanDetails _goldDetails = const OfflineGoldPlanDetails();
@@ -169,6 +181,14 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   void _save() {
     if (!validateVisibleFields(_form)) return;
     final app = ref.read(bookControllerProvider);
+    if (widget.investmentsOnly &&
+        widget.initiallyTogether == true &&
+        !app.linked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This Together space is closed.')),
+      );
+      return;
+    }
     final together = app.linked && (_together ?? app.together);
     final typedName = _name.text.trim();
     final suggested = _suggestedName;
@@ -193,9 +213,10 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
     final paise = _heldPaise == null && funding != null
         ? funding.amountPaise * funding.paidCount
         : optionalRupees(_balance.text)!;
+    final id = newFormId('a');
     final saved = app.addAccount(
       LedgerAccount(
-        id: newFormId('a'),
+        id: id,
         name: name,
         kind: _owed ? AccountKind.liability : AccountKind.asset,
         ownerId: 'me',
@@ -231,8 +252,15 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       );
       return;
     }
-    Navigator.pop(context);
-    messenger.showSnackBar(SnackBar(content: Text('$name added.')));
+    if (_type == 'card' && _card.due != null) remindAboutCard(ref, id);
+    final canImport = !together && (_type == 'bank' || _type == 'card');
+    final navigator = Navigator.of(context)..pop();
+    showWithActions(messenger, '$name added.', {
+      if (canImport)
+        'Add its records': () {
+          if (navigator.mounted) showAddRecords(navigator.context, id, name);
+        },
+    });
   }
 
   /// Continues in the same form that Gold loans uses, with what is typed.
@@ -294,13 +322,21 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
         formKey: _form,
         hasEdits: _hasEdits,
         onChanged: _markEdited,
-        title: _fromOfflinePlan ? 'Add offline gold plan' : 'New account',
+        title: widget.investmentsOnly
+            ? 'Add investment'
+            : _fromOfflinePlan
+            ? 'Add offline gold plan'
+            : 'New account',
         subtitle: _fromOfflinePlan
             ? 'Track instalments you pay to the jeweller before purchase.'
             : null,
-        saveLabel: _fromOfflinePlan ? 'Add plan' : 'Add account',
+        saveLabel: widget.investmentsOnly
+            ? 'Add investment'
+            : _fromOfflinePlan
+            ? 'Add plan'
+            : 'Add account',
         onSave: _save,
-        hero: _fromOfflinePlan
+        hero: _fromOfflinePlan || widget.investmentsOnly
             ? null
             : AccountTypeTiles(value: _type, onChanged: _changeType),
         children: [
@@ -476,7 +512,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
               onChanged: () => _edit(() {}),
             ),
           ],
-          if (app.linked && !_fromOfflinePlan)
+          if (app.linked && !_fromOfflinePlan && !widget.investmentsOnly)
             SpacePicker(
               together: _together ?? app.together,
               onChanged: (v) => _edit(() {

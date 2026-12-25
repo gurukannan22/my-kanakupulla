@@ -57,6 +57,7 @@ mixin _DebtWorkflow on _BookState {
               Posting('equity', isLent ? debt.amountPaise : -debt.amountPaise),
             ],
           ),
+          categoryChosen: true,
         );
         return;
       }
@@ -223,6 +224,7 @@ mixin _DebtWorkflow on _BookState {
             Posting('equity', isLent ? -applied : applied),
           ],
         ),
+        categoryChosen: true,
       );
       return true;
     }
