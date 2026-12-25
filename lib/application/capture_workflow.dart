@@ -49,7 +49,7 @@ mixin _CaptureWorkflow on _BookState {
       if (draft == null ||
           draft.kind != TransactionKind.expense ||
           draft.refundOf != null ||
-          capture.possibleDuplicateOf != null) {
+          capture.needsDuplicateReview) {
         continue;
       }
       if (saveCapture(capture.id) case final record?) saved.add(record);
@@ -188,7 +188,7 @@ mixin _CaptureWorkflow on _BookState {
         amount > limit ||
         capture.autoSaved ||
         capture.direction.isInflow ||
-        capture.possibleDuplicateOf != null ||
+        capture.needsDuplicateReview ||
         capture.id == _captureRequest) {
       return false;
     }

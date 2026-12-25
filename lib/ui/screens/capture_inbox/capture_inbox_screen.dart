@@ -123,7 +123,7 @@ class _CaptureInboxState extends ConsumerState<CaptureInboxScreen> {
     final waiting = app.capturesToReview;
     final ready = [
       for (final c in waiting)
-        if (c.possibleDuplicateOf == null &&
+        if (!c.needsDuplicateReview &&
             app.canSaveCapture(
               c.id,
               category: _category[c.id],
@@ -215,7 +215,7 @@ class _CaptureInboxState extends ConsumerState<CaptureInboxScreen> {
         ? FilledButton(
             style: _small(context.tint, K.onTint),
             onPressed: canSave ? () => _save([c]) : null,
-            child: Text(c.possibleDuplicateOf == null ? 'Save' : 'Save anyway'),
+            child: Text(c.needsDuplicateReview ? 'Save anyway' : 'Save'),
           )
         : FilledButton(
             style: _small(K.soft, K.text),
@@ -252,7 +252,7 @@ class _CaptureInboxState extends ConsumerState<CaptureInboxScreen> {
               ],
             ),
           ),
-          if (c.possibleDuplicateOf != null)
+          if (c.needsDuplicateReview)
             Padding(
               padding: const EdgeInsets.only(bottom: K.s1, right: K.s2),
               child: Text(

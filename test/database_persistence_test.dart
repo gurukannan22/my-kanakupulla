@@ -1325,6 +1325,7 @@ void main() {
               'Sent Rs.250.00 From HDFC Bank A/C *1234 To SARAVANA BHAVAN '
               'On 05/12/26 Ref 434512345678',
           receivedAt: DateTime(2026, 12, 5, 10, 22),
+          possibleDuplicate: false,
         ),
       ]);
       await opened.save(app);
@@ -1355,6 +1356,7 @@ void main() {
             'Sent Rs.250.00 From HDFC Bank A/C *1234 To SARAVANA BHAVAN '
             'On 05/12/26 Ref 434512345678',
         receivedAt: DateTime(2026, 12, 5, 10, 22),
+        possibleDuplicate: false,
       ),
     ]);
     final found = app.captureQueue.captures.single.id;

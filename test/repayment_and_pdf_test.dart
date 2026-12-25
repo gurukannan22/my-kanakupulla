@@ -350,6 +350,7 @@ void main() {
           sender: 'HDFCBK',
           text: 'Rs.500.00 credited to HDFC Bank a/c XX1234 from Divya UPI Ref 123456789012',
           receivedAt: day,
+          possibleDuplicate: false,
         ),
       ]);
       final captureId = app.captureQueue.captures.single.id;

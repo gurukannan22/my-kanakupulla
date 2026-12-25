@@ -35,6 +35,7 @@ typedef CapturedMessage = ({
   String sender,
   String text,
   DateTime receivedAt,
+  bool possibleDuplicate,
 });
 
 /// The phone's Autostart switch (Xiaomi, Oppo, Vivo, Realme, Huawei). While

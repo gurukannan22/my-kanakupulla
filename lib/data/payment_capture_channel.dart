@@ -37,6 +37,7 @@ CapturedMessage? _decode(Map<Object?, Object?> row) {
     sender: sender,
     text: text,
     receivedAt: DateTime.fromMillisecondsSinceEpoch(millis),
+    possibleDuplicate: row['possibleDuplicate'] == true,
   );
 }
 
