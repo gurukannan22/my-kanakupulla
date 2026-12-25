@@ -22,15 +22,30 @@ class FakeCloud {
 
 /// One phone's way to [cloud], with the merge the app really uses.
 class FakeCloudCopy implements CloudCopy {
-  FakeCloudCopy(this.cloud, this.book, {this.device = 'phone'});
+  FakeCloudCopy(
+    this.cloud,
+    this.book, {
+    this.device = 'phone',
+    this.deviceName,
+    this.phone,
+    this.signedInAt,
+  });
 
   final FakeCloud cloud;
   AppController book;
   final String device;
+  final String? deviceName, phone;
+  final DateTime? signedInAt;
 
   @override
-  ThisDevice? get thisDevice =>
-      (id: device, name: device, system: 'Android 16', app: '1.0.0 (1)');
+  ThisDevice? get thisDevice => (
+    id: device,
+    name: deviceName ?? device,
+    system: 'Android 16',
+    app: '1.0.0 (1)',
+    phone: phone,
+    signedInAt: signedInAt,
+  );
 
   @override
   void Function() listen(void Function() changed) {

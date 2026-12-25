@@ -21,7 +21,7 @@ import 'cloud_wire.dart' as wire show readState;
 import 'exact_book.dart';
 import 'in_memory_ledger.dart';
 import 'platform_device_services.dart' show DeviceDetails;
-import 'supabase_auth.dart' show sessionIdIn;
+import 'supabase_auth.dart' show sessionIdIn, sessionStartIn;
 
 /// Persists and retrieves the authenticated user's personal book in Supabase
 /// Postgres (`personal_book_meta`, `accounts`, `transactions`, `postings`,
@@ -33,7 +33,7 @@ class SupabaseDbService implements CloudCopy {
     this.owner,
     this.book, {
     this.client,
-    this.device = const (name: 'Phone', system: '', app: ''),
+    this.device = const (name: 'Phone', system: '', app: '', phone: null),
   });
 
   final String owner;
@@ -432,10 +432,18 @@ class SupabaseDbService implements CloudCopy {
   /// until this phone signs out.
   @override
   ThisDevice? get thisDevice {
-    final id = active ? sessionIdIn(client!.auth.currentSession) : null;
+    final session = active ? client!.auth.currentSession : null;
+    final id = sessionIdIn(session);
     return id == null
         ? null
-        : (id: id, name: device.name, system: device.system, app: device.app);
+        : (
+            id: id,
+            name: device.name,
+            system: device.system,
+            app: device.app,
+            phone: device.phone,
+            signedInAt: sessionStartIn(session),
+          );
   }
 
   /// The database sends an empty message on the owner's private channel after

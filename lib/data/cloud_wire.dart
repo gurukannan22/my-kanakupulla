@@ -48,6 +48,7 @@ Map<String, dynamic> withState(Map<String, dynamic> payload, CloudState state) {
               {
                 'id': d.id,
                 'name': d.name,
+                if (d.phone != null) 'phone': d.phone,
                 'seen': d.seen.toUtc().toIso8601String(),
                 'since': d.since.toUtc().toIso8601String(),
                 if (d.system.isNotEmpty) 'system': d.system,
@@ -86,6 +87,9 @@ CloudState readState(Map<dynamic, dynamic> row) {
             SignedInDevice(
               id: d['id'] as String,
               name: d['name'] is String ? d['name'] as String : 'Phone',
+              phone: d['phone'] is String && (d['phone'] as String).isNotEmpty
+                  ? d['phone'] as String
+                  : null,
               seen:
                   DateTime.tryParse('${d['seen']}')?.toLocal() ??
                   DateTime.fromMillisecondsSinceEpoch(0),

@@ -14,14 +14,22 @@ import 'full_book.dart';
 
 /// A signed-in phone that saves every change the way the app does.
 class _Phone {
-  _Phone(this.cloud, this.name, {AppController? book})
-    : book = book ?? decodeBook(null, 'Owner'),
-      memory = FakeBackupMemory(name) {
+  _Phone(
+    this.cloud,
+    this.name, {
+    AppController? book,
+    this.model,
+    this.key,
+    this.signedInAt,
+  }) : book = book ?? decodeBook(null, 'Owner'),
+       memory = FakeBackupMemory(name) {
     _start();
   }
 
   final FakeCloud cloud;
   final String name;
+  final String? model, key;
+  final DateTime? signedInAt;
   final FakeBackupMemory memory;
   AppController book;
   late CloudBackup backup;
@@ -29,7 +37,14 @@ class _Phone {
 
   void _start() {
     backup = CloudBackup(
-      copy: FakeCloudCopy(cloud, book, device: name),
+      copy: FakeCloudCopy(
+        cloud,
+        book,
+        device: name,
+        deviceName: model,
+        phone: key,
+        signedInAt: signedInAt,
+      ),
       memory: memory,
       book: book,
     )..onSignedOut = () async => signedOut++;
@@ -91,8 +106,21 @@ void main() {
   final phones = <_Phone>[];
 
   // ignore: library_private_types_in_public_api
-  _Phone phone(String name, {AppController? book}) {
-    final p = _Phone(cloud, name, book: book);
+  _Phone phone(
+    String name, {
+    AppController? book,
+    String? model,
+    String? key,
+    DateTime? signedInAt,
+  }) {
+    final p = _Phone(
+      cloud,
+      name,
+      book: book,
+      model: model,
+      key: key,
+      signedInAt: signedInAt,
+    );
     phones.add(p);
     return p;
   }
@@ -338,6 +366,148 @@ void main() {
   });
 
   group('signed-in devices', () {
+    final newSignIn = DateTime.now().subtract(const Duration(days: 1));
+    final oldSignIn = newSignIn.subtract(const Duration(days: 1));
+    SignedInDevice row(
+      String id, {
+      String? key,
+      bool main = false,
+      bool out = false,
+    }) => SignedInDevice(
+      id: id,
+      name: 'Test Phone',
+      system: 'Android 16',
+      seen: oldSignIn,
+      phone: key,
+      main: main,
+      signOut: out,
+    );
+
+    _Phone current({String? key = 'current-key'}) =>
+        phone('current', model: 'Test Phone', key: key, signedInAt: newSignIn);
+
+    void seed(List<SignedInDevice> devices) {
+      final book = decodeBook(null, 'Owner');
+      addTearDown(book.dispose);
+      cloud.book = exactBook(book);
+      cloud.state = CloudState(
+        mark: 'seed:1',
+        seen: const {'seed': 1},
+        devices: devices,
+      );
+    }
+
+    test(
+      'signing in again replaces the old sessions and keeps Main and since',
+      () async {
+        seed([
+          row('first', key: 'current-key', main: true),
+          row('waiting', key: 'current-key', out: true),
+          row('another-phone', key: 'different-key'),
+        ]);
+        final a = current();
+        await a.open();
+        expect(cloud.state.devices.map((d) => d.id), [
+          'current',
+          'another-phone',
+        ]);
+        final self = cloud.state.devices.first;
+        expect(
+          (self.main, self.since, self.phone),
+          (true, oldSignIn, 'current-key'),
+        );
+        final uploads = cloud.uploads;
+        await a.check();
+        await a.reopen();
+        expect(cloud.uploads, uploads);
+      },
+    );
+
+    test(
+      'an already registered phone writes newly discovered cleanup once',
+      () async {
+        final a = current();
+        await a.open();
+        final state = cloud.state;
+        cloud.state = CloudState(
+          mark: 'other:1',
+          seen: {...state.seen, 'other': 1},
+          devices: [
+            ...state.devices,
+            row('legacy'),
+            SignedInDevice(
+              id: 'recent',
+              name: 'Test Phone',
+              system: 'Android 16',
+              seen: newSignIn,
+            ),
+          ],
+        );
+        final uploads = cloud.uploads;
+        await a.check();
+        await a.check();
+        expect(cloud.state.devices.map((d) => d.id), ['current', 'recent']);
+        expect(cloud.uploads, uploads + 1);
+      },
+    );
+
+    test('session-only phones keep their separate rows', () async {
+      seed([row('legacy', main: true), row('other-legacy')]);
+      await current(key: null).open();
+      expect(cloud.state.devices.map((d) => d.id), [
+        'current',
+        'legacy',
+        'other-legacy',
+      ]);
+    });
+
+    test('legacy Main and waiting rows survive ordinary cleanup', () async {
+      seed([row('main', main: true), row('legacy'), row('waiting', out: true)]);
+      final a = current();
+      await a.open();
+      expect(cloud.state.devices.map((d) => d.id), [
+        'current',
+        'main',
+        'waiting',
+      ]);
+      expect(a.backup.isMain, isFalse);
+      expect(await a.backup.becomeMain(), isTrue);
+      expect(cloud.state.devices.map((d) => d.id), ['current', 'waiting']);
+      expect(cloud.state.devices.last.signOut, isTrue);
+    });
+
+    test('a removed phone of the same model puts its session back', () async {
+      seed([row('main', key: 'another-key', main: true), row('legacy')]);
+      final a = current();
+      await a.open();
+      expect(cloud.state.devices.map((d) => d.id), ['current', 'main']);
+      final other = phone('legacy', model: 'Test Phone', signedInAt: oldSignIn);
+      await other.open();
+      await a.check();
+      final uploads = cloud.uploads;
+      await a.check();
+      await other.check();
+      expect(
+        cloud.state.devices.map((d) => d.id),
+        containsAll(['current', 'main', 'legacy']),
+      );
+      expect(cloud.uploads, uploads);
+    });
+
+    test(
+      'a request for this session takes effect before phone cleanup',
+      () async {
+        seed([
+          row('old', key: 'current-key', main: true),
+          row('current', key: 'current-key', out: true),
+        ]);
+        final a = current();
+        await a.open();
+        expect(a.signedOut, 1);
+        expect(cloud.state.devices.map((d) => d.id), ['old']);
+      },
+    );
+
     test('are listed with this phone first', () async {
       final (a, b) = await pair();
       await a.check();

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.core.content.pm.PackageInfoCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -65,6 +66,13 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(
                     if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model",
                 )
+            } else if (call.method == "phoneId") {
+                val id = Settings.Secure.getString(
+                    contentResolver, Settings.Secure.ANDROID_ID,
+                )?.trim()
+                result.success(id?.takeIf {
+                    it.isNotEmpty() && !it.equals("9774d56d682e549c", ignoreCase = true)
+                })
             } else if (call.method == "system") {
                 result.success("Android ${Build.VERSION.RELEASE}")
             } else {
