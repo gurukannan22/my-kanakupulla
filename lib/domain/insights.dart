@@ -224,14 +224,15 @@ enum SpendingNeed {
 }
 
 const _must = {
-  'Rent', 'Shared flat', 'Utilities', 'Cooking gas', 'Drinking water', //
-  'Maintenance', 'Health', 'Medicines', 'Insurance', 'Taxes',
+  'Rent', 'Shared flat', 'Utilities', 'Electricity', 'Cooking gas', //
+  'Drinking water', 'Maintenance', 'Health', 'Medicines', 'Insurance', 'Taxes',
   'Mobile & internet', 'Documents & fees', 'Bank charges', 'Education',
 };
 const _need = {
   'Groceries', 'Office lunch', 'House help', 'Home', 'Repairs', 'Transport', //
-  'Cab and auto', 'Fuel', 'Vehicle care', 'Parking and tolls', 'Family',
-  'Kids', 'Pets', 'Personal care', 'Clothes', 'Work expenses',
+  'Travel home', 'Cab and auto', 'Fuel', 'Vehicle care', 'Parking and tolls',
+  'Family', 'Kids', 'Weddings & functions', 'Pets', 'Personal care', 'Clothes',
+  'Work expenses',
 };
 
 /// Null for a category the app cannot place, so it is never guessed.

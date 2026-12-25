@@ -376,7 +376,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _calculator.setAmount(draft.amountPaise);
     _date = draft.date;
     _category = draft.category;
-    _categoryChosen = draft.category.trim().isNotEmpty;
+    _categoryChosen = draft.categoryPicked;
     _from = draft.accountId;
     _to = draft.toAccountId;
     _always = draft.always;
@@ -716,8 +716,13 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         return _snack(e.message);
       }
     } else if (capture == null) {
-      app.addTransaction(record);
-    } else if (!app.recordCapture(capture.captureId, record, always: _always)) {
+      app.addTransaction(record, categoryChosen: _categoryChosen);
+    } else if (!app.recordCapture(
+      capture.captureId,
+      record,
+      always: _always,
+      categoryChosen: _categoryChosen,
+    )) {
       _snack('This payment is already recorded.');
       Navigator.pop(context);
       return;

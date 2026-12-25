@@ -66,6 +66,7 @@ typedef CaptureDraft = ({
   int amountPaise,
   DateTime date,
   String category,
+  bool categoryPicked,
   List<String> categories,
   String? accountId,
   String? toAccountId,
@@ -1131,6 +1132,7 @@ abstract class _BookState {
           visibility: account.visibility,
           postings: [Posting(account.id, delta), Posting('equity', -delta)],
         ),
+        categoryChosen: true,
       );
     }
     return true;
@@ -1362,16 +1364,20 @@ abstract class _BookState {
     _notifyDurable();
   }
 
-  void addTransaction(LedgerTransaction t) {
-    final rule = _items
-        .where(
-          (i) =>
-              i.workspace == t.workspaceId &&
-              i.type == PlanType.rule &&
-              i.title.trim().isNotEmpty &&
-              t.title.toLowerCase().contains(i.title.trim().toLowerCase()),
-        )
-        .firstOrNull;
+  void addTransaction(LedgerTransaction t, {bool categoryChosen = false}) {
+    final rule = categoryChosen
+        ? null
+        : _items
+              .where(
+                (i) =>
+                    i.workspace == t.workspaceId &&
+                    i.type == PlanType.rule &&
+                    i.title.trim().isNotEmpty &&
+                    t.title.toLowerCase().contains(
+                      i.title.trim().toLowerCase(),
+                    ),
+              )
+              .firstOrNull;
     if (rule != null &&
         t.kind != TransactionKind.transfer &&
         t.kind != TransactionKind.repayment) {
@@ -1444,6 +1450,11 @@ abstract class _BookState {
       amountPaise: amount,
       date: capture.txnTime,
       category: category,
+      categoryPicked:
+          original != null ||
+          (kind == TransactionKind.expense &&
+              picked != null &&
+              picked.trim().isNotEmpty),
       categories: kind == TransactionKind.expense && original == null
           ? {?picked, ?suggestion.category, ...suggestion.mostUsed}.toList()
           : const <String>[],
@@ -1462,7 +1473,12 @@ abstract class _BookState {
   /// `capture:<id>` and `upi-ref:<ref>` so imports skip it, marks the
   /// capture recorded and learns the payee's category and account. Only the
   /// private book takes captures. Returns false when nothing was saved.
-  bool recordCapture(String id, LedgerTransaction t, {bool always = false}) {
+  bool recordCapture(
+    String id,
+    LedgerTransaction t, {
+    bool always = false,
+    bool categoryChosen = false,
+  }) {
     final capture = captureQueue[id];
     if (capture == null ||
         capture.status != CaptureStatus.pending ||
@@ -1503,7 +1519,7 @@ abstract class _BookState {
       if (learned != null) payeeRules[learned.payeeKey] = learned;
     }
     if (_captureRequest == id) _captureRequest = null;
-    addTransaction(t);
+    addTransaction(t, categoryChosen: categoryChosen);
     return true;
   }
 

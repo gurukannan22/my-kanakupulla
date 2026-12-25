@@ -94,6 +94,8 @@ mixin _CaptureWorkflow on _BookState {
       amountPaise: d.amountPaise,
       date: d.date,
       category: category ?? d.category,
+      categoryPicked:
+          (category != null && category.trim().isNotEmpty) || d.categoryPicked,
       categories: d.categories,
       accountId: accountId ?? d.accountId,
       toAccountId: d.toAccountId,
@@ -148,7 +150,13 @@ mixin _CaptureWorkflow on _BookState {
         Posting(other, inflow ? -paise : paise),
       ],
     );
-    return recordCapture(id, record) ? record.id : null;
+    return recordCapture(
+          id,
+          record,
+          categoryChosen: draft.categoryPicked,
+        )
+        ? record.id
+        : null;
   }
 
   /// Deletes records made from captures, which puts the payments back in the

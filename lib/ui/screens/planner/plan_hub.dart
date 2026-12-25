@@ -81,7 +81,13 @@ List<Budget> _budgetsAt(AppController app, DateTime now, BudgetStatus status) {
   return [
     for (final b in _currentBudgets(app, today))
       if (budgetStatus(
-            budgetSpent(b, transactions, today, through: today),
+            budgetSpent(
+              b,
+              transactions,
+              today,
+              through: today,
+              budgets: app.budgets,
+            ),
             b.limitPaise,
           ) ==
           status)

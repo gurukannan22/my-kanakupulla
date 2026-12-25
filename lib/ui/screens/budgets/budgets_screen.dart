@@ -92,7 +92,13 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final transactions = app.transactions;
     final spentOf = {
       for (final b in budgets)
-        b.id: budgetSpent(b, transactions, month, through: today),
+        b.id: budgetSpent(
+          b,
+          transactions,
+          month,
+          through: today,
+          budgets: app.budgets,
+        ),
     };
     if (_byUsage) {
       budgets.sort(

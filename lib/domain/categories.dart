@@ -72,14 +72,23 @@ const categoryCatalogue = <CategoryInfo>[
   CategoryInfo(
     'Utilities',
     CategoryGroup.home,
-    'electricity eb_bill current_bill tneb water_bill',
+    'water_bill utility_bill municipal',
+  ),
+  CategoryInfo(
+    'Electricity',
+    CategoryGroup.home,
+    'eb_bill current_bill tneb bescom kseb mescom power_bill electricity_bill',
   ),
   CategoryInfo(
     'Cooking gas',
     CategoryGroup.home,
     'cylinder indane lpg bharat_gas',
   ),
-  CategoryInfo('Drinking water', CategoryGroup.home, 'water_can bubbletop'),
+  CategoryInfo(
+    'Drinking water',
+    CategoryGroup.home,
+    'water_can bubbletop ro purifier water_purifier',
+  ),
   CategoryInfo(
     'Maintenance',
     CategoryGroup.home,
@@ -105,6 +114,11 @@ const categoryCatalogue = <CategoryInfo>[
     'Transport',
     CategoryGroup.travel,
     'bus metro train_pass share_auto local_train',
+  ),
+  CategoryInfo(
+    'Travel home',
+    CategoryGroup.travel,
+    'native hometown visit_parents parents_home home_town',
   ),
   CategoryInfo(
     'Cab and auto',
@@ -134,11 +148,16 @@ const categoryCatalogue = <CategoryInfo>[
     'mother father parents amma appa sent_home sister brother',
   ),
   CategoryInfo('Friends', CategoryGroup.people, 'hangout treat party'),
-  CategoryInfo('Kids', CategoryGroup.people, 'school_fees diapers toys baby'),
+  CategoryInfo('Kids', CategoryGroup.people, 'diapers toys baby'),
   CategoryInfo(
     'Gifts',
     CategoryGroup.people,
-    'birthday wedding gift moi flowers',
+    'birthday wedding_gift gift moi flowers',
+  ),
+  CategoryInfo(
+    'Weddings & functions',
+    CategoryGroup.people,
+    'wedding marriage engagement housewarming ceremony function reception catering event',
   ),
   CategoryInfo(
     'Festivals',
@@ -188,7 +207,7 @@ const categoryCatalogue = <CategoryInfo>[
   CategoryInfo(
     'Mobile & internet',
     CategoryGroup.bills,
-    'recharge jio airtel vi_recharge wifi broadband data_pack',
+    'recharge jio airtel vi_recharge wifi broadband data_pack dth cable_tv tata_play dish_tv sun_direct',
   ),
   CategoryInfo(
     'Subscriptions',
@@ -209,6 +228,11 @@ const categoryCatalogue = <CategoryInfo>[
     'Bank charges',
     CategoryGroup.bills,
     'annual_fee late_fee penalty gst_charge',
+  ),
+  CategoryInfo(
+    'Loan interest',
+    CategoryGroup.bills,
+    'gold_loan_interest home_loan_interest personal_loan_interest emi_interest interest_paid',
   ),
   CategoryInfo(
     'Taxes',
@@ -235,7 +259,7 @@ const categoryCatalogue = <CategoryInfo>[
   CategoryInfo(
     'Education',
     CategoryGroup.growth,
-    'course exam tuition college udemy fees books',
+    'school_fees course exam tuition college udemy fees books',
   ),
   CategoryInfo(
     'Work expenses',
@@ -362,15 +386,18 @@ bool _hasWord(String text, String word) =>
     RegExp('(?:^|[^a-z0-9])${RegExp.escape(word)}(?:\$|[^a-z0-9])')
         .hasMatch(text);
 
+bool _matchesQuery(String text, String q) =>
+    q.length <= 2 ? _hasWord(text, q) : text.contains(q);
+
 /// Whether a category called [name] fits what the owner typed: its name, its
 /// group or one of its other words.
 bool categoryMatches(String name, String query) {
   final q = query.trim().toLowerCase();
-  if (q.isEmpty || name.toLowerCase().contains(q)) return true;
+  if (q.isEmpty || _matchesQuery(name.toLowerCase(), q)) return true;
   final info = categoryInfo(name);
   return info != null &&
-      (info.group.label.toLowerCase().contains(q) ||
-          info.keywords.any((w) => w.contains(q)));
+      (_matchesQuery(info.group.label.toLowerCase(), q) ||
+          info.keywords.any((w) => _matchesQuery(w, q)));
 }
 
 /// A category for a record titled [title]: the one last used for the same

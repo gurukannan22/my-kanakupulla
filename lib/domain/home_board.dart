@@ -65,7 +65,8 @@ Map<String, Object?>? _budget(
   final limit = monthly.fold(0, (sum, b) => sum + b.limitPaise);
   final spent = monthly.fold(
     0,
-    (sum, b) => sum + budgetSpent(b, records, now, through: now),
+    (sum, b) =>
+        sum + budgetSpent(b, records, now, through: now, budgets: budgets),
   );
   return {
     'used': spent * 100 ~/ limit,
