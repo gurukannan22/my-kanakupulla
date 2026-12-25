@@ -67,10 +67,27 @@ void main() {
     ListEntryShare(entryId: 'bill', memberId: 'friend', sharePaise: 4000),
   ];
 
+  test('only calendar days through today consume the current budget', () {
+    final bill = entry('bill', DateTime(2026, 1, 31, 23, 59));
+    int spent(DateTime today) => togetherBudgetSpending(
+      month: january,
+      today: today,
+      memberId: 'user-1',
+      partnerId: 'user-2',
+      lists: [trip],
+      members: [first, second, friend],
+      entries: [bill],
+      shares: billShares,
+    ).spentPaise;
+    expect(spent(DateTime(2026, 1, 30, 23, 59)), 0);
+    expect(spent(DateTime(2026, 1, 31)), 8000);
+  });
+
   test('unequal shares on an archived trip agree on both phones', () {
     final bill = entry('bill', DateTime(2026, 1, 31, 23, 59));
     final fromFirst = togetherBudgetSpending(
       month: january,
+      today: DateTime(2026, 3),
       memberId: 'user-1',
       partnerId: 'user-2',
       lists: [trip],
@@ -80,14 +97,23 @@ void main() {
     );
     final fromSecond = togetherBudgetSpending(
       month: january,
+      today: DateTime(2026, 3),
       memberId: 'user-2',
       partnerId: 'user-1',
       lists: [trip],
-      members: [first.copyWith(isMe: false), second.copyWith(isMe: true), friend],
+      members: [
+        first.copyWith(isMe: false),
+        second.copyWith(isMe: true),
+        friend,
+      ],
       entries: [bill],
       shares: billShares,
     );
-    expect(fromFirst, (spentPaise: 8000, incomplete: false, unlinkedListName: null));
+    expect(fromFirst, (
+      spentPaise: 8000,
+      incomplete: false,
+      unlinkedListName: null,
+    ));
     expect(fromSecond, fromFirst);
   });
 
@@ -112,6 +138,7 @@ void main() {
       expect(
         togetherBudgetSpending(
           month: month,
+          today: DateTime(2026, 3),
           memberId: 'user-1',
           partnerId: 'user-2',
           lists: [trip],
@@ -125,21 +152,15 @@ void main() {
   });
 
   test('missing members and kitty shares are unclear', () {
-    for (final unclear in [
-      friend.copyWith(isKitty: true),
-      null,
-    ]) {
+    for (final unclear in [friend.copyWith(isKitty: true), null]) {
       expect(
         togetherBudgetSpending(
           month: january,
+          today: DateTime(2026, 3),
           memberId: 'user-1',
           partnerId: 'user-2',
           lists: [trip],
-          members: [
-            first.copyWith(clearUserId: true),
-            second,
-            ?unclear,
-          ],
+          members: [first.copyWith(clearUserId: true), second, ?unclear],
           entries: [entry('bill', january)],
           shares: billShares,
         ),
@@ -153,6 +174,7 @@ void main() {
       expect(
         togetherBudgetSpending(
           month: january,
+          today: DateTime(2026, 3),
           memberId: mine,
           partnerId: theirs,
           lists: [trip],
@@ -173,6 +195,7 @@ void main() {
     expect(
       togetherBudgetSpending(
         month: january,
+        today: DateTime(2026, 3),
         memberId: 'user-1',
         partnerId: 'user-2',
         lists: [

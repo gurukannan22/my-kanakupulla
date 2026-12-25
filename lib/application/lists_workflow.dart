@@ -60,24 +60,50 @@ mixin _ListsWorkflow on _BookState {
   }
 
   /// People from the owner's earlier split lists and debts, newest first, with
-  /// the UPI ID last saved for them.
-  List<({String name, String? upiId})> get knownPeople {
+  /// the UPI ID when that name identifies a single payment address.
+  List<({String name, String? upiId})> get knownPeople =>
+      knownPeopleFor(together: false);
+
+  List<({String name, String? upiId})> knownPeopleFor({
+    required bool together,
+  }) {
     final found = <String, ({String name, String? upiId})>{};
-    void add(String raw, [String? upiId]) {
+    final addresses = <String, Set<String>>{};
+    void add(String raw, {String? upiId, bool shareable = false}) {
       final name = raw.trim();
       if (name.isEmpty) return;
       final key = name.toLowerCase();
       final seen = found[key];
-      found[key] = (name: seen?.name ?? name, upiId: seen?.upiId ?? upiId);
+      final trimmed = upiId?.trim();
+      final address = trimmed == null || trimmed.isEmpty ? null : trimmed;
+      if (address != null) {
+        (addresses[key] ??= {}).add(address.toLowerCase());
+      }
+      found[key] = (
+        name: seen?.name ?? name,
+        upiId: seen?.upiId ?? (!together || shareable ? address : null),
+      );
     }
 
     for (final m in _listMembers.reversed) {
-      if (!m.isMe && !m.isKitty) add(m.name, m.upiId);
+      if (!m.isMe && !m.isKitty) {
+        add(
+          m.name,
+          upiId: m.upiId,
+          shareable: listById(m.listId)?.isTogether == true,
+        );
+      }
     }
     for (final d in debts) {
       add(d.person);
     }
-    return found.values.toList();
+    return [
+      for (final e in found.entries)
+        (
+          name: e.value.name,
+          upiId: (addresses[e.key]?.length ?? 0) > 1 ? null : e.value.upiId,
+        ),
+    ];
   }
 
   List<ListMember> membersForList(String listId) {
@@ -190,8 +216,10 @@ mixin _ListsWorkflow on _BookState {
     DateTime month, {
     required String memberId,
     required String? partnerId,
+    DateTime? today,
   }) => togetherBudgetSpending(
     month: month,
+    today: today ?? DateTime.now(),
     memberId: memberId,
     partnerId: partnerId,
     lists: listsFor('together'),

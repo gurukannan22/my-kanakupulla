@@ -1,10 +1,13 @@
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/data/local_book.dart';
+import 'package:finance_app/data/in_memory_ledger.dart';
 import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/record_form.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/budget_line.dart';
+import 'package:finance_app/ui/screens/home/home_screen.dart';
 import 'package:finance_app/ui/screens/budgets/budgets_screen.dart';
 import 'package:finance_app/ui/screens/home/spending_card.dart';
 import 'package:finance_app/ui/screens/planner/plan_hub.dart';
@@ -135,6 +138,70 @@ void main() {
 
     _spend(app, 'Groceries', 900, first.add(const Duration(minutes: 1)));
     expect(budgetSummary(app, now), 'Food over the limit');
+  });
+
+  testWidgets('Home budget and spending leave out future records', (
+    tester,
+  ) async {
+    final app = _book();
+    final future = DateTime(now.year, now.month, now.day + 1);
+    _spend(app, 'Groceries', 100, now);
+    _spend(app, 'Travel', 500, future);
+    app.saveBudget(_budget('Monthly', 1000));
+    app.setHomeOrder(['Budgets', 'Spending']);
+    await _show(tester, app, HomeScreen(onTab: (_) {}, onAdd: () {}));
+    final budget = find.byType(BudgetLine);
+    await tester.scrollUntilVisible(
+      budget,
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(tester.widget<BudgetLine>(budget).spent, 10000);
+
+    await _show(tester, app, const Scaffold(body: SpendingCard()));
+    expect(find.text('Groceries'), findsOneWidget);
+    expect(find.text('Travel'), findsNothing);
+  });
+
+  testWidgets('Home and Budgets agree on a future month', (tester) async {
+    final app = AppController(repo: InMemoryLedger(), profileName: 'Fixture');
+    addTearDown(app.dispose);
+    app.addAccount(
+      const LedgerAccount(
+        id: 'cash',
+        name: 'Cash',
+        kind: AccountKind.asset,
+        ownerId: 'me',
+        icon: 'cash',
+      ),
+    );
+    final future = DateTime(now.year, now.month + 1, 1);
+    _spend(app, 'Travel', 500, future);
+    app.saveBudget(_budget('Monthly', 1000));
+    app.setHomeOrder(['Budgets', 'Spending']);
+    expect(app.month, future);
+    await _show(tester, app, HomeScreen(onTab: (_) {}, onAdd: () {}));
+    final budget = find.byType(BudgetLine);
+    await tester.scrollUntilVisible(
+      budget,
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(tester.widget<BudgetLine>(budget).spent, 0);
+    await _show(tester, app, const BudgetsScreen());
+    expect(tester.widget<BudgetLine>(budget).spent, 0);
+    await _show(tester, app, const Scaffold(body: SpendingCard()));
+    expect(find.text('Nothing spent yet'), findsOneWidget);
   });
 
   testWidgets('Home compares the same days of last month', (tester) async {

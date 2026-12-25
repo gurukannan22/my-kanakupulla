@@ -289,12 +289,18 @@ void remindAboutCard(WidgetRef ref, String cardId) {
 
 /// Opens the repayment form for a card or loan. A card starts with its
 /// estimated bill, and both with the account they are usually paid from.
-void repayCard(BuildContext context, AppController app, LedgerAccount account) {
+void repayCard(
+  BuildContext context,
+  AppController app,
+  LedgerAccount account, {
+  int? amountPaise,
+}) {
+  final today = DateTime.now();
   final due = app
-      .cardDuesOn(DateTime.now())
+      .cardDuesOn(today)
       .where((d) => d.card.id == account.id)
       .firstOrNull;
-  final balance = accountBalance(account, app.transactions);
+  final balance = accountBalanceOn(account, app.transactions, today);
   openEntryForm(
     context,
     EntryKind.transfer,
@@ -303,9 +309,10 @@ void repayCard(BuildContext context, AppController app, LedgerAccount account) {
     // Shown amounts are hidden for a reason, so the owner types it then.
     amountPaise: account.icon != 'card' || !app.showBalance
         ? null
-        : switch (due) {
-            final due? when due.amount > 0 => due.amount,
-            _ => balance < 0 ? -balance : null,
-          },
+        : amountPaise ??
+              switch (due) {
+                final due? when due.amount > 0 => due.amount,
+                _ => balance < 0 ? -balance : null,
+              },
   );
 }

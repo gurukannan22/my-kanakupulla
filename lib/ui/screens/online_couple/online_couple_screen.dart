@@ -677,11 +677,13 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     final listSpending = _togetherListsReady
         ? app.togetherBudgetSpendingIn(
             now,
+            today: now,
             memberId: current.memberId,
             partnerId: current.partnerId,
           )
         : null;
-    final spent = listSpending?.spentPaise ??
+    final spent =
+        listSpending?.spentPaise ??
         (_migrationNotice != null ? current.spendingIn(now) : null);
     final spendingComplete = listSpending?.incomplete == false;
     // Every shared budget counts all shared spending, so the lowest limit is

@@ -42,7 +42,9 @@ class DueRow extends ConsumerWidget {
 
     void open() {
       HapticFeedback.selectionClick();
-      if (card != null) return repayCard(context, app, card);
+      if (card != null) {
+        return repayCard(context, app, card, amountPaise: due.amount);
+      }
       pushPage<void>(
         context,
         pledge != null

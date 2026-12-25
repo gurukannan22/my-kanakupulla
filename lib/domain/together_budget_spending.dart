@@ -1,11 +1,13 @@
 import 'list_split_engine.dart';
 import 'lists.dart';
+import 'statistics_period.dart';
 
 /// Totals the household's recorded shares in the calendar month, including
 /// archived lists and former members. Refunds reduce their own month's total.
 ({int spentPaise, bool incomplete, String? unlinkedListName})
 togetherBudgetSpending({
   required DateTime month,
+  required DateTime today,
   required String memberId,
   required String? partnerId,
   required Iterable<AppList> lists,
@@ -17,11 +19,13 @@ togetherBudgetSpending({
     for (final list in lists)
       if (list.isTogether && list.isSplit) list.id: list,
   };
+  final through = localDay(today);
   final monthEntries = {
     for (final entry in entries)
       if (splitLists.containsKey(entry.listId) &&
           entry.date.year == month.year &&
-          entry.date.month == month.month)
+          entry.date.month == month.month &&
+          !localDay(entry.date).isAfter(through))
         entry.id: entry,
   };
   if (monthEntries.isEmpty) {

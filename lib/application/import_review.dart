@@ -164,9 +164,9 @@ mixin _ImportReview on _BookState {
 
   /// A payment still waiting to be saved needs no saving once its statement
   /// row has a record.
-  void _closeWaitingCapture(StatementLine line, String recordId) {
+  PaymentCapture? _closeWaitingCapture(StatementLine line, String recordId) {
     final refs = _upiRefs(line).toSet();
-    if (refs.isEmpty) return;
+    if (refs.isEmpty) return null;
     for (final c in captureQueue.captures) {
       if (!refs.contains(c.upiRef) ||
           !(c.status == CaptureStatus.pending ||
@@ -179,8 +179,9 @@ mixin _ImportReview on _BookState {
       matchedImports['capture:${c.id}'] = recordId;
       matchedImports.putIfAbsent('upi-ref:${c.upiRef}', () => recordId);
       captureQueue.record(c.id, recordId);
-      return;
+      return c;
     }
+    return null;
   }
 
   bool addStatementLine(
@@ -202,6 +203,8 @@ mixin _ImportReview on _BookState {
     addTransaction(record);
     return true;
   }
+
+  final _skippedBeforeImport = <String, String>{};
 
   /// Adds every one of [lines] that has no record yet, as one change. Returns
   /// the new records' ids for [undoImport].
@@ -229,7 +232,10 @@ mixin _ImportReview on _BookState {
           _rememberSmsDelivery(line, record.id);
         } else {
           _rememberStatementEvidence(line, record.id, record.id);
-          _closeWaitingCapture(line, record.id);
+          final capture = _closeWaitingCapture(line, record.id);
+          if (capture != null && capture.status == CaptureStatus.skipped) {
+            _skippedBeforeImport[record.id] = capture.id;
+          }
         }
         addTransaction(record);
       }
@@ -247,7 +253,13 @@ mixin _ImportReview on _BookState {
         if (wanted.contains(t.id)) t,
     ]) {
       try {
+        final skipped = _skippedBeforeImport[record.id];
+        final restoreSkip =
+            skipped != null &&
+            captureQueue[skipped]?.transactionId == record.id;
         revise(record, null);
+        _skippedBeforeImport.remove(record.id);
+        if (restoreSkip) captureQueue.skip(skipped);
       } on StateError {
         kept++;
       }

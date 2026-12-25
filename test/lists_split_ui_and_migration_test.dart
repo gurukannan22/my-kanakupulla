@@ -996,14 +996,16 @@ void main() {
       addTearDown(app.dispose);
       final leo = _householdFor('u-me', 'u-partner', 'Asha');
       app.openTogetherSpace(leo.workspaceId, overview: leo);
-      await tester.pumpWidget(_wrapApp(
-        app,
-        const ListsScreen(
-          initialType: ListType.split,
-          initialVisibility: ListVisibility.together,
-          adding: true,
+      await tester.pumpWidget(
+        _wrapApp(
+          app,
+          const ListsScreen(
+            initialType: ListType.split,
+            initialVisibility: ListVisibility.together,
+            adding: true,
+          ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Asha is already in.'), findsOneWidget);
@@ -1012,7 +1014,7 @@ void main() {
         'Trip',
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Friends (optional, comma-separated)'),
+        find.widgetWithText(TextField, 'Friends (optional)'),
         ' a sHA , Ravi',
       );
       final create = find.text('Create list');
@@ -1026,11 +1028,33 @@ void main() {
         'Ravi',
       ]);
 
+      app.createSplitList(
+        name: 'Private trip',
+        myName: 'Leo',
+        visibility: ListVisibility.private,
+        initialMembers: [
+          (name: 'Kiran', upiId: 'private@bank'),
+          (name: 'Maya', upiId: 'one@bank'),
+        ],
+      );
+      app.createSplitList(
+        name: 'Other private trip',
+        myName: 'Leo',
+        visibility: ListVisibility.private,
+        initialMembers: [(name: 'MAYA', upiId: 'two@bank')],
+      );
+      expect(
+        app.knownPeople.firstWhere((p) => p.name.toLowerCase() == 'maya').upiId,
+        isNull,
+      );
       await tester.tap(find.textContaining('Members'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Add member'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'ASHA');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Name'),
+        'ASHA',
+      );
       final add = find.widgetWithText(FilledButton, 'Add member');
       await tester.ensureVisible(add);
       await tester.tap(add);
@@ -1038,6 +1062,17 @@ void main() {
       expect(find.text('Asha is already a member.'), findsOneWidget);
       expect(app.membersForList(list.id), hasLength(3));
       expect(app.addSplitMember(listId: list.id, name: ' a sha '), isNull);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Kir');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kiran'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(
+        app.membersForList(list.id).firstWhere((m) => m.name == 'Kiran').upiId,
+        isNull,
+      );
     });
 
     testWidgets('new Together lists count both partners on both phones', (

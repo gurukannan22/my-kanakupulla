@@ -28,12 +28,17 @@ class SpendingCard extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final transactions = app.transactions;
     final month = app.month;
+    final now = DateTime.now();
+    final today = localDay(now);
     final shares = expenseShares(transactions);
     final categories = expenseCategories(transactions);
     final byCategory = <String, int>{};
     for (final t in transactions) {
       if (t.kind != TransactionKind.expense) continue;
-      if (t.date.year != month.year || t.date.month != month.month) {
+      final day = localDay(t.date);
+      if (day.isAfter(today) ||
+          day.year != month.year ||
+          day.month != month.month) {
         continue;
       }
       byCategory.update(
@@ -52,7 +57,6 @@ class SpendingCard extends ConsumerWidget {
     final entries = byCategory.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final total = entries.fold<int>(0, (sum, e) => sum + e.value);
-    final now = DateTime.now();
     // A running month is compared with the same days of the month before.
     final period = StatPeriod(
       StatRange.month,
@@ -62,11 +66,14 @@ class SpendingCard extends ConsumerWidget {
     );
     int spentIn(StatSpan span) => transactions
         .where(
-          (t) => t.kind == TransactionKind.expense && span.contains(t.date),
+          (t) =>
+              t.kind == TransactionKind.expense &&
+              !localDay(t.date).isAfter(today) &&
+              span.contains(t.date),
         )
         .fold<int>(0, (sum, t) => sum + (shares[t] ?? 0));
     final prevTotal = spentIn(period.previous);
-    final change = !app.showBalance || prevTotal <= 0
+    final change = month.isAfter(today) || !app.showBalance || prevTotal <= 0
         ? null
         : ((spentIn(period.span) - prevTotal) * 100 / prevTotal).round();
     final rows = most == null ? entries : entries.take(most!).toList();

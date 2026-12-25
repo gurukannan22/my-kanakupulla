@@ -292,6 +292,66 @@ void main() {
       expect(find.textContaining('2,500'), findsWidgets);
     });
 
+    testWidgets('card repayment uses the amount on the due row', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        Scaffold(
+          body: DueRow(
+            Due.card(
+              app.activeAccounts.firstWhere((a) => a.id == 'card'),
+              today,
+              75000,
+              true,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Axis Ace'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EntryFormScreen>(find.byType(EntryFormScreen))
+            .amountPaise,
+        75000,
+      );
+    });
+
+    testWidgets('card repayment fallback excludes tomorrow’s transfer', (
+      tester,
+    ) async {
+      final saved = app.activeAccounts.firstWhere((a) => a.id == 'card');
+      app.editAccount(
+        saved,
+        saved.name,
+        saved.openingPaise,
+        cardDetails: const CardDetails(),
+      );
+      final card = app.activeAccounts.firstWhere((a) => a.id == 'card');
+      expect(app.cardDuesOn(today), isEmpty);
+      app.addTransaction(_pay(75000, ahead(1)));
+      await show(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => repayCard(context, app, card),
+              child: const Text('Repay'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Repay'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EntryFormScreen>(find.byType(EntryFormScreen))
+            .amountPaise,
+        250000,
+      );
+    });
+
     testWidgets('a late Paid tap never records the next month', (tester) async {
       await show(
         tester,

@@ -2560,8 +2560,11 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _upi;
+  ({String name, String address})? _suggestedUpi;
   final _nameFocus = FocusNode();
-  late final _known = widget.app.knownPeople;
+  late final _known = widget.app.knownPeopleFor(
+    together: widget.app.listById(widget.listId)?.isTogether == true,
+  );
 
   /// Names the others in this list have.
   late final _others = [
@@ -2582,9 +2585,17 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
       text: e?.name ?? (widget.initialIsKitty ? 'Trip Kitty' : ''),
     );
     _upi = TextEditingController(text: e?.upiId ?? '');
+    _name.addListener(_clearOldUpiSuggestion);
     _coupleUnit = TextEditingController(text: e?.coupleUnitId ?? '');
     _joinedAt = e?.joinedAt ?? DateTime.now();
     _leftAt = e?.leftAt;
+  }
+
+  void _clearOldUpiSuggestion() {
+    final suggested = _suggestedUpi;
+    if (suggested == null || _name.text.trim() == suggested.name) return;
+    _suggestedUpi = null;
+    if (_upi.text == suggested.address) _upi.clear();
   }
 
   @override
@@ -2685,6 +2696,7 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
                         .firstOrNull
                         ?.upiId;
                     if (upi != null && _upi.text.trim().isEmpty) {
+                      _suggestedUpi = (name: name, address: upi);
                       _upi.text = upi;
                     }
                   }),

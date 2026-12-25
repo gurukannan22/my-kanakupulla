@@ -361,7 +361,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   for (final budget in app.budgets.take(3))
                     BudgetLine(
                       budget: budget,
-                      spent: budgetSpent(budget, tx, app.month),
+                      spent: budgetSpent(
+                        budget,
+                        tx,
+                        app.month,
+                        through: DateTime.now(),
+                      ),
                       hidden: !app.showBalance,
                     ),
                 ],

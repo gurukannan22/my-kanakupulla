@@ -19,7 +19,8 @@ mixin _DebtPlanWorkflow on _BookState, _SavingsWorkflow, _GoldLoanWorkflow {
   }
 
   /// Everything the owner owes today, whether or not it is in the plan.
-  List<OwedDebt> owedDebts(DateTime asOf) {
+  /// With [includePaid], also keeps debts cleared this month for the budget.
+  List<OwedDebt> owedDebts(DateTime asOf, {bool includePaid = false}) {
     if (workspace != 'me') return const [];
     final today = paymentDay(asOf), plan = debtPlan;
     final history = transactions;
@@ -122,11 +123,13 @@ mixin _DebtPlanWorkflow on _BookState, _SavingsWorkflow, _GoldLoanWorkflow {
         ),
       );
     }
-    for (final a in activeAccounts) {
+    for (final a in accounts) {
       if (a.kind != AccountKind.liability || _goldLoans.containsKey(a.id)) {
         continue;
       }
       final owed = owedOn(a);
+      final paid = paidTo(a.id);
+      if (a.archived && (owed > 0 || !includePaid)) continue;
       if (a.icon == 'card' || a.cardDetails != null) {
         all.add(
           debt(
@@ -137,8 +140,8 @@ mixin _DebtPlanWorkflow on _BookState, _SavingsWorkflow, _GoldLoanWorkflow {
             assumedRate: assumedCardRateBps,
             known: emi(a.id),
             assumed: assumedCardMinimum(owed),
-            paid: paidTo(a.id),
-            include: _carriesBalance(a, owed, today),
+            paid: paid,
+            include: _carriesBalance(a, owed == 0 ? paid : owed, today),
           ),
         );
       } else {
@@ -152,7 +155,7 @@ mixin _DebtPlanWorkflow on _BookState, _SavingsWorkflow, _GoldLoanWorkflow {
               LoanType.fromLabel(a.bankDetails?.accountType),
             ),
             known: emi(a.id),
-            paid: paidTo(a.id),
+            paid: paid,
           ),
         );
       }
@@ -172,7 +175,7 @@ mixin _DebtPlanWorkflow on _BookState, _SavingsWorkflow, _GoldLoanWorkflow {
       );
     }
     for (final d in debts) {
-      if (d.isClosed || d.kind != DebtKind.borrowed) continue;
+      if (d.kind != DebtKind.borrowed || (d.isClosed && !includePaid)) continue;
       final due = d.dueDate;
       final months = due == null ? 0 : monthsBetween(today, paymentDay(due));
       all.add(
@@ -180,7 +183,7 @@ mixin _DebtPlanWorkflow on _BookState, _SavingsWorkflow, _GoldLoanWorkflow {
           d.id,
           d.person,
           DebtSource.person,
-          principal: d.remainingPaise,
+          principal: d.isClosed ? 0 : d.remainingPaise,
           // Spread over the payment days up to the date it is due.
           known: due == null || paymentDay(due).isBefore(today)
               ? 0
@@ -192,7 +195,9 @@ mixin _DebtPlanWorkflow on _BookState, _SavingsWorkflow, _GoldLoanWorkflow {
         ),
       );
     }
-    return all.where((d) => d.owed > 0).toList();
+    return all
+        .where((d) => d.owed > 0 || (includePaid && d.paidThisMonth > 0))
+        .toList();
   }
 
   /// Purchases stay free of interest for up to 50 days. A card that owes more

@@ -170,6 +170,48 @@ void main() {
   });
 
   group('repeated payment messages', () {
+    for (final skipped in [false, true]) {
+      test(
+        'undo import restores a ${skipped ? 'skipped' : 'pending'} alert',
+        () {
+          final app = _book();
+          const ref = '123456789012';
+          final capture = app.captureQueue
+              .ingest(
+                ParsedMoneyMessage(
+                  source: CaptureSource.sms,
+                  sender: 'HDFCBK',
+                  direction: CaptureDirection.debit,
+                  amountPaise: 25000,
+                  upiRef: ref,
+                  receivedAt: _day,
+                ),
+              )
+              .capture!;
+          if (skipped) app.skipCapture(capture.id);
+          final bank = _bank(app);
+          final line = StatementLine(
+            'undo-import',
+            _day,
+            'Shop UPI $ref',
+            -25000,
+          );
+          List<String> add() =>
+              app.addImportLines([(line, bank)], 'csv', sms: false);
+          final ids = add();
+          expect(ids, hasLength(1));
+          expect(app.captureQueue[capture.id]?.status, CaptureStatus.recorded);
+          expect(app.undoImport(ids), 0);
+          expect(
+            app.captureQueue[capture.id]?.status,
+            skipped ? CaptureStatus.skipped : CaptureStatus.pending,
+          );
+          expect(app.matchedImports.values, isNot(contains(ids.single)));
+          expect(add(), ids);
+        },
+      );
+    }
+
     test('a reference that arrives after saving stops a statement copy', () {
       final app = _book();
       final capture = app.captureQueue

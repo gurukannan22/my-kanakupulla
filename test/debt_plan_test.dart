@@ -15,6 +15,7 @@ import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/menu_row.dart';
 import 'package:finance_app/ui/screens/debt_plan/debt_plan_screen.dart';
 import 'package:finance_app/ui/screens/debts/debts_screen.dart';
+import 'package:finance_app/ui/screens/reports/stat_charts.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -60,6 +61,85 @@ DebtPayoff? _plan(
 );
 
 void main() {
+  testWidgets('the payoff chart drops a selection after the forecast shrinks', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    tester.view.physicalSize = const Size(450, 3500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    app.addAccount(
+      const LedgerAccount(
+        id: 'loan',
+        name: 'Test loan',
+        ownerId: 'me',
+        kind: AccountKind.liability,
+        icon: 'loan',
+        openingPaise: -1000000,
+      ),
+    );
+    const plan = DebtPlan(monthly: 100000, rates: {'loan': 0});
+    app.saveDebtPlan(plan);
+    await tester.pumpWidget(
+      BookScope(
+        controller: app,
+        child: MaterialApp(theme: buildTheme(), home: const DebtPlanScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final finder = find.byType(StatChart, skipOffstage: false);
+    final chart = tester.widget<StatChart>(finder);
+    chart.onSelected(chart.slots.length - 1);
+    await tester.pumpAndSettle();
+    app.addTransaction(
+      LedgerTransaction(
+        id: 'repay',
+        workspaceId: 'me',
+        title: 'Repay',
+        date: DateTime.now(),
+        kind: TransactionKind.transfer,
+        postings: const [Posting('cash', -700000), Posting('loan', 700000)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      app.owedDebts(DateTime.now(), includePaid: true).single.paidThisMonth,
+      700000,
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<StatChart>(finder).selected, isNull);
+  });
+
+  test('the book keeps a paid-off loan for the current plan budget', () {
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    app.addAccount(
+      const LedgerAccount(
+        id: 'cleared',
+        name: 'Cleared loan',
+        ownerId: 'me',
+        kind: AccountKind.liability,
+        icon: 'loan',
+        openingPaise: -100000,
+      ),
+    );
+    app.addTransaction(
+      LedgerTransaction(
+        id: 'cleared-payment',
+        title: 'Loan payment',
+        workspaceId: 'me',
+        date: _today,
+        kind: TransactionKind.transfer,
+        postings: const [Posting('cash', -100000), Posting('cleared', 100000)],
+      ),
+    );
+    expect(app.owedDebts(_today), isEmpty);
+    final debt = app.owedDebts(_today, includePaid: true).single;
+    expect((debt.owed, debt.paidThisMonth), (0, 100000));
+  });
+
   group('the plan', () {
     test('clears an interest-free debt in equal payments from today', () {
       final p = _plan([_debt('a', 1200000)], 100000)!;
@@ -151,6 +231,39 @@ void main() {
       expect(p.steps[1].owed, p.steps[0].owed - 200000);
     });
 
+    test('included cleared debts still use this month’s budget', () {
+      final debts = [
+        _debt('cleared', 0, paid: 100000),
+        _debt('open', 100000),
+        const OwedDebt(
+          id: 'excluded',
+          name: 'Excluded',
+          source: DebtSource.loan,
+          principal: 0,
+          rateBps: 0,
+          paidThisMonth: 50000,
+          included: false,
+        ),
+      ];
+      expect(_plan(debts, 100000)!.now, isEmpty);
+      expect(monthlyToFinishBy(debts, today: _today, target: _today), 200000);
+    });
+
+    test('a renewal gap includes interest after the monthly payment day', () {
+      final p = _plan([
+        _debt(
+          'pledge',
+          365000,
+          rate: 1000,
+          interest: 3000,
+          source: DebtSource.pledge,
+          due: DateTime(2027, 1, 20),
+        ),
+      ], 4000)!;
+      expect(p.gaps.first.interest, 4900);
+      expect(p.gaps.first.short, 900);
+    });
+
     test('warns when interest due at a renewal is more than is free', () {
       final debts = [
         _debt('card', 5000000, rate: 4500, source: DebtSource.card),
@@ -178,7 +291,13 @@ void main() {
       expect(lump.interest, lessThan(base.interest));
       final target = DateTime(2028, 1, 1);
       final needed = monthlyToFinishBy(debts, today: _today, target: target)!;
-      expect(_plan(debts, needed)!.day.isAfter(target.toUtc()), isFalse);
+      expect(
+        _plan(
+          debts,
+          needed,
+        )!.day.isAfter(DateTime.utc(target.year, target.month, target.day)),
+        isFalse,
+      );
       expect(
         planDebts(debts, today: _today, monthly: needed - 1, until: target),
         isNull,

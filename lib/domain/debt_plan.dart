@@ -221,6 +221,9 @@ class _Running {
 
   int get owed => principal + interest;
 
+  int interestFor(int days) =>
+      (principal * debt.rateBps * days + _fraction) ~/ _divisor;
+
   int accrue(int days) {
     final sum = principal * debt.rateBps * days + _fraction;
     final added = sum ~/ _divisor;
@@ -258,8 +261,10 @@ DebtPayoff? planDebts(
   int once = 0,
   DateTime? until,
 }) {
+  final included = debts.where((d) => d.included).toList();
+  final paidThisMonth = included.fold(0, (sum, d) => sum + d.paidThisMonth);
   final open = [
-    for (final d in payOrder(debts, first))
+    for (final d in payOrder(included, first))
       if (d.owed > 0) _Running(d),
   ];
   if (open.isEmpty) return null;
@@ -290,9 +295,7 @@ DebtPayoff? planDebts(
     final needed = open.fold(0, (sum, r) => sum + regular(r));
     var left = needed;
     if (rollOver) {
-      final paid = month == 0
-          ? open.fold(0, (sum, r) => sum + r.debt.paidThisMonth)
-          : 0;
+      final paid = month == 0 ? paidThisMonth : 0;
       left = math.max(needed, monthly - paid) + (month == 0 ? once : 0);
     }
     void give(_Running r, int amount) {
@@ -319,17 +322,21 @@ DebtPayoff? planDebts(
         }
         r.renewal = next;
       }
-      if (!r.interestDue) continue;
-      final due = r.interest;
-      give(r, due);
-      if (reached && r.interest > 0 && rollOver) {
-        gaps.add((
-          debt: r.debt,
-          day: renewal,
-          interest: due,
-          short: r.interest,
-        ));
+      // Estimate the renewal's interest without charging those days again in
+      // the forecast. A pledge that can be cleared now needs no reserve.
+      if (reached && rollOver && left < r.owed) {
+        final days = math.max(0, renewal.difference(day).inDays);
+        final due = r.interest + r.interestFor(days);
+        if (due > left) {
+          gaps.add((
+            debt: r.debt,
+            day: renewal,
+            interest: due,
+            short: due - left,
+          ));
+        }
       }
+      if (r.interestDue) give(r, r.interest);
     }
     if (rollOver) {
       for (final r in open) {
@@ -378,8 +385,10 @@ int? monthlyToFinishBy(
         until: target,
       ) !=
       null;
-  final paid = debts.fold(0, (sum, d) => sum + d.paidThisMonth);
-  var low = 0, high = debts.fold(0, (sum, d) => sum + d.owed) + paid;
+  var low = 0;
+  var high = debts
+      .where((d) => d.included)
+      .fold(0, (sum, d) => sum + d.owed + d.paidThisMonth);
   if (high == 0 || !reaches(high)) return null;
   while (low < high) {
     final mid = (low + high) ~/ 2;

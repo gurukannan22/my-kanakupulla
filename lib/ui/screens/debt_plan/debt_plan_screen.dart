@@ -53,12 +53,13 @@ String? debtPlanSummary(AppController app, DateTime today) {
 /// The plan worked out from today's balances.
 class _PlanView {
   _PlanView(this.app, this.today, {this.once = 0})
-    : all = app.owedDebts(today),
+    : balances = app.owedDebts(today, includePaid: true),
       plan = app.debtPlan;
   final AppController app;
   final DateTime today;
   final int once;
-  final List<OwedDebt> all;
+  final List<OwedDebt> balances;
+  late final all = balances.where((d) => d.owed > 0).toList();
   final DebtPlan plan;
 
   late final debts = payOrder(all.where((d) => d.included), plan.first);
@@ -70,7 +71,7 @@ class _PlanView {
   late final monthly = math.max(plan.monthly ?? 0, regular);
 
   DebtPayoff? pay({int extra = 0, int? lump, PayFirst? first}) => planDebts(
-    debts,
+    balances,
     today: today,
     monthly: monthly + extra,
     first: first ?? plan.first,
@@ -79,7 +80,7 @@ class _PlanView {
 
   late final payoff = pay();
   late final regularOnly = planDebts(
-    debts,
+    balances,
     today: today,
     monthly: 0,
     rollOver: false,
@@ -323,7 +324,7 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
   Widget _payNow(_PlanView view, String Function(int) shown) {
     final app = view.app, payoff = view.payoff;
     final total = payoff?.now.values.fold(0, (sum, p) => sum + p);
-    final paid = view.debts.any((d) => d.paidThisMonth > 0);
+    final paid = view.balances.any((d) => d.included && d.paidThisMonth > 0);
     final extra = view.monthly > view.regular || _once > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -495,7 +496,7 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
     final needed = target == null
         ? null
         : monthlyToFinishBy(
-            view.debts,
+            view.balances,
             today: today,
             target: target,
             first: view.plan.first,
@@ -573,7 +574,8 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
     ];
     final slots = thin(longest), plan = thin(payoff);
     final regular = only == null ? null : thin(only);
-    final at = _slot;
+    final selected = _slot;
+    final at = selected != null && selected < slots.length ? selected : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
