@@ -14,6 +14,7 @@ import '../../../application/device_services.dart';
 import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
 import '../../common/notice.dart';
+import '../../common/restricted_settings_help.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../../common/page_tint.dart';
@@ -98,9 +99,10 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
     );
     if (!agreed) return;
     final access = await device.captureAccess();
-    if (!access.sms) await device.requestCaptureSms();
+    final smsRefused = !access.sms && !await device.requestCaptureSms();
     if (!access.prompts) await device.requestPromptPermission();
     await device.setCaptureEnabled(true);
+    if (smsRefused) _offerSmsHelp(device);
   });
 
   Future<void> _setMail(bool on) => _run((device) async {
@@ -132,10 +134,10 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
     await device.setMailCaptureEnabled(on);
   });
 
-  /// Android blocks this access for apps installed from a downloaded file.
   static const _restricted = (
     Icons.lock_open_rounded,
-    'If Android says Restricted setting, open App info for Kanakupulla, tap ⋮ and choose Allow restricted settings.',
+    'If Android shows “Restricted setting” or “App was denied access”, '
+        'look for Allow restricted settings in the three-dot menu in App info.',
   );
 
   Future<void> _setOverApps(bool on) => _run((device) async {
@@ -224,10 +226,7 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
       action: 'Continue',
     );
     if (agreed && !await device.requestCaptureSms()) {
-      _offerAppSettings(
-        device,
-        'SMS access is off. Turn it on in Android settings.',
-      );
+      _offerSmsHelp(device);
     }
   });
 
@@ -267,6 +266,21 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
   Future<void> _openAutostart() => _run((device) async {
     await device.openAutostartSettings();
   });
+
+  void _offerSmsHelp(DeviceServices device) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('SMS access is off.'),
+        action: SnackBarAction(
+          label: 'Help',
+          onPressed: () {
+            if (mounted) showRestrictedSettingsHelp(context, device);
+          },
+        ),
+      ),
+    );
+  }
 
   void _offerAppSettings(DeviceServices device, String message) {
     if (!mounted) return;
@@ -460,6 +474,13 @@ class _PaymentPopupState extends ConsumerState<PaymentPopupScreen> {
                   ? 'Turn on'
                   : 'Open',
               onFix: _busy ? null : _openAutostart,
+            ),
+          if (!access.sms || !access.notifications)
+            MenuRow(
+              icon: Icons.help_outline_rounded,
+              color: PageTint.quiet,
+              title: 'Android denied access?',
+              onTap: () => showRestrictedSettingsHelp(context, device),
             ),
           if (access.enabled)
             MenuRow(
