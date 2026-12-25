@@ -6,6 +6,7 @@ import '../../common/ledger_icons.dart';
 import '../../common/header_block.dart';
 import '../../common/day_band.dart';
 import '../explore/app_features.dart';
+import '../../../domain/flat_and_food.dart';
 import '../../../domain/insights.dart';
 import '../../../domain/statistics_period.dart';
 import '../../common/book_scope.dart';
@@ -26,6 +27,9 @@ class CategoryRecordsScreen extends ConsumerWidget implements TintedPage {
     this.accounts,
     this.income = false,
     this.by = StatGroup.category,
+    this.title,
+    this.categories,
+    this.ownOnly = false,
   });
 
   /// The category, label or payee, as [by] says. Empty stands for none.
@@ -38,9 +42,17 @@ class CategoryRecordsScreen extends ConsumerWidget implements TintedPage {
   final bool income;
   final StatGroup by;
 
+  /// Optional override for grouped views such as "Living in the flat".
+  final String? title;
+  final Set<String>? categories;
+  final bool ownOnly;
+
   @override
   Color pageTint(BuildContext context) =>
-      category.isEmpty || by == StatGroup.payee || by == StatGroup.recipient
+      categories != null ||
+          category.isEmpty ||
+          by == StatGroup.payee ||
+          by == StatGroup.recipient
       ? AppFeature.statistics.color
       : deepTint(
           solidTone(
@@ -54,17 +66,27 @@ class CategoryRecordsScreen extends ConsumerWidget implements TintedPage {
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
     int value(CashEntry e) => income ? e.income : e.expense;
-    final found = entriesOf(
-      cashEntries(app.transactions, accounts: accounts),
-      span,
-      category,
-      income: income,
-      by: by,
-    )..sort((a, b) => b.date.compareTo(a.date));
+    final all = cashEntries(app.transactions, accounts: accounts);
+    final found = (categories == null
+            ? entriesOf(all, span, category, income: income, by: by)
+            : [
+                for (final e in all)
+                  if (value(e) != 0 &&
+                      span.contains(e.date) &&
+                      (!ownOnly || isOwnSpending(e.spentFor)) &&
+                      categories!.any(
+                        (c) =>
+                            c.toLowerCase() == e.category.trim().toLowerCase(),
+                      ))
+                    e,
+              ])
+        ..sort((a, b) => b.date.compareTo(a.date));
     final total = found.fold<int>(0, (sum, e) => sum + value(e));
     final today = DateUtils.dateOnly(DateTime.now());
     return Scaffold(
-      appBar: AppBar(title: PageTitle(category.isEmpty ? by.none : category)),
+      appBar: AppBar(
+        title: PageTitle(title ?? (category.isEmpty ? by.none : category)),
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [

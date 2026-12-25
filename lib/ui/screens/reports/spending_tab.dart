@@ -10,6 +10,7 @@ class _SpendingTab extends StatelessWidget {
     return Column(
       children: [
         _SpendingCard(stats, key: ValueKey(stats.chartKey)),
+        if (!stats.app.together) _FlatAndFoodCard(stats),
         if (stats.shown && stats.before.expenseCount > 0) _MovesCard(stats),
         if (stats.now.expense > 0) _NeedCard(stats),
       ],
@@ -249,5 +250,81 @@ class _NeedCard extends StatelessWidget {
                 '${names[need]!.length > 4 ? ' and ${names[need]!.length - 4} more' : ''}',
           ),
     ]);
+  }
+}
+
+class _FlatAndFoodCard extends StatelessWidget {
+  const _FlatAndFoodCard(this.stats);
+  final _Stats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stats;
+    final summary = flatAndFoodSummary(s.entries, s.period.span);
+    if (!summary.hasAny) return const SizedBox.shrink();
+    void open(String title, Set<String> categories) => pushPage(
+      context,
+      CategoryRecordsScreen(
+        category: '',
+        title: title,
+        categories: categories,
+        ownOnly: true,
+        span: s.period.span,
+        when: s.periodLabel,
+        accounts: s.chosen,
+      ),
+    );
+    Widget box(String label, int paise, Set<String> categories) => PressInk(
+      borderRadius: BorderRadius.circular(K.rSm),
+      onTap: () => open(label, categories),
+      child: Container(
+        padding: const EdgeInsets.all(K.s3),
+        decoration: BoxDecoration(
+          color: K.soft,
+          borderRadius: BorderRadius.circular(K.rSm),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: K.small),
+            const SizedBox(height: 4),
+            MoneyLabel(s.amount(paise), style: K.title),
+          ],
+        ),
+      ),
+    );
+    return _StatCard(
+      'Flat and food',
+      'Your share only · ${s.periodLabel}',
+      [
+        if (summary.flatCount > 0) ...[
+          PressInk(
+            borderRadius: BorderRadius.circular(K.rSm),
+            onTap: () => open('Living in the flat', flatCategories),
+            child: _Line(
+              'Living in the flat',
+              s.amount(summary.flatPaise),
+              strong: true,
+              note: 'Rent, maintenance, electricity, water/RO, gas, house help',
+            ),
+          ),
+          const SizedBox(height: K.s3),
+        ],
+        if (summary.groceriesCount > 0 || summary.eatingOutCount > 0)
+          AdaptivePair(
+            even: true,
+            primary: box('Groceries for home', summary.groceriesPaise, {
+              groceriesCategory,
+            }),
+            secondary: box(
+              'Dining out & delivery',
+              summary.eatingOutPaise,
+              eatingOutCategories,
+            ),
+          ),
+        const SizedBox(height: K.s2),
+        Text('Excludes money spent for someone else.', style: K.small),
+      ],
+    );
   }
 }
