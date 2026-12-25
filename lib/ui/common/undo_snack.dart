@@ -31,8 +31,9 @@ void showSaved(
 void showWithActions(
   ScaffoldMessengerState messenger,
   String message,
-  Map<String, VoidCallback> actions,
-) {
+  Map<String, VoidCallback> actions, {
+  bool error = false,
+}) {
   Widget button(String label, VoidCallback onPressed) => TextButton(
     style: TextButton.styleFrom(
       foregroundColor: K.onTint,
@@ -50,7 +51,7 @@ void showWithActions(
     ..showSnackBar(
       SnackBar(
         padding: const EdgeInsets.only(left: K.s4, right: K.s1),
-        duration: const Duration(seconds: 6),
+        duration: Duration(seconds: error ? 10 : 6),
         persist: false,
         // The buttons go under the message when large text needs the room.
         content: Wrap(
@@ -59,14 +60,28 @@ void showWithActions(
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(vertical: K.s3),
-              child: Text(message),
+              child: error
+                  ? Row(
+                      children: [
+                        // The snackbar has a dark background in both themes.
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          color: Color(0xffff8a80),
+                          size: 20,
+                        ),
+                        const SizedBox(width: K.s2),
+                        Expanded(child: Text(message)),
+                      ],
+                    )
+                  : Text(message),
             ),
-            Wrap(
-              children: [
-                for (final MapEntry(:key, :value) in actions.entries)
-                  button(key, value),
-              ],
-            ),
+            if (actions.isNotEmpty)
+              Wrap(
+                children: [
+                  for (final MapEntry(:key, :value) in actions.entries)
+                    button(key, value),
+                ],
+              ),
           ],
         ),
       ),

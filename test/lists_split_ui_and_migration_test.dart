@@ -14,12 +14,14 @@ import 'package:finance_app/domain/shared_finances.dart';
 import 'package:finance_app/ui/common/amount_field.dart';
 import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/pill_choices.dart';
 import 'package:finance_app/ui/screens/lists/lists_screen.dart';
 import 'package:finance_app/ui/screens/lists/split_list_screen.dart';
 import 'package:finance_app/ui/screens/online_couple/online_couple_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 AppController _book({bool linked = false}) {
@@ -66,6 +68,7 @@ Widget _wrapApp(
   AppController app,
   Widget child, {
   TogetherRepository? together,
+  double textScale = 1,
 }) => ProviderScope(
   overrides: [
     if (together != null)
@@ -73,9 +76,62 @@ Widget _wrapApp(
   ],
   child: BookScope(
     controller: app,
-    child: MaterialApp(theme: buildTheme(), home: child),
+    child: MaterialApp(
+      theme: buildTheme(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: child,
+    ),
   ),
 );
+
+final _splitAmount = find.widgetWithText(TextFormField, 'Amount');
+final _submitSplit = find.widgetWithText(FilledButton, 'Add entry');
+Finder _shares(String label) => find.widgetWithText(TextFormField, label);
+
+Future<void> _tapSplit(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _typeSplit(WidgetTester tester, Finder field, String value) async {
+  await tester.ensureVisible(field);
+  await tester.enterText(field, value);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openSplit(
+  WidgetTester tester,
+  AppController app,
+  String mode, {
+  int people = 3,
+  double textScale = 1,
+}) async {
+  addTearDown(app.dispose);
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(360, 760);
+  addTearDown(tester.view.reset);
+  final list = app.createSplitList(
+    name: 'Dinner',
+    myName: 'Leo',
+    initialMembers: [
+      for (var i = 1; i < people; i++) (name: 'Guest $i', upiId: null),
+    ],
+  );
+  await tester.pumpWidget(
+    _wrapApp(app, SplitListScreen(listId: list.id), textScale: textScale),
+  );
+  await tester.pumpAndSettle();
+  await _tapSplit(tester, find.byTooltip('Add entry'));
+  await _typeSplit(tester, find.widgetWithText(TextFormField, 'Title'), 'Meal');
+  await _typeSplit(tester, _splitAmount, '1000');
+  await _tapSplit(tester, find.text(mode));
+}
 
 class _FakeTogetherListsRepo
     implements TogetherRepository, TogetherListsGateway {
@@ -205,6 +261,168 @@ class _FakeShareDeviceServices extends PlatformDeviceServices {
 void main() {
   setUpAll(() => kUseGoogleFonts = false);
   tearDownAll(() => kUseGoogleFonts = true);
+
+  testWidgets('exact balance follows the bill and only selected shares', (
+    tester,
+  ) async {
+    await _openSplit(tester, _book(), 'Exact');
+    final shares = _shares('₹');
+    await _typeSplit(tester, shares.first, '600');
+    expect(find.text('₹400 left to share'), findsOneWidget);
+    await _typeSplit(tester, _splitAmount, '500');
+    expect(find.text('₹100 too much'), findsOneWidget);
+    expect(tester.widget<TextFormField>(shares.first).controller!.text, '600');
+    expect(tester.widget<TextFormField>(shares.last).controller!.text, isEmpty);
+
+    await _typeSplit(tester, _splitAmount, '1000');
+    await _typeSplit(tester, shares.last, '200.01');
+    expect(find.text('₹199.99 left to share'), findsOneWidget);
+    final selected = find.byType(CheckboxListTile).last;
+    await _tapSplit(tester, selected);
+    expect(find.text('₹400 left to share'), findsOneWidget);
+    await _tapSplit(tester, selected);
+    expect(find.text('₹199.99 left to share'), findsOneWidget);
+
+    await _typeSplit(tester, shares.last, 'oops');
+    expect(find.textContaining('left to share'), findsNothing);
+    await _tapSplit(tester, _submitSplit);
+    expect(find.textContaining('Enter a valid share for'), findsOneWidget);
+    await _typeSplit(tester, shares.last, '');
+    expect(find.text('₹400 left to share'), findsOneWidget);
+    await _typeSplit(tester, _splitAmount, '');
+    expect(find.textContaining('left to share'), findsNothing);
+    expect(find.textContaining('too much'), findsNothing);
+  });
+
+  testWidgets('Save scrolls to the exact balance and announces it once', (
+    tester,
+  ) async {
+    final announcements = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockDecodedMessageHandler(SystemChannels.accessibility, (
+      event,
+    ) async {
+      if (event case {
+        'type': 'announce',
+        'data': {'message': final String m},
+      }) {
+        announcements.add(m);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockDecodedMessageHandler(
+        SystemChannels.accessibility,
+        null,
+      ),
+    );
+    await _openSplit(tester, _book(), 'Exact', people: 2, textScale: 2);
+    final shares = _shares('₹');
+    await _typeSplit(tester, shares.first, '600');
+    await _typeSplit(tester, shares.last, '200');
+    final line = find.text('₹200 left to share');
+    expect(tester.widget<Text>(line).style!.color, K.muted);
+    expect(announcements, isEmpty);
+
+    await _typeSplit(tester, _splitAmount, '1000');
+    await _tapSplit(tester, _submitSplit);
+    final errorIcon = find.byIcon(Icons.error_outline_rounded);
+    expect(errorIcon, findsOneWidget);
+    expect(
+      tester.widget<Text>(line).style!.color,
+      Theme.of(tester.element(line)).colorScheme.error,
+    );
+    expect(
+      tester.getTopLeft(line).dy,
+      greaterThan(tester.getBottomLeft(find.byType(AppBar)).dy),
+    );
+    expect(
+      tester.getBottomLeft(line).dy,
+      lessThan(tester.getTopLeft(_submitSplit).dy),
+    );
+    expect(announcements, ['₹200 left to share']);
+    expect(find.byType(SnackBar), findsNothing);
+
+    await _typeSplit(tester, shares.last, '399.99');
+    expect(find.text('₹0.01 left to share'), findsOneWidget);
+    expect(errorIcon, findsOneWidget);
+    expect(announcements, ['₹200 left to share']);
+    await _typeSplit(tester, shares.last, '400');
+    expect(find.textContaining('left to share'), findsNothing);
+    expect(errorIcon, findsNothing);
+    await _typeSplit(tester, shares.last, '401');
+    expect(tester.widget<Text>(find.text('₹1 too much')).style!.color, K.muted);
+    expect(announcements, ['₹200 left to share']);
+    await _typeSplit(tester, shares.last, '400');
+    await _tapSplit(tester, _submitSplit);
+    expect(find.text('Meal'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('percent balance tracks hundredths and requires exactly 100%', (
+    tester,
+  ) async {
+    final app = _book();
+    await _openSplit(tester, app, 'Percent');
+    final shares = _shares('%');
+    for (var i = 0; i < 3; i++) {
+      await _typeSplit(tester, shares.at(i), '30');
+    }
+    expect(find.text('10% left to share'), findsOneWidget);
+    expect(find.text('Use equal split'), findsNothing);
+    expect(find.text('Split the rest equally'), findsNothing);
+    await _tapSplit(tester, _submitSplit);
+    expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+
+    await _typeSplit(tester, shares.last, '50');
+    expect(find.text('10% too much'), findsOneWidget);
+    await _typeSplit(tester, shares.last, '39.9');
+    expect(find.text('0.1% left to share'), findsOneWidget);
+    await _typeSplit(tester, shares.last, '39.99');
+    expect(find.text('0.01% left to share'), findsOneWidget);
+    expect(find.text('Use equal split'), findsNothing);
+    await _typeSplit(tester, shares.last, '40');
+    expect(find.byIcon(Icons.error_outline_rounded), findsNothing);
+    await _typeSplit(tester, _splitAmount, '');
+    await _typeSplit(tester, shares.last, '39.99');
+    expect(find.textContaining('left to share'), findsNothing);
+    await _typeSplit(tester, _splitAmount, '1000');
+    await _typeSplit(tester, shares.last, 'invalid');
+    expect(find.textContaining('left to share'), findsNothing);
+    await _tapSplit(tester, _submitSplit);
+    expect(
+      find.textContaining('Enter a positive percentage for'),
+      findsOneWidget,
+    );
+    await _typeSplit(tester, shares.last, '40');
+    await _tapSplit(tester, _submitSplit);
+    expect(find.text('Meal'), findsOneWidget);
+  });
+
+  for (final (people, share, remainder) in [
+    (3, '33.33', '0.01'),
+    (6, '16.66', '0.04'),
+  ]) {
+    testWidgets('rounded percentages offer Equal for $people people', (
+      tester,
+    ) async {
+      await _openSplit(tester, _book(), 'Percent', people: people);
+      final shares = _shares('%');
+      for (var i = 0; i < people; i++) {
+        await _typeSplit(tester, shares.at(i), share);
+      }
+      expect(find.text('$remainder% left to share'), findsOneWidget);
+      await _tapSplit(tester, find.text('Use equal split'));
+      expect(
+        tester.widget<PillChoices>(find.byType(PillChoices)).selected,
+        'Equal',
+      );
+      expect(shares, findsNothing);
+      expect(find.textContaining('left to share'), findsNothing);
+      expect(find.text('Use equal split'), findsNothing);
+    });
+  }
 
   group('Split UI, Pick from expenses & Lock guards', () {
     testWidgets('a new split list starts with adding people', (tester) async {
