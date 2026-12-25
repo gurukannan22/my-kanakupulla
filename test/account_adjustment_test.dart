@@ -173,7 +173,54 @@ void main() {
         }
       });
     }
+    test('$name, check: observation leaves balances and reports intact', () {
+      final app = _book(account);
+      _spend(app, 'a', 1234, _day(0));
+      final records = app.transactions;
+      final balance = _on(app, 'a', _day(0));
+      final worth = netWorth(app.accounts, records);
+      final monthly = summarize(records, _day(0));
+      final eligible = account.kind == bank && account.icon != 'fd';
+
+      expect(
+        app.saveBalanceCheck(
+          _saved(app, 'a'),
+          expectedBalance: balance,
+          targetPaise: target,
+        ),
+        eligible,
+      );
+      expect(app.openBalanceGap?.id, eligible ? 'a' : null);
+      expect(app.transactions, orderedEquals(records));
+      expect(_on(app, 'a', _day(0)), balance);
+      expect(netWorth(app.accounts, app.transactions), worth);
+      final after = summarize(app.transactions, _day(0));
+      expect(after.incomePaise, monthly.incomePaise);
+      expect(after.expensePaise, monthly.expensePaise);
+    });
   }
+
+  test('a balance check must use the same fresh preview as an adjustment', () {
+    final app = _book(_account('a', opening: 100000));
+    final account = _saved(app, 'a');
+    _spend(app, 'a', 10000, _day(0));
+    expect(
+      () => app.saveBalanceCheck(
+        account,
+        expectedBalance: 100000,
+        targetPaise: 80000,
+      ),
+      throwsStateError,
+    );
+    expect(app.openBalanceGap, isNull);
+    expect(
+      app.saveBalanceCheck(account, expectedBalance: 90000, targetPaise: 80000),
+      isTrue,
+    );
+    expect(app.openBalanceGap?.id, account.id);
+    expect(_on(app, 'a', _day(0)), 90000);
+    expect(app.transactions.single.balanceAdjustmentPaise, isNull);
+  });
 
   test('future-dated records stay out of an adjustment made today', () {
     final app = _book(_account('a', opening: 100000));

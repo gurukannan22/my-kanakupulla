@@ -439,7 +439,10 @@ void main() {
   testWidgets(
     'home screen shows everyday total, quick actions, unframed cash flow card, and budgets empty action',
     (tester) async {
-      final app = _fixture();
+      final app = _fixture()
+        ..addTransaction(
+          _expense('home-spent', DateTime.now(), 5500, _category),
+        );
       kUseGoogleFonts = false;
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -497,6 +500,46 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Home replaces left with a private balance check at large text', (
+    tester,
+  ) async {
+    final app = _fixture();
+    await _mount(tester, app, HomeScreen(onTab: (_) {}, onAdd: () {}));
+    expect(find.byType(MonthCard), findsNothing);
+    final cash = app.accounts.single;
+    app.addTransaction(
+      _expense('home-cash-spent', DateTime.now(), 5500, _category),
+    );
+    await tester.pumpAndSettle();
+    final line = find.textContaining(
+      'Spent ₹55 · Debt paid ₹0 · Invested ₹0 · Saved ₹0',
+    );
+    await tester.scrollUntilVisible(line, 200, scrollable: _scrollable.first);
+    expect(find.textContaining('Left −₹55'), findsOneWidget);
+
+    expect(
+      app.saveBalanceCheck(cash, expectedBalance: -5500, targetPaise: 0),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+    expect(line, findsOneWidget);
+    expect(find.textContaining('Left −₹55'), findsNothing);
+    final check = find.text("Check cash balance to see what's left");
+    await tester.scrollUntilVisible(check, -200, scrollable: _scrollable.first);
+    expect(check, findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    app.toggleBalance();
+    await tester.pumpAndSettle();
+    expect(find.byType(MonthCard), findsNothing);
+    expect(check, findsNothing);
+    app.toggleBalance();
+    app.setOnlineTogetherLinked(linked: true);
+    app.setWorkspace('together');
+    await tester.pumpAndSettle();
+    expect(check, findsNothing);
+  });
 
   testWidgets('home Loans section stays visible and lists any non-card debt', (
     tester,

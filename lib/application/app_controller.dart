@@ -21,6 +21,7 @@ import '../domain/list_split_engine.dart';
 import '../domain/lists.dart';
 import '../domain/loan_type.dart';
 import '../domain/money.dart';
+import '../domain/month_money.dart' as monthly;
 import '../domain/money_message.dart';
 import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
@@ -95,6 +96,44 @@ class AppController extends _BookState
     super.profileName,
     super.local,
   });
+
+  monthly.MonthMoney? personalMonthMoney(DateTime today) {
+    if (together) return null;
+    final privateAccounts = accounts;
+    final investments = privateAccounts
+        .where(isInvestmentHolding)
+        .map((a) => a.id)
+        .toSet();
+    return monthly.monthMoney(
+      records: transactions,
+      today: today,
+      cashAccounts: {
+        for (final a in privateAccounts)
+          if (a.kind == AccountKind.asset && !investments.contains(a.id)) a.id,
+      },
+      loanAccounts: {
+        for (final a in privateAccounts)
+          if (a.kind == AccountKind.liability &&
+              a.icon != 'card' &&
+              a.cardDetails == null)
+            a.id,
+      },
+      investments: investments,
+      goalDestination: (record) {
+        final link = _savings.fundingByTransfer[record.id];
+        return link != null &&
+                _isTransferBetween(record, link.fromAccountId, link.toAccountId)
+            ? link.toAccountId
+            : null;
+      },
+      repaidBorrowing: (record) =>
+          record.postings.any(
+            (p) => p.accountId == 'equity' && p.amountPaise > 0,
+          ) &&
+          (debtRepaidBy(record)?.kind == DebtKind.borrowed ||
+              record.id.startsWith('debt-repay-')),
+    );
+  }
 
   static String normalizeAppearance(Object? value) =>
       value == 'light' || value == 'dark' ? value as String : 'system';
@@ -1280,10 +1319,97 @@ abstract class _BookState {
 
   void _clearSmsAccountSelection(String accountId);
 
-  /// Sets what the account holds today. Records dated after today still count
-  /// on their own date, so they are not part of [expectedBalance].
-  /// Applies the exact change previewed on Account Detail. If the ledger or
-  /// account changed while the dialog was open, require a fresh preview.
+  // A real balance supplied by the owner, kept only on this device.
+  final _balanceChecks = <String, ({DateTime day, int amount})>{};
+
+  bool canCheckBalance(LedgerAccount account) =>
+      account.visibility == Visibility.private &&
+      account.kind == AccountKind.asset &&
+      !account.archived &&
+      !isInvestmentHolding(account);
+
+  Map<String, Object> get deviceBalanceChecks => {
+    for (final entry in _balanceChecks.entries)
+      entry.key: {
+        'day': entry.value.day.toIso8601String(),
+        'amount': entry.value.amount,
+      },
+  };
+
+  void loadDeviceBalanceChecks(Object? raw) {
+    _balanceChecks.clear();
+    if (raw is! Map) return;
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (value is! Map || entry.key is! String || value['amount'] is! int) {
+        continue;
+      }
+      final day = DateTime.tryParse('${value['day']}');
+      if (day != null) {
+        _balanceChecks[entry.key as String] = (
+          day: day,
+          amount: value['amount'] as int,
+        );
+      }
+    }
+  }
+
+  LedgerAccount? get openBalanceGap {
+    if (workspace != 'me' || _balanceChecks.isEmpty) return null;
+    final records = _repo.transactionsFor('me');
+    return activeAccounts.where((a) {
+      final check = _balanceChecks[a.id];
+      return check != null &&
+          canCheckBalance(a) &&
+          accountBalanceOn(a, records, check.day) != check.amount;
+    }).firstOrNull;
+  }
+
+  /// Saves the observation beside the book without posting a record.
+  bool saveBalanceCheck(
+    LedgerAccount account, {
+    required int expectedBalance,
+    required int targetPaise,
+  }) {
+    if (!canCheckBalance(account)) return false;
+    final now = DateTime.now();
+    _verifyBalancePreview(account, 'me', expectedBalance, now);
+    if (targetPaise == expectedBalance) {
+      if (_balanceChecks.remove(account.id) != null) _notifyDurable();
+    } else {
+      _balanceChecks[account.id] = (
+        day: DateTime(now.year, now.month, now.day),
+        amount: targetPaise,
+      );
+      _notifyDurable();
+    }
+    return true;
+  }
+
+  void _verifyBalancePreview(
+    LedgerAccount account,
+    String space,
+    int expectedBalance,
+    DateTime now,
+  ) {
+    if (_goldLoans.containsKey(account.id)) {
+      throw StateError('Record payments from Gold loans.');
+    }
+    final latest = _repo
+        .accountsFor(space)
+        .where((a) => a.id == account.id)
+        .firstOrNull;
+    if ((space == 'together' && !linked) ||
+        latest != account ||
+        accountBalanceOn(account, _repo.transactionsFor(space), now) !=
+            expectedBalance) {
+      throw StateError(
+        'This account changed. Reopen Adjust balance to try again.',
+      );
+    }
+  }
+
+  /// Applies the previewed adjustment to the balance as of today.
   bool reconcileAccountBalance(
     LedgerAccount account, {
     required int expectedBalance,
@@ -1291,31 +1417,14 @@ abstract class _BookState {
     required BalanceAdjustmentMode mode,
   }) {
     final space = account.visibility == Visibility.shared ? 'together' : 'me';
-    final latest = _repo
-        .accountsFor(space)
-        .where((a) => a.id == account.id)
-        .firstOrNull;
-    if (_goldLoans.containsKey(account.id)) {
-      throw StateError('Record payments from Gold loans.');
-    }
-    if ((space == 'together' && !linked) ||
-        latest != account ||
-        accountBalanceOn(
-              account,
-              _repo.transactionsFor(space),
-              DateTime.now(),
-            ) !=
-            expectedBalance) {
-      throw StateError(
-        'This account changed. Reopen Adjust balance to try again.',
-      );
-    }
+    final now = DateTime.now();
+    _verifyBalancePreview(account, space, expectedBalance, now);
     final delta = targetPaise - expectedBalance;
     if (delta == 0) return false;
+    if (space == 'me') _balanceChecks.remove(account.id);
     if (mode == BalanceAdjustmentMode.opening) {
       editAccount(account, account.name, account.openingPaise + delta);
     } else {
-      final now = DateTime.now();
       addTransaction(
         LedgerTransaction(
           id: 'adj-${now.microsecondsSinceEpoch}',

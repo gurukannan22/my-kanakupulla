@@ -39,7 +39,10 @@ class _BalanceHero extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final month = summarize(app.transactions, app.month);
     final now = DateTime.now();
-    final till = app.showBalance ? app.moneyTillPayday(now) : null;
+    final gap = app.showBalance ? app.openBalanceGap : null;
+    final till = app.showBalance && gap == null
+        ? app.moneyTillPayday(now)
+        : null;
     final short = till?.short;
     final shown = warning;
     final today = DateUtils.dateOnly(now);
@@ -97,6 +100,27 @@ class _BalanceHero extends ConsumerWidget {
               const EyeButton(),
             ],
           ),
+          if (gap != null)
+            PressInk(
+              borderRadius: BorderRadius.circular(K.rSm),
+              onTap: () => pushPage(
+                context,
+                AccountDetailScreen(accountId: gap.id, workspaceId: 'me'),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: K.rowPad,
+                    vertical: K.s2,
+                  ),
+                  child: Text(
+                    "Check ${gap.icon == 'cash' && gap.name == 'Cash' ? 'cash' : gap.name} balance to see what's left",
+                    style: K.title.copyWith(color: K.onTint),
+                  ),
+                ),
+              ),
+            ),
           if (words != null)
             Semantics(
               button: true,

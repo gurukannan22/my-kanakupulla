@@ -60,6 +60,38 @@ Future<void> _choose(WidgetTester tester, String choice) async {
 }
 
 void main() {
+  testWidgets('a check shows the difference and leaves the ledger untouched', (
+    tester,
+  ) async {
+    final app = _book();
+    await _openAccount(tester, app);
+    await _choose(tester, 'Check balance');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Actual balance'),
+      '10.22',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('₹12.00 less than recorded'), findsOneWidget);
+    expect(
+      find.text('Keep this difference open. No record is added.'),
+      findsOneWidget,
+    );
+    await _tap(tester, find.text('Keep difference open'));
+    expect(app.openBalanceGap?.id, 'bank');
+    expect(app.transactions.single.id, 'sample-expense');
+    expect(accountBalance(_bank, app.transactions), 2222);
+
+    await _choose(tester, 'Check balance');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Actual balance'),
+      '22.22',
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Confirm balance'));
+    expect(app.openBalanceGap, isNull);
+    expect(app.transactions, hasLength(1));
+  });
+
   testWidgets('records a dated +₹100 correction without inflating totals', (
     tester,
   ) async {

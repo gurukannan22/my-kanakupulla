@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
+import '../../../domain/month_money.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/animated_money.dart';
 import '../../common/book_scope.dart';
@@ -12,11 +13,30 @@ import '../../theme.dart';
 /// The month so far in four soft tiles: income, expenses, savings and how
 /// much of the income that is.
 class MonthCard extends ConsumerWidget {
-  const MonthCard({super.key});
+  const MonthCard({super.key, this.moneySoFar});
+
+  final MonthMoney? moneySoFar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
+    if (!app.together) {
+      final month = moneySoFar;
+      if (month == null || !app.showBalance) return const SizedBox.shrink();
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: RowInset.of(context)),
+        child: Text(
+          [
+            'Spent ${money(month.spent)}',
+            'Debt paid ${money(month.debtPaid)}',
+            'Invested ${money(month.invested)}',
+            'Saved ${money(month.saved)}',
+            if (app.openBalanceGap == null) 'Left ${money(month.left)}',
+          ].join(' · '),
+          style: K.body,
+        ),
+      );
+    }
     final s = summarize(app.transactions, app.month);
     final hidden = !app.showBalance;
     final figure = K.metric.copyWith(

@@ -12,6 +12,7 @@ import '../../../application/dues.dart';
 import '../../../domain/dues.dart';
 import '../dues/dues_screen.dart';
 import '../dues/payday_line.dart';
+import '../../../domain/month_money.dart';
 import '../../../domain/account_credit.dart' show paymentNetworkKey;
 import '../../../domain/budget.dart';
 import '../../../domain/debt.dart';
@@ -115,6 +116,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final backup = ref.watch(cloudBackupProvider);
     final tx = app.transactions, current = recordsToday(tx);
     final review = app.together ? 0 : app.pendingReviewCount;
+    final today = DateTime.now();
+    final monthMoney = app.showBalance ? app.personalMonthMoney(today) : null;
     final nonInvestment = app.activeAccounts
         .where((a) => !app.isMatured(a) && !app.isInvestmentHolding(a))
         .toList();
@@ -148,6 +151,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       everydayCount: everydayAccounts.length,
                       creditCardCount: creditCards.length,
                       cardsOwed: cardsOwed,
+                      today: today,
+                      monthMoney: monthMoney,
                       comingUp: comingUp,
                       warning: warning,
                     )
@@ -323,6 +328,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required int everydayCount,
     required int creditCardCount,
     required int cardsOwed,
+    required DateTime today,
+    required MonthMoney? monthMoney,
     required bool comingUp,
     required PaymentShortfall? warning,
   }) {
@@ -456,17 +463,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       'Upcoming planned payments' when comingUp => _UpcomingBillsCard(
         warning: warning,
       ),
-      'Monthly summary' => Column(
+      'Monthly summary' when app.together || monthMoney != null => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _SectionHeader(
             homeCardTitles[key]!,
-            summary: '${monthYear(app.month)} so far',
+            summary: '${monthYear(app.together ? app.month : today)} so far',
             action: 'See all',
             tooltip: 'See all, ${homeCardTitles[key]!}',
             onAction: () => _push(const ReportsScreen()),
           ),
-          const MonthCard(),
+          MonthCard(moneySoFar: monthMoney),
         ],
       ),
       _ => null,
