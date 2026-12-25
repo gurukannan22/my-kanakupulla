@@ -335,9 +335,21 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
         );
         return;
       }
+      if (type == PlanType.investment &&
+          DateUtils.dateOnly(date)
+              .isAfter(DateUtils.dateOnly(DateTime.now()))) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose today or an earlier date.')),
+        );
+        return;
+      }
       final old = widget.existing;
       final saved = PlannerItem(
-        id: old?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+        id:
+            old?.id ??
+            (type == PlanType.investment
+                ? 'valuation-${DateTime.now().microsecondsSinceEpoch}'
+                : DateTime.now().microsecondsSinceEpoch.toString()),
         workspace: app.workspace,
         type: type,
         title: title.text.trim(),
@@ -741,6 +753,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                     ? (once ? 'Funding date' : 'Due date')
                     : 'Date',
                 value: date,
+                lastDate: type == PlanType.investment ? DateTime.now() : null,
                 onSelected: (value) => setState(() => date = value),
               ),
             ],

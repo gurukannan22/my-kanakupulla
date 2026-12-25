@@ -2,6 +2,7 @@ import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/statements.dart';
 import 'package:finance_app/domain/insights.dart';
+import 'package:finance_app/domain/investment_worth.dart';
 import 'package:finance_app/domain/ledger.dart' hide Visibility;
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/statistics.dart';
@@ -190,6 +191,143 @@ void main() {
   group('valuations', () {
     AppController fund() =>
         _book(_account('fund', opening: 100000, icon: 'invest'));
+
+    PlannerItem value(String suffix, int amount, int offset) => PlannerItem(
+      id: 'valuation-$suffix',
+      workspace: 'me',
+      type: PlanType.investment,
+      title: 'Fund value',
+      account: 'fund',
+      date: _day(offset),
+      amount: amount,
+    );
+
+    test('a backdated value leaves a later contribution as money put in', () {
+      final app = _book(_account('fund', opening: 5000000, icon: 'invest'))
+        ..addAccount(_account('bank', opening: 300000));
+      app.addTransaction(
+        LedgerTransaction(
+          id: 'deposit',
+          workspaceId: 'me',
+          title: 'Contribution',
+          date: _day(-1),
+          kind: TransactionKind.transfer,
+          postings: const [Posting('bank', -300000), Posting('fund', 300000)],
+        ),
+      );
+      final before = app.durableRevision;
+      expect(
+        app.saveInvestmentValuation(
+          value('first', 5200000, -2),
+          updateBalance: true,
+        ),
+        isTrue,
+      );
+      expect(app.durableRevision, before + 1);
+      expect(_on(app, 'fund', _day(-2)), 5200000);
+      expect(_on(app, 'fund', _day(0)), 5500000);
+      final holding = investmentWorths(
+        accounts: [_saved(app, 'fund')],
+        transactions: app.transactions,
+        items: app.items,
+        days: [_day(0)],
+        today: _day(0),
+      ).single;
+      expect((holding.invested, holding.growth), (5300000, 200000));
+      expect(
+        app.saveInvestmentValuation(
+          value('future', 9000000, 1),
+          updateBalance: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('an applied value with no adjustment still anchors a later day', () {
+      final app = fund();
+      expect(
+        app.saveInvestmentValuation(
+          value('later', 100000, -1),
+          updateBalance: false,
+        ),
+        isTrue,
+      );
+      expect(app.transactions, isEmpty);
+      expect(app.items.single.done, isFalse);
+      expect(app.applyValuation(app.items.single), isTrue);
+      expect(app.transactions, isEmpty);
+      expect(
+        app.saveInvestmentValuation(
+          value('earlier', 90000, -2),
+          updateBalance: true,
+        ),
+        isTrue,
+      );
+      expect(_on(app, 'fund', _day(-2)), 90000);
+      expect(_on(app, 'fund', _day(-1)), 100000);
+    });
+
+    test(
+      'an earlier saved value stays in history after a newer one is applied',
+      () {
+        final app = fund();
+        final old = value('draft', 90000, -2);
+        expect(app.saveInvestmentValuation(old, updateBalance: false), isTrue);
+        expect(
+          app.saveInvestmentValuation(
+            value('current', 120000, -1),
+            updateBalance: true,
+          ),
+          isTrue,
+        );
+        expect(app.items, contains(old));
+        expect(app.canApplySavedValuation(old), isFalse);
+        expect(app.applyValuation(old), isFalse);
+        expect(_on(app, 'fund', _day(-2)), 100000);
+        expect(_on(app, 'fund', _day(-1)), 120000);
+      },
+    );
+
+    test('undo restores an applied posting and its status in one change', () {
+      final app = fund();
+      expect(
+        app.saveInvestmentValuation(
+          value('later', 120000, -1),
+          updateBalance: true,
+        ),
+        isTrue,
+      );
+      expect(
+        app.saveInvestmentValuation(
+          value('earlier', 90000, -2),
+          updateBalance: true,
+        ),
+        isTrue,
+      );
+      final posting = app.transactions.firstWhere(
+        (t) => t.id == 'value-valuation-earlier',
+      );
+      final deleteRevision = app.durableRevision;
+      final undo = app.deleteRecord(posting);
+      expect(undo, isNotNull);
+      expect(app.durableRevision, deleteRevision + 1);
+      expect(_on(app, 'fund', _day(-2)), 100000);
+      expect(_on(app, 'fund', _day(-1)), 120000);
+      expect(
+        app.items.firstWhere((i) => i.id == 'valuation-earlier').done,
+        isFalse,
+      );
+
+      undo!();
+      expect(app.durableRevision, deleteRevision + 2);
+      expect(app.transactions, contains(posting));
+      expect(
+        app.items.firstWhere((i) => i.id == 'valuation-earlier').done,
+        isTrue,
+      );
+      expect(_on(app, 'fund', _day(-2)), 90000);
+      expect(_on(app, 'fund', _day(-1)), 120000);
+    });
 
     test('an earlier one keeps what a later one says', () {
       final app = fund();

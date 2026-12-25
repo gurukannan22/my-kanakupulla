@@ -315,6 +315,24 @@ mixin _SavingsWorkflow on _BookState {
   bool isInvestmentHolding(LedgerAccount account) =>
       account.isInvestmentAccount || accountMaturity(account) != null;
 
+  List<LedgerAccount> investmentAccountsFor(String space) =>
+      space != 'me' && (space != 'together' || !linked)
+      ? const []
+      : _repo
+            .accountsFor(space)
+            .where(
+              (a) =>
+                  a.isFinancialAccount &&
+                  a.kind == AccountKind.asset &&
+                  isInvestmentHolding(a),
+            )
+            .toList();
+
+  int investmentTotalFor(String space) => netWorth(
+    investmentAccountsFor(space),
+    recordsToday(_repo.transactionsFor(space)),
+  );
+
   DateTime? investmentPaymentEndDate(LedgerAccount account) =>
       offlineGoldPlanDetails(account)?.maturity ?? accountMaturity(account);
 

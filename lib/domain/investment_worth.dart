@@ -28,7 +28,7 @@ class InvestmentWorth {
     required this.putIn,
     required this.paidIn,
     this.lastValued,
-    this.waiting,
+    this.waitingValues = const [],
   });
   final LedgerAccount account;
 
@@ -41,8 +41,9 @@ class InvestmentWorth {
   /// When its balance was last set to a checked value.
   final DateTime? lastValued;
 
-  /// A newer valuation that its balance does not show yet.
-  final PlannerItem? waiting;
+  /// Saved values dated after the last applied value, oldest first.
+  final List<PlannerItem> waitingValues;
+  PlannerItem? get waiting => waitingValues.lastOrNull;
 
   int get value => values.last;
   int get invested => putIn.last;
@@ -195,19 +196,23 @@ InvestmentWorth _worth(
 
   // A valuation counts once the balance on its day says the same.
   final inUse = valuations
-      .where((v) => worthOn(localDay(v.date!)) == v.amount)
+      .where(
+        (v) =>
+            (!v.tracksValuationApplication || v.done) &&
+            worthOn(localDay(v.date!)) == v.amount,
+      )
       .toList();
   var valued = revalued;
-  if (inUse.isNotEmpty) {
-    final day = localDay(inUse.last.date!);
+  for (final applied in [
+    ...inUse,
+    ...valuations.where((v) => v.tracksValuationApplication && v.done),
+  ]) {
+    final day = localDay(applied.date!);
     if (valued == null || day.isAfter(valued)) valued = day;
   }
-  final newest = valuations.lastOrNull;
-  final newestDay = newest == null ? null : localDay(newest.date!);
-  final waiting =
-      newest != null &&
-      !inUse.any((v) => localDay(v.date!) == newestDay) &&
-      (valued == null || !valued.isAfter(newestDay!));
+  final waiting = valuations
+      .where((v) => valued == null || localDay(v.date!).isAfter(valued))
+      .toList();
 
   // Money the records do not know about. It was there before the app when the
   // account started with a balance, or else arrived by the valuation's day.
@@ -232,7 +237,7 @@ InvestmentWorth _worth(
         until(last, (m) => own(m) > 0 ? own(m) : 0) +
         (before || missing > 0 ? missing : 0),
     lastValued: valued,
-    waiting: waiting ? newest : null,
+    waitingValues: waiting,
   );
 }
 

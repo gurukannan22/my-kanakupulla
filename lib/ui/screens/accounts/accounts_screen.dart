@@ -19,6 +19,9 @@ import '../../common/card_brand.dart';
 import '../../common/card_catalogue_picker.dart';
 import '../../common/empty_state.dart';
 import '../../common/notice.dart';
+import '../../common/menu_row.dart';
+import '../../common/money_label.dart';
+import '../reports/reports_screen.dart';
 import '../../common/sub_page.dart';
 import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
@@ -49,9 +52,13 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
     // One section per kind of account, so banks, cards, investments and
     // loans never mix. Matured and archived accounts stay at the end.
     List<(String, List<LedgerAccount>, bool)> sections(
+      String workspaceId,
       List<LedgerAccount> accounts,
     ) {
-      final open = accounts
+      final everydayAccounts = accounts.where(
+        (a) => !app.isInvestmentHolding(a),
+      );
+      final open = everydayAccounts
           .where((a) => !a.archived && !app.isMatured(a))
           .toList();
       final everyday = open
@@ -67,16 +74,7 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
         ),
         ('Cash', everyday.where((a) => a.icon == 'cash').toList(), false),
         ('Credit cards', open.where(isCard).toList(), true),
-        (
-          'Investments',
-          open
-              .where(
-                (a) =>
-                    a.kind == AccountKind.asset && app.isInvestmentHolding(a),
-              )
-              .toList(),
-          false,
-        ),
+        ('Investments', app.investmentAccountsFor(workspaceId), false),
         (
           'Loans',
           open
@@ -86,10 +84,12 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
         ),
         (
           'Matured',
-          accounts.where((a) => !a.archived && app.isMatured(a)).toList(),
+          everydayAccounts
+              .where((a) => !a.archived && app.isMatured(a))
+              .toList(),
           false,
         ),
-        ('Archived', accounts.where((a) => a.archived).toList(), false),
+        ('Archived', everydayAccounts.where((a) => a.archived).toList(), false),
       ];
     }
 
@@ -120,8 +120,31 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
             icon: Icons.account_balance_outlined,
           ),
         for (final (workspaceId, accounts, tx) in workspaces)
-          for (final (label, selected, owed) in sections(accounts))
-            if (selected.isNotEmpty) ...[
+          for (final (label, selected, owed) in sections(workspaceId, accounts))
+            if (label == 'Investments' &&
+                (selected.isNotEmpty ||
+                    plansWithoutAccount(
+                      app,
+                      PlanType.investment,
+                      workspaceId,
+                    ).isNotEmpty))
+              MenuRow(
+                icon: Icons.trending_up_rounded,
+                title: workspaceId == 'me' ? label : 'Together · $label',
+                value: MoneyLabel(
+                  app.showBalance
+                      ? money(app.investmentTotalFor(workspaceId))
+                      : K.masked,
+                ),
+                onTap: () => pushPage(
+                  context,
+                  ReportsScreen(
+                    tab: StatTab.investments,
+                    investmentWorkspace: workspaceId,
+                  ),
+                ),
+              )
+            else if (selected.isNotEmpty) ...[
               SectionTitle(
                 workspaceId == 'me' ? label : 'Together · $label',
                 note: () {
@@ -165,27 +188,18 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
               const SizedBox(height: K.s3),
             ],
         for (final (workspaceId, _, _) in workspaces)
-          for (final (type, title, how) in [
-            (
-              PlanType.card,
+          if (plansWithoutAccount(app, PlanType.card, workspaceId)
+              case final loose when loose.isNotEmpty) ...[
+            const SectionTitle(
               'Statements without a card',
-              'Open one to choose its card.',
+              subtitle: 'Open one to choose its card.',
             ),
-            (
-              PlanType.investment,
-              'Valuations without an account',
-              'Open one to choose its investment.',
-            ),
-          ])
-            if (plansWithoutAccount(app, type, workspaceId) case final loose
-                when loose.isNotEmpty) ...[
-              SectionTitle(title, subtitle: how),
-              ...divided([
-                for (final item in loose)
-                  PlanCard(item, readOnly: workspaceId != app.workspace),
-              ]),
-              const SizedBox(height: K.s3),
-            ],
+            ...divided([
+              for (final item in loose)
+                PlanCard(item, readOnly: workspaceId != app.workspace),
+            ]),
+            const SizedBox(height: K.s3),
+          ],
         const Notice(
           'Balances come from what you enter. No bank is connected.',
           icon: Icons.link_off_rounded,

@@ -3,6 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../planner/upcoming_bill.dart';
 import '../../common/menu_row.dart';
+import '../../common/add_action.dart';
+import '../../common/amount_field.dart';
+import '../../common/calendar_date_field.dart';
+import '../../common/creation_fields.dart';
+import '../../common/form_page.dart';
+import '../../../domain/money.dart' show parseRupees;
+import '../add_account/add_account_screen.dart';
+import '../planner/plan_card.dart';
 import '../../common/notice.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/color_strip.dart';
@@ -11,6 +19,7 @@ import '../../common/category_circle.dart';
 import '../../common/sub_page.dart';
 import '../../common/thumb_bar.dart';
 import '../../common/full_date.dart';
+import '../../common/section_title.dart';
 import '../../common/header_block.dart';
 import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
@@ -36,7 +45,6 @@ import '../../common/segmented.dart';
 import '../../theme.dart';
 import '../account_detail/account_detail_screen.dart';
 import '../debts/debts_screen.dart';
-import '../plan_editor/plan_editor.dart';
 import '../planner/plan_presentation.dart';
 import '../trackers/trackers_screen.dart';
 import 'category_records_screen.dart';
@@ -73,7 +81,12 @@ enum StatTab {
 
 /// Where money goes, what is coming, what is owned and what is owed.
 class ReportsScreen extends ConsumerStatefulWidget implements TintedPage {
-  const ReportsScreen({super.key, this.tab = StatTab.spending});
+  const ReportsScreen({
+    super.key,
+    this.tab = StatTab.spending,
+    this.investmentWorkspace,
+  });
+  final String? investmentWorkspace;
   final StatTab tab;
 
   @override
@@ -135,67 +148,92 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
       kept == null || kept.isEmpty ? null : kept,
     );
     final current = StatTab.values[_tabs.index];
-    return Scaffold(
-      appBar: AppBar(
-        title: const PageTitle('Statistics'),
-        actions: [
-          if (current.byAccount && options.length > 1)
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: K.onTint),
-              onPressed: () => _chooseAccounts(options),
-              icon: const Icon(Icons.account_balance_wallet_outlined, size: 20),
-              label: Text(stats.chosen == null ? 'All' : stats.accountLabel),
-            ),
-        ],
-        bottom: TabBar(
-          controller: _tabs,
-          padding: const EdgeInsets.symmetric(horizontal: K.s2),
-          labelPadding: const EdgeInsets.symmetric(horizontal: K.s3),
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          tabs: [for (final t in StatTab.values) Tab(text: t.label)],
+    final investmentStats =
+        widget.investmentWorkspace == null ||
+            widget.investmentWorkspace == app.workspace
+        ? stats
+        : _Stats(app, _range, null, workspace: widget.investmentWorkspace);
+    final investmentPage = current == StatTab.investments;
+    return PageTint.scope(
+      color: investmentPage
+          ? AppFeature.investments.color
+          : AppFeature.statistics.color,
+      child: Scaffold(
+        appBar: AppBar(
+          title: PageTitle(investmentPage ? 'Investments' : 'Statistics'),
+          actions: [
+            if (current.byAccount && options.length > 1)
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: K.onTint),
+                onPressed: () => _chooseAccounts(options),
+                icon: const Icon(
+                  Icons.account_balance_wallet_outlined,
+                  size: 20,
+                ),
+                label: Text(stats.chosen == null ? 'All' : stats.accountLabel),
+              ),
+          ],
+          bottom: TabBar(
+            controller: _tabs,
+            padding: const EdgeInsets.symmetric(horizontal: K.s2),
+            labelPadding: const EdgeInsets.symmetric(horizontal: K.s3),
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [for (final t in StatTab.values) Tab(text: t.label)],
+          ),
         ),
-      ),
-      bottomNavigationBar: !current.ranged
-          ? null
-          : ThumbZone(
-              inset: K.s3,
-              child: PillChoices(
-                options: [for (final r in StatRange.values) r.label],
-                selected: _range.label,
-                onSelected: (label) => setState(
-                  () => _range = StatRange.values.firstWhere(
-                    (r) => r.label == label,
-                  ),
+        bottomNavigationBar: !current.ranged
+            ? null
+            : ThumbZone(
+                inset: K.s3,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PillChoices(
+                      options: [for (final r in StatRange.values) r.label],
+                      selected: _range.label,
+                      onSelected: (label) => setState(
+                        () => _range = StatRange.values.firstWhere(
+                          (r) => r.label == label,
+                        ),
+                      ),
+                    ),
+                    if (investmentPage &&
+                        investmentStats.canEditInvestments) ...[
+                      const SizedBox(height: K.s2),
+                      _addInvestmentAction(context, investmentStats),
+                    ],
+                  ],
                 ),
               ),
-            ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [
-          for (final tab in StatTab.values)
-            ListView(
-              key: PageStorageKey(tab),
-              padding: const EdgeInsets.only(bottom: 40),
-              children: [
-                if (!stats.shown) const _HiddenAmounts(),
-                switch (tab) {
-                  StatTab.spending => _SpendingTab(stats),
-                  StatTab.cashFlow => _CashFlowTab(stats),
-                  StatTab.balance => _BalanceTab(stats),
-                  StatTab.outlook => _OutlookTab(stats),
-                  StatTab.credit => _CreditTab(stats),
-                  StatTab.investments => _InvestmentsTab(stats),
-                  StatTab.assets => _AssetsTab(
-                    stats,
-                    onInvestments: () =>
-                        _tabs.animateTo(StatTab.investments.index),
-                  ),
-                  StatTab.report => _ReportTab(stats),
-                },
-              ],
-            ),
-        ],
+        body: TabBarView(
+          controller: _tabs,
+          children: [
+            for (final tab in StatTab.values)
+              ListView(
+                key: PageStorageKey(tab),
+                padding: const EdgeInsets.only(bottom: 40),
+                children: [
+                  if (!stats.shown) const _HiddenAmounts(),
+                  switch (tab) {
+                    StatTab.spending => _SpendingTab(stats),
+                    StatTab.cashFlow => _CashFlowTab(stats),
+                    StatTab.balance => _BalanceTab(stats),
+                    StatTab.outlook => _OutlookTab(stats),
+                    StatTab.credit => _CreditTab(stats),
+                    StatTab.investments => _InvestmentsTab(investmentStats),
+                    StatTab.assets => _AssetsTab(
+                      stats,
+                      onInvestments: () =>
+                          _tabs.animateTo(StatTab.investments.index),
+                    ),
+                    StatTab.report => _ReportTab(stats),
+                  },
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -203,17 +241,27 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
 
 /// Everything the tabs read, worked out once for the chosen range.
 class _Stats {
-  _Stats(this.app, StatRange range, this.chosen)
-    : period = StatPeriod(range, DateTime.now());
+  _Stats(this.app, StatRange range, this.chosen, {String? workspace})
+    : workspace = workspace ?? app.workspace,
+      period = StatPeriod(range, DateTime.now());
   final AppController app;
+  final String workspace;
+  bool get canEditInvestments => workspace == 'me' || app.linked;
   final StatPeriod period;
   final Set<String>? chosen;
 
   StatRange get range => period.range;
   DateTime get today => period.today;
   bool get shown => app.showBalance;
-  late final List<LedgerTransaction> transactions = app.transactions;
-  late final List<LedgerAccount> accounts = app.accounts;
+  late final List<LedgerTransaction> transactions = canEditInvestments
+      ? app.ledger.transactionsFor(workspace)
+      : const [];
+  late final List<LedgerAccount> accounts = canEditInvestments
+      ? app.ledger
+            .accountsFor(workspace)
+            .where((a) => a.isFinancialAccount)
+            .toList()
+      : const [];
   late final Map<String, LedgerAccount> byId = {
     for (final a in accounts) a.id: a,
   };
@@ -234,15 +282,12 @@ class _Stats {
   /// Every investment ever used, on [eve] and at the end of each bucket.
   late final InvestmentTotals investments = InvestmentTotals([
     ...investmentWorths(
-      accounts: [
-        for (final a in accounts)
-          if (a.kind == AccountKind.asset && app.isInvestmentHolding(a)) a,
-      ],
+      accounts: app.investmentAccountsFor(workspace),
       transactions: transactions,
-      items: app.items,
+      items: app.itemsFor(workspace),
       days: [eve, for (final b in period.buckets) b.last],
       today: today,
-    ).where((w) => w.used),
+    ),
   ]);
 
   /// Resets a picked bar when the chart under it changes.

@@ -42,6 +42,12 @@ class PlannerItem {
       type == PlanType.card && destinationAccount.isNotEmpty
       ? destinationAccount
       : null;
+
+  /// New valuations use the existing done field for explicit confirmation.
+  /// Older values are still read using their dated ledger balance.
+  bool get tracksValuationApplication =>
+      type == PlanType.investment && id.startsWith('valuation-');
+
   final PlanType type;
   final int amount, interval, anchorDay, basis;
   final DateTime? date;

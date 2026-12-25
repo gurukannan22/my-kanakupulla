@@ -57,7 +57,7 @@ class _BalanceTab extends StatelessWidget {
 
 void _openAccount(BuildContext context, _Stats s, LedgerAccount a) => pushPage(
   context,
-  AccountDetailScreen(accountId: a.id, workspaceId: s.app.workspace),
+  AccountDetailScreen(accountId: a.id, workspaceId: s.workspace),
 );
 
 class _NoAccounts extends StatelessWidget {
