@@ -1,4 +1,5 @@
 import 'package:finance_app/data/local_book.dart';
+import 'package:finance_app/domain/insights.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/bank_details.dart';
 import 'package:finance_app/domain/planned_payment.dart';
@@ -544,9 +545,21 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Planned payments'), findsOneWidget);
-      expect(find.text('Known and estimated amounts'), findsOneWidget);
+      expect(find.text('Overdue and next 30 days'), findsOneWidget);
+      // The overdue payment comes round again within 30 days in most months.
+      final due = duePayments(
+        book.items,
+        DateTime(today.year, today.month, today.day + 30),
+      );
+      expect(
+        find.text('${due.length} payments, 1 overdue, some estimated'),
+        findsOneWidget,
+      );
       expect(find.text('2 upcoming'), findsOneWidget);
-      expect(find.text('₹1,500'), findsOneWidget);
+      expect(
+        find.text(money(due.fold(0, (sum, d) => sum + d.amount))),
+        findsOneWidget,
+      );
       expect(find.text('1 payment to confirm the amount for'), findsOneWidget);
       expect(find.text('Upcoming'), findsOneWidget);
       // The section and the payment's own status.

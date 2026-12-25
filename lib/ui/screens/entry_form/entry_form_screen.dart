@@ -35,9 +35,11 @@ import '../../common/control_animation.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/name_suggestions.dart';
 import '../../common/sheet_select_field.dart';
+import '../../common/soft_button.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
 import '../add_account/add_account_screen.dart';
+import '../record_editor/transaction_details.dart';
 import 'calculator_keys.dart';
 import 'choice_card.dart';
 import 'record_header.dart';
@@ -67,6 +69,8 @@ Future<void> openEntryForm(
   String? captureId,
   String? accountId,
   String? toAccountId,
+  int? amountPaise,
+  String? category,
 }) {
   // A confirmation from the previous screen must not cover the keypad.
   ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
@@ -80,10 +84,20 @@ Future<void> openEntryForm(
         captureId: captureId,
         accountId: accountId,
         toAccountId: toAccountId,
+        amountPaise: amountPaise,
+        category: category,
       ),
     ),
   );
 }
+
+/// Opens a new record that starts as a copy of [record].
+Future<void> openRecordCopy(BuildContext context, LedgerTransaction record) =>
+    Navigator.of(context).push<void>(
+      SnappyPageRoute(
+        builder: (_) => EntryFormScreen.saved(record, copy: true),
+      ),
+    );
 
 /// The one screen for a record, new or saved. It has two pages that share
 /// their fields and checks: the amount with its keypad, and every detail. A new
@@ -96,6 +110,8 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
     this.captureId,
     this.accountId,
     this.toAccountId,
+    this.amountPaise,
+    this.category,
   }) : record = null,
        copy = false;
 
@@ -108,7 +124,12 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
        template = null,
        captureId = null,
        accountId = null,
-       toAccountId = null;
+       toAccountId = null,
+       amountPaise = null,
+       category = null;
+
+  /// The category the form starts with.
+  final String? category;
 
   final LedgerTransaction? record;
   final bool copy;
@@ -116,6 +137,9 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
 
   /// The accounts the form starts with.
   final String? accountId, toAccountId;
+
+  /// The amount a new record starts with.
+  final int? amountPaise;
 
   /// Quick log mode: a detected payment prefills the form and saving
   /// records it against the capture in the private book.
@@ -201,14 +225,38 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   List<LedgerAccount> _accounts(AppController app) =>
       app.activeAccountsFor(_space(app));
 
-  /// The chosen accounts. A new record starts with the first ones; a saved
-  /// record never gets one the owner did not choose.
+  /// The chosen accounts. A new record starts with the ones used last for its
+  /// type, else the first; a saved record never gets one the owner did not
+  /// choose.
   ({String? from, String? to}) _chosen(AppController app) {
     if (_record != null) return (from: _from, to: _to);
     final list = _accounts(app);
-    final from = _pick(_from, list);
-    return (from: from, to: _pick(_to, list, not: from));
+    final usual = _usual(app, list);
+    final from = _pick(_from ?? usual.from, list);
+    return (from: from, to: _pick(_to ?? usual.to, list, not: from));
   }
+
+  ({String? from, String? to}) _usual(
+    AppController app,
+    List<LedgerAccount> list,
+  ) {
+    final records = app.ledger.transactionsFor(_space(app));
+    final key = (_transactionKind, records, list.length);
+    if (_usualFor != key) {
+      _usualFor = key;
+      _usualFound = usualAccounts(
+        _transactionKind,
+        records,
+        usable: {for (final a in list) a.id},
+        now: DateTime.now(),
+      );
+    }
+    return _usualFound;
+  }
+
+  /// Kept while the records are the same, so a rebuild doesn't read them again.
+  Object? _usualFor;
+  ({String? from, String? to}) _usualFound = (from: null, to: null);
 
   /// Finds an account by id, also an archived one that the record uses.
   LedgerAccount? _accountById(AppController app, String? id) => app.ledger
@@ -239,9 +287,16 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     if (_record case final record?) _applyRecord(record);
     _openedWith = (from: _from, to: _to);
     if (widget.template case final template?) _applyTemplate(template);
+    if (widget.category case final category? when category.isNotEmpty) {
+      _category = category;
+      _categoryChosen = true;
+    }
     if (widget.captureId case final id?) {
       final draft = ref.read(bookControllerProvider).captureDraft(id);
       if (draft != null) _applyCapture(draft);
+    }
+    if (widget.amountPaise case final paise? when paise > 0) {
+      _calculator.setAmount(paise);
     }
     _asOpened = _typed;
   }
@@ -258,7 +313,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         ? null
         : (_entry, _from, _to, _date, _status, _paidByMe, _repaymentTarget),
   );
-  late final Object _asOpened;
+  late Object _asOpened;
 
   Future<void> _close() async {
     if (_typed == _asOpened) return Navigator.pop(context);
@@ -533,7 +588,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     return false;
   }
 
-  void _save() {
+  /// Saves the record. With [another] the form stays open for the next one, on
+  /// the same date and accounts.
+  void _save({bool another = false}) {
     if (!_finishAmount()) return;
     final app = ref.read(bookControllerProvider);
     final paise = _paise!;
@@ -669,13 +726,107 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
 
     HapticFeedback.mediumImpact();
     FocusManager.instance.primaryFocus?.unfocus();
+    if (another) return _startAnother(record, from, to, linked: target != null);
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.pop(context);
+    final navigator = Navigator.of(context);
+    navigator.pop();
     if (saved == null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(shared ? 'Saved to Together.' : 'Record saved')),
+      showSaved(
+        messenger,
+        shared ? 'Saved to Together.' : 'Record saved',
+        view: () {
+          final kept = _kept(app, record);
+          if (kept != null && navigator.mounted) {
+            showTransactionDetails(navigator.context, kept);
+          }
+        },
+        // A payment that also changed a debt, list or detected payment is
+        // taken back on its own page, which says what else changes.
+        undo: target == null && capture == null
+            ? () => _takeBack(app, record)
+            : null,
       );
     }
+  }
+
+  /// [record] as it is in the book now, or null once it is deleted.
+  static LedgerTransaction? _kept(
+    AppController app,
+    LedgerTransaction record,
+  ) => app.ledger
+      .transactionsFor(record.workspaceId)
+      .where((t) => t.id == record.id)
+      .firstOrNull;
+
+  /// Removes a record that was just saved, unless it was changed since.
+  static bool _takeBack(AppController app, LedgerTransaction record) {
+    if (!identical(_kept(app, record), record)) return false;
+    try {
+      app.deleteRecord(record);
+      return true;
+    } on StateError {
+      return false;
+    }
+  }
+
+  /// The record saved last while this form stays open.
+  LedgerTransaction? _last;
+  bool _lastLinked = false;
+
+  void _startAnother(
+    LedgerTransaction record,
+    String? from,
+    String? to, {
+    required bool linked,
+  }) {
+    setState(() {
+      _last = record;
+      _lastLinked = linked;
+      _from = from;
+      _to = to;
+      _calculator.press('AC');
+      _title.clear();
+      _category = '';
+      _categoryChosen = false;
+      _labels = [];
+      _foreignAmount = null;
+      _repaymentTarget = null;
+      _status = RecordStatus.verified;
+      _details = false;
+      _keypad = true;
+      _asOpened = _typed;
+    });
+  }
+
+  /// What was just saved, until the next amount is typed.
+  Widget _lastSaved(LedgerTransaction last) {
+    final app = ref.read(bookControllerProvider);
+    final style = K.headerNote.copyWith(color: K.onTint);
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            '${last.title} ${money(last.amountPaise)} saved',
+            textAlign: TextAlign.center,
+            style: style,
+          ),
+        ),
+        if (!_lastLinked)
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: K.onTint,
+              minimumSize: const Size(48, 48),
+            ),
+            onPressed: () {
+              if (_takeBack(app, last)) setState(() => _last = null);
+            },
+            child: const Text('Undo'),
+          ),
+      ],
+    );
   }
 
   /// The accounts a saved record came with.
@@ -856,6 +1007,20 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     if (label == null || !mounted) return;
     if (_labels.any((l) => l.toLowerCase() == label.toLowerCase())) return;
     setState(() => _labels = [..._labels, label]);
+  }
+
+  /// Moves the record to today or [daysAgo] days before, at the same time.
+  void _useDay(int daysAgo) {
+    final now = DateTime.now();
+    setState(
+      () => _date = DateTime(
+        now.year,
+        now.month,
+        now.day - daysAgo,
+        _date.hour,
+        _date.minute,
+      ),
+    );
   }
 
   Future<void> _pickDate() async {
@@ -1061,7 +1226,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
             style: note.copyWith(fontWeight: FontWeight.w600),
           )
         else if (words != null && raw.isNotEmpty)
-          Text(words, textAlign: TextAlign.center, style: note),
+          Text(words, textAlign: TextAlign.center, style: note)
+        else if (_last case final last? when raw.isEmpty)
+          _lastSaved(last),
         if (_foreignAmount case final foreign?)
           Text(
             '${foreign.display} · statement amount in INR',
@@ -1286,7 +1453,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       // rather than overflow.
       final room = box.maxHeight - 48 - 150;
       final keypad = room >= 160 ? math.min(296.0, room) : 0.0;
-      final today = DateUtils.isSameDay(_date, DateTime.now());
+      final now = DateTime.now();
+      final today = DateUtils.isSameDay(_date, now);
+      final yesterday = DateUtils.isSameDay(
+        _date,
+        DateTime(now.year, now.month, now.day - 1),
+      );
+      // Offered beside the date, so the calendar is only for older days.
+      final quickDay = _record == null && _capture == null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1304,51 +1478,83 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                         ? _typeAmount
                         : null,
                   ),
-                  const SizedBox(height: K.s4),
+                  // The line about the last record has its own space around it.
+                  if (_last == null || _calculator.input.isNotEmpty)
+                    const SizedBox(height: K.s4),
                   _choices(app, shared),
                   const SizedBox(height: K.s3),
                   Row(
                     children: [
-                      for (final (i, chip) in [
-                        QuickChip(
-                          icon: Icons.calendar_today_outlined,
-                          label: today
-                              ? 'Today'
-                              : '${_date.day} ${monthShort(_date.month)}',
-                          tooltip: 'Change date',
-                          onTap: _pickDate,
+                      for (final (i, (flex, chip)) in [
+                        (
+                          8,
+                          QuickChip(
+                            icon: quickDay && yesterday
+                                ? null
+                                : Icons.calendar_today_outlined,
+                            label: today
+                                ? 'Today'
+                                : yesterday
+                                ? 'Yesterday'
+                                : '${_date.day} ${monthShort(_date.month)}',
+                            tooltip: 'Change date',
+                            onTap: _pickDate,
+                          ),
                         ),
-                        QuickChip(
-                          icon: Icons.edit_note_rounded,
-                          label: _title.text.trim().isEmpty
-                              ? 'Note'
-                              : _title.text.trim(),
-                          tooltip: 'Add a note',
-                          onTap: () => _openNote(),
+                        if (quickDay)
+                          (
+                            7,
+                            QuickChip(
+                              label: today ? 'Yesterday' : 'Today',
+                              tooltip: today
+                                  ? 'Change to yesterday'
+                                  : 'Change to today',
+                              onTap: () => _useDay(today ? 1 : 0),
+                            ),
+                          ),
+                        (
+                          7,
+                          QuickChip(
+                            icon: Icons.edit_note_rounded,
+                            label: _title.text.trim().isEmpty
+                                ? 'Note'
+                                : _title.text.trim(),
+                            tooltip: 'Add a note',
+                            onTap: () => _openNote(),
+                          ),
                         ),
-                        QuickChip(
-                          icon: Icons.label_outline_rounded,
-                          label: switch (_labels.length) {
-                            0 => 'Label',
-                            1 => _labels.first,
-                            final n => '$n labels',
-                          },
-                          tooltip: _labels.isEmpty
-                              ? 'Add a label'
-                              : 'Change labels',
-                          onTap: _labels.isEmpty
-                              ? () => _addLabel(app)
-                              : () => _toggleDetails(true),
+                        (
+                          7,
+                          QuickChip(
+                            icon: Icons.label_outline_rounded,
+                            label: switch (_labels.length) {
+                              0 => 'Label',
+                              1 => _labels.first,
+                              final n => '$n labels',
+                            },
+                            tooltip: _labels.isEmpty
+                                ? 'Add a label'
+                                : 'Change labels',
+                            onTap: _labels.isEmpty
+                                ? () => _addLabel(app)
+                                : () => _toggleDetails(true),
+                          ),
                         ),
-                        QuickChip(
-                          icon: Icons.tune_rounded,
-                          label: 'More',
-                          tooltip: 'More record details',
-                          onTap: () => _toggleDetails(true),
+                        (
+                          0,
+                          QuickChip(
+                            icon: Icons.tune_rounded,
+                            label: quickDay ? null : 'More',
+                            tooltip: 'More record details',
+                            onTap: () => _toggleDetails(true),
+                          ),
                         ),
                       ].indexed) ...[
                         if (i > 0) const SizedBox(width: K.s2),
-                        Expanded(child: chip),
+                        if (quickDay && flex == 0)
+                          SizedBox(width: 48, child: chip)
+                        else
+                          Expanded(flex: math.max(flex, 7), child: chip),
                       ],
                     ],
                   ),
@@ -1886,6 +2092,16 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                     ? 'Save to Together'
                     : 'Save record',
                 tooltip: 'Save record',
+                beside: _record == null && _capture == null
+                    ? Tooltip(
+                        message: 'Save and add another',
+                        excludeFromSemantics: true,
+                        child: SoftButton(
+                          label: 'Add another',
+                          onPressed: () => _save(another: true),
+                        ),
+                      )
+                    : null,
                 onSave: _save,
                 color: _details ? null : K.surface,
                 line: _details,

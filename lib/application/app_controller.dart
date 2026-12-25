@@ -10,6 +10,7 @@ import '../domain/debt.dart';
 import '../domain/debt_plan.dart';
 import '../domain/gold_investment.dart';
 import '../domain/gold_loan.dart';
+import '../domain/home_board.dart';
 import '../domain/insights.dart';
 import '../domain/investment_funding.dart';
 import '../domain/ledger.dart';
@@ -125,8 +126,29 @@ abstract class _BookState {
   int get durableRevision => _durableRevision;
 
   void _notifyDurable() {
+    if (_together > 0) {
+      _changedTogether = true;
+      return;
+    }
     _durableRevision++;
     _notifyListeners();
+  }
+
+  int _together = 0;
+  bool _changedTogether = false;
+
+  /// Makes many changes and then saves and redraws once.
+  T _asOneChange<T>(T Function() change) {
+    _together++;
+    try {
+      return change();
+    } finally {
+      _together--;
+      if (_together == 0 && _changedTogether) {
+        _changedTogether = false;
+        _notifyDurable();
+      }
+    }
   }
 
   final List<Map<String, dynamic>> history = [];
@@ -223,6 +245,68 @@ abstract class _BookState {
     return id;
   }
 
+  /// The icon shortcut waiting to open its page. The shell takes it with
+  /// [takeShortcutRequest].
+  AppShortcut? get shortcutRequest => _shortcutRequest;
+  AppShortcut? _shortcutRequest;
+
+  void requestShortcut(AppShortcut shortcut) {
+    _shortcutRequest = shortcut;
+    _notifyListeners();
+  }
+
+  AppShortcut? takeShortcutRequest() {
+    final shortcut = _shortcutRequest;
+    _shortcutRequest = null;
+    return shortcut;
+  }
+
+  /// What was tapped on a home screen widget, waiting to open its page.
+  WidgetRequest? get widgetRequest => _widgetRequest;
+  WidgetRequest? _widgetRequest;
+
+  void requestWidget(WidgetRequest request) {
+    _widgetRequest = request;
+    _notifyListeners();
+  }
+
+  WidgetRequest? takeWidgetRequest() {
+    final request = _widgetRequest;
+    _widgetRequest = null;
+    return request;
+  }
+
+  /// The statement another app shared, waiting to open its page.
+  SharedFile? get sharedStatement => _sharedStatement;
+  SharedFile? _sharedStatement;
+
+  void requestSharedStatement(SharedFile file) {
+    _sharedStatement = file;
+    _notifyListeners();
+  }
+
+  SharedFile? takeSharedStatement() {
+    final file = _sharedStatement;
+    _sharedStatement = null;
+    return file;
+  }
+
+  /// The payment reminder waiting to open its page. The shell takes it with
+  /// [takeReminderRequest].
+  OpenedReminder? get reminderRequest => _reminderRequest;
+  OpenedReminder? _reminderRequest;
+
+  void requestReminder(OpenedReminder reminder) {
+    _reminderRequest = reminder;
+    _notifyListeners();
+  }
+
+  OpenedReminder? takeReminderRequest() {
+    final reminder = _reminderRequest;
+    _reminderRequest = null;
+    return reminder;
+  }
+
   /// Drops raw texts that storage has kept (or could not keep).
   void clearCaptureTexts(int count) =>
       _captureTexts.removeRange(0, count.clamp(0, _captureTexts.length));
@@ -290,6 +374,9 @@ abstract class _BookState {
   }
 
   final Map<String, GoldLoan> _goldLoans = {};
+
+  /// Pledges are private, so Together shows none.
+  List<GoldLoan> get ownGoldLoans => List.unmodifiable(_goldLoans.values);
   List<GoldLoan> get goldLoans =>
       workspace == 'me' ? List.unmodifiable(_goldLoans.values) : const [];
   List<Map<String, dynamic>> get personalGoldLoanData => [

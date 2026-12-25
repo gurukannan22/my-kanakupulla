@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_expense">Expense</string>
+    <string name="shortcut_expense_long">Add expense</string>
+    <string name="shortcut_income">Income</string>
+    <string name="shortcut_income_long">Add income</string>
+    <string name="shortcut_transfer">Transfer</string>
+    <string name="shortcut_transfer_long">Add transfer</string>
+    <string name="shortcut_shopping">Shopping</string>
+    <string name="shortcut_shopping_long">Shopping lists</string>
+    <string name="share_statement">Read statement</string>
+    <string name="widget_add">Quick add</string>
+    <string name="widget_repeat">Repeat %1$s</string>
+    <string name="widget_left">Left to spend</string>
+    <string name="widget_over">Over budget</string>
+    <string name="widget_due">Due next</string>
+    <string name="widget_used">%1$d%% used</string>
+    <string name="widget_last_day">Last day of the month</string>
+    <string name="widget_days_left">%1$d days left this month</string>
+    <string name="widget_open_app">Open Kanakupulla to fill this in</string>
+    <string name="widget_no_budget">Set a monthly budget to see what is left</string>
+    <string name="widget_new_month">Open Kanakupulla for the new month</string>
+    <string name="widget_no_dues">Nothing due</string>
+    <string name="widget_no_list">Make a shopping list to see it here</string>
+    <string name="widget_no_items">Nothing on this list</string>
+    <string name="widget_tick">Tick</string>
+    <string name="widget_untick">Untick</string>
+    <string name="widget_add_about">Add an expense in one tap</string>
+    <string name="widget_left_about">What is left of the month\'s budget</string>
+    <string name="widget_due_about">Cards, EMIs, bills and gold renewals</string>
+    <string name="widget_shopping_about">Tick items without opening the app</string>
+</resources>

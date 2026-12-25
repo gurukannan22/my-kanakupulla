@@ -8,6 +8,9 @@ import '../planner/payment_shortfall.dart';
 import '../gold_loans/gold_loans_screen.dart';
 import '../../../application/app_controller.dart';
 import '../../../application/cloud_backup.dart';
+import '../../../application/dues.dart';
+import '../../../domain/dues.dart';
+import '../dues/dues_screen.dart';
 import '../../../domain/account_credit.dart' show paymentNetworkKey;
 import '../../../domain/budget.dart';
 import '../../../domain/debt.dart';
@@ -59,6 +62,12 @@ import '../explore/app_features.dart';
 import '../explore/feature_tile.dart';
 import '../explore/find_screen.dart';
 import '../import_review/import_review.dart';
+import '../setup/setup_screen.dart';
+import '../../../domain/first_setup.dart';
+import '../../common/row_chevron.dart';
+import '../../common/row_inset.dart';
+import '../../common/section_title.dart';
+import '../../common/tick_mark.dart';
 import '../planner/plan_hub.dart';
 import '../planner/planner_screen.dart';
 import '../planner/upcoming_bill.dart';
@@ -82,6 +91,7 @@ part 'section_header.dart';
 part 'action_notice.dart';
 part 'balance_hero.dart';
 part 'shortcuts.dart';
+part 'start_card.dart';
 part 'upcoming_bills_card.dart';
 part 'wallet_accounts_grid.dart';
 
@@ -168,6 +178,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           padding: EdgeInsets.fromLTRB(K.pad, K.s3, K.pad, 0),
                           child: WorkspaceSwitch(),
                         ),
+                      if (!app.together && shown(_startKey))
+                        if (firstSteps(app.activeAccounts, tx) case final steps
+                            when needsFirstSteps(steps, tx.length))
+                          _StartCard(
+                            steps: steps,
+                            onHide: () => app.setHidden(_startKey, true),
+                          ),
                       if (!app.together &&
                           backup?.status == BackupStatus.outdated)
                         _ActionNotice(
@@ -414,7 +431,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         onMore: () => _push(const ReportsScreen(tab: StatTab.assets)),
         child: const NetWorthCard(),
       ),
-      'Upcoming planned payments' when upcomingBills(app).isNotEmpty =>
+      'Upcoming planned payments' when comingDues(app, limit: 1).isNotEmpty =>
         const _UpcomingBillsCard(),
       'Monthly summary' => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

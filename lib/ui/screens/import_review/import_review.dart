@@ -24,6 +24,7 @@ import '../../common/restricted_settings_help.dart';
 import '../../common/section_title.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
+import '../../common/undo_snack.dart';
 import '../../theme.dart';
 import '../../common/choice_dialog.dart';
 import '../../common/full_date.dart';
@@ -36,8 +37,20 @@ import '../../common/dialog_actions.dart';
 import 'statement_columns_page.dart';
 
 class ImportReview extends ConsumerStatefulWidget implements TintedPage {
-  const ImportReview({super.key, this.sms = false, this.loadStatement});
+  const ImportReview({
+    super.key,
+    this.sms = false,
+    this.loadStatement,
+    this.file,
+    this.accountId,
+  });
   final bool sms;
+
+  /// A statement another app shared. Empty bytes mean it could not be read.
+  final SharedFile? file;
+
+  /// The account the review starts with.
+  final String? accountId;
   final Future<PickedStatement?> Function()? loadStatement;
   @override
   Color pageTint(BuildContext context) =>
@@ -65,9 +78,40 @@ class _StatementPreview {
 
 class _ImportReviewState extends ConsumerState<ImportReview> {
   List<StatementLine> lines = [];
-  String? account, error;
+  late String? account = widget.accountId;
+  String? error;
   bool _smsPermissionDenied = false;
-  AppController? _statementAccountApp;
+  late AppController? _statementAccountApp = widget.accountId == null
+      ? null
+      : ref.read(bookControllerProvider);
+  late SharedFile? _file = widget.file;
+
+  /// Already added rows stay out of the way until asked for.
+  bool _showAdded = false;
+
+  /// What the last Add all added, while the page is open.
+  List<String> _added = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    final file = _file;
+    if (file == null) return;
+    if (file.bytes.isEmpty) {
+      _file = null;
+      error =
+          'That file could not be opened. Save it on your phone, then choose '
+          'it here.';
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _selectedAccount(ref.read(bookControllerProvider)) != null) {
+        read();
+      }
+    });
+  }
+
   _StatementPreview? preview;
   bool busy = false;
   List<LedgerAccount> _statementAccounts(AppController app) => app.ledger
@@ -116,6 +160,11 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
       ? null
       : pushPage<StatementColumns>(context, StatementColumnsPage(table));
 
+  Future<bool> _pickAnother() {
+    _file = null;
+    return read();
+  }
+
   Future<bool> read() async {
     if (busy) return false;
     final app = ref.read(bookControllerProvider);
@@ -142,6 +191,13 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
         if (load == null && device == null) throw const ImportUnavailable();
         final statement = load != null
             ? await load()
+            : _file != null
+            ? await device!.readStatement(
+                _file!,
+                card: isCreditCardAccount(_selectedAccount(app)!),
+                askPassword: _askPassword,
+                askColumns: _askColumns,
+              )
             : await device!.pickStatement(
                 card: isCreditCardAccount(_selectedAccount(app)!),
                 askPassword: _askPassword,
@@ -306,18 +362,55 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
         ? app.smsCandidates
         : current?.lines ?? const <StatementLine>[];
     final fileReady = !widget.sms && !busy && selectedAccount != null;
+    final rows = [
+      if (widget.sms || selectedAccount != null)
+        for (final line in shown)
+          _judge(app, line, selectedAccount, source, current),
+    ];
+    List<_Judged> of(_RowState state) => [
+      for (final row in rows)
+        if (row.state == state) row,
+    ];
+    final fresh = of(_RowState.fresh);
+    final check = of(_RowState.check);
+    final added = of(_RowState.added);
+    final addAll = fresh.isEmpty
+        ? null
+        : FilledButton(
+            onPressed: busy ? null : () => _addAll(app, fresh, source, current),
+            child: Text(
+              fresh.length == 1
+                  ? 'Add 1 new row'
+                  : 'Add all ${fresh.length} new rows',
+            ),
+          );
+    final fileName = _file?.name;
     return SubPage(
       title: widget.sms ? 'Review bank messages' : 'Review a statement',
       bottom: widget.sms
-          ? null
+          ? addAll
           : current == null
           ? FilledButton(
               onPressed: fileReady ? read : null,
-              child: Text(busy ? 'Reading…' : 'Choose statement'),
+              child: Text(
+                busy
+                    ? 'Reading…'
+                    : fileName != null
+                    ? 'Read this file'
+                    : 'Choose statement',
+              ),
             )
-          : SoftButton(
-              onPressed: fileReady ? read : null,
-              label: busy ? 'Reading…' : 'Choose statement',
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: K.s1,
+              children: [
+                ?addAll,
+                SoftButton(
+                  onPressed: fileReady ? _pickAnother : null,
+                  label: busy ? 'Reading…' : 'Choose statement',
+                ),
+              ],
             ),
       children: [
         if (widget.sms)
@@ -360,6 +453,12 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                     }
                   }
                   account = v;
+                  _added = const [];
+                  if (_file != null && v != null) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) read();
+                    });
+                  }
                 }),
         ),
         const SizedBox(height: K.s3),
@@ -412,7 +511,16 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
             ),
           ),
         if (!widget.sms && current == null) ...[
-          _FileArea(onTap: fileReady ? read : null),
+          if (fileName != null) ...[
+            Notice(
+              selectedAccount == null
+                  ? '$fileName is ready. Choose the account it belongs to.'
+                  : '$fileName is ready to read.',
+              icon: Icons.description_outlined,
+            ),
+            const SizedBox(height: K.s3),
+          ],
+          _FileArea(onTap: fileReady ? _pickAnother : null),
           const SizedBox(height: K.s4),
           const SectionTitle('Supported file formats'),
           Padding(
@@ -469,16 +577,92 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
                     : null,
               ),
             ),
-        if (widget.sms || selectedAccount != null)
-          ...divided([
-            for (final line in shown)
-              _lineRow(app, line, selectedAccount, source, current),
-          ]),
+        if (_added.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+            child: AdaptivePair(
+              primary: Text(
+                '${_added.length} row${_added.length == 1 ? '' : 's'} added',
+                style: K.bodyStrong,
+              ),
+              secondary: TextButton(
+                style: AdaptivePair.buttonStyle(context),
+                onPressed: () => _undoAll(app),
+                child: const Text('Undo import'),
+              ),
+            ),
+          ),
+        if (rows.isNotEmpty && fresh.isEmpty && check.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: K.rowPad,
+              vertical: K.s3,
+            ),
+            child: Text('Every row here is already added.', style: K.body),
+          ),
+        if (check.isNotEmpty) ...[
+          SectionTitle(
+            'Check these',
+            subtitle: 'They may match a record or need a choice',
+            note: '${check.length}',
+          ),
+          ...divided([for (final row in check) row.row]),
+          const SizedBox(height: K.s4),
+        ],
+        if (fresh.isNotEmpty) ...[
+          SectionTitle('New', note: '${fresh.length}'),
+          ...divided([for (final row in fresh) row.row]),
+          const SizedBox(height: K.s4),
+        ],
+        if (added.isNotEmpty) ...[
+          SectionTitle(
+            'Already added',
+            subtitle: '${added.length} row${added.length == 1 ? '' : 's'}',
+            action: _showAdded ? 'Hide' : 'Show',
+            onAction: () => setState(() => _showAdded = !_showAdded),
+          ),
+          if (_showAdded) ...divided([for (final row in added) row.row]),
+        ],
       ],
     );
   }
 
-  Widget _lineRow(
+  void _addAll(
+    AppController app,
+    List<_Judged> fresh,
+    String source,
+    _StatementPreview? token,
+  ) {
+    if (!widget.sms && !_canUsePreview(app, fresh.first.account!.id, token)) {
+      return;
+    }
+    final ids = app.addImportLines(
+      [for (final row in fresh) (row.line, row.account!)],
+      source,
+      sms: widget.sms,
+    );
+    setState(() => _added = ids);
+    showUndo(
+      ScaffoldMessenger.of(context),
+      '${ids.length} row${ids.length == 1 ? '' : 's'} added',
+      () => _undoAll(app),
+    );
+  }
+
+  void _undoAll(AppController app) {
+    final ids = _added;
+    if (ids.isEmpty || !mounted) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final kept = app.undoImport(ids);
+    setState(() => _added = const []);
+    if (kept > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$kept stayed because a refund uses them.')),
+      );
+    }
+  }
+
+  _Judged _judge(
     AppController app,
     StatementLine line,
     LedgerAccount? account,
@@ -489,33 +673,47 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     final suffix = sms ? line.hdfcLastFour : null;
     final selected = suffix == null ? account : app.hdfcSmsAccount(suffix);
     final seenSms = sms && app.smsRecorded(line);
+    _Judged as(_RowState state, _LineRow row) =>
+        (state: state, line: line, account: selected, row: row);
     if (selected == null) {
-      return _LineRow(
-        line,
-        category: '',
-        note: seenSms
-            ? 'Already imported'
-            : suffix == null
-            ? 'Choose an account for this alert above.'
-            : 'Choose a bank account for HDFC •$suffix.',
+      return as(
+        seenSms ? _RowState.added : _RowState.check,
+        _LineRow(
+          line,
+          category: '',
+          note: seenSms
+              ? 'Already imported'
+              : suffix == null
+              ? 'Choose an account for this alert above.'
+              : 'Choose a bank account for HDFC •$suffix.',
+        ),
       );
     }
     final tx = line.entry('me', selected, sms ? 'SMS' : source);
     if (!sms && app.hasStatementReferenceConflict(line, selected)) {
-      return _LineRow(
-        line,
-        category: tx.category,
-        note: 'Transaction ID already imported with a different amount. No changes made.',
+      return as(
+        _RowState.check,
+        _LineRow(
+          line,
+          category: tx.category,
+          note: 'Transaction ID already imported with a different amount. No changes made.',
+        ),
       );
     }
     if (seenSms || app.hasImportedRecord(tx.id)) {
-      return _LineRow(line, category: tx.category, note: 'Already imported');
+      return as(
+        _RowState.added,
+        _LineRow(line, category: tx.category, note: 'Already imported'),
+      );
     }
     if (!sms && app.recordedFromAlert(line, selected) != null) {
-      return _LineRow(
-        line,
-        category: tx.category,
-        note: 'Already saved from a payment alert',
+      return as(
+        _RowState.added,
+        _LineRow(
+          line,
+          category: tx.category,
+          note: 'Already saved from a payment alert',
+        ),
       );
     }
     final corrections = sms
@@ -543,77 +741,90 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
         : () {
             if (usable()) run();
           };
-    return _LineRow(
-      line,
-      category: tx.category,
-      note: overlap
-          ? 'Possible overlap with an earlier statement'
-          : candidates.isNotEmpty
-          ? 'Possible match'
-          : null,
-      actions: [
-        if (candidates.isNotEmpty)
-          TextButton(
-            onPressed: when(
-              () => _match(app, line, selected, candidates, source, usable),
+    final transfer = looksLikeTransfer(line.description);
+    final needsLook =
+        overlap ||
+        transfer ||
+        candidates.isNotEmpty ||
+        corrections.isNotEmpty ||
+        debt != null ||
+        split != null;
+    return as(
+      needsLook ? _RowState.check : _RowState.fresh,
+      _LineRow(
+        line,
+        category: tx.category,
+        note: overlap
+            ? 'Possible overlap with an earlier statement'
+            : candidates.isNotEmpty
+            ? 'Possible match'
+            : transfer
+            ? 'Could be a transfer between your accounts'
+            : null,
+        actions: [
+          if (candidates.isNotEmpty)
+            TextButton(
+              onPressed: when(
+                () => _match(app, line, selected, candidates, source, usable),
+              ),
+              child: const Text('Match existing record'),
             ),
-            child: const Text('Match existing record'),
-          ),
-        if (corrections.isNotEmpty)
-          TextButton(
-            onPressed: when(
-              () => _reviewCorrection(
-                app,
-                line,
-                selected,
-                corrections,
-                source,
-                token!,
+          if (corrections.isNotEmpty)
+            TextButton(
+              onPressed: when(
+                () => _reviewCorrection(
+                  app,
+                  line,
+                  selected,
+                  corrections,
+                  source,
+                  token!,
+                ),
+              ),
+              child: const Text('Correct existing expense'),
+            ),
+          if (debt != null)
+            TextButton(
+              onPressed: when(
+                () => app.addStatementLineAsDebtRepayment(
+                  line,
+                  selected,
+                  source,
+                  debt,
+                ),
+              ),
+              child: Text('Repayment from ${debt.person}?'),
+            ),
+          if (split != null)
+            TextButton(
+              onPressed: when(
+                () => app.addStatementLineAsSplitRepayment(
+                  line,
+                  selected,
+                  source,
+                  list: split.list,
+                  fromMember: split.fromMember,
+                  toMe: split.toMe,
+                ),
+              ),
+              child: Text(
+                'Repayment from ${split.fromMember.name} (${split.list.name})?',
               ),
             ),
-            child: const Text('Correct existing expense'),
-          ),
-        if (debt != null)
           TextButton(
             onPressed: when(
-              () => app.addStatementLineAsDebtRepayment(
-                line,
-                selected,
-                source,
-                debt,
-              ),
-            ),
-            child: Text('Repayment from ${debt.person}?'),
-          ),
-        if (split != null)
-          TextButton(
-            onPressed: when(
-              () => app.addStatementLineAsSplitRepayment(
-                line,
-                selected,
-                source,
-                list: split.list,
-                fromMember: split.fromMember,
-                toMe: split.toMe,
-              ),
+              () => _add(app, line, selected, source, overlap, usable),
             ),
             child: Text(
-              'Repayment from ${split.fromMember.name} (${split.list.name})?',
+              overlap || candidates.isNotEmpty || corrections.isNotEmpty
+                  ? 'Add separately'
+                  : tx.kind == TransactionKind.income
+                  ? 'Add as income'
+                  : 'Add as expense',
             ),
           ),
-        TextButton(
-          onPressed: when(
-            () => _add(app, line, selected, source, overlap, usable),
-          ),
-          child: Text(
-            overlap || candidates.isNotEmpty || corrections.isNotEmpty
-                ? 'Add separately'
-                : tx.kind == TransactionKind.income
-                ? 'Add as income'
-                : 'Add as expense',
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -690,6 +901,16 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     }
   }
 }
+
+/// What a found row still needs.
+enum _RowState { fresh, check, added }
+
+typedef _Judged = ({
+  _RowState state,
+  StatementLine line,
+  LedgerAccount? account,
+  _LineRow row,
+});
 
 /// A large place to tap for choosing the statement file.
 class _FileArea extends StatelessWidget {

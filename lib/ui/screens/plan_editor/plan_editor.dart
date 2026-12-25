@@ -20,6 +20,8 @@ import '../../common/form_page.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/app_services.dart';
 import '../add_account/add_account_screen.dart';
+import '../planner/plan_card.dart' show reminderChoices, reminderLabel;
+import '../planner/record_planned_payment_button.dart' show refreshReminder;
 import '../planner/plan_presentation.dart';
 import 'payment_schedule_fields.dart';
 import '../../common/amount_field.dart';
@@ -71,6 +73,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
   late final note = TextEditingController(text: widget.existing?.note);
   late DateTime date = widget.existing?.date ?? DateTime.now();
   late bool autoPost = widget.existing?.autoPost ?? false;
+  late int? remind = widget.existing?.payment.remindDays;
   late int interval = widget.existing?.interval ?? (preset.monthly ? 1 : 0);
   late PaymentPreset preset =
       widget.existing?.payment.preset ??
@@ -157,6 +160,11 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
     });
   }
 
+  /// A deposit is paid once and a refill has no fixed date or price, so the
+  /// owner confirms those.
+  bool get _canAutoRecord =>
+      preset != PaymentPreset.fd && widget.existing?.payment.stock == null;
+
   Future<void> scan() async {
     setState(() => processing = true);
     try {
@@ -204,6 +212,12 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
       PlanType.investment,
       PlanType.warranty,
       PlanType.receipt,
+    ].contains(type);
+    final canRemind = const [
+      PlanType.bill,
+      PlanType.card,
+      PlanType.loan,
+      PlanType.warranty,
     ].contains(type);
     final hasAmount =
         type != PlanType.rule &&
@@ -322,61 +336,61 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
         return;
       }
       final old = widget.existing;
-      if (old != null && old.date != date) {
-        device?.cancelReminder(old).catchError((_) {});
-      }
+      final saved = PlannerItem(
+        id: old?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+        workspace: app.workspace,
+        type: type,
+        title: title.text.trim(),
+        amount: parseRupees(amount.text) ?? 0,
+        basis: parseRupees(basis.text) ?? 0,
+        date: hasDate ? date : null,
+        note: note.text.trim(),
+        interval: once ? 0 : interval,
+        autoPost:
+            !once &&
+            _canAutoRecord &&
+            linkedGoal == null &&
+            !variable &&
+            autoPost,
+        payment: type != PlanType.bill
+            ? PlannedPayment(remindDays: canRemind ? remind : null)
+            : PlannedPayment(
+                preset: preset,
+                everyDays: !once && daily ? int.parse(days.text.trim()) : 0,
+                paymentsLeft: repeats ? int.tryParse(count.text.trim()) : null,
+                endDate: repeats ? ends : null,
+                variableAmount: !once && variable,
+                autoPay: old?.payment.autoPay ?? false,
+                remindDays: remind,
+                stock: old?.payment.stock,
+                linkedListId: !transfer && selectedSplitListId.isNotEmpty
+                    ? selectedSplitListId
+                    : null,
+              ),
+        anchorDay: old?.date == date ? old!.anchorDay : date.day,
+        account: type == PlanType.investment
+            ? (account ?? '')
+            : (selected?.id ?? ''),
+        destinationAccount: transfer
+            ? target!.id
+            : type == PlanType.card
+            ? destinationAccount
+            : old?.repaymentCardId ?? '',
+        done: old?.done ?? false,
+        attachment: _photo,
+        recordId: record,
+        cycleStart: cycle,
+      );
       app.saveItem(
-        PlannerItem(
-          id: old?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
-          workspace: app.workspace,
-          type: type,
-          title: title.text.trim(),
-          amount: parseRupees(amount.text) ?? 0,
-          basis: parseRupees(basis.text) ?? 0,
-          date: hasDate ? date : null,
-          note: note.text.trim(),
-          interval: once ? 0 : interval,
-          autoPost:
-              !once &&
-              preset == PaymentPreset.custom &&
-              linkedGoal == null &&
-              !variable &&
-              autoPost,
-          payment: type != PlanType.bill
-              ? const PlannedPayment()
-              : PlannedPayment(
-                  preset: preset,
-                  everyDays: !once && daily ? int.parse(days.text.trim()) : 0,
-                  paymentsLeft: repeats
-                      ? int.tryParse(count.text.trim())
-                      : null,
-                  endDate: repeats ? ends : null,
-                  variableAmount: !once && variable,
-                  autoPay: old?.payment.autoPay ?? false,
-                  remindDays: old?.payment.remindDays,
-                  stock: old?.payment.stock,
-                  linkedListId: !transfer && selectedSplitListId.isNotEmpty
-                      ? selectedSplitListId
-                      : null,
-                ),
-          anchorDay: old?.date == date ? old!.anchorDay : date.day,
-          account: type == PlanType.investment
-              ? (account ?? '')
-              : (selected?.id ?? ''),
-          destinationAccount: transfer
-              ? target!.id
-              : type == PlanType.card
-              ? destinationAccount
-              : old?.repaymentCardId ?? '',
-          done: old?.done ?? false,
-          attachment: _photo,
-          recordId: record,
-          cycleStart: cycle,
-        ),
+        saved,
         goalId: type == PlanType.bill ? linkedGoal ?? '' : null,
       );
       if (type == PlanType.bill && !once && autoPost) {
         app.recordDueBills(DateTime.now());
+      }
+      if (device != null) {
+        final now = app.items.where((i) => i.id == saved.id).firstOrNull;
+        refreshReminder(device, old ?? saved, now).ignore();
       }
       Navigator.pop(context);
     }
@@ -426,7 +440,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
               ),
               if (preset == PaymentPreset.creditCardEmi)
                 const Text(
-                  'Use when the original card purchase is already in Activity.',
+                  'Use when the original card purchase is already in Records.',
                 ),
               if (preset == PaymentPreset.jewellery)
                 const Text(
@@ -734,11 +748,11 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                 !once &&
                 linkedGoal == null &&
                 !variable &&
-                preset == PaymentPreset.custom)
+                _canAutoRecord)
               SwitchListTile(
                 title: const Text('Record automatically when due'),
                 subtitle: const Text(
-                  'Due occurrences enter your ledger when you open the app. No money is moved.',
+                  'Added to your records on the due date, when you open the app. No money is moved.',
                 ),
                 value: autoPost,
                 onChanged: (v) => setState(() => autoPost = v),
@@ -765,6 +779,24 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                   variable = value;
                   if (value) autoPost = false;
                 }),
+              ),
+            if (canRemind)
+              SheetSelectField<int>(
+                value: remind ?? -1,
+                labelText: 'Remind me',
+                searchable: false,
+                options: [
+                  for (final MapEntry(key: label, value: days)
+                      in reminderChoices.entries)
+                    SheetSelectOption(value: days ?? -1, label: label),
+                  if (!reminderChoices.containsValue(remind))
+                    SheetSelectOption(
+                      value: remind!,
+                      label: reminderLabel(remind),
+                    ),
+                ],
+                onChanged: (v) =>
+                    setState(() => remind = v == null || v < 0 ? null : v),
               ),
             if (type == PlanType.receipt) ...[
               if (_photoBytes case final bytes?)

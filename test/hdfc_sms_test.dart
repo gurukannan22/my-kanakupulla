@@ -214,6 +214,7 @@ void main() {
       expect(app.transactions, hasLength(2));
       expect(accountBalance(_bank, app.transactions), -12550);
       expect(accountBalance(_bank2, app.transactions), 12550);
+      await _tap(tester, find.text('Show'));
       expect(find.textContaining('Already imported'), findsNWidgets(2));
       await _tap(tester, find.text('Allow and scan messages'));
       expect(app.transactions, hasLength(2));

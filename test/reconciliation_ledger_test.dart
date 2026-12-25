@@ -380,6 +380,7 @@ void main() {
       await tap('Add separately');
       await tap('Add this row');
       expect(app.transactions, hasLength(2));
+      await tap('Show');
       expect(find.textContaining('Already imported'), findsOneWidget);
     },
   );

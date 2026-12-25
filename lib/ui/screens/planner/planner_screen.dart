@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../domain/insights.dart';
 import '../../../domain/planner.dart';
 import '../../common/add_action.dart';
 import '../../common/book_scope.dart';
@@ -36,7 +37,13 @@ class PlannerScreen extends ConsumerWidget implements TintedPage {
     final upcoming = items.where((i) => !isPlanClosed(app, i)).toList();
     final completed = items.where((i) => isPlanClosed(app, i)).toList();
     final estimates = upcoming.where((i) => i.payment.variableAmount).length;
-    final total = upcoming.fold(0, (sum, i) => sum + i.amount);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final due = duePayments(
+      upcoming,
+      DateTime(today.year, today.month, today.day + 30),
+    );
+    final overdue = due.where((d) => d.date.isBefore(today)).length;
+    final total = due.fold(0, (sum, d) => sum + d.amount);
     final addLabel = 'Add ${planItemNames[type]}';
     final bills = type == PlanType.bill;
     void add() => pushPage(context, PlanEditor(type));
@@ -46,14 +53,19 @@ class PlannerScreen extends ConsumerWidget implements TintedPage {
       hero: !bills || upcoming.isEmpty
           ? null
           : HeaderFigure(
-              label: 'Next payments',
+              label: overdue == 0 ? 'Next 30 days' : 'Overdue and next 30 days',
               figure: Text(
                 app.showBalance ? planAmount(total) : K.masked,
                 style: K.heroAmount,
               ),
-              note: estimates == 0
-                  ? '${upcoming.length} upcoming'
-                  : 'Known and estimated amounts',
+              note: due.isEmpty
+                  ? 'Nothing due'
+                  : [
+                      '${due.length} payment${due.length == 1 ? '' : 's'}',
+                      if (overdue > 0) '$overdue overdue',
+                      if (due.any((d) => d.item.payment.variableAmount))
+                        'some estimated',
+                    ].join(', '),
             ),
       add: AddAction(label: 'Add', tooltip: addLabel, onPressed: add),
       children: [

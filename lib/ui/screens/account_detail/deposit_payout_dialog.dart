@@ -35,7 +35,7 @@ class _DepositPayoutDialogState extends State<DepositPayoutDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Use this for a payout you received. If you already recorded it as a transfer, check Activity first.',
+          'Use this for a payout you received. If you already recorded it as a transfer, check Records first.',
         ),
         const SizedBox(height: 12),
         SheetSelectField<LedgerAccount>(

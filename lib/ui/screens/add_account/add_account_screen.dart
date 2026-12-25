@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../dues/dues_screen.dart' show remindAboutCard;
+import '../../common/undo_snack.dart';
+import '../setup/add_records_sheet.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
 import '../../../domain/gold_investment.dart';
@@ -193,9 +196,10 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
     final paise = _heldPaise == null && funding != null
         ? funding.amountPaise * funding.paidCount
         : optionalRupees(_balance.text)!;
+    final id = newFormId('a');
     final saved = app.addAccount(
       LedgerAccount(
-        id: newFormId('a'),
+        id: id,
         name: name,
         kind: _owed ? AccountKind.liability : AccountKind.asset,
         ownerId: 'me',
@@ -231,8 +235,15 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       );
       return;
     }
-    Navigator.pop(context);
-    messenger.showSnackBar(SnackBar(content: Text('$name added.')));
+    if (_type == 'card' && _card.due != null) remindAboutCard(ref, id);
+    final canImport = !together && (_type == 'bank' || _type == 'card');
+    final navigator = Navigator.of(context)..pop();
+    showWithActions(messenger, '$name added.', {
+      if (canImport)
+        'Add its records': () {
+          if (navigator.mounted) showAddRecords(navigator.context, id, name);
+        },
+    });
   }
 
   /// Continues in the same form that Gold loans uses, with what is typed.

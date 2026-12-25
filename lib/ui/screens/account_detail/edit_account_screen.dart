@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme.dart';
+import '../dues/dues_screen.dart' show remindAboutCard;
 import '../../common/chosen_account.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
@@ -255,6 +256,9 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
                   annualRateBasisPoints: parseDepositRate(_annualRate),
                 ),
         );
+    if (_card.due != null && _card.due != account.cardDetails?.paymentDue) {
+      remindAboutCard(ref, account.id);
+    }
     Navigator.pop(context);
   }
 

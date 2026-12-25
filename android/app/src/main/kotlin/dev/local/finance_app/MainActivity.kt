@@ -22,12 +22,19 @@ class MainActivity : FlutterFragmentActivity() {
             setRecentsScreenshotEnabled(false)
         }
         CaptureChannel.handleIntent(this, intent)
+        AppShortcuts.handleIntent(intent)
+        SharedStatement.handleIntent(this, intent)
+        AppWidgets.handleIntent(intent)
+        AppShortcuts.publish(this)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         CaptureChannel.handleIntent(this, intent)
+        AppShortcuts.handleIntent(intent)
+        SharedStatement.handleIntent(this, intent)
+        AppWidgets.handleIntent(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -46,6 +53,12 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(PackageInfoCompat.getLongVersionCode(installedPackage()))
             } else if (call.method == "openUrl") {
                 result.success(openInBrowser(call.arguments as? String))
+            } else if (call.method == "takeShortcut") {
+                result.success(AppShortcuts.take())
+            } else if (call.method == "takeSharedStatement") {
+                SharedStatement.take(this, result)
+            } else if (AppWidgets.handles(call)) {
+                AppWidgets.handle(this, call, result)
             } else if (call.method == "device") {
                 val maker = Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }
                 val model = Build.MODEL.orEmpty()

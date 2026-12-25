@@ -136,15 +136,15 @@ void main() {
       final sem = tester.ensureSemantics();
       try {
         app.addTransaction(
-          _expense('prior', _dashboardDay(-1, 10), 100000, 'Travel'),
+          _expense('prior', _dashboardDay(-1, 1), 100000, 'Travel'),
         );
         app.addTransaction(
-          _expense('current', _dashboardDay(0, 10), 100000, _category),
+          _expense('current', _dashboardDay(0, 1), 100000, _category),
         );
         app.addTransaction(
           _expense(
             'refund',
-            _dashboardDay(0, 12),
+            _dashboardDay(0, 1),
             -60000,
             'Travel',
             refundOf: 'prior',
@@ -157,7 +157,7 @@ void main() {
         );
 
         expect(
-          find.text('₹400 this month · −60% vs last month'),
+          find.textContaining('₹400 this month · −60% vs '),
           findsOneWidget,
         );
         expect(find.text(_category), findsOneWidget);
@@ -171,7 +171,7 @@ void main() {
           find.bySemanticsLabel(RegExp(r'₹(400|1,000|1000)')),
           findsNothing,
         );
-        expect(find.textContaining('vs last month'), findsNothing);
+        expect(find.textContaining(' vs '), findsNothing);
       } finally {
         sem.dispose();
       }
@@ -809,7 +809,7 @@ void main() {
       expect(find.text('₹1,180'), findsOneWidget);
       expect(find.text('₹5,000'), findsOneWidget);
       expect(find.text('Est. ₹2,400'), findsOneWidget);
-      expect(find.textContaining('Overdue ·'), findsOneWidget);
+      expect(find.text('2 days late'), findsOneWidget);
       expect(find.text('Due today'), findsOneWidget);
 
       final billRight = tester.getTopRight(find.text('₹1,180')).dx;

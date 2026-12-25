@@ -197,6 +197,7 @@ void main() {
       final app = _fixture();
       await _screen(tester, FinanceApp(controller: app), scale: 1);
       await _capture(tester, 'home-dashboard-320-100');
+      await _tap(tester, find.text('Hide'));
       expect(find.text('Budgets'), findsWidgets);
       await _tap(tester, find.text('Customise Home'));
       final cardSwitch = find.widgetWithText(SwitchListTile, 'Recent records');

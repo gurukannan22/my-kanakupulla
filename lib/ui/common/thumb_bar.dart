@@ -50,8 +50,12 @@ class SaveBar extends StatelessWidget {
     this.color,
     this.line = true,
     this.error = '',
+    this.beside,
   });
   final String label;
+
+  /// A second, quieter button before the main one.
+  final Widget? beside;
 
   /// What stopped the last save.
   final String error;
@@ -73,7 +77,12 @@ class SaveBar extends StatelessWidget {
       child: error.isEmpty
           ? Row(
               children: [
+                if (beside != null) ...[
+                  Expanded(flex: 2, child: beside!),
+                  const SizedBox(width: K.s2),
+                ],
                 Expanded(
+                  flex: 3,
                   child: tooltip == null
                       ? button
                       : Tooltip(

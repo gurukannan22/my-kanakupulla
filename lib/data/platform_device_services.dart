@@ -9,7 +9,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../application/device_services.dart';
+import 'app_shortcut_channel.dart';
+import '../domain/home_board.dart';
 import '../domain/ledger.dart';
+import 'home_widget_channel.dart' as home;
 import '../domain/list_pdf_model.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
@@ -22,6 +25,9 @@ import 'statements.dart';
 
 /// Far more than a lifetime of records.
 const _largestBackup = 60000000;
+
+bool _isPdf(Uint8List bytes) =>
+    latin1.decode(bytes.take(1024).toList()).contains('%PDF-');
 
 class PlatformDeviceServices implements DeviceServices {
   const PlatformDeviceServices();
@@ -45,6 +51,32 @@ class PlatformDeviceServices implements DeviceServices {
 
   @override
   Future<String?> takeOpenedCapture() => capture.takeOpenedCapture();
+
+  @override
+  Future<({bool amounts, Set<HomeWidget> added, bool canAdd})> widgetState() =>
+      home.widgetState();
+
+  @override
+  Future<void> setWidgetAmounts(bool show) => home.setWidgetAmounts(show);
+
+  @override
+  Future<void> showWidgetBoard(String board) => home.showWidgetBoard(board);
+
+  @override
+  Future<void> clearWidgets({bool keepChoice = false}) =>
+      home.clearWidgets(keepChoice: keepChoice);
+
+  @override
+  Future<List<WidgetTick>> takeWidgetTicks() => home.takeWidgetTicks();
+
+  @override
+  Future<WidgetRequest?> takeWidgetRequest() => home.takeWidgetRequest();
+
+  @override
+  Future<bool> addWidget(HomeWidget widget) => home.addWidget(widget);
+
+  @override
+  Future<AppShortcut?> takeShortcut() => takeOpenedShortcut();
 
   @override
   Future<Map<String, String>> takeCaptureChoices() =>
@@ -108,9 +140,35 @@ class PlatformDeviceServices implements DeviceServices {
       if ((await file.length() ?? 8000001) > 8000000) {
         throw const FormatException('Choose a file smaller than 8 MB.');
       }
-      final bytes = await file.readAsBytes();
+      return await readStatement(
+        (name: file.name, bytes: await file.readAsBytes()),
+        card: card,
+        askPassword: askPassword,
+        askColumns: askColumns,
+      );
+    } on PlatformException catch (error) {
+      throw ImportUnavailable(permissionDenied: error.code == 'denied');
+    }
+  }
+
+  @override
+  Future<SharedFile?> takeSharedStatement() => takeSharedFile();
+
+  @override
+  Future<PickedStatement?> readStatement(
+    SharedFile file, {
+    required bool card,
+    required AskPassword askPassword,
+    required AskColumns askColumns,
+  }) async {
+    final bytes = file.bytes;
+    if (bytes.length > 8000000) {
+      throw const FormatException('Choose a file smaller than 8 MB.');
+    }
+    try {
       ReadStatement read;
-      if (file.extension?.toLowerCase() == 'pdf') {
+      // What is inside decides, because a shared file can have any name.
+      if (_isPdf(bytes)) {
         final words = await readStatementPdf(bytes, askPassword: askPassword);
         if (words == null) return null;
         read = await compute(
@@ -294,6 +352,10 @@ class PlatformDeviceServices implements DeviceServices {
 
   @override
   Future<bool> scheduleReminder(PlannerItem item) => reminders.remind(item);
+
+  @override
+  Future<OpenedReminder?> takeOpenedReminder() =>
+      reminders.takeOpenedReminder();
 
   @override
   Future<void> cancelReminder(PlannerItem item) =>

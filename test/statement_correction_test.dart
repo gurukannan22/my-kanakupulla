@@ -89,6 +89,7 @@ void main() {
     expect(summarize(entries, DateTime(2026, 11)).expensePaise, 62000);
 
     await tap(find.text('Choose statement'));
+    await tap(find.text('Show'));
     expect(find.textContaining('Already imported'), findsOneWidget);
     expect(find.text('Correct existing expense'), findsNothing);
     expect(find.text('Approve'), findsNothing);

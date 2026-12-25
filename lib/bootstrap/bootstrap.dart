@@ -59,6 +59,7 @@ Future<Widget> openKanakupulla({
   final client = Supabase.instance.client;
   final auth = SupabaseAuthService(client.auth);
   var signedOutElsewhere = false;
+  var askedToSignIn = false;
   final store = DeviceBookStore(
     cloudClient: client,
     deviceDetails: readDeviceDetails,
@@ -80,8 +81,11 @@ Future<Widget> openKanakupulla({
         final userId = auth.userId;
         if (userId == null) {
           if (previousUserId != null) unawaited(lastOwner.forget());
+          // The next owner must not see this one's figures on a widget.
+          services.clearWidgets().ignore();
           previousUserId = null;
           together = null;
+          askedToSignIn = true;
           return SignInApp(
             auth: auth,
             updates: updates,
@@ -106,6 +110,7 @@ Future<Widget> openKanakupulla({
             together: together,
             providers: providers,
             updates: updates,
+            justSignedIn: askedToSignIn,
             controller: controller,
             services: services,
             bankLogos: logos,

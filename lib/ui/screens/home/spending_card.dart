@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
+import '../../../domain/statistics_period.dart';
 import '../../common/book_scope.dart';
 import '../../common/category_circle.dart';
 import '../../common/control_animation.dart';
@@ -51,18 +52,23 @@ class SpendingCard extends ConsumerWidget {
     final entries = byCategory.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final total = entries.fold<int>(0, (sum, e) => sum + e.value);
-    final prevMonth = DateTime(month.year, month.month - 1);
-    final prevTotal = transactions
+    final now = DateTime.now();
+    // A running month is compared with the same days of the month before.
+    final period = StatPeriod(
+      StatRange.month,
+      now.year == month.year && now.month == month.month
+          ? now
+          : DateTime(month.year, month.month + 1, 0),
+    );
+    int spentIn(StatSpan span) => transactions
         .where(
-          (t) =>
-              t.kind == TransactionKind.expense &&
-              t.date.year == prevMonth.year &&
-              t.date.month == prevMonth.month,
+          (t) => t.kind == TransactionKind.expense && span.contains(t.date),
         )
         .fold<int>(0, (sum, t) => sum + (shares[t] ?? 0));
+    final prevTotal = spentIn(period.previous);
     final change = !app.showBalance || prevTotal <= 0
         ? null
-        : ((net - prevTotal) * 100 / prevTotal).round();
+        : ((spentIn(period.span) - prevTotal) * 100 / prevTotal).round();
     final rows = most == null ? entries : entries.take(most!).toList();
     final inset = RowInset.of(context);
     Widget padded(Widget child) => Padding(
@@ -85,7 +91,7 @@ class SpendingCard extends ConsumerWidget {
                         ? '+'
                         : change < 0
                         ? '−'
-                        : ''}${change.abs()}% vs last month',
+                        : ''}${change.abs()}% vs ${_days(period.previous)}',
                 ].join(' · '),
                 key: ValueKey((app.showBalance, net)),
                 style: K.small,
@@ -126,6 +132,14 @@ class SpendingCard extends ConsumerWidget {
     );
   }
 }
+
+/// "last month", or its first days such as "1–24 Nov".
+String _days(StatSpan span) =>
+    span.last.day == DateTime(span.last.year, span.last.month + 1, 0).day
+    ? 'last month'
+    : span.last.day == 1
+    ? '1 ${monthShort(span.last.month)}'
+    : '1–${span.last.day} ${monthShort(span.last.month)}';
 
 class _SplitBar extends StatelessWidget {
   const _SplitBar(this.entries, {required this.total, required this.slices});

@@ -135,7 +135,7 @@ class DepositMaturityCard extends ConsumerWidget {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      ok ? 'Deposit payout recorded.' : 'Check the payout date, deposit balance and any matching entry in Activity.',
+                      ok ? 'Deposit payout recorded.' : 'Check the payout date, deposit balance and any matching entry in Records.',
                     ),
                   ),
                 );

@@ -319,7 +319,7 @@ void main() {
       await _mount(
         tester,
         app,
-        const EntryFormScreen(entry: EntryKind.expense),
+        EntryFormScreen(entry: EntryKind.expense, accountId: first.id),
       );
 
       expect(find.text(first.name), findsOneWidget);

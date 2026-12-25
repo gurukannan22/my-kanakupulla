@@ -8,6 +8,8 @@ import '../reports/stat_charts.dart' show ChartKey;
 import '../planner/plan_presentation.dart' show planIcons;
 import '../../common/menu_row.dart';
 import '../entry_form/entry_form_screen.dart';
+import '../../../application/dues.dart';
+import '../dues/dues_screen.dart';
 import '../../common/push_page.dart';
 import '../../common/notice.dart';
 import '../../common/empty_state.dart';
@@ -418,6 +420,12 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
 
     final catalogue =
         ref.watch(cardCatalogueProvider).value ?? CardCatalogue.empty;
+    final cardDue = card == null
+        ? null
+        : app
+              .cardDuesOn(DateTime.now())
+              .where((d) => d.card.id == account.id)
+              .firstOrNull;
     final cardBadge = AccountBadge(
       account,
       size: 52,
@@ -487,13 +495,13 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   fit: false,
                 )
               : Text(K.masked, style: K.heroAmount),
-          note: card?.paymentDue == null
+          note: cardDue == null
               ? (!app.showBalance
                     ? null
                     : monthMovement == 0
                     ? 'No change in the last 30 days'
                     : '$movementLabel in the last 30 days')
-              : 'Payment due ${fullDate(card!.paymentDue!)}',
+              : 'Payment due ${fullDate(cardDue.date)}',
         ),
         const SizedBox(height: K.s4),
         Row(
@@ -513,7 +521,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   ? HeaderAction(
                       icon: Icons.payments_outlined,
                       label: 'Repay',
-                      onTap: () => add(EntryKind.transfer, to: account.id),
+                      onTap: () => repayCard(context, app, account),
                     )
                   : HeaderAction(
                       icon: Icons.swap_horiz_rounded,
@@ -568,8 +576,14 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           DetailRow('Credit on card', money(todayBalance, showPaise: true)),
         if (card.billingDay case final day?)
           DetailRow('Billing cycle day', '$day'),
-        if (card.paymentDue case final date?)
-          DetailRow('Payment due', fullDate(date)),
+        if (cardDue != null) ...[
+          DetailRow('Payment due', fullDate(cardDue.date)),
+          if (cardDue.amount > 0)
+            DetailRow(
+              cardDue.billed ? 'Bill to pay (est.)' : 'Owed so far',
+              hidden(money(cardDue.amount, showPaise: true)),
+            ),
+        ],
         if (lastPayment case final payment?) ...[
           DetailRow('Last bill paid', fullDate(payment.date.toLocal())),
           DetailRow(
