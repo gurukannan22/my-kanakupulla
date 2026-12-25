@@ -186,6 +186,11 @@ void main() {
     await tester.tap(find.text('Turn on').last);
     await tester.pumpAndSettle();
     expect(phone.mail, isTrue);
+    await tester.tap(find.text('No bank mail read yet'));
+    await tester.pumpAndSettle();
+    expect(find.text('If bank mail does not show here'), findsOne);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save small payments for me'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Turn on').last);

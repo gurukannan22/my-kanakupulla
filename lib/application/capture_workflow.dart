@@ -18,6 +18,19 @@ mixin _CaptureWorkflow on _BookState {
       [...captureQueue.inbox, ...captureQueue.pendingTopups]
         ..sort((a, b) => b.txnTime.compareTo(a.txnTime));
 
+  /// When each bank's mail was last read, by bank code, newest first.
+  Map<String, DateTime> get lastBankMail {
+    final last = <String, DateTime>{};
+    for (final c in captureQueue.captures) {
+      final bank = c.bankCode;
+      if (bank == null || !c.mergedFrom.contains(CaptureSource.mail.name)) {
+        continue;
+      }
+      last.putIfAbsent(bank, () => c.txnTime);
+    }
+    return last;
+  }
+
   /// Saves the payments whose category was picked on the pop-up, by prompt
   /// key. One that still needs an account, or that is not a plain expense,
   /// stays in the list with the picked category. Returns the saved records.

@@ -47,6 +47,7 @@ void main() {
     test('Kotlin mail apps and bank names match the Dart lists', () {
       expect(_kotlinSet('mailAppPackages'), mailAppPackages);
       expect(_kotlinSet('mailBankSenders'), mailBankSenders.keys.toSet());
+      expect(_kotlinSet('mailBankAddresses'), mailBankAddresses.keys.toSet());
     });
 
     test('the manifest declares both capture sources', () {
