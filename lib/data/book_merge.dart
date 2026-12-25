@@ -49,7 +49,7 @@ const _absent = Object();
 const _ordered = {'home_order', 'schedule'};
 
 /// Text lists where each side can add or remove one value.
-const _sets = {'labels', 'hidden', 'linkedTransactionIds'};
+const _sets = {'labels', 'hidden', 'linkedTransactionIds', 'spentForChoices'};
 
 /// Running totals: both sides' additions count.
 const _totals = {'saved'};

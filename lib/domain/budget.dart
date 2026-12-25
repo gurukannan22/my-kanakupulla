@@ -1,4 +1,5 @@
 import 'ledger.dart';
+import 'spent_for.dart';
 
 /// A category limit, in paise. Null category covers all spending.
 ///
@@ -15,6 +16,7 @@ class Budget {
     this.periodMonths = 1,
     this.startDate,
     this.endDate,
+    this.everyone = true,
   }) : assert(limitPaise > 0 && periodMonths > 0),
        assert((startDate == null) == (endDate == null));
   final String id, workspaceId, title;
@@ -22,11 +24,17 @@ class Budget {
   final int limitPaise, periodMonths;
   final DateTime? startDate, endDate;
 
+  /// Whether this budget counts all spending (`true`) or only `For: Me`
+  /// (`false`, personal book only). Defaults to `true` so existing budgets
+  /// keep their totals.
+  final bool everyone;
+
   bool get oneTime => startDate != null && endDate != null;
 
   /// Whether everything [other] counts is also counted here.
   bool covers(Budget other) {
     if (workspaceId != other.workspaceId) return false;
+    if (!everyone && other.everyone) return false;
     if (category != null &&
         category!.toLowerCase() != other.category?.toLowerCase()) {
       return false;
@@ -92,13 +100,49 @@ DateTime? parseBudgetDay(Object? value) {
 /// the viewer's share, matching the existing monthly summary. When provided,
 /// [through] includes the entire named calendar day, not just earlier times.
 /// A `Utilities` budget also counts `Electricity` unless another budget in the
-/// same workspace covers `Electricity`.
+/// same workspace covers `Electricity`. A `Me` budget (`everyone == false`)
+/// counts only `For: Me` expenses and excludes `Not set`.
 int budgetSpent(
   Budget budget,
   Iterable<LedgerTransaction> transactions,
   DateTime month, {
   DateTime? through,
   Iterable<Budget> budgets = const [],
+}) => _budgetTotal(
+  budget,
+  transactions,
+  month,
+  through: through,
+  budgets: budgets,
+  onlyNotSet: false,
+);
+
+/// Spending matching [budget]'s period and category whose `For` is `Not set`.
+/// Shown separately under a `Me` budget, never mixed into its total.
+int budgetNotSetSpent(
+  Budget budget,
+  Iterable<LedgerTransaction> transactions,
+  DateTime month, {
+  DateTime? through,
+  Iterable<Budget> budgets = const [],
+}) => budget.everyone || budget.workspaceId != 'me'
+    ? 0
+    : _budgetTotal(
+        budget,
+        transactions,
+        month,
+        through: through,
+        budgets: budgets,
+        onlyNotSet: true,
+      );
+
+int _budgetTotal(
+  Budget budget,
+  Iterable<LedgerTransaction> transactions,
+  DateTime month, {
+  DateTime? through,
+  Iterable<Budget> budgets = const [],
+  required bool onlyNotSet,
 }) {
   final period = budget.periodMonths <= 0 ? 1 : budget.periodMonths;
   final cutoff = through == null
@@ -108,6 +152,8 @@ int budgetSpent(
   final shares = expenseShares(entries);
   final target = budget.category?.trim().toLowerCase();
   final categories = target == null ? null : expenseCategories(entries);
+  final filterFor = !budget.everyone && budget.workspaceId == 'me';
+  final forMap = filterFor ? expenseSpentFor(entries) : null;
   final includeElectricity =
       target == 'utilities' &&
       !budgets.any(
@@ -120,6 +166,12 @@ int budgetSpent(
     if (target == null) return true;
     final key = name?.trim().toLowerCase();
     return key == target || (includeElectricity && key == 'electricity');
+  }
+
+  bool matchesFor(LedgerTransaction t) {
+    if (!filterFor) return !onlyNotSet;
+    final value = spentForKey(forMap?[t]);
+    return onlyNotSet ? value.isEmpty : value == 'me';
   }
 
   DateTime day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
@@ -140,7 +192,8 @@ int budgetSpent(
                   t.date.month,
                   t.date.day,
                 ).isBefore(cutoff)) &&
-            matchesCategory(categories?[t]),
+            matchesCategory(categories?[t]) &&
+            matchesFor(t),
       )
       .fold(0, (sum, t) => sum + (shares[t] ?? 0));
   return total < 0 ? 0 : total;

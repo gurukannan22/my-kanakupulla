@@ -18,10 +18,12 @@ class BudgetLine extends StatelessWidget {
     required this.budget,
     required this.spent,
     required this.hidden,
+    this.notSetSpent = 0,
     this.onTap,
   });
   final Budget budget;
   final int spent;
+  final int notSetSpent;
   final bool hidden;
   final VoidCallback? onTap;
 
@@ -105,6 +107,13 @@ class BudgetLine extends StatelessWidget {
                 fill: over ? K.destructive : K.pick(paleTint(color), color),
               ),
             ),
+            if (!budget.everyone && notSetSpent > 0) ...[
+              const SizedBox(height: K.s1),
+              Text(
+                'Not set: ${money(notSetSpent)} (not counted)',
+                style: K.small,
+              ),
+            ],
           ],
         ],
       ),

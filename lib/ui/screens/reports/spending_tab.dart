@@ -43,11 +43,15 @@ class _SpendingCardState extends State<_SpendingCard> {
   @override
   Widget build(BuildContext context) {
     final s = widget.stats;
+    final showByWho = !s.app.together && s.app.hasOtherSpentFor;
+    final by = _by == StatGroup.recipient && !showByWho
+        ? StatGroup.category
+        : _by;
     final spans = s.period.buckets;
     final span = _at == null ? s.period.span : spans[_at!];
     final when = _at == null ? s.periodLabel : s.slots[_at!].full;
     final total = flowIn(s.entries, span).expense;
-    final groups = groupStats(s.entries, span, s.period.previous, by: _by);
+    final groups = groupStats(s.entries, span, s.period.previous, by: by);
     final largest = groups.isEmpty ? 0 : groups.first.amount;
     final usual = s.chosen != null
         ? null
@@ -95,8 +99,11 @@ class _SpendingCardState extends State<_SpendingCard> {
             ),
           const SizedBox(height: K.s3),
           Segmented<StatGroup>(
-            options: {for (final g in StatGroup.values) g: g.title},
-            value: _by,
+            options: {
+              for (final g in StatGroup.values)
+                if (g != StatGroup.recipient || showByWho) g: g.title,
+            },
+            value: by,
             onChanged: (v) => setState(() => _by = v),
           ),
           const SizedBox(height: K.s2),
@@ -106,7 +113,7 @@ class _SpendingCardState extends State<_SpendingCard> {
               child: Text('Nothing spent in this time.', style: K.body),
             )
           else
-            _Rows(key: ValueKey((_by, _at)), [
+            _Rows(key: ValueKey((by, _at)), [
               for (final g in groups)
                 _Row(
                   onTap: () => pushPage(
@@ -116,19 +123,19 @@ class _SpendingCardState extends State<_SpendingCard> {
                       span: span,
                       when: when,
                       accounts: s.chosen,
-                      by: _by,
+                      by: by,
                     ),
                   ),
-                  leading: _GroupCircle(g.name, by: _by),
+                  leading: _GroupCircle(g.name, by: by),
                   child: _AmountBar(
-                    label: _nameOf(g.name, by: _by),
+                    label: _nameOf(g.name, by: by),
                     amount: s.amount(g.amount),
                     part: s.part(g.amount, largest),
-                    color: _groupColor(context, g.name, by: _by),
+                    color: _groupColor(context, g.name, by: by),
                     note: s.shown ? _note(s, g, total) : null,
                   ),
                 ),
-            ], _by.noun),
+            ], by.noun),
         ]),
       ],
     );

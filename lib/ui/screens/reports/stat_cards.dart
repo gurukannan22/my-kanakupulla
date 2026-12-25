@@ -365,7 +365,7 @@ Color _groupColor(
 }) => switch (by) {
   StatGroup.category => solidTone(categoryTone(name)),
   StatGroup.label => solidTone(labelTone(name)),
-  StatGroup.payee => context.tintInk,
+  StatGroup.payee || StatGroup.recipient => context.tintInk,
 };
 
 class _GroupCircle extends StatelessWidget {
@@ -378,11 +378,21 @@ class _GroupCircle extends StatelessWidget {
       ? CategoryCircle(name)
       : CircleAvatar(
           radius: 21,
-          backgroundColor: by == StatGroup.payee
+          backgroundColor: by == StatGroup.payee || by == StatGroup.recipient
               ? context.tint
               : _groupColor(context, name, by: by),
           child: Icon(
-            by == StatGroup.payee ? Icons.storefront_outlined : labelIcon(name),
+            switch (by) {
+              StatGroup.payee => Icons.storefront_outlined,
+              StatGroup.recipient when name.isEmpty =>
+                Icons.help_outline_rounded,
+              StatGroup.recipient when name == 'Me' =>
+                Icons.person_outline_rounded,
+              StatGroup.recipient when name == 'Household' =>
+                Icons.home_outlined,
+              StatGroup.recipient => Icons.group_outlined,
+              _ => labelIcon(name),
+            },
             size: 22,
             color: Colors.white,
           ),

@@ -27,6 +27,7 @@ import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/tracked_plan.dart';
 import '../domain/record_tags.dart';
+import '../domain/spent_for.dart' as recipient;
 import '../domain/savings_planning.dart';
 import '../domain/earlier_instalments.dart';
 import '../domain/shared_finances.dart';
@@ -408,6 +409,45 @@ abstract class _BookState {
   /// The owner's own categories and labels, and new looks for ready-made ones.
   RecordTags tags = RecordTags();
 
+  /// Custom private "For" names (e.g., "Mum", "Me + Anu"). Never shared.
+  final List<String> _spentForChoices = [];
+  List<String> get spentForChoices => List.unmodifiable(_spentForChoices);
+
+  List<String> get availableSpentFor => recipient.spentForChoices(
+    saved: _spentForChoices,
+    transactions: _repo.transactionsFor('me'),
+    items: _items.where((i) => i.workspace == 'me'),
+  );
+
+  bool get hasOtherSpentFor =>
+      workspace == 'me' &&
+      recipient.hasOtherSpentFor(
+        _repo.transactionsFor('me'),
+        _items.where((i) => i.workspace == 'me'),
+      );
+
+  void _rememberSpentFor(String? raw) {
+    final clean = recipient.normalizeSpentFor(raw);
+    if (clean == null) return;
+    final key = recipient.spentForKey(clean);
+    if (key == 'me' || key == 'household') return;
+    if (_spentForChoices.any((c) => recipient.spentForKey(c) == key)) return;
+    _spentForChoices.add(clean);
+  }
+
+  void addSpentForChoice(String name) {
+    final before = _spentForChoices.length;
+    _rememberSpentFor(name);
+    if (_spentForChoices.length != before) _notifyDurable();
+  }
+
+  void loadSpentForChoices(Iterable<String> choices) {
+    _spentForChoices.clear();
+    for (final name in choices) {
+      _rememberSpentFor(name);
+    }
+  }
+
   bool autoSms = false;
   int? _captureAutoSaveLimit;
   List<StatementLine> smsCandidates = [];
@@ -626,6 +666,7 @@ abstract class _BookState {
     hiddenSections = {...restored.hiddenSections};
     homeOrder = restored.homeOrder;
     tags = restored.tags;
+    loadSpentForChoices(restored.spentForChoices);
     debtRepaymentsMigratedV1 = restored.debtRepaymentsMigratedV1;
     debtRepaymentMigrationNotice = restored.debtRepaymentMigrationNotice;
     (this as AppController).migrateLegacyShoppingPlans();
@@ -652,12 +693,26 @@ abstract class _BookState {
   List<Budget> get budgets => budgetsFor(workspace);
   void saveBudget(Budget budget) {
     if (budget.workspaceId == 'together' && !linked) return;
+    // Together budgets always count everyone.
+    final stored = budget.workspaceId == 'together' && !budget.everyone
+        ? Budget(
+            id: budget.id,
+            workspaceId: budget.workspaceId,
+            title: budget.title,
+            limitPaise: budget.limitPaise,
+            category: budget.category,
+            periodMonths: budget.periodMonths,
+            startDate: budget.startDate,
+            endDate: budget.endDate,
+            everyone: true,
+          )
+        : budget;
     _budgets.removeWhere(
       (existing) =>
-          existing.id == budget.id &&
-          existing.workspaceId == budget.workspaceId,
+          existing.id == stored.id &&
+          existing.workspaceId == stored.workspaceId,
     );
-    _budgets.add(budget);
+    _budgets.add(stored);
     _notifyDurable();
   }
 
@@ -826,7 +881,24 @@ abstract class _BookState {
       (this as AppController)._unlinkDeletedTransactionFromLists(old.id);
     }
     _repo.removeTransaction(old.workspaceId, old.id);
-    if (replacement != null) _repo.addTransaction(replacement);
+    if (replacement != null) {
+      var next = replacement;
+      if (next.workspaceId == 'together' ||
+          next.visibility == Visibility.shared ||
+          next.kind != TransactionKind.expense) {
+        if (next.spentFor != null) next = next.revised(clearSpentFor: true);
+      } else {
+        final clean = recipient.normalizeSpentFor(next.spentFor);
+        if (clean != next.spentFor) {
+          next = next.revised(
+            spentFor: clean,
+            clearSpentFor: clean == null,
+          );
+        }
+        _rememberSpentFor(clean);
+      }
+      _repo.addTransaction(next);
+    }
     if (revisedDebt != null) _debts[debtIndex] = revisedDebt;
     if (resized != null) lists._resizeSplitEntry(resized, replacement!);
     if (settled != null) lists._resizeSplitPayment(settled, replacement!);
@@ -1296,6 +1368,9 @@ abstract class _BookState {
       status: RecordStatus.verified,
       visibility: t.visibility,
       split: t.split,
+      spentFor: t.workspaceId == 'me' && t.visibility == Visibility.private
+          ? t.spentFor
+          : null,
       postings: [
         Posting(assetPosting.accountId, amount),
         Posting('expense', -amount),
@@ -1492,6 +1567,17 @@ abstract class _BookState {
   }
 
   void addTransaction(LedgerTransaction t, {bool categoryChosen = false}) {
+    if (t.workspaceId == 'together' ||
+        t.visibility == Visibility.shared ||
+        t.kind != TransactionKind.expense) {
+      if (t.spentFor != null) t = t.revised(clearSpentFor: true);
+    } else {
+      final clean = recipient.normalizeSpentFor(t.spentFor);
+      if (clean != t.spentFor) {
+        t = t.revised(spentFor: clean, clearSpentFor: clean == null);
+      }
+      _rememberSpentFor(clean);
+    }
     final rule = categoryChosen
         ? null
         : _items

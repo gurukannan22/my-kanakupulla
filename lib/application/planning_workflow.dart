@@ -48,6 +48,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
         }
       }
     }
+    if (item.workspace == 'me') _rememberSpentFor(item.spentFor);
     restorePlanItem(item);
     _notifyDurable();
   }
@@ -647,6 +648,9 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
           ? account.name
           : '${account.name} → ${destination.name}',
       status: RecordStatus.verified,
+      spentFor: space == 'me' && destination == null
+          ? (match?.spentFor ?? item.spentFor)
+          : null,
       labels: match?.labels ?? const [],
       foreignAmount: match?.foreignAmount,
       postings: [

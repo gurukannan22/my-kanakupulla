@@ -40,7 +40,7 @@ class CategoryRecordsScreen extends ConsumerWidget implements TintedPage {
 
   @override
   Color pageTint(BuildContext context) =>
-      category.isEmpty || by == StatGroup.payee
+      category.isEmpty || by == StatGroup.payee || by == StatGroup.recipient
       ? AppFeature.statistics.color
       : deepTint(
           solidTone(

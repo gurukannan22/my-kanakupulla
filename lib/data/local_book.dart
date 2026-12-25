@@ -13,6 +13,7 @@ import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
 import '../domain/planner.dart';
 import '../domain/record_tags.dart';
+import '../domain/spent_for.dart';
 import 'in_memory_ledger.dart';
 
 Map<String, dynamic> encodeEntry(LedgerTransaction t) => {
@@ -33,6 +34,7 @@ Map<String, dynamic> encodeEntry(LedgerTransaction t) => {
   if (t.settlesDebtId != null) 'settlesDebtId': t.settlesDebtId,
   if (t.linkedListId != null) 'linkedListId': t.linkedListId,
   if (t.linkedListEntryId != null) 'linkedListEntryId': t.linkedListEntryId,
+  if (t.spentFor != null) 'spentFor': t.spentFor,
   if (t.foreignAmount case final amount?) ...{
     'foreignCurrency': amount.currency.code,
     'foreignMinor': amount.minorUnits,
@@ -63,6 +65,7 @@ String encodeBook(AppController app) {
     'hidden': app.hiddenSections.toList(),
     'home_order': app.homeOrder,
     'tags': [for (final t in app.tags.all) t.toJson()],
+    if (app.spentForChoices.isNotEmpty) 'spentForChoices': app.spentForChoices,
     if (app.debtRepaymentsMigratedV1) 'debtRepaymentsMigratedV1': true,
     if (app.debtRepaymentMigrationNotice case final n?)
       'debtMigrationNotice': {
@@ -109,6 +112,7 @@ String encodeBook(AppController app) {
           'category': b.category,
           if (b.oneTime) 'start': budgetDay(b.startDate!),
           if (b.oneTime) 'end': budgetDay(b.endDate!),
+          if (!b.everyone) 'everyone': false,
         },
     ],
     'items': app.itemsFor('me').map((i) => i.toJson()).toList(),
@@ -195,6 +199,10 @@ AppController decodeBook(String? raw, String name) {
   app.tags = RecordTags([
     for (final t in (j['tags'] as List? ?? const [])) ?RecordTag.fromJson(t),
   ]);
+  app.loadSpentForChoices([
+    for (final c in (j['spentForChoices'] as List? ?? const []))
+      if (c is String) c,
+  ]);
   app.debtRepaymentsMigratedV1 = j['debtRepaymentsMigratedV1'] == true;
   app.debtRepaymentMigrationNotice = _decodeDebtNotice(
     j['debtMigrationNotice'],
@@ -229,6 +237,7 @@ AppController decodeBook(String? raw, String name) {
         settlesDebtId: t['settlesDebtId'] as String?,
         linkedListId: t['linkedListId'] as String?,
         linkedListEntryId: t['linkedListEntryId'] as String?,
+        spentFor: normalizeSpentFor(t['spentFor'] as String?),
         foreignAmount: ForeignAmount.restore(
           t['foreignCurrency'],
           t['foreignMinor'],
@@ -274,6 +283,7 @@ AppController decodeBook(String? raw, String name) {
         category: b['category'],
         startDate: start,
         endDate: end,
+        everyone: b['everyone'] != false,
       ),
     );
   }

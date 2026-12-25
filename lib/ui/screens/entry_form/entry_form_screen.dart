@@ -27,6 +27,7 @@ import '../../../domain/money.dart';
 import '../../../domain/planner.dart';
 import '../../../domain/quick_fill.dart';
 import '../../../domain/record_form.dart';
+import '../../../domain/spent_for.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
 import '../../common/book_scope.dart';
@@ -36,6 +37,7 @@ import '../../common/ledger_icons.dart';
 import '../../common/name_suggestions.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/soft_button.dart';
+import '../../common/spent_for_picker.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
 import '../add_account/add_account_screen.dart';
@@ -182,6 +184,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   late String? _to = widget.toAccountId;
   String _category = '';
   bool _categoryChosen = false;
+  String? _spentFor;
+  bool _spentForTouched = false;
   DateTime _date = DateTime.now();
   CaptureDraft? _capture;
   bool _always = false;
@@ -284,6 +288,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   @override
   void initState() {
     super.initState();
+    final app = ref.read(bookControllerProvider);
+    if (_record == null &&
+        widget.captureId == null &&
+        widget.template == null &&
+        !app.together &&
+        _entry == EntryKind.expense) {
+      _spentFor = spentForMe;
+    }
     if (_record case final record?) _applyRecord(record);
     _openedWith = (from: _from, to: _to);
     if (widget.template case final template?) _applyTemplate(template);
@@ -307,6 +319,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _record == null ? (_calculator.input, _calculator.pending) : _paise,
     _title.text,
     _category,
+    _record == null ? (_spentForTouched ? _spentFor : null) : _spentFor,
     _labels.join('\n'),
     _foreignAmount?.display,
     _record == null
@@ -331,6 +344,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _title.text = t.title;
     _category = t.category;
     _categoryChosen = t.category.trim().isNotEmpty;
+    _spentFor = t.spentFor;
     _calculator.setAmount(t.amountPaise);
     _date = (widget.copy ? DateTime.now() : t.date).toLocal();
     _labels = [...t.labels];
@@ -377,6 +391,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _date = draft.date;
     _category = draft.category;
     _categoryChosen = draft.categoryPicked;
+    _spentFor = null;
     _from = draft.accountId;
     _to = draft.toAccountId;
     _always = draft.always;
@@ -406,6 +421,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _title.text = template.title;
     _category = template.note;
     _categoryChosen = template.note.trim().isNotEmpty;
+    _spentFor = template.spentFor;
     _from = template.account.isEmpty ? null : template.account;
     _foreignAmount = null;
     _calculator.setAmount(template.amount);
@@ -553,6 +569,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         _foreignAmount = null;
       }
       if (next != EntryKind.repayment) _repaymentTarget = null;
+      if (_isShared(app) || kind != TransactionKind.expense) {
+        _spentFor = null;
+      } else if (_record == null &&
+          _capture == null &&
+          widget.template == null &&
+          _spentFor == null) {
+        _spentFor = spentForMe;
+      }
       if (_isShared(app) != wasShared) _from = _to = null;
       if (_record != null) _moveAccounts(old, kind);
     });
@@ -678,6 +702,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         accountLabel: accountLabel!,
         status: _status,
         visibility: shared ? Visibility.shared : Visibility.private,
+        spentFor: !shared && kind == TransactionKind.expense ? _spentFor : null,
         split: shared && kind == TransactionKind.expense
             ? Split(paidByMe: _paidByMe)
             : null,
@@ -705,6 +730,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
             : null,
         foreignAmount: foreign,
         clearForeignAmount: foreign == null,
+        spentFor: !shared && kind == TransactionKind.expense ? _spentFor : null,
+        clearSpentFor: shared || kind != TransactionKind.expense || _spentFor == null,
         settlesDebtId: debtId,
       );
     }
@@ -821,6 +848,12 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       _title.clear();
       _category = '';
       _categoryChosen = false;
+      _spentFor =
+          !_isShared(ref.read(bookControllerProvider)) &&
+              _entry == EntryKind.expense
+          ? spentForMe
+          : null;
+      _spentForTouched = false;
       _labels = [];
       _foreignAmount = null;
       _repaymentTarget = null;
@@ -1046,6 +1079,21 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     if (label == null || !mounted) return;
     if (_labels.any((l) => l.toLowerCase() == label.toLowerCase())) return;
     setState(() => _labels = [..._labels, label]);
+  }
+
+  Future<void> _chooseSpentFor(AppController app) async {
+    final picked = await pickSpentFor(
+      _page,
+      app,
+      current: _spentFor,
+      allowUnset: _record != null || _capture != null || widget.template != null,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _spentFor = picked.value;
+        _spentForTouched = true;
+      });
+    }
   }
 
   /// Moves the record to today or [daysAgo] days before, at the same time.
@@ -1597,6 +1645,27 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                       ],
                     ],
                   ),
+                  if (!shared && _transactionKind == TransactionKind.expense) ...[
+                    const SizedBox(height: K.s2),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 280),
+                        child: QuickChip(
+                          key: const ValueKey('for-pill'),
+                          icon: switch (spentForKey(_spentFor)) {
+                            'me' => Icons.person_outline_rounded,
+                            'household' => Icons.home_outlined,
+                            '' => Icons.help_outline_rounded,
+                            _ => Icons.group_outlined,
+                          },
+                          label: 'For: ${spentForLabel(_spentFor)}',
+                          tooltip: 'Change who this expense is for',
+                          onTap: () => _chooseSpentFor(app),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1891,6 +1960,12 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
           'Category',
           _effectiveCategory,
           onTap: () => _chooseCategory(app),
+        ),
+      if (!_isShared(app) && kind == TransactionKind.expense)
+        EditRow(
+          'For',
+          spentForLabel(_spentFor),
+          onTap: () => _chooseSpentFor(app),
         ),
       if (_isOneSided(app))
         account(

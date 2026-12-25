@@ -13,6 +13,7 @@ import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
 import '../../../domain/term_deposit.dart';
 import '../../common/category_picker.dart';
+import '../../common/spent_for_picker.dart';
 import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/calendar_date_field.dart';
@@ -27,6 +28,7 @@ import 'payment_schedule_fields.dart';
 import '../../common/amount_field.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/page_tint.dart';
+import '../../common/press_scale.dart';
 import '../../theme.dart';
 
 class PlanEditor extends ConsumerStatefulWidget implements TintedPage {
@@ -91,6 +93,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
   late DateTime? ends = widget.existing?.payment.endDate;
   late bool variable = widget.existing?.payment.variableAmount ?? false;
   late bool daily = (widget.existing?.payment.everyDays ?? 0) > 0;
+  late String? _spentFor = widget.existing?.spentFor;
   String? account, record;
   late String destinationAccount =
       widget.existing?.destinationAccount ?? widget.fundingAccount?.id ?? '';
@@ -392,6 +395,7 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
         attachment: _photo,
         recordId: record,
         cycleStart: cycle,
+        spentFor: payment && !transfer && !app.together ? _spentFor : null,
       );
       app.saveItem(
         saved,
@@ -859,6 +863,38 @@ class _PlanEditorState extends ConsumerState<PlanEditor> {
                   ? 'Enter a category'
                   : null,
             ),
+            if (payment && !transfer && !app.together) ...[
+              const SizedBox(height: K.s3),
+              PressInk(
+                borderRadius: BorderRadius.circular(K.rMd),
+                onTap: () async {
+                  FocusScope.of(context).unfocus();
+                  final picked = await pickSpentFor(
+                    context,
+                    app,
+                    current: _spentFor,
+                    allowUnset: true,
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _spentFor = picked.value);
+                  }
+                },
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'For',
+                    suffixIcon: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: K.muted,
+                    ),
+                  ),
+                  child: Text(
+                    spentForLabel(_spentFor),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ],

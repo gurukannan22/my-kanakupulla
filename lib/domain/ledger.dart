@@ -111,6 +111,7 @@ class LedgerTransaction {
     this.settlesDebtId,
     this.linkedListId,
     this.linkedListEntryId,
+    this.spentFor,
     List<String> labels = const [],
   }) : assert(settlesListPaymentId == null || settlesDebtId == null),
        assert(
@@ -141,6 +142,10 @@ class LedgerTransaction {
   final String? settlesDebtId;
   final String? linkedListId;
   final String? linkedListEntryId;
+
+  /// Optional private recipient ("Me", "Household", or a custom name). Null
+  /// means "Not set" and is never treated as "Me".
+  final String? spentFor;
   final List<String> labels;
 
   /// The signed change to the actual account, not its balancing equity leg.
@@ -178,6 +183,8 @@ class LedgerTransaction {
     String? linkedListId,
     String? linkedListEntryId,
     bool clearListLinks = false,
+    String? spentFor,
+    bool clearSpentFor = false,
   }) {
     final nextKind = kind ?? this.kind;
     final nextPostings = postings ?? this.postings;
@@ -211,6 +218,9 @@ class LedgerTransaction {
       linkedListEntryId: clearListLinks
           ? null
           : (linkedListEntryId ?? this.linkedListEntryId),
+      spentFor: clearSpentFor || nextKind != TransactionKind.expense
+          ? null
+          : (spentFor ?? this.spentFor),
       labels: labels ?? this.labels,
       postings: amount == null
           ? nextPostings
@@ -259,6 +269,9 @@ class RecordList extends UnmodifiableListView<LedgerTransaction> {
   );
   late final _categories = Map<LedgerTransaction, String>.unmodifiable(
     _expenseCategories(this),
+  );
+  late final _spentFor = Map<LedgerTransaction, String?>.unmodifiable(
+    _expenseSpentFor(this),
   );
 
   RecordList? _today;
@@ -317,6 +330,30 @@ Map<LedgerTransaction, String> _expenseCategories(
   return {
     for (final t in expenses)
       t: purchases[(t.workspaceId, t.refundOf)] ?? t.category,
+  };
+}
+
+/// Who each expense counts under. A refund follows its purchase's current
+/// `spentFor` in the same workspace, falling back to its own value.
+Map<LedgerTransaction, String?> expenseSpentFor(
+  Iterable<LedgerTransaction> transactions,
+) => transactions is RecordList
+    ? transactions._spentFor
+    : _expenseSpentFor(transactions);
+
+Map<LedgerTransaction, String?> _expenseSpentFor(
+  Iterable<LedgerTransaction> transactions,
+) {
+  final expenses = transactions.where((t) => t.kind == TransactionKind.expense);
+  final purchases = {
+    for (final t in expenses)
+      if (t.refundOf == null) (t.workspaceId, t.id): t.spentFor,
+  };
+  return {
+    for (final t in expenses)
+      t: t.refundOf != null && purchases.containsKey((t.workspaceId, t.refundOf))
+          ? purchases[(t.workspaceId, t.refundOf)]
+          : t.spentFor,
   };
 }
 
