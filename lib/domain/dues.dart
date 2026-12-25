@@ -134,9 +134,13 @@ class Due {
   bool get estimated => card != null || (plan?.payment.variableAmount ?? false);
 }
 
+int _daysApart(DateTime a, DateTime b) =>
+    paymentDay(a).difference(paymentDay(b)).inDays.abs();
+
 /// Everything to pay up to [until], late ones first. A saved card statement
-/// replaces the estimate for its card, and a plan that pays into a card lowers
-/// it, so nothing is asked for twice. Without [repeats] each plan shows once.
+/// replaces the estimate for that month's bill. An older unpaid statement and
+/// a plan that pays into the card lower it, so nothing is asked for twice.
+/// Without [repeats] each plan shows once.
 List<Due> duesUntil(
   DateTime until, {
   required DateTime today,
@@ -144,17 +148,44 @@ List<Due> duesUntil(
   Iterable<CardDue> cards = const [],
   Iterable<GoldLoan> pledges = const [],
   bool repeats = true,
+  bool Function(PlannerItem occurrence)? includePayment,
 }) {
   final end = localDay(until);
-  final asked = duePayments(plans, end);
+  final asked = duePayments(plans, end, include: includePayment);
   final seen = <String>{};
-  final billedCards = {for (final d in asked) ?d.item.repaymentCardId};
+  final bills = <DuePayment, CardDue>{};
+  for (final statement in asked) {
+    if (statement.item.repaymentCardId case final id?) {
+      var distance = 10;
+      CardDue? nearest;
+      for (final card in cards.where((c) => c.card.id == id)) {
+        final days = _daysApart(statement.date, card.date);
+        if (days < distance ||
+            (days == distance &&
+                nearest != null &&
+                card.date.isBefore(nearest.date))) {
+          distance = days;
+          nearest = card;
+        }
+      }
+      if (nearest != null) bills[statement] = nearest;
+    }
+  }
+  final replaced = bills.values.toSet();
   return [
     for (final d in asked)
       if (repeats || seen.add(d.item.id)) Due.plan(d.item, d.date, d.amount),
     for (final c in cards)
-      if (!c.date.isAfter(end) && !billedCards.contains(c.card.id))
+      if (!c.date.isAfter(end) && !replaced.contains(c))
         if (c.amount -
+                asked
+                    .where(
+                      (d) =>
+                          d.item.repaymentCardId == c.card.id &&
+                          !bills.containsKey(d) &&
+                          localDay(d.date).isBefore(localDay(c.date)),
+                    )
+                    .fold<int>(0, (sum, d) => sum + d.amount) -
                 asked
                     .where(
                       (d) =>

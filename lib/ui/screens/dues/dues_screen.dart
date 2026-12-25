@@ -31,6 +31,7 @@ import '../planner/record_planned_payment_button.dart';
 import '../planner/upcoming_bill.dart';
 import '../trackers/tracker_detail_screen.dart';
 import '../trackers/tracker_payment_sheet.dart';
+import 'payday_line.dart';
 
 /// Everything to pay in the next 30 days in one list: cards, planned payments
 /// and gold loan renewals, late ones first.
@@ -91,6 +92,8 @@ class DuesScreen extends ConsumerWidget implements TintedPage {
       ),
     ];
     void add() => pushPage(context, const PlanEditor(PlanType.bill));
+    final till = app.showBalance ? app.moneyTillPayday(now) : null;
+    final words = till == null ? null : paydayWords(till);
 
     return SubPage(
       title: AppFeature.dues.title,
@@ -114,6 +117,15 @@ class DuesScreen extends ConsumerWidget implements TintedPage {
         onPressed: add,
       ),
       children: [
+        if (till != null && words != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: K.s3),
+            child: Notice(
+              '${words.title}. ${words.note}',
+              tone: till.left < 0 || till.short != null ? K.noticeWarn : null,
+              icon: Icons.account_balance_wallet_outlined,
+            ),
+          ),
         if (nearLimit.isNotEmpty && app.showBalance)
           Padding(
             padding: const EdgeInsets.only(bottom: K.s3),

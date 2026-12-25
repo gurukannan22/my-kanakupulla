@@ -395,7 +395,9 @@ mixin _GoldLoanWorkflow on _BookState, _SavingsWorkflow, _PlanningWorkflow {
           !paymentDay(current.date!).isAfter(end) &&
           !planPastMaturity(current)) {
         if (!recorded.contains(_PlanningWorkflow._occurrenceId(current)) &&
-            !linked.contains('${current.id}@${savingsDay(current.date!)}')) {
+            !linked.contains(
+              _PlanningWorkflow._occurrenceKey(current, current.date!),
+            )) {
           events.add(current);
         }
         final next = current.advance();

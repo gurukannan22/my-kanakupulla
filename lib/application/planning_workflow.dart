@@ -254,8 +254,22 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
   static String _refillSuffix(PlannerItem item) =>
       item.payment.stock == null ? '' : '-r${item.payment.stock!.refills}';
 
-  static String _occurrenceId(PlannerItem item) =>
-      'bill-${item.id}-${item.date!.toIso8601String()}${_refillSuffix(item)}';
+  static String _occurrenceId(PlannerItem item, [DateTime? date]) =>
+      'bill-${item.id}-${(date ?? item.date!).toIso8601String()}${_refillSuffix(item)}';
+
+  static String _occurrenceKey(PlannerItem item, DateTime date) =>
+      '${item.id}@${savingsDay(date)}${_refillSuffix(item)}';
+
+  /// Whether the payment of [item] on [date] is already in the records, such
+  /// as one recorded ahead of its day.
+  bool occurrenceRecorded(PlannerItem item, DateTime date) {
+    return _savings.paymentOccurrences.containsValue(
+          _occurrenceKey(item, date),
+        ) ||
+        _repo
+            .transactionsFor(item.workspace)
+            .any((t) => t.id == _occurrenceId(item, date));
+  }
 
   bool needsPlanConfirmation(PlannerItem item) =>
       item.type == PlanType.bill &&
@@ -451,9 +465,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       return _PlanRecordResult.unchanged;
     }
     final confirmed = needsPlanConfirmation(item);
-    final occurrence = bill
-        ? '${item.id}@${savingsDay(date)}${_refillSuffix(item)}'
-        : '';
+    final occurrence = bill ? _occurrenceKey(item, date) : '';
     final paymentEnd = item.payment.endDate;
     if ((confirmed &&
             paymentDay(actualDate).isAfter(paymentDay(DateTime.now()))) ||

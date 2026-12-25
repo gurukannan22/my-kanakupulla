@@ -11,6 +11,7 @@ import '../../../application/cloud_backup.dart';
 import '../../../application/dues.dart';
 import '../../../domain/dues.dart';
 import '../dues/dues_screen.dart';
+import '../dues/payday_line.dart';
 import '../../../domain/account_credit.dart' show paymentNetworkKey;
 import '../../../domain/budget.dart';
 import '../../../domain/debt.dart';
@@ -116,9 +117,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final nonInvestment = app.activeAccounts
         .where((a) => !app.isMatured(a) && !app.isInvestmentHolding(a))
         .toList();
-    final everydayAccounts = nonInvestment
-        .where((a) => !isCreditCardAccount(a) && !isLoanAccount(a))
-        .toList();
+    final everydayAccounts = app.bankAndCashAccounts;
     final creditCards = nonInvestment.where(isCreditCardAccount).toList();
     final everydayBalance = everydayAccounts.fold<int>(
       0,
@@ -131,6 +130,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     bool shown(String key) => !app.hiddenSections.contains(key);
 
     final chosen = chosenAccount(app, ref.watch(chosenAccountProvider));
+    final comingUp =
+        chosen == null &&
+        shown('Upcoming planned payments') &&
+        comingDues(app, limit: 1).isNotEmpty;
+    final warning = comingUp ? app.paymentShortfalls().firstOrNull : null;
     final sections = chosen != null
         ? const <(String, Widget)>[]
         : [
@@ -143,6 +147,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       everydayCount: everydayAccounts.length,
                       creditCardCount: creditCards.length,
                       cardsOwed: cardsOwed,
+                      comingUp: comingUp,
+                      warning: warning,
                     )
                     case final section?)
                   (key, section),
@@ -170,8 +176,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   : revealAll([
                       _BalanceHero(
                         balance: everydayBalance,
+                        warning: warning,
                         onAccounts: () => _push(const AccountsScreen()),
                         onStatistics: () => _push(const ReportsScreen()),
+                        onDues: () => _push(const DuesScreen()),
                       ),
                       if (app.linked)
                         const Padding(
@@ -313,6 +321,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required int everydayCount,
     required int creditCardCount,
     required int cardsOwed,
+    required bool comingUp,
+    required PaymentShortfall? warning,
   }) {
     final goals = app.goals.where((g) => g.active).take(2).toList();
     String amount(int paise) => app.showBalance ? money(paise) : K.masked;
@@ -436,8 +446,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         onMore: () => _push(const ReportsScreen(tab: StatTab.assets)),
         child: const NetWorthCard(),
       ),
-      'Upcoming planned payments' when comingDues(app, limit: 1).isNotEmpty =>
-        const _UpcomingBillsCard(),
+      'Upcoming planned payments' when comingUp => _UpcomingBillsCard(
+        warning: warning,
+      ),
       'Monthly summary' => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

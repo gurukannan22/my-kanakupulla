@@ -277,15 +277,20 @@ typedef DuePayment = ({PlannerItem item, DateTime date, int amount});
 
 /// Every payment due up to [until], overdue ones first. Follows each plan's
 /// own repeat rule. A card statement counts once.
-List<DuePayment> duePayments(Iterable<PlannerItem> items, DateTime until) => [
+List<DuePayment> duePayments(
+  Iterable<PlannerItem> items,
+  DateTime until, {
+  bool Function(PlannerItem occurrence)? include,
+}) => [
   for (final item in items)
     if (item.type == PlanType.bill)
-      ...occurrencesUntil(item, until)
+      ...occurrencesUntil(item, until, include: include)
     else if (item.repaymentCardId != null)
       if (!item.done &&
           item.amount > 0 &&
           item.date != null &&
-          !localDay(item.date!).isAfter(localDay(until)))
+          !localDay(item.date!).isAfter(localDay(until)) &&
+          (include?.call(item) ?? true))
         (item: item, date: item.date!, amount: item.amount),
 ]..sort((a, b) => a.date.compareTo(b.date));
 

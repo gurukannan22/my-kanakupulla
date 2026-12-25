@@ -18,23 +18,42 @@ class _HeroMoney extends ConsumerWidget {
   }
 }
 
-/// Opens Home with the two things people check first: what is in the bank and
-/// how this month is going.
+/// Opens Home with what people check first: what is in the bank, what is left
+/// of it after the dues, and how this month is going.
 class _BalanceHero extends ConsumerWidget {
   const _BalanceHero({
     required this.balance,
+    required this.warning,
     required this.onAccounts,
     required this.onStatistics,
+    required this.onDues,
   });
 
   /// Bank, wallet and cash accounts together, in paise.
   final int balance;
-  final VoidCallback onAccounts, onStatistics;
+  final PaymentShortfall? warning;
+  final VoidCallback onAccounts, onStatistics, onDues;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
     final month = summarize(app.transactions, app.month);
+    final now = DateTime.now();
+    final till = app.showBalance ? app.moneyTillPayday(now) : null;
+    final short = till?.short;
+    final shown = warning;
+    final today = DateUtils.dateOnly(now);
+    final sameWarning =
+        short != null &&
+        shown != null &&
+        short.account.id == shown.item.account &&
+        DateUtils.isSameDay(
+          short.day,
+          shown.day.isBefore(today) ? today : shown.day,
+        );
+    final words = till == null
+        ? null
+        : paydayWords(till, accountShort: !sameWarning);
 
     Widget flow(String label, IconData icon, int paise) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,6 +97,31 @@ class _BalanceHero extends ConsumerWidget {
               const EyeButton(),
             ],
           ),
+          if (words != null)
+            Semantics(
+              button: true,
+              hint: 'Opens Dues',
+              child: PressInk(
+                borderRadius: BorderRadius.circular(K.rSm),
+                onTap: onDues,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: K.rowPad,
+                    vertical: K.s2,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        words.title,
+                        style: K.title.copyWith(color: K.onTint),
+                      ),
+                      Text(words.note, style: K.headerNote),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           Align(
             alignment: Alignment.centerLeft,
             child: Semantics(

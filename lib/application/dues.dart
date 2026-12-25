@@ -1,6 +1,8 @@
 import '../domain/dues.dart';
 import '../domain/gold_loan.dart';
 import '../domain/ledger.dart';
+import '../domain/payday.dart';
+import '../domain/planned_payment.dart';
 import '../domain/planner.dart';
 import '../domain/statistics_period.dart';
 import 'app_controller.dart';
@@ -9,6 +11,16 @@ import 'app_controller.dart';
 final _found = Expando<(DateTime, String, List<CardDue>)>();
 
 extension Dues on AppController {
+  /// The accounts behind Home's Bank and cash balance.
+  List<LedgerAccount> get bankAndCashAccounts => activeAccounts
+      .where(
+        (a) =>
+            a.kind == AccountKind.asset &&
+            !isMatured(a) &&
+            !isInvestmentHolding(a),
+      )
+      .toList();
+
   /// Cards of [space], or of the book that shows now.
   List<CardDue> cardDuesOn(DateTime now, {String? space}) {
     final today = localDay(now);
@@ -47,6 +59,7 @@ extension Dues on AppController {
     int days, {
     DateTime? now,
     bool repeats = true,
+    bool unrecordedOnly = false,
     String? space,
   }) {
     final today = localDay(now ?? DateTime.now());
@@ -54,6 +67,9 @@ extension Dues on AppController {
       DateTime(today.year, today.month, today.day + days),
       today: today,
       repeats: repeats,
+      includePayment: unrecordedOnly
+          ? (item) => !occurrenceRecorded(item, item.date!)
+          : null,
       plans: itemsFor(space ?? workspace).where(
         (i) =>
             !i.done &&
@@ -75,4 +91,56 @@ extension Dues on AppController {
         if (a.kind == AccountKind.asset) a.id,
     },
   );
+
+  /// What is left of my bank and cash after everything to pay before the next
+  /// payday. Counts 30 days when there is no usual payday. Null when there is
+  /// nothing to pay, and in Together.
+  TillPayday? moneyTillPayday(DateTime now) {
+    if (workspace != 'me') return null;
+    final today = localDay(now);
+    final accounts = bankAndCashAccounts;
+    if (accounts.isEmpty) return null;
+    final payday = nextPayday(transactions, {
+      for (final a in accounts) a.id,
+    }, now);
+    final days = payday == null
+        ? 30
+        : payday.waiting
+        ? 0
+        : paymentDay(payday.date).difference(paymentDay(today)).inDays - 1;
+    final last = DateTime(today.year, today.month, today.day + days);
+    return tillPayday(
+      now: now,
+      accounts: accounts,
+      records: transactions,
+      payday: payday,
+      last: last,
+      dues: duesWithin(days, now: now, unrecordedOnly: true),
+      known: {for (final a in this.accounts) a.id: a},
+      payerOf: (card) => usualPayer(
+        card.id,
+        transactions,
+        usable: {for (final a in accounts) a.id},
+      ),
+      missing: [
+        for (final a in activeAccounts)
+          if (a.icon == 'card' &&
+              a.cardDetails?.paymentDue == null &&
+              accountBalanceOn(a, transactions, today) < 0 &&
+              !items.any(
+                (i) =>
+                    !i.done &&
+                    !i.payment.dateUnknown &&
+                    i.amount > 0 &&
+                    i.repaymentCardId == a.id &&
+                    i.date != null &&
+                    !localDay(i.date!).isAfter(last),
+              ))
+            '${a.name} due date',
+        for (final i in items)
+          if (!i.done && i.type == PlanType.bill && i.payment.dateUnknown)
+            '${i.title} date',
+      ],
+    );
+  }
 }

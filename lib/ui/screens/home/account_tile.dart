@@ -138,16 +138,23 @@ class _AccountTile extends StatelessWidget {
               ),
             ),
             if (due case final note?)
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: _TilePill(
-                  note,
-                  background: urgent
-                      ? _amber
-                      : Colors.white.withValues(alpha: .18),
-                  foreground: urgent
-                      ? const Color(0xFF3A2A00)
-                      : Colors.white.withValues(alpha: .95),
+              Flexible(
+                flex: 2,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: _TilePill(
+                      note,
+                      background: urgent
+                          ? _amber
+                          : Colors.white.withValues(alpha: .18),
+                      foreground: urgent
+                          ? const Color(0xFF3A2A00)
+                          : Colors.white.withValues(alpha: .95),
+                    ),
+                  ),
                 ),
               ),
           ],

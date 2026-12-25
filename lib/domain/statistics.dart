@@ -217,15 +217,18 @@ BalanceSheet balanceSheet(
 /// included. Follows the plan's own repeat rule, also when counted in days.
 List<({PlannerItem item, DateTime date, int amount})> occurrencesUntil(
   PlannerItem bill,
-  DateTime until,
-) {
+  DateTime until, {
+  bool Function(PlannerItem occurrence)? include,
+}) {
   final due = <({PlannerItem item, DateTime date, int amount})>[];
   var next = bill;
   for (var step = 0; step < 400; step++) {
     final date = next.date;
     if (next.done || date == null) break;
     if (paymentDay(date).isAfter(paymentDay(until))) break;
-    due.add((item: bill, date: date, amount: next.amount));
+    if (include?.call(next) ?? true) {
+      due.add((item: bill, date: date, amount: next.amount));
+    }
     if (!next.repeats) break;
     final following = next.advance();
     if (following.date == null || !following.date!.isAfter(date)) break;
