@@ -53,6 +53,7 @@ String _receive(AppController app, String text, {String key = 'sms-1'}) {
       sender: 'VM-HDFCBK',
       text: text,
       receivedAt: _at,
+      possibleDuplicate: false,
     ),
   ]);
   return app.captureQueue.captures.first.id;
@@ -92,6 +93,7 @@ void main() {
           sender: 'com.google.android.apps.nbu.paisa.user',
           text: '₹90 paid to Tea Stall',
           receivedAt: _at,
+          possibleDuplicate: false,
         ),
       ]);
       final id = app.captureQueue.captures.single.id;

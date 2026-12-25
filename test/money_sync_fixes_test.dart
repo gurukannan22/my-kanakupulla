@@ -77,6 +77,7 @@ CapturedMessage _credit({String from = 'Arun', String ref = '123456789012'}) =>
       text:
           'Rs.500.00 credited to HDFC Bank a/c XX1234 from $from UPI Ref $ref',
       receivedAt: _day,
+      possibleDuplicate: false,
     );
 
 Debt _lent({int amount = 50000, int repaid = 0}) => Debt(
@@ -197,6 +198,7 @@ void main() {
               'Sent Rs.250.00\nFrom HDFC Bank A/C *1234\nTo Tea Shop\n'
               'On 05/12/26\nRef 633912345678',
           receivedAt: _day.add(const Duration(seconds: 20)),
+          possibleDuplicate: false,
         ),
       ]);
       expect(app.captureQueue.captures, hasLength(1));

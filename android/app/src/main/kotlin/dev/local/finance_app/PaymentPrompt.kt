@@ -52,19 +52,21 @@ internal object PaymentPrompt {
     private const val UNDO_MS = 10_000L
 
     /** Shows a prompt when [text] reads as a payment. Never throws. */
-    fun show(context: Context, key: String, source: String, text: String, receivedAt: Long) {
+    @Synchronized
+    fun show(context: Context, key: String, source: String, sender: String, text: String, receivedAt: Long) {
         try {
             val paise = PaymentPromptText.debitPaise(text) ?: return
-            val last = last(context)
-            val repeat = PromptRepeat.of(last, paise, receivedAt, source)
-            if (repeat == PromptRepeat.ANSWERED) return
-            val same = last?.takeIf { repeat == PromptRepeat.SAME }
-            val id = same?.id ?: newId(key)
-            remember(
-                context,
-                LastPrompt(paise, receivedAt, id, (same?.sources ?: emptySet()) + source, false),
-            )
-            present(context, key, id, paise, receivedAt, text, fresh = same == null)
+            val history = history(context)
+            val identity = "$source:$sender"
+            val same = PromptRepeat.match(history, paise, receivedAt, source, identity)
+            val prompt = same?.copy(senders = same.senders + identity, key = same.key ?: key)
+                ?: RecentPrompt(
+                    paise, receivedAt, newId(context, history.lastOrNull()?.id ?: TEST_ID),
+                    setOf(identity), key = key,
+                )
+            remember(context, PromptRepeat.remember(history, prompt))
+            if (prompt.answered) return
+            present(context, prompt.key ?: key, prompt.id, paise, prompt.at, text, fresh = same == null)
         } catch (_: Exception) {
             // A prompt is a convenience; the message stays in the pending file.
         }
@@ -167,6 +169,7 @@ internal object PaymentPrompt {
      * Keeps [category] for the app to save with. Returns false on a locked
      * phone, where nobody may record a payment.
      */
+    @Synchronized
     fun choose(context: Context, prompt: Prompt, category: String): Boolean {
         if (isLocked(context)) return false
         if (prompt.key != TEST_KEY) PendingCaptureStore.choose(context, prompt.key, category)
@@ -188,8 +191,10 @@ internal object PaymentPrompt {
         return true
     }
 
+    @Synchronized
     fun undo(context: Context, prompt: Prompt) {
         PendingCaptureStore.choose(context, prompt.key, null)
+        answered(context, prompt.id, false)
         try {
             post(context, prompt.copy(quiet = true))
         } catch (_: Exception) {
@@ -210,6 +215,7 @@ internal object PaymentPrompt {
         )
     }
 
+    @Synchronized
     fun cancel(context: Context, id: Int) {
         answered(context, id)
         NotificationManagerCompat.from(context).cancel(id)
@@ -217,13 +223,14 @@ internal object PaymentPrompt {
     }
 
     /** The app has the payments now, so their prompts have done their work. */
+    @Synchronized
     fun cancelAll(context: Context) {
         PaymentOverlay.dismiss()
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.activeNotifications
             .filter { it.notification.channelId == CHANNEL && it.id != TEST_ID }
             .forEach { manager.cancel(it.id) }
-        last(context)?.let { answered(context, it.id) }
+        remember(context, history(context).map { it.copy(answered = true) })
     }
 
     fun isLocked(context: Context): Boolean =
@@ -264,37 +271,33 @@ internal object PaymentPrompt {
         if (!left) manager.cancel(SUMMARY_ID)
     }
 
-    private fun newId(key: String): Int = (key.hashCode() and 0x7fffffff).let {
-        if (it == SUMMARY_ID || it == TEST_ID || it == 0) it + 2 else it
+    private fun newId(context: Context, previousId: Int): Int {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val active = manager?.activeNotifications?.map { it.id }?.toSet().orEmpty()
+        var id = (previousId + 1) and Int.MAX_VALUE
+        while (id == 0 || id == SUMMARY_ID || id == TEST_ID || id in active) {
+            id = (id + 1) and Int.MAX_VALUE
+        }
+        return id
     }
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun last(context: Context): LastPrompt? {
-        val prefs = prefs(context)
-        val id = prefs.getInt("id", 0)
-        if (id == 0) return null
-        return LastPrompt(
-            paise = prefs.getLong("paise", -1),
-            at = prefs.getLong("at", 0),
-            id = id,
-            sources = prefs.getStringSet("sources", null)?.toSet() ?: emptySet(),
-            answered = prefs.getBoolean("answered", false),
-        )
+    private fun history(context: Context): List<RecentPrompt> {
+        val saved = prefs(context)
+        return PromptRepeat.decode(saved.getString("history", null), saved.all)
     }
 
-    private fun remember(context: Context, last: LastPrompt) = prefs(context).edit()
-        .putLong("paise", last.paise)
-        .putLong("at", last.at)
-        .putInt("id", last.id)
-        .putStringSet("sources", last.sources)
-        .putBoolean("answered", last.answered)
-        .apply()
+    private fun remember(context: Context, history: List<RecentPrompt>) {
+        prefs(context).edit().putString("history", PromptRepeat.encode(history)).apply()
+    }
 
-    private fun answered(context: Context, id: Int) {
-        val prefs = prefs(context)
-        if (prefs.getInt("id", 0) == id) prefs.edit().putBoolean("answered", true).apply()
+    private fun answered(context: Context, id: Int, value: Boolean = true) {
+        val history = history(context)
+        if (history.any { it.id == id }) {
+            remember(context, PromptRepeat.answer(history, id, value))
+        }
     }
 
     private fun detailsIntent(context: Context, prompt: Prompt) =

@@ -24,11 +24,14 @@ class PaymentSmsReceiver : BroadcastReceiver() {
             .forEach { (sender, messages) ->
                 if (!CaptureAllowList.allowsSms(sender)) return@forEach
                 val text = messages.joinToString("") { it.messageBody ?: "" }
-                val receivedAt = messages.minOf { it.timestampMillis }
-                    .takeIf { it > 0 } ?: System.currentTimeMillis()
-                val key = PendingCaptureStore.append(context, "sms", sender!!, text, receivedAt)
-                    ?: return@forEach
-                PaymentPrompt.show(context, key, "sms", text, receivedAt)
+                val messageAt = messages.minOf { it.timestampMillis }.takeIf { it > 0 }
+                val receivedAt = messageAt ?: System.currentTimeMillis()
+                val appended = PendingCaptureStore.append(
+                    context, "sms", sender!!, text, receivedAt, sourceAt = messageAt,
+                ) ?: return@forEach
+                PaymentPrompt.show(
+                    context, appended.key, "sms", CaptureAllowList.normaliseSmsSender(sender), text, receivedAt,
+                )
             }
     }
 }

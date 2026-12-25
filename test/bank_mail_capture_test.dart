@@ -4,6 +4,8 @@ import 'package:finance_app/domain/bank_details.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/money_message.dart';
 import 'package:finance_app/data/in_memory_ledger.dart';
+import 'package:finance_app/data/payment_capture_channel.dart';
+import 'package:finance_app/domain/payment_capture.dart';
 import 'package:finance_app/domain/statement_line.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/screens/capture_inbox/capture_inbox_screen.dart';
@@ -277,6 +279,7 @@ void main() {
           sender: sender,
           text: text,
           receivedAt: _now,
+          possibleDuplicate: false,
         ),
     ]);
     final waiting = app.capturesToReview.single;
@@ -336,6 +339,45 @@ void main() {
     app.undoSavedCaptures([saved.transactionId!]);
     expect(app.autoSaveCaptures(), 0);
     expect(app.capturesToReview, hasLength(1));
+  });
+
+  test('an Android repost an hour later waits for explicit review', () {
+    final app = _book();
+    _teach(app);
+    app.setCaptureAutoSaveLimit(50000);
+    final first = _now.subtract(const Duration(hours: 1));
+
+    Map<String, Object> alert(String key, DateTime at, {bool repost = false}) =>
+        {
+          'key': key,
+          'source': 'notification',
+          'sender': 'com.google.android.apps.nbu.paisa.user',
+          'text': 'Sent Rs.20.00 From HDFC Bank A/C *1234 To KUMAR TEA STALL',
+          'receivedAt': at.millisecondsSinceEpoch,
+          'possibleDuplicate': repost,
+        };
+
+    app.ingestCapturedMessages(decodeCapturedMessages([alert('first', first)]));
+    expect(app.autoSaveCaptures(), 1);
+
+    app.ingestCapturedMessages(
+      decodeCapturedMessages([alert('refresh', _now, repost: true)]),
+    );
+    final waiting = app.capturesToReview.single;
+    expect(waiting.needsDuplicateReview, isTrue);
+    expect(
+      PaymentCapture.fromJson(waiting.toJson())!.needsDuplicateReview,
+      isTrue,
+    );
+    expect(app.canSaveCapture(waiting.id), isTrue);
+    expect(
+      app.captureQueue.dueForPrompt(_now.add(const Duration(minutes: 1))),
+      isEmpty,
+    );
+    expect(app.applyCaptureChoices({'refresh': 'Tea and snacks'}), isEmpty);
+    expect(app.autoSaveCaptures(), 0);
+    expect(app.capturesToReview.single.id, waiting.id);
+    expect(app.saveCapture(waiting.id), isNotNull);
   });
 
   test('new payees and larger payments always wait', () {

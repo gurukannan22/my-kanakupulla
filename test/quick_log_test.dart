@@ -22,6 +22,7 @@ String _ingest(AppController app) {
       sender: 'VM-HDFCBK',
       text: _hdfc,
       receivedAt: DateTime(2026, 12, 5, 10, 22),
+      possibleDuplicate: false,
     ),
   ]);
   return app.captureQueue.captures.single.id;
@@ -93,6 +94,7 @@ void main() {
           sender: 'VM-HDFCBK',
           text: _hdfc.replaceFirst('434512345678', '434599999999'),
           receivedAt: DateTime(2026, 12, 6, 9),
+          possibleDuplicate: false,
         ),
       ]);
       final next = app.captureQueue.captures.firstWhere(

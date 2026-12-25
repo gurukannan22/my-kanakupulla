@@ -32,17 +32,21 @@ class PaymentNotificationListener : NotificationListenerService() {
             text = PaymentPromptText.withoutAdvice(text)
             if (!PaymentPromptText.isMoneyMail(text)) return
             receivedAt = MailRepeat.mailTime(notification.`when`, postedAt)
-            if (!PendingCaptureStore.isNewMail(this, text, receivedAt)) return
         }
         val source = if (mail) "mail" else "notification"
-        val key = PendingCaptureStore.append(
+        val appended = PendingCaptureStore.append(
             this,
             source,
             posted.packageName,
             text,
             receivedAt,
+            notificationKey = posted.key,
+            sourceAt = posted.postTime,
         ) ?: return
-        PaymentPrompt.show(this, key, source, text, receivedAt)
+        if (!appended.possibleDuplicate) {
+            val sender = if (mail) text.substringBefore('\n') else posted.packageName
+            PaymentPrompt.show(this, appended.key, source, sender, text, receivedAt)
+        }
     }
 
     private fun notificationText(notification: Notification): String? {

@@ -261,7 +261,10 @@ abstract class _BookState {
         receivedAt: message.receivedAt,
       );
       if (parsed == null) continue;
-      final outcome = captureQueue.ingest(parsed);
+      final outcome = captureQueue.ingest(
+        parsed,
+        possibleRepost: message.possibleDuplicate,
+      );
       final capture = outcome.capture;
       if (capture == null) continue;
       changed++;

@@ -33,6 +33,7 @@ class PaymentCapture {
     this.remindedCount = 0,
     this.linkedCaptureId,
     this.possibleDuplicateOf,
+    this.possibleRepost = false,
     this.autoSaved = false,
   });
 
@@ -84,6 +85,12 @@ class PaymentCapture {
   /// Set when two captures may be one payment but cannot be merged safely.
   final String? possibleDuplicateOf;
 
+  /// Android reused a notification key with identical text and a new time.
+  final bool possibleRepost;
+
+  bool get needsDuplicateReview =>
+      possibleRepost || possibleDuplicateOf != null;
+
   /// Recorded without asking, because the payee is known and the amount small.
   final bool autoSaved;
 
@@ -128,6 +135,7 @@ class PaymentCapture {
     int? remindedCount,
     String? linkedCaptureId,
     String? possibleDuplicateOf,
+    bool? possibleRepost,
     bool clearDuplicate = false,
     bool? autoSaved,
   }) => PaymentCapture(
@@ -157,6 +165,7 @@ class PaymentCapture {
     possibleDuplicateOf: clearDuplicate
         ? null
         : (possibleDuplicateOf ?? this.possibleDuplicateOf),
+    possibleRepost: !clearDuplicate && (possibleRepost ?? this.possibleRepost),
     autoSaved: autoSaved ?? this.autoSaved,
   );
 
@@ -184,6 +193,7 @@ class PaymentCapture {
     if (remindedCount > 0) 'reminded': remindedCount,
     if (linkedCaptureId != null) 'linked': linkedCaptureId,
     if (possibleDuplicateOf != null) 'maybeDuplicate': possibleDuplicateOf,
+    if (possibleRepost) 'possibleRepost': true,
     if (autoSaved) 'autoSaved': true,
   };
 
@@ -240,6 +250,7 @@ class PaymentCapture {
       remindedCount: pick<int>('reminded') ?? 0,
       linkedCaptureId: pick<String>('linked'),
       possibleDuplicateOf: pick<String>('maybeDuplicate'),
+      possibleRepost: pick<bool>('possibleRepost') ?? false,
       autoSaved: pick<bool>('autoSaved') ?? false,
     );
   }
