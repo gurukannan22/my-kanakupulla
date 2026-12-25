@@ -20,6 +20,7 @@ import '../ui/screens/sign_in/sign_in_app.dart';
 
 Future<Widget> openKanakupulla({
   Future<void> Function()? initializeBackend,
+  Stopwatch? openingClock,
 }) async {
   const services = PlatformDeviceServices();
   final logos = BankLogoCache();
@@ -45,6 +46,7 @@ Future<Widget> openKanakupulla({
     }
     return DeviceSession(
       key: ValueKey(last.id),
+      openingClock: openingClock,
       openBook: () =>
           const DeviceBookStore().open(owner: last.id, name: last.name),
       services: services,
@@ -104,6 +106,7 @@ Future<Widget> openKanakupulla({
         }
         return DeviceSession(
           key: ValueKey(userId),
+          openingClock: askedToSignIn ? null : openingClock,
           openBook: () => store.open(owner: userId, name: name),
           services: services,
           builder: (controller) => FinanceApp(
