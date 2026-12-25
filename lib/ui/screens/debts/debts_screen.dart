@@ -41,6 +41,7 @@ import '../lists/lists_screen.dart';
 import 'debt_actions.dart';
 import 'repay_debt_dialog.dart';
 import '../gold_loans/gold_loans_screen.dart';
+import '../debt_plan/debt_plan_screen.dart';
 import '../../common/press_scale.dart';
 import '../../common/thumb_bar.dart';
 import '../../common/page_tint.dart';
@@ -154,6 +155,24 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
       ),
       add: AddAction(label: 'Debt', tooltip: 'Add a debt', onPressed: _add),
       children: [
+        if (!_closed &&
+            !app.together &&
+            _query.isEmpty &&
+            (owedOnLoans > 0 ||
+                left(DebtKind.borrowed) > 0 ||
+                app.debtPlan.monthly != null)) ...[
+          MenuRow(
+            icon: AppFeature.debtPlan.icon,
+            color: AppFeature.debtPlan.color,
+            title: AppFeature.debtPlan.title,
+            subtitle: AppFeature.debtPlan.status(
+              app,
+              DateUtils.dateOnly(DateTime.now()),
+            ),
+            onTap: () => pushPage(context, const DebtPlanScreen()),
+          ),
+          const SizedBox(height: K.s2),
+        ],
         if (nothing)
           _closed
               ? EmptyState(

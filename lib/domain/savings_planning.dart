@@ -1,3 +1,4 @@
+import 'debt_plan.dart';
 import 'earlier_instalments.dart';
 import 'gold_investment.dart';
 import 'ledger.dart';
@@ -74,6 +75,7 @@ class SavingsPlanning {
   final earlierInstalments = <String, EarlierInstalments>{};
   final goalByPurchase = <String, String>{};
   final paymentOccurrences = <String, String>{};
+  DebtPlan debtPlan = const DebtPlan();
 
   Map<String, Object> toJson() => {
     if (goalByFundedDeposit.isNotEmpty) 'fundedDeposits': goalByFundedDeposit,
@@ -111,6 +113,7 @@ class SavingsPlanning {
       ),
     if (goalByPurchase.isNotEmpty) 'purchases': goalByPurchase,
     if (paymentOccurrences.isNotEmpty) 'payments': paymentOccurrences,
+    if (!debtPlan.isEmpty) 'debtPlan': debtPlan.toJson(),
   };
 
   factory SavingsPlanning.fromJson(Object? raw) {
@@ -134,6 +137,7 @@ class SavingsPlanning {
     readGoalLinks(plans, value.goalByPlan);
     readGoalLinks(purchases, value.goalByPurchase);
     readGoalLinks(raw['payments'], value.paymentOccurrences);
+    value.debtPlan = DebtPlan.fromJson(raw['debtPlan']);
     if (funding is Map) {
       for (final entry in funding.entries) {
         final id = entry.key, link = GoalFunding.fromJson(entry.value);

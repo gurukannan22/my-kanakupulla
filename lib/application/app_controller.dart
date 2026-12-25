@@ -7,13 +7,16 @@ import '../domain/budget.dart';
 import '../domain/categories.dart';
 import '../domain/couple_link.dart';
 import '../domain/debt.dart';
+import '../domain/debt_plan.dart';
 import '../domain/gold_investment.dart';
 import '../domain/gold_loan.dart';
+import '../domain/insights.dart';
 import '../domain/investment_funding.dart';
 import '../domain/ledger.dart';
 import '../domain/list_pdf_model.dart';
 import '../domain/list_split_engine.dart';
 import '../domain/lists.dart';
+import '../domain/loan_type.dart';
 import '../domain/money.dart';
 import '../domain/money_message.dart';
 import '../domain/payment_capture.dart';
@@ -25,6 +28,7 @@ import '../domain/savings_planning.dart';
 import '../domain/earlier_instalments.dart';
 import '../domain/shared_finances.dart';
 import '../domain/statement_line.dart';
+import '../domain/statistics_period.dart';
 import '../domain/term_deposit.dart';
 import 'capture_queue.dart';
 import 'cloud_backup.dart';
@@ -40,6 +44,7 @@ part 'debt_workflow.dart';
 part 'planning_workflow.dart';
 part 'savings_workflow.dart';
 part 'gold_loan_workflow.dart';
+part 'debt_plan_workflow.dart';
 part 'lists_workflow.dart';
 part 'tag_workflow.dart';
 part 'capture_workflow.dart';
@@ -74,6 +79,7 @@ class AppController extends _BookState
         _SavingsWorkflow,
         _PlanningWorkflow,
         _GoldLoanWorkflow,
+        _DebtPlanWorkflow,
         _ListsWorkflow,
         _CaptureWorkflow,
         _TagWorkflow {
@@ -976,6 +982,7 @@ abstract class _BookState {
     _savings.annualRateByAccount.remove(account.id);
     _savings.offlineGoldPlans.remove(account.id);
     _savings.earlierInstalments.remove(account.id);
+    _savings.debtPlan = _savings.debtPlan.without(account.id);
     _clearSmsAccountSelection(account.id);
   }
 

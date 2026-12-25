@@ -219,7 +219,18 @@ Choose **Add pledge**, enter the borrower, select a bank or lender, add its bran
 
 Choose **Preview or record payment** to enter a payment on its actual date. Select the paying account and confirm the receipt’s interest split. If the same debit already exists, select it to avoid paying twice in the book. Record renewals separately to preserve old terms. After final settlement, mark the gold collected when you receive it.
 
-**Compare payoff plans** accepts weekly, monthly and individually dated payments. Save a plan to reuse it after recording payments. Compare a one-off extra payment or choose a target closure date. With several pledges, the page shows their total interest and which one the extra payment helps most. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
+**Plan payoff** on a pledge accepts weekly, monthly and individually dated payments and shows when that pledge is cleared. Save a plan to reuse it after recording payments, compare an extra payment today, or choose a date to finish by. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
+
+### Get out of debt sooner
+
+Open **Plan → Debt-free plan**, or the same row in **Debts and loans**. It puts gold loans, credit cards, other loans and money borrowed from people into one plan and shows the month you become debt-free, the interest until then and what to pay this month.
+
+1. Choose **Set monthly amount** and enter what you can put towards debts each month. Regular payments come first and the rest goes to one debt at a time. When a debt is cleared, its payment moves to the next one.
+2. Pick **Highest interest**, which costs least, or **Smallest balance**, which usually ends one debt sooner.
+3. Under **Finish sooner**, compare larger monthly amounts, a one-time payment, or a date to be debt-free by.
+4. Tap a debt to add its interest rate and monthly payment. Until then the plan uses a typical rate and marks it as assumed.
+
+A card whose balance is only recent purchases is left out, because a bill paid in full costs no interest. The plan is an estimate and never records a payment.
 
 Home flags the earliest projected shortfall among overdue payments and those due within 30 days. Open **Planned payments → Review upcoming shortfalls** for the list. The loan payment preview also checks the selected account after the proposed debit, and offers the most you can pay while your other payments stay covered. Expected income remains separate until its recorded date.
 
