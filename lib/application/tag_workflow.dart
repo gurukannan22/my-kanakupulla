@@ -103,6 +103,7 @@ mixin _TagWorkflow on _BookState {
         category: to,
         startDate: b.startDate,
         endDate: b.endDate,
+        everyone: b.everyone,
       );
     }
     for (final (i, item) in _items.indexed) {

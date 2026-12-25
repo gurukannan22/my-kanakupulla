@@ -73,6 +73,7 @@ AppController fullBook() {
     String? refundOf,
     ForeignAmount? foreign,
     String? title,
+    String? spentFor,
   }) => LedgerTransaction(
     id: id,
     workspaceId: 'me',
@@ -84,16 +85,18 @@ AppController fullBook() {
     split: split,
     refundOf: refundOf,
     foreignAmount: foreign,
+    spentFor: spentFor,
     postings: [Posting('bank', -paise), Posting('expense', paise)],
   );
   app
-    ..addTransaction(expense('plain', 25000))
+    ..addTransaction(expense('plain', 25000, spentFor: 'Mum'))
     ..addTransaction(expense('refund', -5000, refundOf: 'plain'))
     ..addTransaction(
       expense(
         'half',
         30000,
         split: const Split(paidByMe: true, myShareBps: 5000),
+        spentFor: 'Me + Anu',
       ),
     )
     ..addTransaction(
@@ -156,6 +159,7 @@ AppController fullBook() {
         limitPaise: 500000,
         periodMonths: 1,
         category: 'Food',
+        everyone: false,
       ),
     )
     ..saveBudget(
@@ -186,6 +190,9 @@ AppController fullBook() {
         anchorDay: 5,
         recordId: 'plain',
         cycleStart: DateTime(2026, 12, 5),
+        spentFor: type == PlanType.template || type == PlanType.bill
+            ? 'Mum'
+            : null,
         payment: const PlannedPayment(
           everyDays: 28,
           paymentsLeft: 4,
@@ -368,6 +375,7 @@ AppController fullBook() {
     ..saveTag(
       const RecordTag(kind: TagKind.label, name: 'office', color: 'teal'),
     )
+    ..addSpentForChoice('Dad')
     ..setCaptureAutoSaveLimit(20000)
     ..autoSms = true;
   return app;

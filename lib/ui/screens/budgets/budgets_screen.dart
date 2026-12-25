@@ -100,6 +100,16 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           budgets: app.budgets,
         ),
     };
+    final notSetOf = {
+      for (final b in budgets)
+        b.id: budgetNotSetSpent(
+          b,
+          transactions,
+          month,
+          through: today,
+          budgets: app.budgets,
+        ),
+    };
     if (_byUsage) {
       budgets.sort(
         (a, b) => (spentOf[b.id]! / b.limitPaise).compareTo(
@@ -230,6 +240,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 BudgetLine(
                   budget: budget,
                   spent: spentOf[budget.id]!,
+                  notSetSpent: notSetOf[budget.id]!,
                   hidden: !visible,
                   onTap: () => _edit(context, budget),
                 ),

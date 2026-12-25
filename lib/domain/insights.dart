@@ -1,6 +1,7 @@
 import 'categories.dart';
 import 'ledger.dart';
 import 'planner.dart';
+import 'spent_for.dart';
 import 'statistics.dart';
 import 'statistics_period.dart';
 import 'tracked_plan.dart';
@@ -13,10 +14,12 @@ class CashEntry {
     this.category, {
     this.income = 0,
     this.expense = 0,
+    this.spentFor,
   });
   final LedgerTransaction record;
   final String category;
   final int income, expense;
+  final String? spentFor;
   DateTime get date => record.date;
 }
 
@@ -29,6 +32,7 @@ List<CashEntry> cashEntries(
   final records = rereadable(transactions);
   final shares = expenseShares(records);
   final names = expenseCategories(records);
+  final recipients = expenseSpentFor(records);
   return [
     for (final t in records)
       if (accounts == null ||
@@ -36,7 +40,12 @@ List<CashEntry> cashEntries(
         if (t.kind == TransactionKind.income)
           CashEntry(t, t.category, income: t.amountPaise)
         else if (t.kind == TransactionKind.expense)
-          CashEntry(t, names[t] ?? t.category, expense: shares[t] ?? 0)
+          CashEntry(
+            t,
+            names[t] ?? t.category,
+            expense: shares[t] ?? 0,
+            spentFor: recipients[t],
+          )
         else if (t.depositPayoutInterestPaise != 0)
           CashEntry(t, 'Interest', income: t.depositPayoutInterestPaise),
   ];
@@ -81,7 +90,8 @@ int? percentChange(int now, int before) =>
 enum StatGroup {
   category('Categories', 'categories', 'Other'),
   label('Labels', 'labels', 'No label'),
-  payee('Paid to', 'names', 'No name');
+  payee('Paid to', 'names', 'No name'),
+  recipient('By who', 'people', spentForUnset);
 
   const StatGroup(this.title, this.noun, this.none);
   final String title, noun;
@@ -123,6 +133,7 @@ List<GroupStat> groupStats(
       StatGroup.category => {e.category.trim()},
       StatGroup.label => labelsOf(e.record),
       StatGroup.payee => {payees!.of(e.record)},
+      StatGroup.recipient => {normalizeSpentFor(e.spentFor) ?? ''},
     };
     for (final name in names) {
       final (a, b, n) = sums[name] ?? (0, 0, 0);
@@ -184,6 +195,7 @@ List<CashEntry> entriesOf(
           StatGroup.label when name.isEmpty => e.record.labels.isEmpty,
           StatGroup.label => e.record.labels.contains(name),
           StatGroup.payee => payees!.of(e.record) == name,
+          StatGroup.recipient => (normalizeSpentFor(e.spentFor) ?? '') == name,
         })
           e,
   ];

@@ -368,6 +368,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         through: DateTime.now(),
                         budgets: app.budgets,
                       ),
+                      notSetSpent: budgetNotSetSpent(
+                        budget,
+                        tx,
+                        app.month,
+                        through: DateTime.now(),
+                        budgets: app.budgets,
+                      ),
                       hidden: !app.showBalance,
                     ),
                 ],

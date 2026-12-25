@@ -15,6 +15,7 @@ import '../../common/sheet_select_field.dart';
 import '../../common/full_date.dart';
 import '../../common/press_scale.dart';
 import '../../common/page_tint.dart';
+import '../../common/segmented.dart';
 
 class BudgetEditor extends ConsumerStatefulWidget implements TintedPage {
   const BudgetEditor({super.key, this.existing, this.initialPeriod = 1});
@@ -61,10 +62,13 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
 
   final form = GlobalKey<FormState>();
   late final TextEditingController title, category, limit;
+  late bool everyone;
   @override
   void initState() {
     super.initState();
     final b = widget.existing;
+    // New private budgets count Me by default; existing ones stay Everyone.
+    everyone = b?.everyone ?? false;
     title = TextEditingController(text: b?.title);
     category = TextEditingController(text: b?.category);
     limit = TextEditingController(
@@ -164,24 +168,36 @@ class _BudgetEditorState extends ConsumerState<BudgetEditor> {
           ),
         ),
       ),
+      if ((widget.existing?.workspaceId ??
+              ref.read(bookControllerProvider).workspace) ==
+          'me') ...[
+        const SizedBox(height: 14),
+        Segmented<bool>(
+          options: const {false: 'Me', true: 'Everyone'},
+          value: everyone,
+          onChanged: (value) => setState(() => everyone = value),
+        ),
+      ],
     ],
   );
 
   void _save() {
     if (!validateVisibleFields(form)) return;
     final app = ref.read(bookControllerProvider);
+    final space = widget.existing?.workspaceId ?? app.workspace;
     app.saveBudget(
       Budget(
         id:
             widget.existing?.id ??
             DateTime.now().microsecondsSinceEpoch.toString(),
-        workspaceId: widget.existing?.workspaceId ?? app.workspace,
+        workspaceId: space,
         title: title.text.trim(),
         periodMonths: period == 0 ? 1 : period,
         startDate: period == 0 ? start : null,
         endDate: period == 0 ? end : null,
         limitPaise: parseRupees(limit.text)!,
         category: category.text.trim().isEmpty ? null : category.text.trim(),
+        everyone: space == 'together' ? true : everyone,
       ),
     );
     Navigator.pop(context);
