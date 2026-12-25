@@ -186,6 +186,68 @@ void main() {
       expect(dues([statement]).single.amount, 480000);
     });
 
+    test('keeps this bill when a statement from another month is unpaid', () {
+      PlannerItem statement(DateTime date, int amount) => PlannerItem(
+        id: 'statement',
+        workspace: 'me',
+        type: PlanType.card,
+        title: 'Axis bill',
+        amount: amount,
+        date: date,
+        destinationAccount: 'card',
+      );
+      // Rs 1,000 left from November is already inside the Rs 5,000 owed.
+      final older = dues([statement(DateTime(2026, 11, 28), 100000)]);
+      expect(older.map((d) => d.amount), [100000, 400000]);
+      // January's statement says nothing about the bill due on 28 December.
+      final later = dues([statement(DateTime(2027, 1, 20), 70000)]);
+      expect(later.map((d) => d.amount), [500000, 70000]);
+    });
+
+    test('a statement replaces only the nearest estimate under ten days', () {
+      final early = (
+        card: card,
+        date: DateTime(2027, 1, 1),
+        amount: 500000,
+        billed: true,
+      );
+      final late = (
+        card: card,
+        date: DateTime(2027, 1, 15),
+        amount: 600000,
+        billed: true,
+      );
+      final statement = PlannerItem(
+        id: 'statement',
+        workspace: 'me',
+        type: PlanType.card,
+        title: 'Axis bill',
+        date: DateTime(2027, 1, 9),
+        amount: 450000,
+        destinationAccount: card.id,
+      );
+      List<Due> withStatement(PlannerItem item) => duesUntil(
+        DateTime(2027, 1, 31),
+        today: today,
+        plans: [item],
+        cards: [early, late],
+      );
+      expect(
+        withStatement(statement)
+            .where((d) => d.card != null)
+            .map((d) => d.date),
+        [early.date],
+      );
+      final tenAway = PlannerItem.fromJson({
+        ...statement.toJson(),
+        'date': DateTime(2027, 1, 25).toIso8601String(),
+      });
+      expect(
+        withStatement(tenAway).where((d) => d.card != null).map((d) => d.date),
+        [early.date, late.date],
+      );
+    });
+
     test('says how near a date is', () {
       expect(dueInWords(DateTime(2026, 12, 28), today), 'Due in 3 days');
       expect(dueInWords(DateTime(2026, 12, 24), today), '1 day late');
