@@ -17,6 +17,7 @@ import '../../common/book_scope.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/contact_picker.dart';
+import '../../common/name_suggestions.dart';
 import '../../common/control_animation.dart';
 import '../../common/keyboard_motion.dart';
 import '../../common/empty_state.dart';
@@ -2469,6 +2470,14 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _upi;
+  final _nameFocus = FocusNode();
+  late final _known = widget.app.knownPeople;
+
+  /// Names the others in this list have.
+  late final _others = [
+    for (final m in widget.app.membersForList(widget.listId))
+      if (!m.archived && m.id != widget.existing?.id) m.name,
+  ];
   late final TextEditingController _coupleUnit;
   late bool _isKitty;
   late DateTime _joinedAt;
@@ -2492,6 +2501,7 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
   void dispose() {
     _name.dispose();
     _upi.dispose();
+    _nameFocus.dispose();
     _coupleUnit.dispose();
     super.dispose();
   }
@@ -2517,6 +2527,7 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
                 const SizedBox(height: K.s4),
                 TextFormField(
                   controller: _name,
+                  focusNode: _nameFocus,
                   autofocus: existing == null,
                   textCapitalization: TextCapitalization.words,
                   decoration: InputDecoration(
@@ -2534,8 +2545,32 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
                       },
                     ),
                   ),
-                  validator: (v) =>
-                      (v ?? '').trim().isEmpty ? 'Enter a name' : null,
+                  validator: (v) {
+                    final name = (v ?? '').trim();
+                    if (name.isEmpty) return 'Enter a name';
+                    return _others.any(
+                          (o) => o.toLowerCase() == name.toLowerCase(),
+                        )
+                        ? 'Someone here already has this name'
+                        : null;
+                  },
+                ),
+                PeopleSuggestions(
+                  controller: _name,
+                  focusNode: _nameFocus,
+                  known: [for (final p in _known) p.name],
+                  skip: _others,
+                  enabled: !_isKitty,
+                  onPicked: (name) => setState(() {
+                    _name.text = name;
+                    final upi = _known
+                        .where((p) => p.name == name)
+                        .firstOrNull
+                        ?.upiId;
+                    if (upi != null && _upi.text.trim().isEmpty) {
+                      _upi.text = upi;
+                    }
+                  }),
                 ),
                 const SizedBox(height: K.s3),
                 TextFormField(

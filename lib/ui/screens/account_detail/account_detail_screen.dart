@@ -118,7 +118,6 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     final mode = await showSnappyDialog<BalanceAdjustmentMode>(
       context: context,
       builder: (c) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         scrollable: true,
         title: const Text('Adjust balance'),
         content: Column(
@@ -138,9 +137,13 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
+          DialogActions(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Cancel'),
+              ),
+            ],
           ),
         ],
       ),
@@ -161,10 +164,6 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           final delta = target == null ? null : target - currentPaise;
           String exact(int amount) => money(amount, showPaise: true);
           return AlertDialog(
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 20,
-            ),
             scrollable: true,
             title: Text(
               recording

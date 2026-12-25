@@ -15,6 +15,7 @@ import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
 import '../../common/contact_picker.dart';
+import '../../common/name_suggestions.dart';
 import '../../common/form_page.dart';
 import '../../common/sheet_select_field.dart';
 import '../../theme.dart';
@@ -61,6 +62,8 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
     text: _amountPaise > 0 ? rupeeInput(_amountPaise) : '',
   );
 
+  final _nameFocus = FocusNode();
+
   bool get _lent => _kind == DebtKind.lent;
 
   @override
@@ -91,6 +94,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     _amount.dispose();
     _note.dispose();
     super.dispose();
@@ -275,6 +279,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
       children: [
         TextFormField(
           controller: _name,
+          focusNode: _nameFocus,
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(
             labelText: _lent
@@ -282,6 +287,12 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
                 : 'From whom you have borrowed?',
             suffixIcon: ContactPickerIconButton(onPressed: _pickContact),
           ),
+        ),
+        PeopleSuggestions(
+          controller: _name,
+          focusNode: _nameFocus,
+          known: [for (final p in app.knownPeople) p.name],
+          onPicked: (name) => setState(() => _name.text = name),
         ),
         const SizedBox(height: K.s3),
         TextFormField(

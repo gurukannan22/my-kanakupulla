@@ -97,12 +97,12 @@ class _BalanceHero extends ConsumerWidget {
                     children: [
                       flow(
                         'Income',
-                        Icons.north_west_rounded,
+                        kindIcon(TransactionKind.income),
                         month.incomePaise,
                       ),
                       flow(
                         'Spent',
-                        Icons.south_east_rounded,
+                        kindIcon(TransactionKind.expense),
                         month.expensePaise,
                       ),
                     ],

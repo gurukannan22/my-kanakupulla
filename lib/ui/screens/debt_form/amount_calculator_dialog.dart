@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../common/page_tint.dart';
 import '../../../domain/amount_calculator.dart';
+import '../../common/dialog_actions.dart';
 import '../../theme.dart';
 import '../../common/control_animation.dart';
 import '../../common/press_scale.dart';
@@ -110,7 +111,6 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
     return Dialog(
       backgroundColor: K.surface,
       surfaceTintColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(K.rXl)),
       child: SingleChildScrollView(
         child: Column(
@@ -118,7 +118,7 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(28, 18, 12, 14),
+              padding: const EdgeInsets.fromLTRB(24, 18, 12, 14),
               child: Row(
                 children: [
                   Expanded(
@@ -145,7 +145,7 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
             ),
             if (_calc.error case final error?)
               Padding(
-                padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
                 child: Text(
                   error,
                   style: K.small.copyWith(color: K.destructive),
@@ -153,7 +153,7 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
               ),
             Divider(height: 1, color: K.divider),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+              padding: const EdgeInsets.fromLTRB(19, 18, 19, 8),
               child: Column(
                 children: [
                   for (final row in _rows)
@@ -162,29 +162,18 @@ class _CalculatorDialogState extends State<_CalculatorDialog> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+              child: DialogActions(
                 children: [
                   TextButton(
-                    style: TextButton.styleFrom(foregroundColor: K.muted),
                     onPressed: () => _press('AC'),
                     child: const Text('Clear'),
                   ),
-                  const Spacer(),
                   TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: context.tintInk,
-                    ),
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text('Cancel'),
                   ),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: context.tintInk,
-                    ),
-                    onPressed: _insert,
-                    child: const Text('Insert'),
-                  ),
+                  FilledButton(onPressed: _insert, child: const Text('Insert')),
                 ],
               ),
             ),

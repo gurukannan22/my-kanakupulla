@@ -143,7 +143,7 @@ IconData usualCategoryIcon(String category) => switch (category) {
   'Hobbies' => Icons.sports_esports_outlined,
   'Education' => Icons.school_outlined,
   'Work expenses' => Icons.work_outline_rounded,
-  'Salary' => Icons.north_west_rounded,
+  'Salary' => kindIcon(TransactionKind.income),
   'Bonus' => Icons.stars_outlined,
   'Freelance' => Icons.laptop_mac_rounded,
   'Business income' => Icons.storefront_outlined,
@@ -157,7 +157,7 @@ IconData usualCategoryIcon(String category) => switch (category) {
   'Card repayment' => Icons.swap_horiz_rounded,
   'Debt' => Icons.handshake_outlined,
   'Debt repayment' => Icons.payments_outlined,
-  'Repayment' => Icons.call_received_rounded,
+  'Repayment' => Icons.handshake_outlined,
   _ => switch (categoryLike(category)?.name) {
     final like? when like != category => usualCategoryIcon(like),
     _ => Icons.receipt_long_outlined,
@@ -185,6 +185,23 @@ Tone usualCategoryTone(String category) => switch (category) {
     CategoryGroup.growth => K.lilac,
     CategoryGroup.income || null => K.sage,
   },
+};
+
+/// The icon of each type of record, the same wherever one is added or shown:
+/// ↗ out, ↙ in, both ways between own accounts, a handshake when paid back.
+IconData kindIcon(TransactionKind kind) => switch (kind) {
+  TransactionKind.income => Icons.south_west_rounded,
+  TransactionKind.expense => Icons.north_east_rounded,
+  TransactionKind.transfer => Icons.swap_horiz_rounded,
+  TransactionKind.repayment => usualCategoryIcon('Repayment'),
+};
+
+/// The colour of each type of record under white text, in light and dark.
+Color kindFill(TransactionKind kind) => switch (kind) {
+  TransactionKind.income => const Color(0xff12693b),
+  TransactionKind.expense => const Color(0xffb4521a),
+  TransactionKind.transfer => const Color(0xff2f62b5),
+  TransactionKind.repayment => const Color(0xff7a5a0f),
 };
 
 String kindLabel(TransactionKind kind) => switch (kind) {

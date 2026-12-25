@@ -29,12 +29,11 @@ import '../../../domain/quick_fill.dart';
 import '../../../domain/record_form.dart';
 import '../../common/account_identity.dart';
 import '../../common/account_tile_color.dart';
-import '../../common/app_services.dart';
 import '../../common/book_scope.dart';
 import '../../common/category_picker.dart';
-import '../../common/contact_picker.dart';
 import '../../common/control_animation.dart';
 import '../../common/ledger_icons.dart';
+import '../../common/name_suggestions.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
@@ -450,17 +449,17 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     if (_record != null) {
       if (!_canChangeKind(app)) return {_entry: kindLabel(_transactionKind)};
       return {
-        EntryKind.expense: 'Expense',
         EntryKind.income: 'Income',
+        EntryKind.expense: 'Expense',
         if (_entry == EntryKind.transfer || _accounts(app).length > 1)
           EntryKind.transfer: 'Transfer',
         EntryKind.repayment: 'Repayment',
       };
     }
     return {
+      EntryKind.income: 'Income',
       if (!app.together || _entry != EntryKind.shared)
         EntryKind.expense: 'Expense',
-      EntryKind.income: 'Income',
       if (!app.together) EntryKind.transfer: 'Transfer',
       if (!app.together || _entry == EntryKind.repayment)
         EntryKind.repayment: 'Repayment',
@@ -1552,7 +1551,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       icon: adjustment != null
           ? Icons.tune_rounded
           : transfer
-          ? Icons.swap_horiz_rounded
+          ? kindIcon(kind)
           : null,
       heading: adjustment != null
           ? recordHeading(t!)
@@ -1581,8 +1580,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       arrow: adjustment != null || transfer
           ? null
           : kind == TransactionKind.expense && !refund
-          ? Icons.south_east_rounded
-          : Icons.north_west_rounded,
+          ? kindIcon(TransactionKind.expense)
+          : kindIcon(TransactionKind.income),
       foreign: _foreignAllowed ? _foreignAmount?.display : null,
       onTap: _canEditAmount ? () => _toggleDetails(false) : null,
     );
@@ -1737,23 +1736,26 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                   decoration: InputDecoration(
                     labelText: 'Note',
                     hintText: 'Add a note (optional)',
-                    suffixIcon:
-                        _transactionKind == TransactionKind.transfer ||
-                            t?.balanceAdjustmentPaise != null
-                        ? null
-                        : ContactPickerIconButton(
-                            onPressed: () async {
-                              final picked = await pickContactName(
-                                _page,
-                                ref.read(deviceServicesProvider),
-                              );
-                              if (picked != null && mounted) {
-                                _title.text = picked;
-                                _suggestCategory();
-                              }
-                            },
-                          ),
                   ),
+                ),
+                NoteSuggestions(
+                  controller: _title,
+                  focusNode: _noteFocus,
+                  people:
+                      _transactionKind != TransactionKind.transfer &&
+                      t?.balanceAdjustmentPaise == null,
+                  used: (typed) => noteSuggestions(
+                    app.transactions,
+                    typed,
+                    kind: _transactionKind,
+                  ),
+                  onPicked: (note) {
+                    _title.value = TextEditingValue(
+                      text: note,
+                      selection: TextSelection.collapsed(offset: note.length),
+                    );
+                    _suggestCategory();
+                  },
                 ),
                 const SizedBox(height: K.s2),
                 TransactionLabelsField(

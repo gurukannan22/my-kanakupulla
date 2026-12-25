@@ -28,6 +28,7 @@ import '../../common/full_date.dart';
 import '../../common/confirm_removal.dart';
 import '../../common/k_card.dart';
 import '../../common/k_progress.dart';
+import '../../common/ledger_icons.dart';
 import '../../common/menu_group.dart';
 import '../../common/menu_row.dart';
 import '../../common/money_label.dart';
@@ -211,10 +212,6 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
 
           return AlertDialog(
             scrollable: true,
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 20,
-            ),
             title: const Text('Join partner'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1305,8 +1302,13 @@ class _PersonTotals extends StatelessWidget {
         ),
         const SizedBox(height: K.s2),
         Text(name, style: K.title, textAlign: TextAlign.center),
-        figure(Icons.north_west_rounded, income, 'Income', K.income),
-        figure(Icons.south_east_rounded, spending, 'Spending', K.expense),
+        figure(kindIcon(TransactionKind.income), income, 'Income', K.income),
+        figure(
+          kindIcon(TransactionKind.expense),
+          spending,
+          'Spending',
+          K.expense,
+        ),
       ],
     );
   }

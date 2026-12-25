@@ -32,6 +32,7 @@ class _DepositPayoutDialogState extends State<DepositPayoutDialog> {
     title: const Text('Record deposit payout'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
           'Use this for a payout you received. If you already recorded it as a transfer, check Activity first.',

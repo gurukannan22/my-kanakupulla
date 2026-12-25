@@ -112,7 +112,10 @@ abstract interface class DeviceServices {
     required ListPdfReport report,
   });
   Future<bool> shareText({required String subject, required String text});
-  Future<ContactDirectory> readContacts();
+
+  /// The phone's contacts, which stay on it. With [ask] off, Android's
+  /// question is not shown and contacts count as denied until allowed.
+  Future<ContactDirectory> readContacts({bool ask = true});
   Future<ScannedReceipt?> scanReceipt();
   Future<bool> scheduleReminder(PlannerItem item);
   Future<void> cancelReminder(PlannerItem item);

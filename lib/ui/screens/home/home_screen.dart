@@ -221,7 +221,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               !debtNotice.dismissed &&
                               debtNotice.needsReview > 0)
                         _ActionNotice(
-                          icon: Icons.call_received_rounded,
+                          icon: kindIcon(TransactionKind.repayment),
                           tone: K.notice,
                           title: debtNotice.needsReview == 1
                               ? '1 possible debt repayment needs review'

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import '../theme.dart';
+import 'dialog_actions.dart';
 import 'keyboard_motion.dart';
 import 'page_tint.dart';
 
@@ -333,8 +334,7 @@ Future<T?> showSnappyDialog<T>({
   return navigator.push<T>(
     _SnappyDialogRoute<T>(
       context: context,
-      builder: (context) =>
-          _SoftDialogButtons(child: Builder(builder: builder)),
+      builder: (context) => _DialogStyle(child: Builder(builder: builder)),
       barrierDismissible: barrierDismissible,
       barrierColor: DialogTheme.of(context).barrierColor ?? Colors.black54,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
@@ -343,22 +343,41 @@ Future<T?> showSnappyDialog<T>({
   );
 }
 
-/// Gives a dialog's quiet button a soft fill beside the main one.
-class _SoftDialogButtons extends StatelessWidget {
-  const _SoftDialogButtons({required this.child});
+/// Gives every dialog one width, and its quiet button a soft fill beside the
+/// main one.
+class _DialogStyle extends StatelessWidget {
+  const _DialogStyle({required this.child});
   final Widget child;
 
+  /// The side padding [AlertDialog] gives its title and text, which it narrows
+  /// from 24 to 8 as text grows, so that the buttons keep the same edges.
+  static double _side(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return 24 - 16 * (scale.clamp(1, 2) - 1);
+  }
+
   @override
-  Widget build(BuildContext context) => TextButtonTheme(
-    data: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        backgroundColor: K.soft,
-        foregroundColor: K.text,
-        minimumSize: const Size(0, 52),
-        padding: const EdgeInsets.symmetric(horizontal: K.s5),
-      ).merge(TextButtonTheme.of(context).style),
+  Widget build(BuildContext context) => DialogTheme(
+    data: DialogTheme.of(context).copyWith(
+      constraints: const BoxConstraints.tightFor(width: kDialogWidth),
+      actionsPadding: EdgeInsets.fromLTRB(
+        _side(context),
+        0,
+        _side(context),
+        24,
+      ),
     ),
-    child: child,
+    child: TextButtonTheme(
+      data: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          backgroundColor: K.soft,
+          foregroundColor: K.text,
+          minimumSize: const Size(0, 52),
+          padding: const EdgeInsets.symmetric(horizontal: K.s5),
+        ).merge(TextButtonTheme.of(context).style),
+      ),
+      child: child,
+    ),
   );
 }
 

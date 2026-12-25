@@ -5,13 +5,13 @@ import '../../../domain/ledger.dart';
 import '../../common/book_scope.dart';
 import '../../common/detail_row.dart';
 import '../../theme.dart';
+import '../../common/choice_dialog.dart';
 import '../../common/category_circle.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/menu_row.dart';
 import '../../common/section_title.dart';
 import '../record_editor/transaction_details.dart';
 import '../../common/full_date.dart';
-import '../../common/control_animation.dart';
 
 class GoalPurchases extends ConsumerWidget {
   const GoalPurchases({super.key, required this.goal});
@@ -32,25 +32,15 @@ class GoalPurchases extends ConsumerWidget {
           'Goal purchases',
           action: available.isEmpty ? null : 'Link purchase',
           onAction: () async {
-            final purchase = await showSnappyDialog<LedgerTransaction>(
-              context: context,
-              builder: (dialog) => SimpleDialog(
-                title: const Text('Link a purchase from Activity'),
-                children: [
-                  for (final record in available)
-                    SimpleDialogOption(
-                      onPressed: () => Navigator.pop(dialog, record),
-                      child: Text(
-                        [
-                          record.title,
-                          fullDate(record.date),
-                          if (app.showBalance)
-                            money(record.amountPaise, showPaise: true),
-                        ].join(' · '),
-                      ),
-                    ),
-                ],
-              ),
+            final purchase = await showChoiceDialog(
+              context,
+              title: 'Link a purchase from Records',
+              choices: available,
+              label: (record) => record.title,
+              detail: (record) => [
+                fullDate(record.date),
+                if (app.showBalance) money(record.amountPaise, showPaise: true),
+              ].join(' · '),
             );
             if (purchase != null && context.mounted) {
               app.linkGoalPurchase(goal, purchase);

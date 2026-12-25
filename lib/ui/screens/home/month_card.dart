@@ -74,14 +74,14 @@ class MonthCard extends ConsumerWidget {
         AdaptivePair(
           even: true,
           primary: tile(
-            Icons.north_west_rounded,
+            kindIcon(TransactionKind.income),
             K.sage,
             'Income',
             amount(s.incomePaise),
             'Money earned',
           ),
           secondary: tile(
-            Icons.south_east_rounded,
+            kindIcon(TransactionKind.expense),
             K.peach,
             'Expenses',
             amount(s.expensePaise),

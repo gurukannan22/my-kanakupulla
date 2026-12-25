@@ -1,4 +1,5 @@
 import 'ledger.dart';
+import 'name_search.dart';
 import 'record_tags.dart';
 
 /// An expense the owner keeps adding, filled in the way it was last time.
@@ -108,4 +109,31 @@ List<UsualExpense> usualExpenses(
     return times != 0 ? times : a.title.compareTo(b.title);
   });
   return usual.take(limit).toList();
+}
+
+/// Notes already used on records of this [kind] that answer what is typed,
+/// newest first. Notes the app filled in from the category are left out.
+List<String> noteSuggestions(
+  Iterable<LedgerTransaction> history,
+  String typed, {
+  required TransactionKind kind,
+  int limit = 4,
+}) {
+  if (typed.trim().isEmpty) return const [];
+  final used = [
+    for (final t in history)
+      if (t.kind == kind &&
+          t.balanceAdjustmentPaise == null &&
+          t.title.trim().toLowerCase() != t.category.trim().toLowerCase())
+        t,
+  ]..sort((a, b) => b.date.compareTo(a.date));
+  return [
+    for (final t in matchNames(
+      used,
+      typed,
+      nameOf: (t) => t.title,
+      limit: limit,
+    ))
+      t.title.trim(),
+  ];
 }
