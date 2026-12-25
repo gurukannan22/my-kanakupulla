@@ -27,6 +27,7 @@ import '../domain/earlier_instalments.dart';
 import '../domain/shared_finances.dart';
 import '../domain/statement_line.dart';
 import '../domain/term_deposit.dart';
+import '../domain/together_budget_spending.dart';
 import 'capture_queue.dart';
 import 'cloud_backup.dart';
 import 'book_transfer.dart';
@@ -1229,6 +1230,7 @@ abstract class _BookState {
 
   /// The shared space the Together lists on this phone belong to.
   String? _listSpace;
+  ({String memberId, String partnerId, String? partnerName})? _listHousehold;
 
   /// The Together lists as last shared with the partner.
   TogetherListsSnapshot _sharedLists = const TogetherListsSnapshot();

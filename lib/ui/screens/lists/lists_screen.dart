@@ -442,6 +442,10 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(bookStateProvider);
+    final partnerName = _selectedVisibility == ListVisibility.together
+        ? widget.app.newTogetherSplitPartnerName
+        : null;
     final candidate = _selectedType == ListType.shopping
         ? widget.app.shoppingCarryCandidate(visibility: _selectedVisibility)
         : null;
@@ -528,6 +532,10 @@ class _CreateListSheetState extends ConsumerState<_CreateListSheet> {
                       ),
                     ),
                   ),
+                  if (partnerName != null) ...[
+                    const SizedBox(height: K.s1),
+                    Text('$partnerName is already in.', style: K.small),
+                  ],
                 ],
                 if (widget.app.linked) ...[
                   const SizedBox(height: K.s2),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/local_pairing.dart';
 import 'package:finance_app/application/together_repository.dart';
@@ -8,6 +10,7 @@ import 'package:finance_app/data/supabase_db.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/list_pdf_model.dart';
 import 'package:finance_app/domain/list_split_engine.dart';
+import 'package:finance_app/domain/lists.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/shared_finances.dart';
@@ -83,6 +86,8 @@ class _FakeTogetherListsRepo
 
   final TogetherOverview _overview;
   TogetherListsSnapshot remoteLists = const TogetherListsSnapshot();
+  Completer<TogetherListsSnapshot>? pendingFetch;
+  TogetherFailure? fetchFailure;
   int pushCalls = 0;
 
   @override
@@ -92,8 +97,11 @@ class _FakeTogetherListsRepo
   Future<TogetherOverview> refresh() async => _overview;
 
   @override
-  Future<TogetherListsSnapshot> fetchTogetherLists(String workspaceId) async =>
-      remoteLists;
+  Future<TogetherListsSnapshot> fetchTogetherLists(String workspaceId) async {
+    if (fetchFailure case final failure?) throw failure;
+    if (pendingFetch case final pending?) return pending.future;
+    return remoteLists;
+  }
 
   @override
   Future<void> pushTogetherLists(
@@ -167,6 +175,108 @@ class _FakeTogetherListsRepo
 
   @override
   Future<void> settle(int expectedPaise, int amountPaise) async {}
+}
+
+const _householdBudget = (id: 'house', title: 'Household', limitPaise: 150000);
+
+TogetherOverview _householdFor(String owner, String partner, String name) =>
+    TogetherOverview(
+      memberId: owner,
+      workspaceId: 'ws-1',
+      partnerId: partner,
+      partnerName: name,
+      budgets: const [_householdBudget],
+    );
+
+TogetherListsSnapshot _asViewer(
+  TogetherListsSnapshot snapshot,
+  String owner,
+) => TogetherListsSnapshot(
+  lists: snapshot.lists,
+  members: [
+    for (final member in snapshot.members)
+      member.copyWith(isMe: member.userId == owner),
+  ],
+  entries: snapshot.entries,
+  entryShares: snapshot.entryShares,
+);
+
+void _addDinner(AppController app, AppList list, List<ListMember> participants) {
+  expect(
+    app.addSplitEntry(
+      listId: list.id,
+      title: 'Dinner',
+      date: DateTime.now(),
+      payerMemberId: participants.first.id,
+      originalMinor: 100000,
+      participants: participants,
+    ),
+    isNotNull,
+  );
+}
+
+TogetherListsSnapshot _sharedBill(DateTime date, {String? migratedFrom}) {
+  const listId = 'trip';
+  const entryId = 'dinner';
+  return TogetherListsSnapshot(
+    lists: [
+      AppList(
+        id: listId,
+        workspaceId: 'together',
+        name: 'Trip',
+        type: ListType.split,
+        visibility: ListVisibility.together,
+        status: migratedFrom == null ? ListStatus.archived : ListStatus.active,
+        migratedFrom: migratedFrom,
+        createdAt: date,
+        updatedAt: date,
+      ),
+    ],
+    members: [
+      ListMember(
+        id: 'first',
+        listId: listId,
+        name: 'Leo',
+        userId: 'u-me',
+        isMe: true,
+        joinedAt: date,
+      ),
+      ListMember(
+        id: 'second',
+        listId: listId,
+        name: 'Asha',
+        userId: 'u-partner',
+        joinedAt: date,
+      ),
+    ],
+    entries: [
+      ListEntry(
+        id: entryId,
+        listId: listId,
+        title: 'Dinner',
+        date: date,
+        payerMemberId: 'first',
+        originalMinor: 60000,
+        amountPaise: 60000,
+        updatedAt: date,
+      ),
+    ],
+    entryShares: const [
+      ListEntryShare(entryId: entryId, memberId: 'first', sharePaise: 20000),
+      ListEntryShare(entryId: entryId, memberId: 'second', sharePaise: 40000),
+    ],
+    payments: [
+      ListPayment(
+        id: 'settlement',
+        listId: listId,
+        fromMemberId: 'second',
+        toMemberId: 'first',
+        amountPaise: 10000,
+        date: date,
+        updatedAt: date,
+      ),
+    ],
+  );
 }
 
 class _FakeShareDeviceServices extends PlatformDeviceServices {
@@ -664,6 +774,262 @@ void main() {
   });
 
   group('Together Migration 2 & balance parity gate', () {
+    testWidgets('Together split forms skip a typed copy of the partner', (
+      tester,
+    ) async {
+      final app = _book();
+      addTearDown(app.dispose);
+      final leo = _householdFor('u-me', 'u-partner', 'Asha');
+      app.openTogetherSpace(leo.workspaceId, overview: leo);
+      await tester.pumpWidget(_wrapApp(
+        app,
+        const ListsScreen(
+          initialType: ListType.split,
+          initialVisibility: ListVisibility.together,
+          adding: true,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Asha is already in.'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'List name'),
+        'Trip',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Friends (optional, comma-separated)'),
+        ' a sHA , Ravi',
+      );
+      final create = find.text('Create list');
+      await tester.ensureVisible(create);
+      await tester.tap(create);
+      await tester.pumpAndSettle();
+      final list = app.listsFor('together').single;
+      expect(app.membersForList(list.id).map((m) => m.name), [
+        'Leo',
+        'Asha',
+        'Ravi',
+      ]);
+
+      await tester.tap(find.textContaining('Members'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add member'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'ASHA');
+      final add = find.widgetWithText(FilledButton, 'Add member');
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(find.text('Asha is already a member.'), findsOneWidget);
+      expect(app.membersForList(list.id), hasLength(3));
+      expect(app.addSplitMember(listId: list.id, name: ' a sha '), isNull);
+    });
+
+    testWidgets('new Together lists count both partners on both phones', (
+      tester,
+    ) async {
+      final first = _book();
+      final second = _book();
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      final leo = _householdFor('u-me', 'u-partner', 'Asha');
+      final asha = _householdFor('u-partner', 'u-me', 'Leo');
+      final leoRepo = _FakeTogetherListsRepo(leo);
+      await tester.pumpWidget(
+        _wrapApp(first, Scaffold(body: OnlineCoupleScreen(repository: leoRepo))),
+      );
+      await tester.pumpAndSettle();
+
+      final list = first.createSplitList(
+        name: 'Trip',
+        visibility: ListVisibility.together,
+        initialMembers: const [(name: 'Friend', upiId: null)],
+      );
+      final members = first.membersForList(list.id);
+      expect(members.map((m) => m.userId), ['u-me', 'u-partner', null]);
+      _addDinner(first, list, members.take(2).toList());
+      expect(
+        first.addSplitEntry(
+          listId: list.id,
+          title: 'Snacks',
+          date: DateTime.now(),
+          payerMemberId: members.first.id,
+          originalMinor: 30000,
+          participants: members,
+        ),
+        isNotNull,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('₹1,200 of ₹1,500'), findsOneWidget);
+      expect(find.text('₹300 left'), findsNWidgets(2));
+
+      final ashaRepo = _FakeTogetherListsRepo(asha)
+        ..remoteLists = _asViewer(leoRepo.remoteLists, asha.memberId);
+      await tester.pumpWidget(_wrapApp(
+        second,
+        Scaffold(body: OnlineCoupleScreen(key: const ValueKey('asha'), repository: ashaRepo)),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('₹1,200 of ₹1,500'), findsOneWidget);
+      expect(find.text('₹300 left'), findsNWidgets(2));
+      expect(second.splitSummary(list.id)?.myNetPaise, -60000);
+    });
+
+    testWidgets('an archived trip can identify an old unlinked member', (
+      tester,
+    ) async {
+      final app = _book();
+      addTearDown(app.dispose);
+      final leo = _householdFor('u-me', 'u-partner', 'Asha');
+      app.openTogetherSpace(leo.workspaceId);
+      final list = app.createSplitList(
+        name: 'Old trip',
+        visibility: ListVisibility.together,
+      );
+      final other = app.addSplitMember(listId: list.id, name: 'Travel buddy')!;
+      // The wire stores the creator's account even on lists created without
+      // the overview. Use that synced view for this existing trip.
+      final me = app.membersForList(list.id).first;
+      expect(app.updateSplitMember(me.copyWith(userId: leo.memberId)), isTrue);
+      _addDinner(app, list, app.membersForList(list.id));
+      app.archiveAppList(list.id);
+      final repo = _FakeTogetherListsRepo(leo)
+        ..remoteLists = app.togetherListsSnapshot;
+      await tester.pumpWidget(_wrapApp(
+        app,
+        Scaffold(body: OnlineCoupleScreen(repository: repo)),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Total incomplete'), findsOneWidget);
+      expect(find.text('Link the missing partner in Old trip.'), findsOneWidget);
+      expect(find.textContaining(' left'), findsNothing);
+      expect(app.setSplitListLocked(list.id, true), isTrue);
+      expect(app.partnerLinkForMember(other), isNull);
+      expect(app.setSplitListLocked(list.id, false), isTrue);
+
+      await tester.pumpWidget(_wrapApp(app, SplitListScreen(listId: list.id)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Members'));
+      await tester.pumpAndSettle();
+      final editMember = find.byTooltip('Edit member').last;
+      await tester.ensureVisible(editMember);
+      await tester.tap(editMember);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('This is Asha'));
+      await tester.pumpAndSettle();
+
+      expect(app.listById(list.id)?.isArchived, isTrue);
+      expect(app.membersForList(list.id).last.id, other.id);
+      expect(app.membersForList(list.id).last.userId, leo.partnerId);
+      final second = _book();
+      addTearDown(second.dispose);
+      second.replaceTogetherLists(_asViewer(repo.remoteLists, 'u-partner'));
+      expect(second.splitSummary(list.id)?.myNetPaise, -50000);
+
+      await tester.pumpWidget(_wrapApp(
+        app,
+        Scaffold(body: OnlineCoupleScreen(repository: repo)),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('₹1,000 of ₹1,500'), findsOneWidget);
+      expect(find.text('₹500 left'), findsNWidgets(2));
+    });
+
+    test('partner identity survives restart and is cleared on relinking', () {
+      final app = _book();
+      addTearDown(app.dispose);
+      final leo = _householdFor('u-me', 'u-partner', 'Asha');
+      app.openTogetherSpace(leo.workspaceId, overview: leo);
+      final reopened = _book();
+      addTearDown(reopened.dispose);
+      reopened.hydrateFromDb(
+        visible: true,
+        lock: false,
+        smsEnabled: false,
+        hidden: const {},
+        loadedBudgets: const [],
+        loadedItems: const [],
+        loadedDebts: const [],
+        loadedMatched: const {},
+        loadedHistory: const [],
+        togetherLists: app.togetherListsState,
+      );
+      expect(reopened.linked, isTrue);
+      final offline = reopened.createSplitList(
+        name: 'Before first refresh',
+        visibility: ListVisibility.together,
+      );
+      expect(reopened.membersForList(offline.id).map((m) => (m.name, m.userId)), [
+        ('Me', 'u-me'),
+        ('Asha', 'u-partner'),
+      ]);
+
+      app.openTogetherSpace(null);
+      expect(app.linked, isFalse);
+      expect(app.togetherListsState, isNull);
+      app.openTogetherSpace('ws-2');
+      expect(app.togetherListsState, {'space': 'ws-2'});
+      final unknown = app.createSplitList(
+        name: 'Unknown partner',
+        visibility: ListVisibility.together,
+      );
+      expect(app.membersForList(unknown.id).single.userId, isNull);
+
+      app.openTogetherSpace('ws-2', overview: TogetherOverview(
+        memberId: 'u-me',
+        workspaceId: 'ws-2',
+        partnerId: 'new-partner',
+      ));
+      final fresh = app.createSplitList(
+        name: 'New partner',
+        visibility: ListVisibility.together,
+      );
+      expect(app.membersForList(fresh.id).map((m) => m.userId), [
+        'u-me',
+        'new-partner',
+      ]);
+      expect(app.membersForList(fresh.id).last.name, 'Partner');
+      expect(app.addSplitMember(
+        listId: fresh.id, name: 'Duplicate', userId: 'new-partner',
+      ), isNull);
+    });
+
+    test('old saved Together state without identities still loads', () {
+      final app = _book();
+      addTearDown(app.dispose);
+      app.hydrateFromDb(
+        visible: true,
+        lock: false,
+        smsEnabled: false,
+        hidden: const {},
+        loadedBudgets: const [],
+        loadedItems: const [],
+        loadedDebts: const [],
+        loadedMatched: const {},
+        loadedHistory: const [],
+        togetherLists: const {'space': 'ws-1'},
+      );
+      expect(app.togetherListsState, {'space': 'ws-1'});
+      expect(app.newTogetherSplitPartnerName, isNull);
+    });
+
+    test('a settlement changes the split balance but not budget spending', () {
+      final app = _book();
+      addTearDown(app.dispose);
+      final now = DateTime(2026, 12, 10);
+      app.replaceTogetherLists(_sharedBill(now));
+
+      expect(app.splitSummary('trip')?.myNetPaise, 30000);
+      expect(
+        app.togetherBudgetSpendingIn(
+          now,
+          memberId: 'u-me',
+          partnerId: 'u-partner',
+        ),
+        (spentPaise: 60000, incomplete: false, unlinkedListName: null),
+      );
+    });
+
     test('migrateLegacyTogetherSplits enforces 0-paisa parity and rolls back on mismatch', () {
       final app = _book(linked: true);
       addTearDown(app.dispose);
@@ -737,7 +1103,7 @@ void main() {
     });
 
     testWidgets(
-      'OnlineCoupleScreen retires legacy split card and shows Shared split lists after parity check',
+      'migrated spending counts once after the parity check',
       (tester) async {
         final app = _book();
         addTearDown(app.dispose);
@@ -750,13 +1116,14 @@ void main() {
           expenses: [
             SharedExpense(
               title: 'Dinner',
-              date: DateTime(2026, 12, 10),
+              date: DateTime.now(),
               amountPaise: 100000,
               ownerId: 'u-me',
               payerId: 'u-me',
               ownerShareBps: 5000,
             ),
           ],
+          budgets: const [_householdBudget],
         );
         final repo = _FakeTogetherListsRepo(overview);
 
@@ -773,11 +1140,113 @@ void main() {
         expect(find.text('1 active'), findsOneWidget);
         expect(find.text('Shared split lists'), findsWidgets);
         expect(find.text('Asha owes you'), findsOneWidget);
-        expect(find.text('₹500'), findsOneWidget);
+        expect(find.text('₹500 left'), findsNWidgets(2));
+        expect(find.text('₹1,000 of ₹1,500'), findsOneWidget);
         // Legacy add/settlement controls are retired once Migration 2 parity passes.
         expect(find.text('Record settlement'), findsNothing);
         expect(find.text('Add shared expense'), findsNothing);
       },
     );
+
+    testWidgets('archived list shares count and survive a failed refresh', (
+      tester,
+    ) async {
+      final app = _book();
+      addTearDown(app.dispose);
+      final repo = _FakeTogetherListsRepo(
+        TogetherOverview(
+          memberId: 'u-me',
+          workspaceId: 'ws-1',
+          partnerId: 'u-partner',
+          budgets: const [_householdBudget],
+        ),
+      )..remoteLists = _sharedBill(DateTime.now());
+
+      await tester.pumpWidget(
+        _wrapApp(app, Scaffold(body: OnlineCoupleScreen(repository: repo))),
+      );
+      await tester.pumpAndSettle();
+
+      expect(app.listsFor('together').single.isArchived, isTrue);
+      expect(find.text('₹600 of ₹1,500'), findsOneWidget);
+      expect(find.text('₹900 left'), findsNWidgets(2));
+
+      repo.fetchFailure = const TogetherFailure('Lists unavailable');
+      await tester.tap(find.byTooltip('Refresh shared space'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lists unavailable'), findsOneWidget);
+      expect(find.text('₹600 of ₹1,500'), findsOneWidget);
+      expect(find.text('₹900 left'), findsNWidgets(2));
+    });
+
+    testWidgets('failed migration shows legacy spending as incomplete', (
+      tester,
+    ) async {
+      final app = _book();
+      addTearDown(app.dispose);
+      final now = DateTime.now();
+      final month = isoMonth(now).substring(0, 7);
+      final repo = _FakeTogetherListsRepo(
+        TogetherOverview(
+          memberId: 'u-me',
+          workspaceId: 'ws-1',
+          partnerId: 'u-partner',
+          budgets: const [_householdBudget],
+          expenses: [
+            SharedExpense(
+              title: 'Legacy bill',
+              date: now,
+              amountPaise: 100000,
+              ownerId: 'u-me',
+              payerId: 'u-me',
+              ownerShareBps: 5000,
+            ),
+          ],
+        ),
+      )..remoteLists = _sharedBill(now, migratedFrom: 'together_split:$month');
+
+      await tester.pumpWidget(
+        _wrapApp(app, Scaffold(body: OnlineCoupleScreen(repository: repo))),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repo.pushCalls, 0);
+      expect(find.text('Total incomplete'), findsOneWidget);
+      expect(find.text('₹1,000 of ₹1,500'), findsOneWidget);
+      expect(find.textContaining(' left'), findsNothing);
+      expect(find.textContaining('Over ₹'), findsNothing);
+    });
+
+    testWidgets('waiting for the first lists and offline show no spending', (
+      tester,
+    ) async {
+      final app = _book();
+      addTearDown(app.dispose);
+      final fetch = Completer<TogetherListsSnapshot>();
+      final repo = _FakeTogetherListsRepo(
+        TogetherOverview(
+          memberId: 'u-me',
+          workspaceId: 'ws-1',
+          partnerId: 'u-partner',
+          budgets: const [_householdBudget],
+        ),
+      )..pendingFetch = fetch;
+
+      await tester.pumpWidget(
+        _wrapApp(app, Scaffold(body: OnlineCoupleScreen(repository: repo))),
+      );
+      await tester.pump();
+
+      expect(find.text('Waiting for lists'), findsOneWidget);
+      expect(find.text('₹0 of ₹1,500'), findsNothing);
+      expect(find.textContaining(' left'), findsNothing);
+
+      fetch.completeError(const TogetherFailure('Lists unavailable'));
+      await tester.pumpAndSettle();
+      expect(find.text('Waiting for lists'), findsOneWidget);
+      expect(find.text('Total incomplete'), findsNothing);
+      expect(find.text('₹0 of ₹1,500'), findsNothing);
+      expect(find.textContaining(' left'), findsNothing);
+    });
   });
 }

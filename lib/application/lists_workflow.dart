@@ -164,6 +164,21 @@ mixin _ListsWorkflow on _BookState {
     return net;
   }
 
+  ({int spentPaise, bool incomplete, String? unlinkedListName})
+  togetherBudgetSpendingIn(
+    DateTime month, {
+    required String memberId,
+    required String? partnerId,
+  }) => togetherBudgetSpending(
+    month: month,
+    memberId: memberId,
+    partnerId: partnerId,
+    lists: listsFor('together'),
+    members: _listMembers,
+    entries: _listEntries,
+    shares: _listEntryShares,
+  );
+
   TogetherListsSnapshot get togetherListsSnapshot {
     final tLists = listsFor('together');
     final listIds = {for (final l in tLists) l.id};
@@ -254,14 +269,24 @@ mixin _ListsWorkflow on _BookState {
 
   /// Connects the Together lists to the shared space [space], or to none.
   /// Changes meant for another space are never sent to this one.
-  void openTogetherSpace(String? space) {
-    if (_listSpace != space) {
+  void openTogetherSpace(String? space, {TogetherOverview? overview}) {
+    final previous = _listHousehold;
+    final spaceChanged = _listSpace != space;
+    if (spaceChanged) {
+      _listHousehold = null;
       _listSpace = space;
       _sharedLists = togetherListsSnapshot;
       _listEditsSent = _listEdits;
-      _notifyDurable();
+    }
+    if (overview != null && space != null && overview.workspaceId == space) {
+      _listHousehold = _listHouseholdFrom(
+        overview.memberId,
+        overview.partnerId,
+        overview.partnerName,
+      );
     }
     setOnlineTogetherLinked(linked: space != null);
+    if (spaceChanged || previous != _listHousehold) _notifyDurable();
   }
 
   /// Whether changes to Together lists still wait to be sent.
@@ -269,22 +294,34 @@ mixin _ListsWorkflow on _BookState {
       _listEditsSent < _listEdits && _listSpace != null;
 
   /// What the phone's own database keeps about sharing: the space the lists
-  /// belong to, as they can be changed before Together is opened, and while
-  /// changes wait to be sent the lists as last shared, which the lists on the
-  /// phone are compared with. Never part of a cloud copy or a backup file.
+  /// belong to, who belongs to that space, and the last shared version when
+  /// changes are pending. Never part of a cloud copy or a backup file.
   Map<String, dynamic>? get togetherListsState => _listSpace == null
       ? null
       : {
           'space': _listSpace,
+          if (_listHousehold case final household?) ...{
+            'memberId': household.memberId,
+            'partnerId': household.partnerId,
+            'partnerName': household.partnerName,
+          },
           if (hasUnsentTogetherLists) 'shared': _sharedLists.toJson(),
         };
 
   void _loadTogetherLists(Object? raw) {
     _listEdits = _listEditsSent = 0;
     _listSpace = null;
+    _listHousehold = null;
+    _onlineTogetherLinked = false;
     _sharedLists = togetherListsSnapshot;
     if (raw is! Map || raw['space'] is! String) return;
     _listSpace = raw['space'] as String;
+    _listHousehold = _listHouseholdFrom(
+      raw['memberId'],
+      raw['partnerId'],
+      raw['partnerName'],
+    );
+    _onlineTogetherLinked = _listHousehold != null;
     if (raw['shared'] case final Map shared) {
       try {
         _sharedLists = TogetherListsSnapshot.fromJson(
@@ -295,6 +332,27 @@ mixin _ListsWorkflow on _BookState {
         // Without it nothing is known to be unsent.
       }
     }
+  }
+
+  ({String memberId, String partnerId, String? partnerName})? _listHouseholdFrom(
+    Object? memberId,
+    Object? partnerId,
+    Object? partnerName,
+  ) {
+    if (memberId is! String ||
+        memberId.isEmpty ||
+        partnerId is! String ||
+        partnerId.isEmpty ||
+        partnerId == 'partner' ||
+        memberId == partnerId) {
+      return null;
+    }
+    final name = partnerName is String ? partnerName.trim() : '';
+    return (
+      memberId: memberId,
+      partnerId: partnerId,
+      partnerName: name.isEmpty ? null : name,
+    );
   }
 
   /// Goes up with every change to a Together list on this phone.
@@ -420,6 +478,10 @@ mixin _ListsWorkflow on _BookState {
     final stamp = now.microsecondsSinceEpoch;
     final id = 'list-$stamp';
     final space = visibility == ListVisibility.together ? 'together' : 'me';
+    final household = space == 'together' ? _listHousehold : null;
+    final partnerName = space == 'together'
+        ? newTogetherSplitPartnerName
+        : null;
     final normalizedCurrency = currency.trim().isEmpty
         ? 'INR'
         : currency.trim().toUpperCase();
@@ -439,15 +501,31 @@ mixin _ListsWorkflow on _BookState {
         id: 'member-$stamp-me',
         listId: id,
         name: myName.trim().isEmpty ? 'Me' : myName.trim(),
+        userId: household?.memberId,
         isMe: true,
         sortOrder: 0,
         joinedAt: now,
       ),
     );
     var order = 1;
+    if (household != null && partnerName != null) {
+      _listMembers.add(
+        ListMember(
+          id: 'member-$stamp-partner',
+          listId: id,
+          name: partnerName,
+          userId: household.partnerId,
+          sortOrder: order++,
+          joinedAt: now,
+        ),
+      );
+    }
     for (final friend in initialMembers) {
       final friendName = friend.name.trim();
-      if (friendName.isEmpty) continue;
+      if (friendName.isEmpty ||
+          (partnerName != null && _samePartnerName(friendName, partnerName))) {
+        continue;
+      }
       _listMembers.add(
         ListMember(
           id: 'member-$stamp-$order',
@@ -570,7 +648,11 @@ mixin _ListsWorkflow on _BookState {
     if (isMe && _listMembers.any((m) => m.listId == listId && m.isMe)) {
       return null;
     }
-    if (isMe && isKitty) return null;
+    if ((isMe && isKitty) ||
+        _hasListAccount(listId, userId) ||
+        existingSplitPartnerName(listId, trimmed) != null) {
+      return null;
+    }
     final now = DateTime.now();
     final existing = membersForList(listId);
     final nextOrder = existing.isEmpty
@@ -607,13 +689,80 @@ mixin _ListsWorkflow on _BookState {
         list.isLocked ||
         idx < 0 ||
         (list.isTogether && !linked) ||
-        updated.name.trim().isEmpty) {
+        updated.name.trim().isEmpty ||
+        _hasListAccount(
+          updated.listId,
+          updated.accountUserId,
+          except: updated.id,
+        )) {
       return false;
     }
     _listMembers[idx] = updated.copyWith(name: updated.name.trim());
     _touchList(list, DateTime.now());
     _notifyListChange(list.workspaceId);
     return true;
+  }
+
+  bool _hasListAccount(String listId, String? userId, {String? except}) =>
+      userId != null &&
+      _listMembers.any(
+        (member) =>
+            member.listId == listId &&
+            member.id != except &&
+            member.accountUserId == userId,
+      );
+
+  String? get newTogetherSplitPartnerName {
+    final household = _listHousehold;
+    return household == null ? null : household.partnerName ?? 'Partner';
+  }
+
+  bool _samePartnerName(String candidate, String partnerName) {
+    final spaces = RegExp(r'\s+');
+    return candidate.replaceAll(spaces, '').toLowerCase() ==
+        partnerName.replaceAll(spaces, '').toLowerCase();
+  }
+
+  String? existingSplitPartnerName(String listId, String name) {
+    final household = _listHousehold;
+    if (household == null || listById(listId)?.isTogether != true) return null;
+    for (final member in _listMembers) {
+      if (member.listId == listId &&
+          member.accountUserId == household.partnerId &&
+          (_samePartnerName(name, member.name) ||
+              _samePartnerName(name, household.partnerName ?? 'Partner'))) {
+        return member.name;
+      }
+    }
+    return null;
+  }
+
+  ({String id, String name})? partnerLinkForMember(ListMember member) {
+    final list = listById(member.listId);
+    final household = _listHousehold;
+    if (list == null ||
+        !list.isTogether ||
+        !list.isSplit ||
+        list.isLocked ||
+        household == null ||
+        member.isMe ||
+        member.isKitty ||
+        member.accountUserId != null ||
+        _hasListAccount(list.id, household.partnerId)) {
+      return null;
+    }
+    return (
+      id: household.partnerId,
+      name: household.partnerName ?? 'your partner',
+    );
+  }
+
+  bool linkSplitMemberToPartner(String listId, String memberId, String userId) {
+    final member = _listMembers
+        .where((m) => m.listId == listId && m.id == memberId)
+        .firstOrNull;
+    if (member == null || partnerLinkForMember(member)?.id != userId) return false;
+    return updateSplitMember(member.copyWith(userId: userId));
   }
 
   bool archiveSplitMember(

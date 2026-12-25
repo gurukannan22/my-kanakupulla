@@ -80,6 +80,19 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
     }
   }
 
+  void _showOverview(TogetherOverview next) {
+    if (overview?.workspaceId != next.workspaceId) {
+      _togetherListsReady = false;
+      _migrationNotice = null;
+      if (repository is TogetherListsGateway) {
+        final app = ref.read(bookControllerProvider);
+        app.onSyncTogetherLists = null;
+        app.openTogetherSpace(next.workspaceId);
+      }
+    }
+    overview = next;
+  }
+
   Future<void> _syncTogetherLists(TogetherOverview? next) async {
     final repo = repository;
     if (repo is! TogetherListsGateway || !mounted) return;
@@ -108,7 +121,9 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
       }
       final edits = app.togetherListEdits;
       final remoteLists = await gateway.fetchTogetherLists(space);
+      if (!mounted) return;
       if (edits != app.togetherListEdits && tries < 3) continue;
+      app.openTogetherSpace(space, overview: next);
       app.replaceTogetherLists(remoteLists);
       break;
     }
@@ -148,13 +163,15 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
       await action();
       done = true;
       final refreshed = await repository.refresh();
-      await _syncTogetherLists(refreshed);
-      if (mounted) overview = refreshed;
+      if (mounted) {
+        _showOverview(refreshed);
+        await _syncTogetherLists(refreshed);
+      }
     } on TogetherFailure catch (failure) {
       error = failure.message;
       try {
         final refreshed = await repository.refresh();
-        if (mounted) overview = refreshed;
+        if (mounted) _showOverview(refreshed);
       } catch (_) {}
     } catch (_) {
       error = done
@@ -447,7 +464,14 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         ],
       ),
     );
-    if (ok == true && mounted) await run(repository.leave);
+    if (ok == true && mounted) {
+      await run(() async {
+        await repository.leave();
+        if (overview case final current? when mounted) {
+          _showOverview(TogetherOverview(memberId: current.memberId));
+        }
+      });
+    }
   }
 
   Future<void> _copyInvite(String formattedCode) async {
@@ -653,7 +677,16 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         ? 'Partner'
         : partnerName;
     final now = DateTime.now();
-    final spent = current.spendingIn(now);
+    final listSpending = _togetherListsReady
+        ? app.togetherBudgetSpendingIn(
+            now,
+            memberId: current.memberId,
+            partnerId: current.partnerId,
+          )
+        : null;
+    final spent = listSpending?.spentPaise ??
+        (_migrationNotice != null ? current.spendingIn(now) : null);
+    final spendingComplete = listSpending?.incomplete == false;
     // Every shared budget counts all shared spending, so the lowest limit is
     // the one that is reached first.
     final lowest =
@@ -662,7 +695,7 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
           (low, b) => low == null || b.limitPaise < low ? b.limitPaise : low,
         ) ??
         0;
-    final left = lowest - spent;
+    final left = spendingComplete && spent != null ? lowest - spent : null;
     void openLists() => pushPage(
       context,
       const ListsScreen(initialVisibility: ListVisibility.together),
@@ -711,6 +744,10 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
                   title: 'Shared budgets',
                   status: current.budgets.isEmpty
                       ? 'None yet'
+                      : spent == null
+                      ? 'Waiting for lists'
+                      : left == null
+                      ? 'Total incomplete'
                       : left < 0
                       ? 'Over ${_money(-left)}'
                       : '${_money(left)} left',
@@ -759,7 +796,10 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
               if (current.budgets.isEmpty)
                 const _Quiet('Add one to watch joint spending this month.')
               else ...[
-                for (final b in current.budgets) _budgetRow(b, spent),
+                for (final b in current.budgets)
+                  _budgetRow(b, spent, complete: spendingComplete),
+                if (listSpending?.unlinkedListName case final listName?)
+                  _Quiet('Link the missing partner in $listName.'),
                 if (current.budgets.length > 1)
                   const _Quiet(
                     'Each budget counts all shared spending this month.',
@@ -905,15 +945,24 @@ class _OnlineCoupleScreenState extends ConsumerState<OnlineCoupleScreen> {
         ),
       );
 
-  Widget _budgetRow(SharedBudget b, int spent) {
-    final over = spent > b.limitPaise;
+  Widget _budgetRow(SharedBudget b, int? spent, {required bool complete}) {
+    final left = complete && spent != null ? b.limitPaise - spent : null;
+    final over = left != null && left < 0;
     return _MeterRow(
       title: b.title,
-      figure: over
-          ? 'Over ${_money(spent - b.limitPaise)}'
-          : '${_money(b.limitPaise - spent)} left',
-      note: '${_money(spent)} of ${_money(b.limitPaise)}',
-      value: b.limitPaise <= 0 ? 1 : spent / b.limitPaise,
+      figure: left == null
+          ? '—'
+          : over
+          ? 'Over ${_money(-left)}'
+          : '${_money(left)} left',
+      note: spent == null
+          ? '${_money(b.limitPaise)} limit'
+          : '${_money(spent)} of ${_money(b.limitPaise)}',
+      value: left == null || spent == null
+          ? null
+          : b.limitPaise <= 0
+          ? 1
+          : spent / b.limitPaise,
       warn: over,
       hint: 'Edit budget',
       onTap: busy ? null : () => _editBudget(b),
@@ -1213,7 +1262,7 @@ class _MeterRow extends StatelessWidget {
     this.onTap,
   });
   final String title, figure, note;
-  final double value;
+  final double? value;
   final bool warn, strong;
   final List<Widget> actions;
   final String? hint;
@@ -1221,6 +1270,7 @@ class _MeterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final progress = value;
     final row = Padding(
       padding: const EdgeInsets.fromLTRB(K.rowPad, K.s2, K.rowPad, K.s2),
       child: Column(
@@ -1233,12 +1283,14 @@ class _MeterRow extends StatelessWidget {
               style: K.title.copyWith(color: warn ? K.destructive : K.text),
             ),
           ),
-          const SizedBox(height: K.s2),
-          KProgress(
-            value,
-            fill: warn ? K.destructive : context.tintInk,
-            label: title,
-          ),
+          if (progress != null) ...[
+            const SizedBox(height: K.s2),
+            KProgress(
+              progress,
+              fill: warn ? K.destructive : context.tintInk,
+              label: title,
+            ),
+          ],
           const SizedBox(height: K.s1),
           if (actions.isEmpty)
             Text(note, style: K.small)

@@ -637,12 +637,11 @@ void main() {
       );
       await _mountTab(tester, repo: repo);
 
-      // Partner & net balance + budget overage + reached goal badge.
+      // The legacy-only repository has a balance but no synced list spending.
       expect(find.text('With Asha'), findsOneWidget);
       expect(find.text('Asha owes you'), findsOneWidget);
       expect(find.text('₹500'), findsOneWidget);
-      // The tile at the top and the budget itself.
-      expect(find.text('Over ₹200'), findsNWidgets(2));
+      expect(find.text('Waiting for lists'), findsOneWidget);
       expect(find.text('Reached'), findsOneWidget);
 
       // Non-blocking refresh keeps existing content visible while loading.
