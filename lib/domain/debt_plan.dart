@@ -134,7 +134,10 @@ class OwedDebt {
     this.payment = 0,
     this.paymentAssumed = false,
     this.paidThisMonth = 0,
+    this.renewalFee = 0,
     this.due,
+    this.dated = const {},
+    this.overdue = false,
     this.included = true,
   });
 
@@ -149,11 +152,17 @@ class OwedDebt {
   /// repayment plan. Zero when there is none.
   final int payment;
   final int paidThisMonth;
-  final bool rateAssumed, paymentAssumed, included;
 
-  /// A pledge's renewal, when its interest has to be paid, or the day someone
+  /// Expected fee due at a gold pledge's next renewal.
+  final int renewalFee;
+  final bool rateAssumed, paymentAssumed, overdue, included;
+
+  /// A pledge's renewal, a bill or card's next due date, or the day someone
   /// expects their money back.
   final DateTime? due;
+
+  /// Future dated one-time payments planned on a gold pledge.
+  final Map<DateTime, int> dated;
 
   int get owed => principal + interest;
 }
@@ -162,8 +171,15 @@ class OwedDebt {
 int regularPayments(Iterable<OwedDebt> debts) =>
     debts.fold(0, (sum, d) => sum + math.min(d.payment, d.owed));
 
-/// Interest due at a pledge's renewal that the plan's money does not reach.
-typedef RenewalGap = ({OwedDebt debt, DateTime day, int interest, int short});
+/// Interest and expected fee due at a pledge's renewal that the plan's money
+/// does not reach.
+typedef RenewalGap = ({
+  OwedDebt debt,
+  DateTime day,
+  int interest,
+  int fee,
+  int short,
+});
 
 class DebtPayoff {
   const DebtPayoff({
@@ -203,15 +219,22 @@ List<OwedDebt> payOrder(Iterable<OwedDebt> debts, PayFirst first) {
 }
 
 class _Running {
-  _Running(this.debt)
+  _Running(this.debt, DateTime start)
     : principal = debt.principal,
       interest = debt.interest,
       renewal = debt.source == DebtSource.pledge && debt.due != null
           ? paymentDay(debt.due!)
-          : null;
+          : null,
+      dated = [
+        for (final e in debt.dated.entries)
+          if (e.value > 0 && !paymentDay(e.key).isBefore(start))
+            (day: paymentDay(e.key), amount: e.value),
+      ]..sort((a, b) => a.day.compareTo(b.day));
 
   static const _divisor = 365 * 10000;
   final OwedDebt debt;
+  final List<({DateTime day, int amount})> dated;
+  int datedIndex = 0;
   int principal, interest;
   int _fraction = 0;
   DateTime? renewal;
@@ -250,9 +273,28 @@ class _Running {
 ///
 /// Interest is simple and daily over a 365-day year, and paid before the
 /// principal. A card adds unpaid interest to its balance. Rates stay as they
-/// are, and renewal fees and new card spending are left out. Null when the
-/// debts are not cleared by [until], or within 50 years.
+/// are, and new card spending is left out. Expected pledge renewal fees enter
+/// [DebtPayoff.gaps] only. Null when the debts are not cleared by [until], or
+/// within 50 years.
 DebtPayoff? planDebts(
+  Iterable<OwedDebt> debts, {
+  required DateTime today,
+  required int monthly,
+  PayFirst first = PayFirst.interest,
+  bool rollOver = true,
+  int once = 0,
+  DateTime? until,
+}) => _simulateDebts(
+  debts,
+  today: today,
+  monthly: monthly,
+  first: first,
+  rollOver: rollOver,
+  once: once,
+  until: until,
+).payoff;
+
+({DebtPayoff? payoff, List<RenewalGap> gaps}) _simulateDebts(
   Iterable<OwedDebt> debts, {
   required DateTime today,
   required int monthly,
@@ -263,11 +305,12 @@ DebtPayoff? planDebts(
 }) {
   final included = debts.where((d) => d.included).toList();
   final paidThisMonth = included.fold(0, (sum, d) => sum + d.paidThisMonth);
+  var day = paymentDay(today);
   final open = [
     for (final d in payOrder(included, first))
-      if (d.owed > 0) _Running(d),
+      if (d.owed > 0) _Running(d, day),
   ];
-  if (open.isEmpty) return null;
+  if (open.isEmpty) return (payoff: null, gaps: const []);
   final start = open.fold(0, (sum, r) => sum + r.owed);
   final end = until == null ? null : paymentDay(until);
   var interest = open.fold(0, (sum, r) => sum + r.interest);
@@ -275,7 +318,6 @@ DebtPayoff? planDebts(
   final now = <String, int>{};
   final cleared = <String, DateTime>{};
   final gaps = <RenewalGap>[];
-  var day = paymentDay(today);
 
   for (var month = 0; month <= 600; month++) {
     if (month > 0) {
@@ -286,7 +328,7 @@ DebtPayoff? planDebts(
       }
       day = next;
     }
-    if (end != null && day.isAfter(end)) return null;
+    if (end != null && day.isAfter(end)) return (payoff: null, gaps: gaps);
 
     int regular(_Running r) => math.min(
       r.owed,
@@ -310,6 +352,23 @@ DebtPayoff? planDebts(
       give(r, regular(r));
     }
     final following = paymentDay(nextMonth(today, month + 1, today.day));
+    // Apply planned one-time pledge payments due before any renewal this month.
+    for (final r in open) {
+      final renewal = r.renewal;
+      final due = renewal != null && renewal.isBefore(following)
+          ? renewal
+          : null;
+      while (r.datedIndex < r.dated.length &&
+          r.dated[r.datedIndex].day.isBefore(following) &&
+          (due == null || !r.dated[r.datedIndex].day.isAfter(due))) {
+        final part = math.min(r.dated[r.datedIndex++].amount, r.owed);
+        if (part <= 0) continue;
+        r.pay(part);
+        if (month == 0) now[r.debt.id] = (now[r.debt.id] ?? 0) + part;
+      }
+    }
+    // Share what is free across all pledges renewing in this month.
+    var freeForRenewal = left;
     for (final r in open) {
       final renewal = r.renewal;
       final reached = renewal != null && renewal.isBefore(following);
@@ -326,17 +385,34 @@ DebtPayoff? planDebts(
       // the forecast. A pledge that can be cleared now needs no reserve.
       if (reached && rollOver && left < r.owed) {
         final days = math.max(0, renewal.difference(day).inDays);
-        final due = r.interest + r.interestFor(days);
-        if (due > left) {
+        final interestDue = r.interest + r.interestFor(days);
+        final fee = r.debt.renewalFee;
+        final total = interestDue + fee;
+        if (total > freeForRenewal) {
           gaps.add((
             debt: r.debt,
             day: renewal,
-            interest: due,
-            short: due - left,
+            interest: interestDue,
+            fee: fee,
+            short: total - freeForRenewal,
           ));
+          freeForRenewal = 0;
+        } else {
+          freeForRenewal -= total;
         }
       }
       if (r.interestDue) give(r, r.interest);
+      freeForRenewal = math.min(freeForRenewal, left);
+    }
+    // Apply planned one-time pledge payments later in the month after renewal.
+    for (final r in open) {
+      while (r.datedIndex < r.dated.length &&
+          r.dated[r.datedIndex].day.isBefore(following)) {
+        final part = math.min(r.dated[r.datedIndex++].amount, r.owed);
+        if (part <= 0) continue;
+        r.pay(part);
+        if (month == 0) now[r.debt.id] = (now[r.debt.id] ?? 0) + part;
+      }
     }
     if (rollOver) {
       for (final r in open) {
@@ -354,18 +430,59 @@ DebtPayoff? planDebts(
     final owed = open.fold(0, (sum, r) => sum + r.owed);
     steps.add((day: day, owed: owed));
     if (open.isEmpty) {
-      return DebtPayoff(
-        interest: interest,
-        steps: List.unmodifiable(steps),
-        now: Map.unmodifiable(now),
-        cleared: Map.unmodifiable(cleared),
-        gaps: List.unmodifiable(gaps),
+      final frozenGaps = List<RenewalGap>.unmodifiable(gaps);
+      return (
+        payoff: DebtPayoff(
+          interest: interest,
+          steps: List.unmodifiable(steps),
+          now: Map.unmodifiable(now),
+          cleared: Map.unmodifiable(cleared),
+          gaps: frozenGaps,
+        ),
+        gaps: frozenGaps,
       );
     }
     // Growing without end. Stops before the numbers get too large to hold.
-    if (owed > start * 20) return null;
+    if (owed > start * 20) return (payoff: null, gaps: gaps);
   }
-  return null;
+  return (payoff: null, gaps: gaps);
+}
+
+/// The next payment asked for on [d] this month, before any extra money.
+int nextPaymentDue(OwedDebt d, DateTime today) {
+  final regular = math.min(d.owed, math.max(0, d.payment - d.paidThisMonth));
+  final start = paymentDay(today);
+  final following = paymentDay(nextMonth(today, 1, today.day));
+  final dated = d.dated.entries
+      .where((e) {
+        final day = paymentDay(e.key);
+        return e.value > 0 && !day.isBefore(start) && day.isBefore(following);
+      })
+      .fold(0, (sum, e) => sum + e.value);
+  return math.min(d.owed, regular + dated);
+}
+
+/// Renewal warnings from the month-by-month forecast, even when [planDebts]
+/// finds no payoff date. Without a payoff date, keeps the first warning per
+/// pledge.
+List<RenewalGap> upcomingRenewalGaps(
+  Iterable<OwedDebt> debts, {
+  required DateTime today,
+  required int monthly,
+  PayFirst first = PayFirst.interest,
+}) {
+  final result = _simulateDebts(
+    debts,
+    today: today,
+    monthly: monthly,
+    first: first,
+  );
+  if (result.payoff case final payoff?) return payoff.gaps;
+  final seen = <String>{};
+  return List.unmodifiable([
+    for (final gap in result.gaps)
+      if (seen.add(gap.debt.id)) gap,
+  ]);
 }
 
 /// The least to pay each month to owe nothing by [target]. Null when even
