@@ -4,6 +4,7 @@ import 'package:finance_app/data/platform_device_services.dart';
 import 'package:finance_app/ui/common/menu_row.dart';
 import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/restricted_settings_help.dart';
 import 'package:finance_app/ui/screens/payment_popup/payment_popup_screen.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -100,6 +101,19 @@ Future<_Phone> _open(WidgetTester tester, [_Phone? start]) async {
   return phone;
 }
 
+Future<void> _openAppInfoFromHelp(WidgetTester tester, _Phone phone) async {
+  final help = find.widgetWithText(SnackBarAction, 'Help');
+  expect(help, findsOneWidget);
+  await tester.tap(help);
+  await tester.pumpAndSettle();
+  expect(find.byType(BottomSheet), findsOneWidget);
+  expect(phone.calls, isNot(contains('openAppSettings')));
+  await tester.tap(find.widgetWithText(FilledButton, 'Open App info'));
+  await tester.pumpAndSettle();
+  expect(phone.calls, contains('openAppSettings'));
+  expect(find.byType(BottomSheet), findsNothing);
+}
+
 void main() {
   testWidgets('turns capture on only after the disclosure', (tester) async {
     final phone = await _open(tester);
@@ -122,6 +136,23 @@ void main() {
     expect(phone.calls, containsAllInOrder(['requestSms', 'requestPrompts']));
     expect(phone.enabled, isTrue);
     expect(find.text('Ready. A prompt appears after each payment.'), findsOne);
+  });
+
+  testWidgets('refusing SMS while enabling capture still turns it on', (
+    tester,
+  ) async {
+    final phone = await _open(tester, _Phone()..grantSms = false);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
+    await tester.pumpAndSettle();
+    expect(
+      phone.calls,
+      containsAllInOrder(['requestSms', 'requestPrompts', 'setEnabled']),
+    );
+    expect(phone.enabled, isTrue);
+    expect(find.text('SMS access is off.'), findsOneWidget);
+    await _openAppInfoFromHelp(tester, phone);
   });
 
   testWidgets('turning off stops capture without asking', (tester) async {
@@ -243,11 +274,82 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(phone.calls, contains('requestSms'));
-    expect(
-      find.text('SMS access is off. Turn it on in Android settings.'),
-      findsOneWidget,
-    );
+    expect(find.text('SMS access is off.'), findsOneWidget);
+    await _openAppInfoFromHelp(tester, phone);
   });
+
+  testWidgets('Android access help shows until both accesses are on', (
+    tester,
+  ) async {
+    final phone = await _open(tester, _Phone()..alerts = true);
+    final row = find.widgetWithText(MenuRow, 'Android denied access?');
+    await tester.scrollUntilVisible(row, 100);
+    expect(row, findsOneWidget);
+
+    Future<void> resume() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    }
+
+    phone.sms = true;
+    await resume();
+    expect(row, findsNothing);
+
+    phone.alerts = false;
+    await resume();
+    await tester.scrollUntilVisible(row, 100);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Open App info'), findsOneWidget);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('access help fits at 200% text in ${brightness.name} mode', (
+      tester,
+    ) async {
+      kUseGoogleFonts = false;
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(brightness),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showRestrictedSettingsHelp(
+                  context,
+                  const PlatformDeviceServices(),
+                ),
+                child: const Text('Help'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Help'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Open App info for Kanakupulla.').hitTestable(),
+        findsOneWidget,
+      );
+
+      final dismiss = find.widgetWithText(TextButton, 'Not now');
+      await tester.ensureVisible(dismiss);
+      await tester.pumpAndSettle();
+      expect(find.text('Open App info').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(dismiss);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+  }
 
   testWidgets('Autostart shows only on phones that have it', (tester) async {
     await _open(

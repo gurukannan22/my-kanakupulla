@@ -27,6 +27,13 @@ class _Device implements DeviceServices {
   final passwords = <String?>[];
   StatementColumns? columns;
   bool askForColumns = false;
+  ImportUnavailable? failure;
+
+  @override
+  Future<List<StatementLine>> readSms({required bool askPermission}) async {
+    if (failure case final error?) throw error;
+    return [];
+  }
 
   @override
   Future<PickedStatement?> pickStatement({
@@ -34,6 +41,7 @@ class _Device implements DeviceServices {
     required AskPassword askPassword,
     required AskColumns askColumns,
   }) async {
+    if (failure case final error?) throw error;
     this.card = card;
     if (askForColumns) {
       columns = await askColumns(_table);
@@ -63,7 +71,12 @@ void main() {
     device = _Device();
   });
 
-  Future<void> open(WidgetTester tester, {double text = 1, bool dark = false}) {
+  Future<void> open(
+    WidgetTester tester, {
+    double text = 1,
+    bool dark = false,
+    bool sms = false,
+  }) {
     tester.view.physicalSize = const Size(360, 760);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -80,7 +93,7 @@ void main() {
                   .copyWith(textScaler: TextScaler.linear(text)),
               child: child!,
             ),
-            home: const ImportReview(),
+            home: ImportReview(sms: sms),
           ),
         ),
       ),
@@ -93,6 +106,35 @@ void main() {
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('SMS review offers help only for a refused permission', (
+    tester,
+  ) async {
+    device.failure = const ImportUnavailable(permissionDenied: true);
+    await open(tester, sms: true);
+    final scan = find.text('Allow and scan messages');
+    final help = find.widgetWithText(TextButton, 'Help');
+    await tap(tester, scan);
+    expect(find.textContaining('SMS access declined.'), findsOneWidget);
+    await tap(tester, help);
+    expect(find.widgetWithText(FilledButton, 'Open App info'), findsOneWidget);
+    await tap(tester, find.text('Not now'));
+
+    device.failure = const ImportUnavailable();
+    await tap(tester, scan);
+    expect(find.text('This import is unavailable on this device.'), findsOne);
+    expect(help, findsNothing);
+  });
+
+  testWidgets('a refused statement import has no SMS access help', (
+    tester,
+  ) async {
+    device.failure = const ImportUnavailable(permissionDenied: true);
+    await open(tester);
+    await tap(tester, find.widgetWithText(FilledButton, 'Choose statement'));
+    expect(find.text('This import is unavailable on this device.'), findsOne);
+    expect(find.widgetWithText(TextButton, 'Help'), findsNothing);
+  });
 
   testWidgets('asks for the password again and shows what to check', (
     tester,

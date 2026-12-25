@@ -20,6 +20,7 @@ import '../../common/chosen_account.dart';
 import '../../common/app_services.dart';
 import '../../common/notice.dart';
 import '../../common/password_dialog.dart';
+import '../../common/restricted_settings_help.dart';
 import '../../common/section_title.dart';
 import '../../common/sheet_select_field.dart';
 import '../../common/sub_page.dart';
@@ -62,6 +63,7 @@ class _StatementPreview {
 class _ImportReviewState extends ConsumerState<ImportReview> {
   List<StatementLine> lines = [];
   String? account, error;
+  bool _smsPermissionDenied = false;
   AppController? _statementAccountApp;
   _StatementPreview? preview;
   bool busy = false;
@@ -120,6 +122,7 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
     setState(() {
       busy = true;
       error = null;
+      _smsPermissionDenied = false;
       if (widget.sms) lines = [];
     });
     try {
@@ -170,7 +173,8 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
       error = e.message;
     } on ImportUnavailable catch (e) {
       if (!widget.sms) preview = null;
-      error = e.permissionDenied
+      _smsPermissionDenied = widget.sms && e.permissionDenied;
+      error = _smsPermissionDenied
           ? 'SMS access declined. Enter transactions manually or import a statement.'
           : 'This import is unavailable on this device.';
     } catch (_) {
@@ -291,6 +295,9 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(bookStateProvider).controller;
+    final helpDevice = widget.sms && _smsPermissionDenied
+        ? ref.watch(deviceServicesProvider)
+        : null;
     final accounts = widget.sms
         ? app.activeAccountsFor('me')
         : _statementAccounts(app);
@@ -404,6 +411,14 @@ class _ImportReviewState extends ConsumerState<ImportReview> {
             child: Semantics(
               liveRegion: true,
               child: Notice(error!, tone: K.noticeWarn),
+            ),
+          ),
+        if (error != null && helpDevice != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => showRestrictedSettingsHelp(context, helpDevice),
+              child: const Text('Help'),
             ),
           ),
         if (!widget.sms && current == null) ...[

@@ -165,7 +165,7 @@ Open **More > Categories & labels** to add your own categories and labels and ch
 
 Turn on **More > Payment pop-up**. After a UPI payment a notification asks what it was for. For a payee you have saved before, tap the category on it; the record is saved when you next open the app. **Add details** opens the form for a note, and **Later** keeps the payment in **More > Payments to save**. **Show over other apps** also puts a small card with your categories on top of the payment app. **Send a test pop-up** shows a sample.
 
-If you installed the app from a downloaded file and Android says **Restricted setting**, open App info for Kanakupulla, tap ⋮ and choose **Allow restricted settings**.
+If Android shows **Restricted setting** or **App was denied access**, look for **Android denied access?** under **Reliability check** or tap **Help** after an SMS refusal. Tap **Open App info**, then look for **Allow restricted settings** in the three-dot menu. If it appears, choose it, follow the on-screen steps, then return and try turning on access again. The option may appear only after Android blocks access once, and its location varies by phone.
 
 ### Payments your bank does not text about
 
