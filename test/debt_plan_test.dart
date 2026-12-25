@@ -31,7 +31,10 @@ OwedDebt _debt(
   int payment = 0,
   int interest = 0,
   int paid = 0,
+  int renewalFee = 0,
   DateTime? due,
+  Map<DateTime, int> dated = const {},
+  bool overdue = false,
   DebtSource source = DebtSource.loan,
 }) => OwedDebt(
   id: id,
@@ -42,7 +45,10 @@ OwedDebt _debt(
   rateBps: rate,
   payment: payment,
   paidThisMonth: paid,
+  renewalFee: renewalFee,
   due: due,
+  dated: dated,
+  overdue: overdue,
 );
 
 DebtPayoff? _plan(
@@ -385,7 +391,7 @@ void main() {
       addTearDown(() => K.light = true);
       await _loadFonts();
       tester.view.devicePixelRatio = 2;
-      tester.view.physicalSize = Size(800, scale > 1 ? 14000 : 4600);
+      tester.view.physicalSize = Size(800, scale > 1 ? 14000 : 8000);
       addTearDown(tester.view.reset);
       final app = _book();
       addTearDown(app.dispose);
@@ -456,6 +462,891 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  group('KANA-84 debt-free plan fixes', () {
+    test(
+      '1. reversed EMI does not count as paid, real second payment does',
+      () {
+        final app = decodeBook(null, 'Fixture');
+        addTearDown(app.dispose);
+        app
+          ..addAccount(
+            const LedgerAccount(
+              id: 'bank',
+              name: 'Bank',
+              ownerId: 'me',
+              kind: AccountKind.asset,
+              openingPaise: 5000000,
+            ),
+          )
+          ..addAccount(
+            const LedgerAccount(
+              id: 'cash',
+              name: 'Cash',
+              ownerId: 'me',
+              kind: AccountKind.asset,
+              openingPaise: 2000000,
+            ),
+          )
+          ..addAccount(
+            const LedgerAccount(
+              id: 'loan',
+              name: 'Home loan',
+              ownerId: 'me',
+              kind: AccountKind.liability,
+              icon: 'loan',
+              openingPaise: -10000000,
+            ),
+          )
+          ..addAccount(
+            const LedgerAccount(
+              id: 'card',
+              name: 'Test Card',
+              ownerId: 'me',
+              kind: AccountKind.liability,
+              icon: 'card',
+              openingPaise: -5000000,
+            ),
+          );
+        void tx(
+          String id,
+          DateTime date,
+          TransactionKind kind,
+          String from,
+          String to,
+          int amount,
+        ) => app.addTransaction(
+          LedgerTransaction(
+            id: id,
+            workspaceId: 'me',
+            title: id,
+            date: date,
+            kind: kind,
+            postings: [Posting(from, -amount), Posting(to, amount)],
+          ),
+        );
+
+        // Earlier draw of the same amount does not cancel a later EMI.
+        tx(
+          'draw-early',
+          DateTime(2027, 1, 2),
+          TransactionKind.transfer,
+          'loan',
+          'bank',
+          1000000,
+        );
+        // EMI paid on the 5th and bounced back to the same bank on the 6th.
+        tx(
+          'emi-1',
+          DateTime(2027, 1, 5),
+          TransactionKind.transfer,
+          'bank',
+          'loan',
+          1000000,
+        );
+        tx(
+          'emi-1-rev',
+          DateTime(2027, 1, 6),
+          TransactionKind.transfer,
+          'loan',
+          'bank',
+          1000000,
+        );
+        expect(
+          app
+              .owedDebts(DateTime(2027, 1, 7))
+              .firstWhere((d) => d.id == 'loan')
+              .paidThisMonth,
+          0,
+        );
+
+        // Real retry on the 8th counts; a larger loan draw does not cancel it.
+        tx(
+          'emi-2',
+          DateTime(2027, 1, 8),
+          TransactionKind.transfer,
+          'bank',
+          'loan',
+          1000000,
+        );
+        tx(
+          'draw-big',
+          DateTime(2027, 1, 9),
+          TransactionKind.transfer,
+          'loan',
+          'bank',
+          5000000,
+        );
+        // Transfer to a different asset account does not cancel the bank EMI.
+        tx(
+          'draw-cash',
+          DateTime(2027, 1, 10),
+          TransactionKind.transfer,
+          'loan',
+          'cash',
+          1000000,
+        );
+        expect(
+          app
+              .owedDebts(DateTime(2027, 1, 11))
+              .firstWhere((d) => d.id == 'loan')
+              .paidThisMonth,
+          1000000,
+        );
+
+        // A genuine second payment in the same month counts too.
+        tx(
+          'emi-3',
+          DateTime(2027, 1, 15),
+          TransactionKind.transfer,
+          'bank',
+          'loan',
+          1000000,
+        );
+        expect(
+          app
+              .owedDebts(DateTime(2027, 1, 16))
+              .firstWhere((d) => d.id == 'loan')
+              .paidThisMonth,
+          2000000,
+        );
+
+        // A card purchase never counts as reversing a card payment.
+        tx(
+          'card-pay',
+          DateTime(2027, 1, 5),
+          TransactionKind.transfer,
+          'bank',
+          'card',
+          500000,
+        );
+        tx(
+          'card-spend',
+          DateTime(2027, 1, 6),
+          TransactionKind.expense,
+          'card',
+          'expense',
+          500000,
+        );
+        expect(
+          app
+              .owedDebts(DateTime(2027, 1, 16))
+              .firstWhere((d) => d.id == 'card')
+              .paidThisMonth,
+          500000,
+        );
+      },
+    );
+
+    test('2. direct borrowed-money repayments do not count as paid from own pocket', () {
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+      final asOf = DateTime(2026, 1, 15);
+      app
+        ..addAccount(
+          const LedgerAccount(
+            id: 'loan',
+            name: 'Top-up loan',
+            ownerId: 'me',
+            kind: AccountKind.liability,
+            icon: 'loan',
+            openingPaise: -5000000,
+          ),
+        )
+        ..addAccount(
+          const LedgerAccount(
+            id: 'card',
+            name: 'Old Card',
+            ownerId: 'me',
+            kind: AccountKind.liability,
+            icon: 'card',
+            openingPaise: -5000000,
+          ),
+        )
+        ..addTransaction(
+          LedgerTransaction(
+            id: 'loan-to-card',
+            workspaceId: 'me',
+            title: 'Balance transfer',
+            date: asOf,
+            kind: TransactionKind.transfer,
+            postings: const [
+              Posting('loan', -2000000),
+              Posting('card', 2000000),
+            ],
+          ),
+        );
+      final borrowed = Debt(
+        id: 'friend',
+        workspaceId: 'me',
+        kind: DebtKind.borrowed,
+        person: 'Meera',
+        amountPaise: 1000000,
+        date: DateTime(2025, 12, 1),
+      );
+      app.addDebt(borrowed);
+      final paid = app.repayDebt(
+        borrowed,
+        300000,
+        accountId: 'card',
+        paidOn: asOf,
+      );
+      expect(paid, isTrue);
+
+      final debts = {for (final d in app.owedDebts(asOf)) d.id: d};
+      expect(debts['card']!.paidThisMonth, 0);
+      expect(debts['friend']!.paidThisMonth, 0);
+    });
+
+    testWidgets(
+      '3. left-out card is named next to the date with one tap to include it',
+      (tester) async {
+        kUseGoogleFonts = false;
+        tester.view.physicalSize = const Size(450, 2200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final app = _book();
+        addTearDown(app.dispose);
+        app.saveDebtPlan(const DebtPlan(monthly: 3000000));
+        final today = DateUtils.dateOnly(DateTime.now());
+        final axisBefore = app
+            .owedDebts(today)
+            .firstWhere((d) => d.id == 'axis');
+        expect(
+          axisBefore.included,
+          isFalse,
+          reason: '50-day rule stays intact',
+        );
+
+        await tester.pumpWidget(
+          BookScope(
+            controller: app,
+            child: MaterialApp(
+              theme: buildTheme(),
+              home: const DebtPlanScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Shown in the header next to the debt-free date with its balance.
+        expect(find.textContaining('Axis Card'), findsWidgets);
+        expect(find.textContaining('2,300'), findsWidgets);
+        await tester.tap(find.bySemanticsLabel('Include Axis Card'));
+        await tester.pumpAndSettle();
+
+        expect(app.debtPlan.included['axis'], isTrue);
+        expect(
+          app.owedDebts(today).firstWhere((d) => d.id == 'axis').included,
+          isTrue,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    test('4. borrowed money part-paid this month subtracts paid once', () {
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+      final asOf = DateTime(2026, 1, 15);
+      app.addAccount(
+        const LedgerAccount(
+          id: 'bank',
+          name: 'Bank',
+          ownerId: 'me',
+          kind: AccountKind.asset,
+          openingPaise: 10000000,
+        ),
+      );
+
+      // (a) Non-overdue: ₹20,000 due across 2 payment days (₹10,000/month).
+      // After paying ₹4,000 this month, this month asks for ₹6,000.
+      final spread = Debt(
+        id: 'spread',
+        workspaceId: 'me',
+        kind: DebtKind.borrowed,
+        person: 'Arjun',
+        amountPaise: 2000000,
+        date: DateTime(2025, 11, 15),
+        dueDate: DateTime(2026, 2, 15),
+      );
+      app.addDebt(spread);
+      expect(
+        app.repayDebt(spread, 400000, accountId: 'bank', paidOn: asOf),
+        isTrue,
+      );
+      final spreadDebt = app
+          .owedDebts(asOf)
+          .firstWhere((d) => d.id == 'spread');
+      expect(spreadDebt.overdue, isFalse);
+      expect(spreadDebt.payment, 1000000);
+      expect(spreadDebt.paidThisMonth, 400000);
+      expect(nextPaymentDue(spreadDebt, asOf), 600000);
+      expect(
+        planDebts([spreadDebt], today: asOf, monthly: 1000000)!.now['spread'],
+        600000,
+      );
+
+      // (b) Overdue: ₹15,000 left at start of month, ₹5,000 paid this month.
+      final ravi = Debt(
+        id: 'ravi-late',
+        workspaceId: 'me',
+        kind: DebtKind.borrowed,
+        person: 'Ravi',
+        amountPaise: 1500000,
+        date: DateTime(2025, 11, 15),
+        dueDate: DateTime(2026, 1, 5),
+      );
+      app.addDebt(ravi);
+      final full = app.owedDebts(asOf).firstWhere((d) => d.id == 'ravi-late');
+      expect(full.overdue, isTrue);
+      expect(full.payment, 1500000);
+      expect(regularPayments([full]), 1500000);
+
+      expect(
+        app.repayDebt(ravi, 500000, accountId: 'bank', paidOn: asOf),
+        isTrue,
+      );
+      final after = app.owedDebts(asOf).firstWhere((d) => d.id == 'ravi-late');
+      expect(after.overdue, isTrue);
+      expect(after.owed, 1000000);
+      expect(after.payment, 1500000);
+      expect(after.paidThisMonth, 500000);
+      expect(nextPaymentDue(after, asOf), 1000000);
+      final payoff = planDebts([after], today: asOf, monthly: 1000000)!;
+      expect(payoff.now['ravi-late'], 1000000);
+      expect(payoff.steps.last.owed, 0);
+
+      // (c) User-typed payment subtracts paidThisMonth once (even if overdue
+      // and equal to what is left).
+      app.saveDebtPlan(const DebtPlan(payments: {'ravi-late': 600000}));
+      final custom = app.owedDebts(asOf).firstWhere((d) => d.id == 'ravi-late');
+      expect(custom.payment, 600000);
+      expect(nextPaymentDue(custom, asOf), 100000);
+      expect(
+        planDebts([custom], today: asOf, monthly: 600000)!.now['ravi-late'],
+        100000,
+      );
+
+      app.saveDebtPlan(const DebtPlan(payments: {'ravi-late': 1000000}));
+      final customEqual = app
+          .owedDebts(asOf)
+          .firstWhere((d) => d.id == 'ravi-late');
+      expect(nextPaymentDue(customEqual, asOf), 500000);
+      expect(
+        planDebts(
+          [customEqual],
+          today: asOf,
+          monthly: 1000000,
+        )!.now['ravi-late'],
+        500000,
+      );
+    });
+
+    test(
+      '5. gold loan dated payment applies once and renewal fee enters warnings',
+      () {
+        final app = decodeBook(null, 'Fixture');
+        addTearDown(app.dispose);
+        final asOf = DateTime(2026, 1, 15);
+        final pledge = GoldLoan(
+          id: 'pledge-1',
+          borrower: 'Asha',
+          lender: 'SBI',
+          item: 'Ring',
+          opening: 10000000,
+          unpaid: 0,
+          terms: [
+            PledgeTerms(
+              DateTime(2025, 3, 21),
+              1200,
+              DateTime(2026, 3, 21),
+              DateTime(2026, 3, 21),
+              fee: 150000,
+            ),
+          ],
+        );
+        expect(app.createGoldLoan(pledge), isTrue);
+        final lumpDay = DateTime(2026, 2, 24);
+        expect(
+          app.saveGoldSchedule([
+            'pledge-1',
+          ], PayoffSchedule(asOf, 0, false, {lumpDay: 2500000})),
+          isTrue,
+        );
+
+        final debt = app.owedDebts(asOf).single;
+        expect(debt.renewalFee, 150000);
+        expect(debt.dated.values, [2500000]);
+
+        // Apply dated payment once only: without monthly money the pledge is not cleared.
+        final single = _debt(
+          'g',
+          10000000,
+          rate: 0,
+          source: DebtSource.pledge,
+          dated: {DateTime(2027, 2, 15): 2500000},
+        );
+        expect(_plan([single], 0), isNull);
+        final cleared = _plan([single], 2500000)!;
+        // Month 0: 25k, Month 1: 25k + 25k dated = 50k, Month 2: 25k -> cleared in 3 months.
+        expect(cleared.steps.map((s) => s.owed), [7500000, 2500000, 0]);
+
+        // Renewal gap includes expected renewal fee even if monthly covers interest alone.
+        final feePledge = _debt(
+          'g-fee',
+          365000,
+          rate: 1000,
+          interest: 3000,
+          renewalFee: 1500,
+          source: DebtSource.pledge,
+          due: DateTime(2027, 1, 20),
+        );
+        final withFee = _plan([feePledge], 5000)!;
+        expect(withFee.gaps, isNotEmpty);
+        expect(withFee.gaps.first.interest, 4900);
+        expect(withFee.gaps.first.fee, 1500);
+        expect(withFee.gaps.first.short, 1400);
+      },
+    );
+
+    test('5b. renewal warnings with no payoff use pledge payments and share free money', () {
+      final start = DateTime(2027, 1, 1);
+      final renew = DateTime(2027, 3, 2);
+      OwedDebt pledge({int payment = 0, Map<DateTime, int> dated = const {}}) =>
+          _debt(
+            'pledge',
+            10000000,
+            rate: 1200,
+            payment: payment,
+            source: DebtSource.pledge,
+            due: renew,
+            dated: dated,
+          );
+
+      final none = upcomingRenewalGaps([pledge()], today: start, monthly: 0);
+      final lump = upcomingRenewalGaps(
+        [
+          pledge(dated: {DateTime(2027, 1, 15): 5000000}),
+        ],
+        today: start,
+        monthly: 0,
+      );
+      final small = upcomingRenewalGaps(
+        [pledge(payment: 50000)],
+        today: start,
+        monthly: 0,
+      );
+      expect(planDebts([pledge()], today: start, monthly: 0), isNull);
+      expect(
+        planDebts(
+          [
+            pledge(dated: {DateTime(2027, 1, 15): 5000000}),
+          ],
+          today: start,
+          monthly: 0,
+        ),
+        isNull,
+      );
+      expect(
+        planDebts([pledge(payment: 50000)], today: start, monthly: 0),
+        isNull,
+      );
+      expect({
+        none.single.short,
+        lump.single.short,
+        small.single.short,
+      }, hasLength(3));
+      expect(lump.single.short, lessThan(none.single.short));
+      expect(small.single.short, lessThan(none.single.short));
+
+      // Two pledges renewing in the same month share the free money (₹70):
+      // the first uses ₹50, leaving ₹20 for the second (short by ₹30).
+      final card = _debt('c', 1000000, rate: 4500, source: DebtSource.card);
+      final pA = _debt(
+        'p-a',
+        365000,
+        rate: 1000,
+        interest: 3100,
+        source: DebtSource.pledge,
+        due: DateTime(2027, 1, 20),
+      );
+      final pB = _debt(
+        'p-b',
+        365000,
+        rate: 1000,
+        interest: 3100,
+        source: DebtSource.pledge,
+        due: DateTime(2027, 1, 20),
+      );
+      expect(planDebts([card, pA, pB], today: start, monthly: 7000), isNull);
+      final shared = upcomingRenewalGaps(
+        [card, pA, pB],
+        today: start,
+        monthly: 7000,
+      );
+      expect(
+        [for (final g in shared) (g.debt.id, g.day, g.short)],
+        [
+          ('p-b', DateTime.utc(2027, 1, 20), 3000),
+          ('p-a', DateTime.utc(2028, 1, 20), 31400),
+        ],
+      );
+    });
+
+    test('5c. paid dated pledge payment stays outside paidThisMonth and today unrecorded stays in', () {
+      final app = decodeBook(null, 'Fixture');
+      addTearDown(app.dispose);
+      final asOf = DateTime(2026, 1, 15);
+      app.addAccount(
+        const LedgerAccount(
+          id: 'bank',
+          name: 'Bank',
+          ownerId: 'me',
+          kind: AccountKind.asset,
+          openingPaise: 10000000,
+        ),
+      );
+      final pledge = GoldLoan(
+        id: 'p-dated',
+        borrower: 'Asha',
+        lender: 'SBI',
+        item: 'Bangle',
+        opening: 10000000,
+        unpaid: 0,
+        terms: [
+          PledgeTerms(
+            DateTime(2025, 3, 21),
+            1200,
+            DateTime(2026, 3, 21),
+            DateTime(2026, 3, 21),
+          ),
+        ],
+      );
+      expect(app.createGoldLoan(pledge), isTrue);
+      expect(
+        app.saveGoldSchedule([
+          'p-dated',
+        ], PayoffSchedule(asOf, 500000, false, {asOf: 2500000})),
+        isTrue,
+      );
+
+      // Before recording today's dated payment, both regular and dated stay in.
+      final before = app.owedDebts(asOf).single;
+      expect(before.paidThisMonth, 0);
+      expect(before.dated[paymentDay(asOf)], 2500000);
+      expect(nextPaymentDue(before, asOf), 3000000);
+
+      // Once today's dated payment is recorded, it leaves dated and does not
+      // eat into paidThisMonth for the regular ₹5,000 payment.
+      final current = app.goldLoans.single;
+      expect(
+        app.payGoldLoan(
+          current,
+          from: 'bank',
+          payer: 'Asha',
+          date: asOf,
+          amount: 2500000,
+          interest: 0,
+        ),
+        isTrue,
+      );
+      final after = app.owedDebts(asOf).single;
+      expect(after.dated, isEmpty);
+      expect(after.paidThisMonth, 0);
+      expect(nextPaymentDue(after, asOf), 500000);
+    });
+
+    test('5d. early dated pledge payment matching', () {
+      AppController bookWith(String id, Map<DateTime, int> dated) {
+        final app = decodeBook(null, 'Fixture');
+        app.addAccount(
+          const LedgerAccount(
+            id: 'bank',
+            name: 'Bank',
+            ownerId: 'me',
+            kind: AccountKind.asset,
+            openingPaise: 20000000,
+          ),
+        );
+        app.createGoldLoan(
+          GoldLoan(
+            id: id,
+            borrower: 'Asha',
+            lender: 'SBI',
+            item: 'Chain',
+            opening: 20000000,
+            unpaid: 0,
+            terms: [
+              PledgeTerms(
+                DateTime(2025, 3, 21),
+                0,
+                DateTime(2026, 3, 21),
+                DateTime(2026, 3, 21),
+              ),
+            ],
+          ),
+        );
+        app.saveGoldSchedule([
+          id,
+        ], PayoffSchedule(DateTime(2026, 1, 1), 0, false, dated));
+        return app;
+      }
+
+      // Paid a day early: 19th matches planned 20th.
+      final early = bookWith('p-early', {DateTime(2026, 1, 20): 5000000});
+      addTearDown(early.dispose);
+      expect(
+        early.payGoldLoan(
+          early.goldLoans.single,
+          from: 'bank',
+          payer: 'Asha',
+          date: DateTime(2026, 1, 19),
+          amount: 5000000,
+          interest: 0,
+        ),
+        isTrue,
+      );
+      final on19 = early.owedDebts(DateTime(2026, 1, 19)).single;
+      expect(on19.dated, isEmpty);
+      expect(on19.paidThisMonth, 0);
+      final on20 = early.owedDebts(DateTime(2026, 1, 20)).single;
+      expect(on20.dated, isEmpty);
+      expect(on20.paidThisMonth, 0);
+
+      // Paid on 31 Jan for 1 Feb: matches across month end from both months.
+      final across = bookWith('p-month', {DateTime(2026, 2, 1): 5000000});
+      addTearDown(across.dispose);
+      expect(
+        across.payGoldLoan(
+          across.goldLoans.single,
+          from: 'bank',
+          payer: 'Asha',
+          date: DateTime(2026, 1, 31),
+          amount: 5000000,
+          interest: 0,
+        ),
+        isTrue,
+      );
+      final jan31 = across.owedDebts(DateTime(2026, 1, 31)).single;
+      expect(jan31.dated, isEmpty);
+      expect(jan31.paidThisMonth, 0);
+      final feb1 = across.owedDebts(DateTime(2026, 2, 1)).single;
+      expect(feb1.dated, isEmpty);
+      expect(feb1.paidThisMonth, 0);
+
+      // Two planned payments with only one paid: nearest day wins.
+      final two = bookWith('p-two', {
+        DateTime(2026, 1, 20): 5000000,
+        DateTime(2026, 1, 21): 5000000,
+      });
+      addTearDown(two.dispose);
+      expect(
+        two.payGoldLoan(
+          two.goldLoans.single,
+          from: 'bank',
+          payer: 'Asha',
+          date: DateTime(2026, 1, 19),
+          amount: 5000000,
+          interest: 0,
+        ),
+        isTrue,
+      );
+      final twoDebt = two.owedDebts(DateTime(2026, 1, 19)).single;
+      expect(twoDebt.dated, {paymentDay(DateTime(2026, 1, 21)): 5000000});
+      expect(twoDebt.paidThisMonth, 0);
+
+      // Same-amount payment 10 days earlier must not match.
+      final far = bookWith('p-far', {DateTime(2026, 1, 20): 5000000});
+      addTearDown(far.dispose);
+      expect(
+        far.payGoldLoan(
+          far.goldLoans.single,
+          from: 'bank',
+          payer: 'Asha',
+          date: DateTime(2026, 1, 10),
+          amount: 5000000,
+          interest: 0,
+        ),
+        isTrue,
+      );
+      final farDebt = far.owedDebts(DateTime(2026, 1, 15)).single;
+      expect(farDebt.dated, {paymentDay(DateTime(2026, 1, 20)): 5000000});
+      expect(farDebt.paidThisMonth, 5000000);
+
+      // Different amount paid a day early must not match.
+      final diff = bookWith('p-diff', {DateTime(2026, 1, 20): 5000000});
+      addTearDown(diff.dispose);
+      expect(
+        diff.payGoldLoan(
+          diff.goldLoans.single,
+          from: 'bank',
+          payer: 'Asha',
+          date: DateTime(2026, 1, 19),
+          amount: 4999900,
+          interest: 0,
+        ),
+        isTrue,
+      );
+      final diffDebt = diff.owedDebts(DateTime(2026, 1, 19)).single;
+      expect(diffDebt.dated, {paymentDay(DateTime(2026, 1, 20)): 5000000});
+      expect(diffDebt.paidThisMonth, 4999900);
+    });
+
+    test(
+      '6a. next due date and renewal warnings survive when payoff is null',
+      () {
+        final app = decodeBook(null, 'Fixture');
+        addTearDown(app.dispose);
+        final asOf = DateTime(2026, 1, 15);
+        final cardDue = DateTime(2026, 1, 27);
+        final emiDue = DateTime(2026, 1, 21);
+        app
+          ..addAccount(
+            const LedgerAccount(
+              id: 'bank',
+              name: 'Bank',
+              ownerId: 'me',
+              kind: AccountKind.asset,
+              openingPaise: 5000000,
+            ),
+          )
+          ..addAccount(
+            LedgerAccount(
+              id: 'card',
+              name: 'High Card',
+              ownerId: 'me',
+              kind: AccountKind.liability,
+              icon: 'card',
+              openingPaise: -5000000,
+              cardDetails: CardDetails(paymentDue: cardDue),
+            ),
+          )
+          ..addAccount(
+            const LedgerAccount(
+              id: 'loan',
+              name: 'Car loan',
+              ownerId: 'me',
+              kind: AccountKind.liability,
+              icon: 'loan',
+              openingPaise: -8000000,
+            ),
+          )
+          ..saveItem(
+            PlannerItem(
+              id: 'car-emi',
+              workspace: 'me',
+              type: PlanType.bill,
+              title: 'Car EMI',
+              amount: 300000,
+              date: emiDue,
+              interval: 1,
+              account: 'bank',
+              destinationAccount: 'loan',
+              payment: const PlannedPayment(preset: PaymentPreset.instalment),
+            ),
+          )
+          ..createGoldLoan(
+            GoldLoan(
+              id: 'gold',
+              borrower: 'Asha',
+              lender: 'SBI',
+              item: 'Chain',
+              opening: 4000000,
+              unpaid: 200000,
+              terms: [
+                PledgeTerms(
+                  DateTime(2025, 3, 21),
+                  1200,
+                  DateTime(2026, 3, 21),
+                  DateTime(2026, 3, 21),
+                  fee: 100000,
+                ),
+              ],
+            ),
+          );
+
+        app.saveDebtPlan(const DebtPlan(payments: {'card': 100000}));
+        final debts = {for (final d in app.owedDebts(asOf)) d.id: d};
+        expect(paymentDay(debts['card']!.due!), paymentDay(cardDue));
+        expect(paymentDay(debts['loan']!.due!), paymentDay(emiDue));
+        expect(planDebts(debts.values, today: asOf, monthly: 0), isNull);
+
+        final gaps = upcomingRenewalGaps(debts.values, today: asOf, monthly: 0);
+        expect(gaps.map((g) => g.debt.id), ['gold']);
+        expect(gaps.first.fee, 100000);
+        expect(gaps.first.short, gaps.first.interest + gaps.first.fee);
+
+        expect(nextPaymentDue(debts['loan']!, asOf), 300000);
+        expect(nextPaymentDue(debts['card']!, asOf), 100000);
+      },
+    );
+
+    testWidgets(
+      '6b. Pay this month keeps amounts, due dates and renewal warning with no payoff date',
+      (tester) async {
+        kUseGoogleFonts = false;
+        tester.view.physicalSize = const Size(450, 2600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final app = _book();
+        addTearDown(app.dispose);
+        final today = DateUtils.dateOnly(DateTime.now());
+        app
+          ..saveItem(
+            PlannerItem(
+              id: 'emi',
+              workspace: 'me',
+              type: PlanType.bill,
+              title: 'Bike EMI',
+              amount: 450000,
+              date: DateTime(today.year, today.month, today.day - 5),
+              interval: 1,
+              account: 'bank',
+              destinationAccount: 'bike',
+              payment: const PlannedPayment(preset: PaymentPreset.instalment),
+            ),
+          )
+          ..addDebt(
+            Debt(
+              id: 'late-person',
+              workspaceId: 'me',
+              kind: DebtKind.borrowed,
+              person: 'Karthik',
+              amountPaise: 800000,
+              date: DateTime(today.year, today.month, today.day - 40),
+              dueDate: DateTime(today.year, today.month, today.day - 5),
+            ),
+          );
+        // Card payment below monthly interest -> payoff is null.
+        app.saveDebtPlan(const DebtPlan(payments: {'sbi': 100000}));
+        expect(
+          planDebts(
+            app.owedDebts(today, includePaid: true),
+            today: today,
+            monthly: 0,
+          ),
+          isNull,
+        );
+
+        await tester.pumpWidget(
+          BookScope(
+            controller: app,
+            child: MaterialApp(
+              theme: buildTheme(),
+              home: const DebtPlanScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('renewal on'), findsWidgets);
+        expect(find.textContaining('Overdue · due'), findsNWidgets(2));
+        expect(find.textContaining('₹8,000'), findsWidgets);
+        expect(find.textContaining('₹4,500'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }
 
 final _frame = GlobalKey();

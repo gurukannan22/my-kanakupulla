@@ -8,6 +8,7 @@ import '../domain/categories.dart';
 import '../domain/couple_link.dart';
 import '../domain/debt.dart';
 import '../domain/debt_plan.dart';
+import '../domain/dues.dart' show cardDues;
 import '../domain/gold_investment.dart';
 import '../domain/gold_loan.dart';
 import '../domain/home_board.dart';

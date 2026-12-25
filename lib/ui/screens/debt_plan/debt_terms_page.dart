@@ -113,7 +113,9 @@ class _DebtTermsPageState extends ConsumerState<DebtTermsPage> {
                   DebtSource.pledge =>
                     'Using ${shown(d.payment)} from this pledge’s payoff plan.',
                   DebtSource.person =>
-                    'Using ${shown(d.payment)}, to finish by ${fullDate(d.due!)}.',
+                    d.overdue
+                        ? 'Overdue since ${fullDate(d.due!)}. Using all that is left.'
+                        : 'Using ${shown(d.payment)}, to finish by ${fullDate(d.due!)}.',
                   _ => 'Using ${shown(d.payment)} from Planned payments.',
                 }
               : 'Leave empty if there is no fixed payment.',

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/debt_plan.dart';
 import '../../../domain/money.dart' show parseRupees;
+import '../../../domain/planned_payment.dart' show paymentDay;
 import '../../../domain/statistics.dart' show shortRupees;
 import '../../common/account_identity.dart';
 import '../../common/adaptive_pair.dart';
@@ -79,6 +80,14 @@ class _PlanView {
   );
 
   late final payoff = pay();
+  late final gaps =
+      payoff?.gaps ??
+      upcomingRenewalGaps(
+        balances,
+        today: today,
+        monthly: monthly,
+        first: plan.first,
+      );
   late final regularOnly = planDebts(
     balances,
     today: today,
@@ -199,14 +208,23 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
     return SubPage(
       title: AppFeature.debtPlan.title,
       hero: payoff == null
-          ? HeaderFigure(
-              label: 'You owe',
-              figure: Text(shown(view.owed), style: K.heroAmount),
-              note: view.debts.isEmpty
-                  ? 'Nothing is in the plan yet.'
-                  : monthly == 0
-                  ? 'Set what you can pay each month to see your debt-free date.'
-                  : 'At ${shown(monthly)} a month these debts would never end.',
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                HeaderFigure(
+                  label: 'You owe',
+                  figure: Text(shown(view.owed), style: K.heroAmount),
+                  note: view.debts.isEmpty
+                      ? 'Nothing is in the plan yet.'
+                      : monthly == 0
+                      ? 'Set what you can pay each month to see your debt-free date.'
+                      : 'At ${shown(monthly)} a month these debts would never end.',
+                ),
+                if (view.left.isNotEmpty) ...[
+                  const SizedBox(height: K.s3),
+                  _leftOutHeader(view, shown),
+                ],
+              ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -216,6 +234,10 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
                   figure: Text(monthYear(payoff.day), style: K.heroAmount),
                   note: left == null ? 'This month' : 'In $left',
                 ),
+                if (view.left.isNotEmpty) ...[
+                  const SizedBox(height: K.s3),
+                  _leftOutHeader(view, shown),
+                ],
                 const SizedBox(height: K.s4),
                 HeaderPair([
                   ('You owe', shown(view.owed)),
@@ -275,7 +297,7 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
           child: Text(
-            'These are estimates. They start from the balances recorded here, with interest worked out daily and paid before the principal, and assume that rates stay the same and that cards get no new spending. Renewal fees, late fees, GST on card interest and prepayment charges are left out, so check with the lender before a large payment.',
+            'These are estimates. They start from the balances recorded here, with interest worked out daily and paid before the principal, and assume that rates stay the same and that cards get no new spending. Expected pledge renewal fees are included in renewal warnings; late fees, GST on card interest and prepayment charges are left out, so check with the lender before a large payment.',
             style: K.small,
           ),
         ),
@@ -283,9 +305,42 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
     );
   }
 
+  Widget _leftOutHeader(_PlanView view, String Function(int) shown) {
+    final app = view.app;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final d in view.left)
+          Padding(
+            padding: const EdgeInsets.only(bottom: K.s1),
+            child: AdaptivePair(
+              primary: Text(
+                'Leaves out ${d.name} (${shown(d.owed)})',
+                style: K.headerNote,
+              ),
+              secondary: TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: K.onTint,
+                  backgroundColor: K.onTintTrack,
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: K.s3),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(K.rPill),
+                  ),
+                ),
+                onPressed: () => _save(app, _include(app.debtPlan, d, true)),
+                child: Text('Include', semanticsLabel: 'Include ${d.name}'),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   List<Widget> _notices(_PlanView view, String Function(int) shown) {
     final payoff = view.payoff, only = view.regularOnly;
     final chosen = view.plan.monthly;
+    final todayKey = paymentDay(view.today);
     final notices = [
       if (chosen != null && chosen < view.regular)
         Notice(
@@ -308,13 +363,21 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
             tone: K.badgeGreen,
             icon: Icons.trending_down_rounded,
           ),
-      if (payoff != null)
-        for (final gap in payoff.gaps.take(2))
-          Notice(
-            '${gap.debt.name}: about ${shown(gap.interest)} of interest is due by its renewal on ${fullDate(gap.day)}, ${shown(gap.short)} more than this plan has free that month. Set some aside before then.',
-            tone: K.noticeWarn,
-            icon: Icons.event_outlined,
-          ),
+      for (final gap in view.gaps.take(2))
+        Notice(
+          switch ((gap.fee > 0, gap.day.isBefore(todayKey))) {
+            (true, true) =>
+              '${gap.debt.name}: about ${shown(gap.interest + gap.fee)} is overdue from its renewal on ${fullDate(gap.day)} (incl. ${shown(gap.fee)} fee), ${shown(gap.short)} more than this plan has free.',
+            (false, true) =>
+              '${gap.debt.name}: about ${shown(gap.interest)} of interest is overdue from its renewal on ${fullDate(gap.day)}, ${shown(gap.short)} more than this plan has free.',
+            (true, false) =>
+              '${gap.debt.name}: about ${shown(gap.interest + gap.fee)} is due by its renewal on ${fullDate(gap.day)} (incl. ${shown(gap.fee)} fee), ${shown(gap.short)} more than this plan has free that month. Set some aside before then.',
+            (false, false) =>
+              '${gap.debt.name}: about ${shown(gap.interest)} of interest is due by its renewal on ${fullDate(gap.day)}, ${shown(gap.short)} more than this plan has free that month. Set some aside before then.',
+          },
+          tone: K.noticeWarn,
+          icon: Icons.event_outlined,
+        ),
     ];
     return [
       for (final notice in notices) ...[notice, const SizedBox(height: K.s2)],
@@ -323,9 +386,25 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
 
   Widget _payNow(_PlanView view, String Function(int) shown) {
     final app = view.app, payoff = view.payoff;
-    final total = payoff?.now.values.fold(0, (sum, p) => sum + p);
+    final todayKey = paymentDay(view.today);
+    int dueNow(OwedDebt d) =>
+        payoff == null ? nextPaymentDue(d, view.today) : payoff.now[d.id] ?? 0;
+    final total = view.debts.fold(0, (sum, d) => sum + dueNow(d));
     final paid = view.balances.any((d) => d.included && d.paidThisMonth > 0);
     final extra = view.monthly > view.regular || _once > 0;
+    String? dueLabel(OwedDebt d) {
+      final due = d.due;
+      if (due == null) return d.overdue ? 'Overdue' : null;
+      final day = paymentDay(due);
+      final late = d.overdue || day.isBefore(todayKey);
+      if (d.source == DebtSource.pledge) {
+        return late
+            ? 'Renewal overdue · ${fullDate(due)}'
+            : 'Renews ${fullDate(due)}';
+      }
+      return late ? 'Overdue · due ${fullDate(due)}' : 'Due ${fullDate(due)}';
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -334,7 +413,7 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
           subtitle: extra && view.debts.length > 1 && payoff != null
               ? 'Anything extra goes to ${view.debts.first.name} first'
               : null,
-          note: total == null ? null : shown(total),
+          note: total == 0 ? null : shown(total),
         ),
         ...divided([
           for (final d in view.debts)
@@ -344,6 +423,7 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
               title: d.name,
               subtitle: [
                 _rate(d),
+                ?dueLabel(d),
                 if (payoff?.cleared[d.id] case final day?)
                   'Clear by ${monthYear(day)}',
               ].join(' · '),
@@ -352,15 +432,16 @@ class _DebtPlanScreenState extends ConsumerState<DebtPlanScreen> {
                     ? CrossAxisAlignment.start
                     : CrossAxisAlignment.end,
                 children: [
-                  if (payoff != null)
-                    MoneyLabel(switch (payoff.now[d.id] ?? 0) {
-                      0 => d.paidThisMonth > 0 ? 'Paid' : 'Later',
-                      final now => shown(now),
-                    }, style: K.amount),
-                  MoneyLabel(
-                    payoff == null ? shown(d.owed) : 'of ${shown(d.owed)}',
-                    style: payoff == null ? K.amount : K.small,
-                  ),
+                  MoneyLabel(switch (dueNow(d)) {
+                    0 =>
+                      d.paidThisMonth > 0
+                          ? 'Paid'
+                          : payoff != null
+                          ? 'Later'
+                          : 'No fixed due',
+                    final now => shown(now),
+                  }, style: K.amount),
+                  MoneyLabel('of ${shown(d.owed)}', style: K.small),
                 ],
               ),
               onTap: () => pushPage(context, DebtTermsPage(d)),
