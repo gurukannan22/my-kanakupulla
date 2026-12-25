@@ -1290,6 +1290,7 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
   late String _currency;
   late String _payerMemberId;
   late String _category;
+  bool _categoryMissing = false;
   late DateTime _date;
   late SplitMode _splitMode;
   final Set<String> _selectedIds = {};
@@ -1307,7 +1308,7 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
     _linkedTransactionId = e?.linkedTransactionId;
     _currency = e?.currencyCode ?? widget.list.currency;
     _payerMemberId = e?.payerMemberId ?? me?.id ?? '';
-    _category = e?.category ?? 'Dining out';
+    _category = e?.category ?? '';
     _date = e?.date ?? DateTime.now();
     _splitMode = e?.splitMode ?? SplitMode.equal;
 
@@ -1458,6 +1459,7 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
       _title.text = picked.title;
       _date = picked.date;
       _category = picked.category;
+      _categoryMissing = false;
       _inrAmount.text = editableRupees(picked.amountPaise);
       if (me != null) _payerMemberId = me.id;
       final active = allMembers
@@ -1630,6 +1632,13 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
         return;
       }
       if (!valid) return;
+      if (_category.trim().isEmpty) {
+        setState(() => _categoryMissing = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose a category.')),
+        );
+        return;
+      }
       final originalMinor = _computedOriginalMinor();
       final rateMicros = _computedRateMicros();
       final inrPaise = _computedInrPaise();
@@ -1951,7 +1960,11 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
               child: CategoryField(
                 value: _category,
                 history: widget.app.transactions,
-                onChanged: (v) => setState(() => _category = v),
+                errorText: _categoryMissing ? 'Choose a category' : null,
+                onChanged: (v) => setState(() {
+                  _category = v;
+                  _categoryMissing = false;
+                }),
               ),
             ),
             const SizedBox(width: K.s3),

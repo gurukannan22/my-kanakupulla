@@ -1302,7 +1302,7 @@ mixin _ListsWorkflow on _BookState {
         : list.status;
     _touchList(list.copyWith(status: nextStatus), now);
     if (createdTx != null) {
-      addTransaction(createdTx);
+      addTransaction(createdTx, categoryChosen: true);
     }
     _notifyListChange(list.workspaceId);
     return payment;
@@ -1446,7 +1446,7 @@ mixin _ListsWorkflow on _BookState {
       ),
       now,
     );
-    if (created != null) addTransaction(created);
+    if (created != null) addTransaction(created, categoryChosen: true);
     _notifyListChange(list.workspaceId);
     return true;
   }
@@ -1890,7 +1890,7 @@ mixin _ListsWorkflow on _BookState {
       ),
       now,
     );
-    addTransaction(tx);
+    addTransaction(tx, categoryChosen: true);
     return true;
   }
 
@@ -1972,8 +1972,8 @@ mixin _ListsWorkflow on _BookState {
       ),
       now,
     );
-    addTransaction(tx1);
-    addTransaction(tx2);
+    addTransaction(tx1, categoryChosen: true);
+    addTransaction(tx2, categoryChosen: true);
     return true;
   }
 

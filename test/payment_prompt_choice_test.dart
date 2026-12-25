@@ -4,6 +4,7 @@ import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/money_message.dart';
 import 'package:finance_app/domain/payment_capture.dart';
 import 'package:finance_app/domain/payment_capture_rules.dart';
+import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/statement_line.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -112,6 +113,53 @@ void main() {
       expect(app.applyCaptureChoices({'gone': 'Food', 'sms-1': ' '}), isEmpty);
       expect(app.capturesToReview, hasLength(1));
     });
+
+    test('a shop guess gives way to a rule, a pop-up pick survives it', () {
+      final guessApp = _book()
+        ..saveItem(
+          const PlannerItem(
+            id: 'rule-bhavan',
+            workspace: 'me',
+            type: PlanType.rule,
+            title: 'saravana',
+            note: 'Office lunch',
+          ),
+        );
+      final guessId = _receive(guessApp, _hdfc);
+      final guessDraft = guessApp.captureDraft(guessId)!;
+      expect(guessDraft.category, 'Dining out');
+      expect(guessDraft.categoryPicked, isFalse);
+      expect(guessApp.saveCapture(guessId), isNotNull);
+      expect(guessApp.transactions.single.category, 'Office lunch');
+
+      final pickedApp = _book(accounts: const [_bank])
+        ..saveItem(
+          const PlannerItem(
+            id: 'rule-tea',
+            workspace: 'me',
+            type: PlanType.rule,
+            title: 'tea stall',
+            note: 'Dining out',
+          ),
+        );
+      pickedApp.ingestCapturedMessages([
+        (
+          key: 'gpay-2',
+          source: CaptureSource.notification,
+          sender: 'com.google.android.apps.nbu.paisa.user',
+          text: '₹90 paid to Tea Stall',
+          receivedAt: _at,
+          possibleDuplicate: false,
+        ),
+      ]);
+      final pickedId = pickedApp.captureQueue.captures.single.id;
+      expect(pickedApp.applyCaptureChoices({'gpay-2': 'Snacks'}), isEmpty);
+      final pickedDraft = pickedApp.captureDraft(pickedId)!;
+      expect(pickedDraft.category, 'Snacks');
+      expect(pickedDraft.categoryPicked, isTrue);
+      expect(pickedApp.saveCapture(pickedId, accountId: 'hdfc'), isNotNull);
+      expect(pickedApp.transactions.single.category, 'Snacks');
+    });
   });
 
   group('hints for the pop-up', () {
@@ -156,7 +204,14 @@ void main() {
       ]);
       expect(hints.top, hasLength(3));
       expect(hints.top, isNot(contains('Other')));
-      expect(hints.words['swiggy'], 'Dining out');
+      expect(hints.words['swiggy'], 'Food delivery');
+      expect(hints.words['zomato'], 'Food delivery');
+      expect(hints.words['swiggy instamart'], 'Groceries');
+      final wordOrder = hints.words.keys.toList();
+      expect(
+        wordOrder.indexOf('swiggy instamart'),
+        lessThan(wordOrder.indexOf('swiggy')),
+      );
     });
   });
 

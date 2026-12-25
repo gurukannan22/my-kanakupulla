@@ -178,6 +178,28 @@ void main() {
     expect(find.text('Record deleted'), findsOneWidget);
   });
 
+  testWidgets('a hand-picked category survives a matching category rule', (
+    tester,
+  ) async {
+    final app = _book()
+      ..saveItem(
+        const PlannerItem(
+          id: 'rule',
+          workspace: 'me',
+          type: PlanType.rule,
+          title: 'Groceries',
+          note: 'Dining out',
+        ),
+      );
+    await _mount(tester, app);
+    await _tap(tester, find.text('Open'));
+    await _tap(tester, find.text('7').last);
+    await _tap(tester, find.text('Choose'));
+    await _tap(tester, find.text('Groceries').last);
+    await _tap(tester, find.text('Save record'));
+    expect(app.transactions.single.category, 'Groceries');
+  });
+
   for (final save in ['Save record', 'Add another']) {
     testWidgets('$save Undo explains an edit and opens the changed record', (
       tester,

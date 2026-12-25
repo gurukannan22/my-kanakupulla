@@ -91,11 +91,14 @@ DateTime? parseBudgetDay(Object? value) {
 /// Transfers and income never consume a spending budget. Shared expenses use
 /// the viewer's share, matching the existing monthly summary. When provided,
 /// [through] includes the entire named calendar day, not just earlier times.
+/// A `Utilities` budget also counts `Electricity` unless another budget in the
+/// same workspace covers `Electricity`.
 int budgetSpent(
   Budget budget,
   Iterable<LedgerTransaction> transactions,
   DateTime month, {
   DateTime? through,
+  Iterable<Budget> budgets = const [],
 }) {
   final period = budget.periodMonths <= 0 ? 1 : budget.periodMonths;
   final cutoff = through == null
@@ -103,9 +106,22 @@ int budgetSpent(
       : DateTime.utc(through.year, through.month, through.day + 1);
   final entries = rereadable(transactions);
   final shares = expenseShares(entries);
-  final categories = budget.category == null
-      ? null
-      : expenseCategories(entries);
+  final target = budget.category?.trim().toLowerCase();
+  final categories = target == null ? null : expenseCategories(entries);
+  final includeElectricity =
+      target == 'utilities' &&
+      !budgets.any(
+        (other) =>
+            other.id != budget.id &&
+            other.workspaceId == budget.workspaceId &&
+            other.category?.trim().toLowerCase() == 'electricity',
+      );
+  bool matchesCategory(String? name) {
+    if (target == null) return true;
+    final key = name?.trim().toLowerCase();
+    return key == target || (includeElectricity && key == 'electricity');
+  }
+
   DateTime day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
   bool inPeriod(DateTime date) => budget.oneTime
       ? !day(date).isBefore(day(budget.startDate!)) &&
@@ -124,9 +140,7 @@ int budgetSpent(
                   t.date.month,
                   t.date.day,
                 ).isBefore(cutoff)) &&
-            (budget.category == null ||
-                categories?[t]?.toLowerCase() ==
-                    budget.category!.toLowerCase()),
+            matchesCategory(categories?[t]),
       )
       .fold(0, (sum, t) => sum + (shares[t] ?? 0));
   return total < 0 ? 0 : total;

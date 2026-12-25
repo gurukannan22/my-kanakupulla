@@ -299,7 +299,7 @@ mixin _ImportReview on _BookState {
     );
     _rememberStatementEvidence(line, record.id, record.id);
     _closeWaitingCapture(line, record.id);
-    addTransaction(record);
+    addTransaction(record, categoryChosen: true);
     return (this as AppController).applyDebtRepaymentProgress(
       debt.id,
       line.signed,
@@ -341,7 +341,7 @@ mixin _ImportReview on _BookState {
         Posting('equity', -line.signed),
       ],
     );
-    addTransaction(record);
+    addTransaction(record, categoryChosen: true);
     final payment = (this as AppController).recordSplitPayment(
       listId: list.id,
       fromMemberId: fromMember.id,

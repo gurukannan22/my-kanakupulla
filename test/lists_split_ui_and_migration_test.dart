@@ -17,6 +17,7 @@ import 'package:finance_app/domain/shared_finances.dart';
 import 'package:finance_app/ui/common/amount_field.dart';
 import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/category_picker.dart';
 import 'package:finance_app/ui/common/pill_choices.dart';
 import 'package:finance_app/ui/screens/lists/lists_screen.dart';
 import 'package:finance_app/ui/screens/lists/split_list_screen.dart';
@@ -108,6 +109,14 @@ Future<void> _typeSplit(WidgetTester tester, Finder field, String value) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _pickSplitCategory(
+  WidgetTester tester, [
+  String name = 'Groceries',
+]) async {
+  await _tapSplit(tester, find.byType(CategoryField));
+  await _tapSplit(tester, find.text(name).last);
+}
+
 Future<void> _openSplit(
   WidgetTester tester,
   AppController app,
@@ -133,6 +142,7 @@ Future<void> _openSplit(
   await _tapSplit(tester, find.byTooltip('Add entry'));
   await _typeSplit(tester, find.widgetWithText(TextFormField, 'Title'), 'Meal');
   await _typeSplit(tester, _splitAmount, '1000');
+  await _pickSplitCategory(tester);
   await _tapSplit(tester, find.text(mode));
 }
 
@@ -598,6 +608,39 @@ void main() {
       expect(app.membersForList(list.id).single.name, 'Me');
     });
 
+    testWidgets(
+      'new split entry starts without a default category and requires one',
+      (tester) async {
+        final app = _book();
+        addTearDown(app.dispose);
+        final list = app.createSplitList(
+          name: 'Flat',
+          myName: 'Leo',
+          initialMembers: const [(name: 'Arun', upiId: null)],
+        );
+        await tester.pumpWidget(_wrapApp(app, SplitListScreen(listId: list.id)));
+        await tester.pumpAndSettle();
+
+        await _tapSplit(tester, find.byTooltip('Add entry'));
+        expect(find.text('Dining out'), findsNothing);
+        expect(find.text('Choose category'), findsWidgets);
+
+        await _typeSplit(
+          tester,
+          find.widgetWithText(TextFormField, 'Title'),
+          'Electricity bill',
+        );
+        await _typeSplit(tester, _splitAmount, '1200');
+        await _tapSplit(tester, _submitSplit);
+        expect(find.text('Choose a category.'), findsOneWidget);
+        expect(app.entriesForList(list.id), isEmpty);
+
+        await _pickSplitCategory(tester, 'Electricity');
+        await _tapSplit(tester, _submitSplit);
+        expect(app.entriesForList(list.id).single.category, 'Electricity');
+      },
+    );
+
     testWidgets('missing payer notice opens the relevant entries', (
       tester,
     ) async {
@@ -674,6 +717,7 @@ void main() {
           ),
           '1000',
         );
+        await _pickSplitCategory(tester);
         final submitEntry = find.widgetWithText(FilledButton, 'Add entry').last;
         await tester.ensureVisible(submitEntry);
         await tester.tap(submitEntry);

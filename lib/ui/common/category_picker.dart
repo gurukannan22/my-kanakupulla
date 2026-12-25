@@ -363,44 +363,59 @@ class CategoryField extends StatelessWidget {
     required this.history,
     required this.onChanged,
     this.kind = TransactionKind.expense,
+    this.errorText,
   });
   final String value;
   final Iterable<LedgerTransaction> history;
   final ValueChanged<String> onChanged;
   final TransactionKind kind;
+  final String? errorText;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    child: PressInk(
-      borderRadius: BorderRadius.circular(K.rMd),
-      onTap: () async {
-        FocusScope.of(context).unfocus();
-        final picked = await pickCategory(
-          context,
-          kind: kind,
-          history: history,
-          selected: value,
-        );
-        if (picked != null) onChanged(picked.trim());
-      },
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: 'Category',
-          suffixIcon: Icon(Icons.keyboard_arrow_down_rounded, color: K.muted),
-        ),
-        child: Row(
-          children: [
-            Icon(categoryIcon(value), size: 18, color: categoryTone(value).fg),
-            const SizedBox(width: K.s2),
-            Expanded(
-              child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final empty = value.trim().isEmpty;
+    return Semantics(
+      button: true,
+      child: PressInk(
+        borderRadius: BorderRadius.circular(K.rMd),
+        onTap: () async {
+          FocusScope.of(context).unfocus();
+          final picked = await pickCategory(
+            context,
+            kind: kind,
+            history: history,
+            selected: value,
+          );
+          if (picked != null) onChanged(picked.trim());
+        },
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: 'Category',
+            errorText: errorText,
+            suffixIcon: Icon(Icons.keyboard_arrow_down_rounded, color: K.muted),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                empty ? Icons.category_outlined : categoryIcon(value),
+                size: 18,
+                color: empty ? K.muted : categoryTone(value).fg,
+              ),
+              const SizedBox(width: K.s2),
+              Expanded(
+                child: Text(
+                  empty ? 'Choose category' : value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: empty ? TextStyle(color: K.muted) : null,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The button at the end of a typed category field. It opens the same sheet.

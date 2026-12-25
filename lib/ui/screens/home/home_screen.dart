@@ -366,6 +366,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         tx,
                         app.month,
                         through: DateTime.now(),
+                        budgets: app.budgets,
                       ),
                       hidden: !app.showBalance,
                     ),
