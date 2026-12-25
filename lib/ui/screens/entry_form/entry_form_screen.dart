@@ -724,9 +724,13 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     }
     if (target != null) _linkRepayment(app, target, record);
 
+    // A payee rule can revise the record as it is added.
+    final recorded = saved == null ? _kept(app, record) ?? record : record;
     HapticFeedback.mediumImpact();
     FocusManager.instance.primaryFocus?.unfocus();
-    if (another) return _startAnother(record, from, to, linked: target != null);
+    if (another) {
+      return _startAnother(recorded, from, to, linked: target != null);
+    }
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     navigator.pop();
@@ -734,16 +738,11 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       showSaved(
         messenger,
         shared ? 'Saved to Together.' : 'Record saved',
-        view: () {
-          final kept = _kept(app, record);
-          if (kept != null && navigator.mounted) {
-            showTransactionDetails(navigator.context, kept);
-          }
-        },
+        view: () => _viewKept(app, recorded, navigator),
         // A payment that also changed a debt, list or detected payment is
         // taken back on its own page, which says what else changes.
         undo: target == null && capture == null
-            ? () => _takeBack(app, record)
+            ? () => _takeBack(app, recorded, messenger, navigator)
             : null,
       );
     }
@@ -758,15 +757,44 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       .where((t) => t.id == record.id)
       .firstOrNull;
 
-  /// Removes a record that was just saved, unless it was changed since.
-  static bool _takeBack(AppController app, LedgerTransaction record) {
-    if (!identical(_kept(app, record), record)) return false;
-    try {
-      app.deleteRecord(record);
-      return true;
-    } on StateError {
-      return false;
+  static void _viewKept(
+    AppController app,
+    LedgerTransaction record,
+    NavigatorState navigator,
+  ) {
+    final kept = _kept(app, record);
+    if (kept != null && navigator.mounted) {
+      showTransactionDetails(navigator.context, kept);
     }
+  }
+
+  /// Reports the outcome and returns whether the saved line can be cleared.
+  static bool _takeBack(
+    AppController app,
+    LedgerTransaction record,
+    ScaffoldMessengerState messenger,
+    NavigatorState navigator,
+  ) {
+    var kept = _kept(app, record);
+    var deleted = false;
+    if (identical(kept, record)) {
+      try {
+        app.deleteRecord(record);
+      } on StateError {
+        // Deletion can be blocked by a linked record, such as a refund.
+      }
+      kept = _kept(app, record);
+      deleted = kept == null;
+    }
+    final message = deleted
+        ? 'Record deleted'
+        : kept != null && !identical(kept, record)
+        ? "Couldn't undo. The record has changed."
+        : "Couldn't undo";
+    showWithActions(messenger, message, {
+      if (kept != null) 'View': () => _viewKept(app, record, navigator),
+    }, error: !deleted);
+    return kept == null;
   }
 
   /// The record saved last while this form stays open.
@@ -821,7 +849,13 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
               minimumSize: const Size(48, 48),
             ),
             onPressed: () {
-              if (_takeBack(app, last)) setState(() => _last = null);
+              final cleared = _takeBack(
+                app,
+                last,
+                ScaffoldMessenger.of(context),
+                Navigator.of(context),
+              );
+              if (cleared) setState(() => _last = null);
             },
             child: const Text('Undo'),
           ),

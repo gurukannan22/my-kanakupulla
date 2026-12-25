@@ -2,6 +2,7 @@ import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/application/device_services.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/domain/ledger.dart';
+import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/record_form.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
@@ -140,6 +141,12 @@ void main() {
     await _tap(tester, find.text('Undo'));
     expect(app.transactions, isEmpty);
     expect(find.text('Record saved'), findsNothing);
+    expect(find.text('Record deleted'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline_rounded), findsNothing);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+      const Duration(seconds: 6),
+    );
 
     await _tap(tester, find.text('Open'));
     await _tap(tester, find.text('7').last);
@@ -148,17 +155,108 @@ void main() {
     expect(find.text('Record detail'), findsOneWidget);
   });
 
-  testWidgets('Undo leaves a record that was changed since', (tester) async {
-    final app = _book();
+  testWidgets('a category rule applied during save still allows Undo', (
+    tester,
+  ) async {
+    final app = _book()
+      ..saveItem(
+        const PlannerItem(
+          id: 'rule',
+          workspace: 'me',
+          type: PlanType.rule,
+          title: 'Expense',
+          note: 'Dining out',
+        ),
+      );
     await _mount(tester, app);
     await _tap(tester, find.text('Open'));
     await _tap(tester, find.text('7').last);
     await _tap(tester, find.text('Save record'));
-    final saved = app.transactions.single;
-    app.revise(saved, saved.revised(title: 'Changed'));
+    expect(app.transactions.single.category, 'Dining out');
     await _tap(tester, find.text('Undo'));
-    expect(app.transactions.single.title, 'Changed');
+    expect(app.transactions, isEmpty);
+    expect(find.text('Record deleted'), findsOneWidget);
   });
+
+  for (final save in ['Save record', 'Add another']) {
+    testWidgets('$save Undo explains an edit and opens the changed record', (
+      tester,
+    ) async {
+      final app = _book();
+      await _mount(tester, app, size: const Size(360, 860), text: 2);
+      await _tap(tester, find.text('Open'));
+      await _tap(tester, find.text('7').last);
+      await _tap(tester, find.text(save));
+      final saved = app.transactions.single;
+      app.revise(saved, saved.revised(title: 'Changed'));
+      await _tap(tester, find.text('Undo'));
+      expect(app.transactions.single.title, 'Changed');
+
+      final message = find.text("Couldn't undo. The record has changed.");
+      expect(message, findsOneWidget);
+      final snack = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snack.backgroundColor, isNull);
+      expect(snack.duration, greaterThan(const Duration(seconds: 6)));
+      final icon = tester.widget<Icon>(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.byIcon(Icons.error_outline_rounded),
+        ),
+      );
+      final background = Theme.of(tester.element(message))
+          .snackBarTheme
+          .backgroundColor!;
+      final contrast =
+          (icon.color!.computeLuminance() + 0.05) /
+          (background.computeLuminance() + 0.05);
+      expect(contrast, greaterThanOrEqualTo(4.5));
+      await tester.pump(const Duration(seconds: 7));
+      expect(message, findsOneWidget);
+      await _tap(tester, find.text('View'));
+      expect(find.text('Record detail'), findsOneWidget);
+      final titleField = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Note'),
+      );
+      expect(titleField.controller!.text, 'Changed');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$save Undo explains a blocked deletion with View', (
+      tester,
+    ) async {
+      final app = _book();
+      await _mount(tester, app);
+      await _tap(tester, find.text('Open'));
+      await _tap(tester, find.text('7').last);
+      await _tap(tester, find.text(save));
+      final saved = app.transactions.single;
+      app.refund(saved, 100);
+      await _tap(tester, find.text('Undo'));
+      expect(app.transactions, contains(saved));
+      expect(find.text("Couldn't undo"), findsOneWidget);
+      expect(find.text('View'), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+      if (save == 'Add another') {
+        expect(find.textContaining('₹7 saved'), findsOneWidget);
+      }
+    });
+
+    testWidgets('$save Undo for an absent record has no View', (tester) async {
+      final app = _book();
+      await _mount(tester, app);
+      await _tap(tester, find.text('Open'));
+      await _tap(tester, find.text('7').last);
+      await _tap(tester, find.text(save));
+      app.deleteRecord(app.transactions.single);
+      await _tap(tester, find.text('Undo'));
+      expect(app.transactions, isEmpty);
+      expect(find.text("Couldn't undo"), findsOneWidget);
+      expect(find.textContaining('record has changed'), findsNothing);
+      expect(find.text('View'), findsNothing);
+      expect(find.textContaining('₹7 saved'), findsNothing);
+      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+    });
+  }
 
   testWidgets('add another keeps the date and account', (tester) async {
     final app = _book();
@@ -195,6 +293,8 @@ void main() {
     await _tap(tester, find.text('Add another'));
     await _tap(tester, find.text('Undo'));
     expect(app.transactions, isEmpty);
+    expect(find.textContaining('₹7 saved'), findsNothing);
+    expect(find.text('Record deleted'), findsOneWidget);
     await _tap(tester, find.byTooltip('Close'));
     expect(find.text('Open'), findsOneWidget);
   });
