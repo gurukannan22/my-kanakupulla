@@ -297,6 +297,7 @@ void main() {
 
     await open(const AccountsScreen());
     await see('Old statement');
+    await _tap(tester, find.text('Investments'));
     await see('Old valuation');
   });
 

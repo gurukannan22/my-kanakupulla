@@ -505,36 +505,19 @@ void main() {
     await tester.pumpWidget(FinanceApp(controller: app));
     await tester.pumpAndSettle();
 
-    final investments = find.byWidgetPredicate(
-      (widget) => widget.runtimeType.toString() == '_HomeInvestments',
-    );
-    expect(investments, findsOneWidget);
+    expect(find.text('Index fund'), findsNothing);
+    expect(find.text('Spending bank'), findsNWidgets(2));
+    await tap(tester, find.byTooltip('See all investments'));
     for (final name in [
       'Index fund',
       'Monthly deposit',
       'Fixed deposit',
       'Gold holding',
+      'Jeweller advance',
     ]) {
       expect(find.text(name), findsOneWidget);
-      expect(
-        find.descendant(of: investments, matching: find.text(name)),
-        findsOneWidget,
-      );
     }
-    // The account strip and My accounts.
-    expect(find.text('Spending bank'), findsNWidgets(2));
-    expect(
-      find.descendant(of: investments, matching: find.text('Spending bank')),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: investments, matching: find.text('Gold')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: investments, matching: find.text('Jeweller advance')),
-      findsOneWidget,
-    );
+    expect(find.text('Spending bank'), findsNothing);
     await tap(tester, find.text('Fixed deposit'));
     expect(find.text('Current balance'), findsOneWidget);
   });

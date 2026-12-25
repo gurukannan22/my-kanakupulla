@@ -1,5 +1,24 @@
 part of 'reports_screen.dart';
 
+AddAction _addInvestmentAction(BuildContext context, _Stats stats) => AddAction(
+  label: 'Add investment',
+  tooltip: 'Add investment',
+  onPressed: () => openAddAccount(
+    context,
+    investmentsOnly: true,
+    initiallyTogether: stats.workspace == 'together',
+  ),
+);
+
+void _updateInvestment(
+  BuildContext context,
+  _Stats stats,
+  LedgerAccount account,
+) => pushPage(
+  context,
+  _InvestmentValueForm(account: account, workspace: stats.workspace),
+);
+
 class _InvestmentsTab extends StatelessWidget {
   const _InvestmentsTab(this.stats);
   final _Stats stats;
@@ -8,34 +27,55 @@ class _InvestmentsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = stats;
     final each = s.investments.each;
-    if (each.isEmpty) {
-      return const EmptyState(
-        icon: Icons.trending_up_rounded,
-        title: 'No investments yet',
-        message:
-            'Add gold, a deposit, a fund or shares under Accounts to see what '
-            'grows and what each one brings.',
+    final loose = !s.canEditInvestments
+        ? <PlannerItem>[]
+        : plansWithoutAccount(s.app, PlanType.investment, s.workspace);
+    if (each.isEmpty && loose.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(K.pad),
+        child: const EmptyState(
+          icon: Icons.trending_up_rounded,
+          title: 'No investments yet',
+          message: 'Add a deposit, fund, shares or gold to track its value.',
+        ),
       );
     }
-    bool open(InvestmentWorth w) =>
-        !w.account.archived && !s.app.isMatured(w.account);
-    final waiting = [
+    final open = [
       for (final w in each)
-        if (w.waiting != null && open(w)) w,
+        if (!w.account.archived && !s.app.isMatured(w.account)) w,
     ];
+    final matured = each.where((w) => s.app.isMatured(w.account)).toList();
+    final archived = each
+        .where((w) => w.account.archived && !s.app.isMatured(w.account))
+        .toList();
+    final waiting = [for (final w in open) ...w.waitingValues];
     final stale = [
-      for (final w in each)
-        if (w.waiting == null && open(w) && w.staleOn(s.today)) w,
+      for (final w in open)
+        if (!waiting.any((item) => item.account == w.account.id) &&
+            w.staleOn(s.today))
+          w,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _WorthCard(s, key: ValueKey(s.chartKey)),
+        if (each.isNotEmpty) _WorthCard(s, key: ValueKey(s.chartKey)),
         if (waiting.isNotEmpty) _WaitingCard(s, waiting),
-        _EachCard(s),
-        _GrowthCard(s),
-        _MixCard(s),
+        const SectionTitle('Holdings'),
+        for (final w in open) _HoldingRow(s, w, editable: true),
+        if (matured.isNotEmpty) _ClosedHoldings(s, 'Matured', matured),
+        if (archived.isNotEmpty) _ClosedHoldings(s, 'Archived', archived),
+        if (each.isNotEmpty) ...[_GrowthCard(s), _MixCard(s)],
         if (stale.isNotEmpty) _StaleCard(s, stale),
+        if (loose.isNotEmpty)
+          _StatCard(
+            'Valuations without an account',
+            'Open one to choose its investment.',
+            const [],
+            strips: [
+              for (final item in loose)
+                PlanCard(item, readOnly: s.workspace != s.app.workspace),
+            ],
+          ),
       ],
     );
   }
@@ -60,16 +100,14 @@ class _WorthCardState extends State<_WorthCard> {
     final values = s.investments.values.sublist(1);
     final putIn = s.investments.putIn.sublist(1);
     final at = _at ?? values.length - 1;
-    final growth = values[at] - putIn[at];
+    final worth = _at == null
+        ? s.app.investmentTotalFor(s.workspace)
+        : values[at];
+    final growth = worth - putIn[at];
     return _Hero(
-      'Investments · ${_at == null ? 'today' : s.slots[at].full}',
-      s.amount(values[at]),
-      note: !s.shown
-          ? null
-          : growth == 0
-          ? 'Same as the money you put in'
-          : '${planAmount(growth.abs())} ${growth > 0 ? 'more' : 'less'} '
-                'than the ${planAmount(putIn[at])} you put in',
+      'Total worth · ${_at == null ? 'today' : s.slots[at].full}',
+      s.amount(worth),
+      note: 'Put in ${s.amount(putIn[at])} · Gain ${s.signed(growth)}',
       chart: s.shown && [...values, ...putIn].any((v) => v != 0)
           ? StatChart(
               slots: s.slots,
@@ -91,181 +129,195 @@ class _WorthCardState extends State<_WorthCard> {
 class _WaitingCard extends StatelessWidget {
   const _WaitingCard(this.stats, this.waiting);
   final _Stats stats;
-  final List<InvestmentWorth> waiting;
+  final List<PlannerItem> waiting;
+
+  @override
+  Widget build(BuildContext context) => _StatCard(
+    'Values waiting to apply',
+    'These values are saved. Apply one to include it in the balance.',
+    [
+      for (final item in waiting) ...[
+        _Line(
+          stats.byId[item.account]!.name,
+          stats.amount(item.amount),
+          note: 'Valued ${fullDate(item.date!)}',
+        ),
+        RowActions(
+          strong: true,
+          children: [
+            TextButton(
+              onPressed: () {
+                final done = stats.app.applyValuation(item);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      done
+                          ? 'Investment value updated'
+                          : 'Could not update this value',
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Use this value'),
+            ),
+          ],
+        ),
+      ],
+    ],
+  );
+}
+
+class _HoldingRow extends StatelessWidget {
+  const _HoldingRow(this.stats, this.worth, {this.editable = false});
+  final _Stats stats;
+  final InvestmentWorth worth;
+  final bool editable;
 
   @override
   Widget build(BuildContext context) {
-    final s = stats;
-    return _StatCard(
-      'Newer values to use',
-      'You saved these, but the balances and graphs do not count them yet.',
-      [
-        for (final w in waiting) ...[
-          _Line(
-            w.account.name,
-            s.amount(w.waiting!.amount),
-            note: 'Valued ${fullDate(w.waiting!.date!)}',
-          ),
-          const SizedBox(height: K.s2),
+    final account = worth.account;
+    final payout = stats.workspace == 'me' && !editable
+        ? stats.app.depositPayout(account)
+        : null;
+    return Column(
+      children: [
+        MenuRow(
+          icon: accountIcon(account.icon),
+          title: account.name,
+          subtitle: payout == null
+              ? 'Put in ${stats.amount(worth.invested)} · Gain ${stats.signed(worth.growth)}'
+              : 'Paid out ${stats.amount(payout.amountPaise)} · ${fullDate(payout.date)}',
+          value: MoneyLabel(stats.amount(worth.value)),
+          onTap: () => _openAccount(context, stats, account),
+        ),
+        if (editable)
           RowActions(
-            strong: true,
             children: [
               TextButton(
-                onPressed: () {
-                  final done = s.app.applyValuation(w.waiting!);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        done
-                            ? '${w.account.name} updated'
-                            : 'Could not update ${w.account.name}',
-                      ),
-                    ),
-                  );
-                },
-                child: Semantics(
-                  label: 'Use this value for ${w.account.name}',
-                  excludeSemantics: true,
-                  child: const Text('Use this value'),
-                ),
+                onPressed: () => _updateInvestment(context, stats, account),
+                child: const Text('Update value'),
               ),
             ],
           ),
-        ],
       ],
     );
   }
 }
 
-/// Each investment's part of the whole, and of the gains and losses.
-class _EachCard extends StatefulWidget {
-  const _EachCard(this.stats);
+class _ClosedHoldings extends StatelessWidget {
+  const _ClosedHoldings(this.stats, this.title, this.holdings);
   final _Stats stats;
+  final String title;
+  final List<InvestmentWorth> holdings;
 
   @override
-  State<_EachCard> createState() => _EachCardState();
+  Widget build(BuildContext context) => ExpansionTile(
+    title: Text(title),
+    children: [for (final w in holdings) _HoldingRow(stats, w)],
+  );
 }
 
-class _EachCardState extends State<_EachCard> {
-  bool _growth = false;
+class _InvestmentValueForm extends ConsumerStatefulWidget
+    implements TintedPage {
+  const _InvestmentValueForm({required this.account, required this.workspace});
+  final LedgerAccount account;
+  final String workspace;
+
+  @override
+  Color pageTint(BuildContext context) => AppFeature.investments.color;
+
+  @override
+  ConsumerState<_InvestmentValueForm> createState() =>
+      _InvestmentValueFormState();
+}
+
+class _InvestmentValueFormState extends ConsumerState<_InvestmentValueForm> {
+  final _form = GlobalKey<FormState>();
+  final _amount = TextEditingController();
+  final _id = newFormId('valuation-');
+  DateTime _date = DateTime.now();
+  bool _edited = false;
+  String _error = '';
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  void _save({required bool apply}) {
+    if (!validateVisibleFields(_form)) return;
+    final app = ref.read(bookControllerProvider);
+    final item = PlannerItem(
+      id: _id,
+      workspace: widget.workspace,
+      type: PlanType.investment,
+      account: widget.account.id,
+      title: widget.account.name,
+      date: _date,
+      amount: parseRupees(_amount.text, allowZero: true)!,
+    );
+    if (app.saveInvestmentValuation(item, updateBalance: apply)) {
+      Navigator.pop(context);
+    } else {
+      setState(
+        () => _error = 'Choose today or an earlier date and an open holding.',
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final rows = _growth ? _byGrowth() : _byWorth();
-    return _StatCard(
-      'Each investment',
-      _growth
-          ? 'Which ones earn, and which ones lose?'
-          : 'Where is most of my invested money?',
-      [
-        Segmented<bool>(
-          options: const {false: 'Worth', true: 'Growth'},
-          value: _growth,
-          onChanged: (v) => setState(() => _growth = v),
+    final app = ref.watch(bookStateProvider).controller;
+    final date = DateUtils.dateOnly(_date);
+    final amount = parseRupees(_amount.text, allowZero: true);
+    final old = accountBalanceOn(
+      widget.account,
+      app.ledger.transactionsFor(widget.workspace),
+      date,
+    );
+    return FormPage(
+      formKey: _form,
+      title: 'Update value',
+      subtitle: widget.account.name,
+      saveLabel: 'Save and update balance',
+      onSave: () => _save(apply: true),
+      hasEdits: _edited,
+      onChanged: () => setState(() => _edited = true),
+      error: _error,
+      children: [
+        AmountField(
+          controller: _amount,
+          labelText: 'Value',
+          validator: (text) => parseRupees(text ?? '', allowZero: true) == null
+              ? 'Enter a valid value'
+              : null,
         ),
-        const SizedBox(height: K.s2),
-        if (rows.isNotEmpty) _Rows(rows, 'investments', key: ValueKey(_growth)),
-        if (_growth) ?_flat(),
-        if (!_growth && rows.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: K.s3),
-            child: Text('Nothing is invested now.', style: K.body),
+        const SizedBox(height: K.s3),
+        CalendarDateField(
+          label: 'Value on',
+          value: date,
+          lastDate: DateTime.now(),
+          onSelected: (value) => setState(() {
+            _date = value;
+            _edited = true;
+          }),
+        ),
+        const SizedBox(height: K.s3),
+        if (amount != null)
+          Text(
+            app.showBalance
+                ? 'On ${dayMonth(date)}: ${planAmount(old)} → ${planAmount(amount)}'
+                : 'On ${dayMonth(date)}: ${K.masked}',
           ),
+        const Text('Later deposits and applied values stay in place.'),
+        const SizedBox(height: K.s3),
+        TextButton(
+          onPressed: () => _save(apply: false),
+          child: const Text('Save only'),
+        ),
       ],
     );
-  }
-
-  Widget _row(InvestmentWorth w, Widget child) {
-    final s = widget.stats;
-    return _Row(
-      onTap: () => _openAccount(context, s, w.account),
-      leading: AccountBadge(
-        w.account,
-        size: 42,
-        radius: K.s3,
-        color: homeAccountTileColor(w.account, s.accounts.indexOf(w.account)),
-      ),
-      child: child,
-    );
-  }
-
-  List<Widget> _byWorth() {
-    final s = widget.stats, all = s.investments;
-    final held = all.each.where((w) => w.value > 0).toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    return [
-      for (final w in held)
-        _row(
-          w,
-          _AmountBar(
-            label: w.account.name,
-            amount: s.amount(w.value),
-            part: s.part(w.value, held.first.value),
-            color: context.tintInk,
-            note: s.shown
-                ? '${_share(w.value, all.held)} of your investments, '
-                      '${planAmount(w.invested)} put in'
-                : null,
-          ),
-        ),
-    ];
-  }
-
-  List<Widget> _byGrowth() {
-    final s = widget.stats, all = s.investments;
-    final moved = all.each.where((w) => w.growth != 0).toList()
-      ..sort((a, b) => b.growth.compareTo(a.growth));
-    final largest = moved.fold(
-      0,
-      (most, w) => w.growth.abs() > most ? w.growth.abs() : most,
-    );
-    return [
-      for (final w in moved)
-        _row(
-          w,
-          _ChangeBar(
-            s,
-            w.account.name,
-            w.growth,
-            largest: largest,
-            note: !s.shown
-                ? null
-                : [
-                    if (w.percent case final percent?)
-                      '${percent.abs()}% ${w.growth > 0 ? 'more' : 'less'} '
-                          'than you put in',
-                    if (w.growth > 0 && all.gains > w.growth)
-                      '${_share(w.growth, all.gains)} of all gains',
-                    if (w.growth < 0 && all.losses > -w.growth)
-                      '${_share(-w.growth, all.losses)} of all losses',
-                    if (w.value == 0) 'closed',
-                  ].join(', '),
-          ),
-        ),
-    ];
-  }
-
-  /// Names the ones without any growth, so none seem forgotten.
-  Widget? _flat() {
-    final flat = widget.stats.investments.each
-        .where((w) => w.growth == 0)
-        .toList();
-    if (flat.isEmpty) return null;
-    final names = flat.take(3).map((w) => w.account.name).join(', ');
-    final more = flat.length > 3 ? ' and ${flat.length - 3} more' : '';
-    return Padding(
-      padding: const EdgeInsets.only(top: K.s2),
-      child: Text(
-        'No growth recorded for $names$more. Growth comes from your '
-        'valuations, and from interest and dividends kept in the account.',
-        style: K.small,
-      ),
-    );
-  }
-
-  static String _share(int part, int whole) {
-    final percent = (part * 100 / whole).round();
-    return percent == 0 ? 'Under 1%' : '$percent%';
   }
 }
 
@@ -372,10 +424,7 @@ class _StaleCard extends StatelessWidget {
           subtitle: w.lastValued == null
               ? 'Not valued yet'
               : 'Last valued ${fullDate(w.lastValued!)}',
-          onTap: () => pushPage(
-            context,
-            PlanEditor(PlanType.investment, fundingAccount: w.account),
-          ),
+          onTap: () => _updateInvestment(context, stats, w.account),
         ),
     ],
   );

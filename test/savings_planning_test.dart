@@ -372,6 +372,7 @@ void main() {
       expect(app.items.single.interval, 1);
       expect(app.items.single.date, DateUtils.dateOnly(DateTime.now()));
       expect(app.transactions, isEmpty);
+      await tap(find.text('Investments'));
       await tap(find.text(rd.name));
       expect(find.text('Planned payments'), findsOneWidget);
 
@@ -433,6 +434,7 @@ void main() {
     expect(app.depositAnnualRate(created), 725);
     expect(app.transactions, isEmpty);
 
+    await tap(find.text('Investments'));
     await tap(find.text('Deposit fixture'));
     expect(find.text('7.25%'), findsOneWidget);
     await tap(find.byTooltip('Edit account'));
@@ -770,6 +772,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tap(find.text('Investments'));
     await tap(find.text(rd.name));
     expect(find.byTooltip('Adjust balance'), findsNothing);
     expect(find.text('Bank details'), findsNothing);
@@ -980,7 +983,13 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(host(const AccountsScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Investments'));
+      await tester.pumpAndSettle();
       expect(find.text('Matured'), findsOneWidget);
+      await tester.tap(find.text('Matured'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Laptop RD'));
       await tester.tap(find.text('Laptop RD'));
       await tester.pumpAndSettle();
       expect(find.text('Matured · Payout unconfirmed'), findsOneWidget);

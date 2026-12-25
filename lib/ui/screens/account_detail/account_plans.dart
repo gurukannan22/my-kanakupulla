@@ -26,7 +26,8 @@ class _AccountPlansState extends State<_AccountPlans> {
     final type = card ? PlanType.card : PlanType.investment;
     final readOnly = widget.workspaceId != app.workspace;
     final saved = plansOnAccount(app, type, account, widget.workspaceId);
-    final canAdd = !readOnly && !account.archived;
+    final canAdd =
+        !readOnly && !account.archived && (card || !app.isMatured(account));
     if (saved.isEmpty && !canAdd) return const SizedBox.shrink();
     // Unpaid statements by due date, then paid ones and values, newest first.
     final open = [
@@ -62,7 +63,12 @@ class _AccountPlansState extends State<_AccountPlans> {
           ),
         ...divided([
           for (final item in [...open, ...shownPast])
-            PlanCard(item, showAccount: false, readOnly: readOnly),
+            PlanCard(
+              item,
+              showAccount: false,
+              readOnly:
+                  readOnly || (item.tracksValuationApplication && item.done),
+            ),
         ]),
         if (hidden > 0)
           Align(

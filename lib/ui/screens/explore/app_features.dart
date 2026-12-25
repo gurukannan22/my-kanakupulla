@@ -69,7 +69,7 @@ enum AppFeature {
   ),
   investments(
     FeatureGroup.money,
-    'Investment growth',
+    'Investments',
     'What each investment earns',
     Icons.trending_up_rounded,
     Color(0xff2f8f63),
@@ -409,7 +409,7 @@ enum AppFeature {
       debtPlan => 'Clear debts',
       lists => 'Shopping',
       statistics => monthYear(today),
-      investments => 'Growth',
+      investments => 'Worth and holdings',
       statementImport => 'Statement',
       _ => group.label,
     };

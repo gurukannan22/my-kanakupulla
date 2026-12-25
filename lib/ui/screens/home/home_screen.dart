@@ -394,10 +394,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
       ),
       'Loans' => const _HomeLoans(),
-      'Investments'
-          when app.activeAccounts.any(
-            (a) => !app.isMatured(a) && app.isInvestmentHolding(a),
-          ) =>
+      'Investments' when app.investmentAccountsFor(app.workspace).isNotEmpty =>
         const _HomeInvestments(),
       'Quick actions' => const _ShortcutsSection(),
       'Spending breakdown' => _DashCard(

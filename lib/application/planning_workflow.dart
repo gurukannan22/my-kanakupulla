@@ -118,39 +118,105 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     return true;
   }
 
-  bool applyValuation(PlannerItem item) {
-    final account = activeAccounts
-        .where((a) => a.id == item.account && isInvestmentHolding(a))
-        .firstOrNull;
+  LedgerAccount? _valuationAccount(PlannerItem item) {
+    final date = item.date;
     if (item.type != PlanType.investment ||
-        !items.contains(item) ||
-        account == null ||
-        item.date == null ||
-        paymentDay(item.date!).isAfter(paymentDay(DateTime.now()))) {
+        (item.workspace != 'me' && (item.workspace != 'together' || !linked)) ||
+        item.amount < 0 ||
+        date == null ||
+        paymentDay(date).isAfter(paymentDay(DateTime.now()))) {
+      return null;
+    }
+    return activeAccountsFor(item.workspace)
+        .where(
+          (a) =>
+              a.id == item.account && isInvestmentHolding(a) && !isMatured(a),
+        )
+        .firstOrNull;
+  }
+
+  /// Saves a new value and its optional balance change in one book revision.
+  bool saveInvestmentValuation(
+    PlannerItem item, {
+    required bool updateBalance,
+  }) {
+    if (!item.tracksValuationApplication ||
+        item.done ||
+        _valuationAccount(item) == null ||
+        itemsFor(item.workspace).any((existing) => existing.id == item.id)) {
       return false;
     }
-    final difference =
-        item.amount - accountBalanceOn(account, transactions, item.date!);
-    if (difference == 0) return false;
-    final t = LedgerTransaction(
-      id: 'value-${DateTime.now().microsecondsSinceEpoch}',
-      workspaceId: workspace,
-      title: item.title,
-      date: item.date!,
-      kind: TransactionKind.transfer,
-      category: 'Valuation adjustment',
-      accountLabel: account.name,
-      status: RecordStatus.verified,
-      postings: [
-        Posting(account.id, difference),
-        Posting('equity', -difference),
-      ],
-    );
-    addTransaction(t);
-    if (workspace == 'me') {
-      _shiftNextValuation(Posting(account.id, -difference), item.date!);
+    return _asOneChange(() {
+      _items.add(item);
+      _notifyDurable();
+      return !updateBalance || _applyValuation(item);
+    });
+  }
+
+  bool canApplySavedValuation(PlannerItem item) {
+    final account = _valuationAccount(item);
+    if (account == null || !itemsFor(item.workspace).contains(item)) {
+      return false;
     }
-    return true;
+    final today = DateTime.now();
+    final worth = investmentWorths(
+      accounts: [account],
+      transactions: _repo.transactionsFor(item.workspace),
+      items: itemsFor(item.workspace),
+      days: [today],
+      today: today,
+    ).single;
+    return worth.waitingValues.contains(item);
+  }
+
+  bool applyValuation(PlannerItem item) {
+    if (item.tracksValuationApplication && !canApplySavedValuation(item)) {
+      return false;
+    }
+    return _applyValuation(item);
+  }
+
+  bool _applyValuation(PlannerItem item) {
+    final account = _valuationAccount(item);
+    if (account == null ||
+        (item.tracksValuationApplication && item.done) ||
+        !itemsFor(item.workspace).contains(item)) {
+      return false;
+    }
+    final date = item.date!;
+    final difference =
+        item.amount -
+        accountBalanceOn(account, _repo.transactionsFor(item.workspace), date);
+    if (difference == 0 && !item.tracksValuationApplication) {
+      return false;
+    }
+    return _asOneChange(() {
+      if (difference != 0) {
+        addTransaction(
+          _valuationPosting(
+            account,
+            workspace: item.workspace,
+            title: item.title,
+            date: date,
+            difference: difference,
+            id: item.tracksValuationApplication ? 'value-${item.id}' : null,
+          ),
+        );
+        _shiftNextValuation(
+          Posting(account.id, -difference),
+          date,
+          workspaceId: item.workspace,
+        );
+      }
+      if (item.tracksValuationApplication) {
+        _items[_items.indexOf(item)] = PlannerItem.fromJson({
+          ...item.toJson(),
+          'done': true,
+        });
+        _notifyDurable();
+      }
+      return true;
+    });
   }
 
   List<LedgerAccount> repaymentDestinations(PlanType type) => activeAccounts

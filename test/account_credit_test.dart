@@ -1,3 +1,4 @@
+import 'package:finance_app/domain/term_deposit.dart';
 import 'package:finance_app/data/demo_repository.dart';
 import 'package:finance_app/application/app_controller.dart';
 import 'package:finance_app/ui/common/account_tile_color.dart';
@@ -10,6 +11,7 @@ import 'package:finance_app/domain/ledger.dart' hide Visibility;
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/ui/finance_app/finance_app.dart';
 import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
+import 'package:finance_app/ui/screens/home/home_screen.dart';
 import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/theme.dart';
@@ -250,6 +252,62 @@ void main() {
     expect(tester.getTopLeft(find.text('Car loan')).dy, greaterThan(tops.last));
     expect(find.text('Owed ₹5,000'), findsOneWidget);
   });
+
+  testWidgets(
+    'Home, Accounts and Investments include the same archived balance',
+    (tester) async {
+      final app = decodeBook(null, 'Fixture')
+        ..addAccount(
+          const LedgerAccount(
+            id: 'matured-fd',
+            name: 'Matured deposit',
+            ownerId: 'me',
+            kind: AccountKind.asset,
+            icon: 'fd',
+            openingPaise: 5200000,
+          ),
+          depositTerms: DepositTerms(maturity: DateTime(2020)),
+        )
+        ..addAccount(
+          const LedgerAccount(
+            id: 'archived-fund',
+            name: 'Archived fund',
+            ownerId: 'me',
+            kind: AccountKind.asset,
+            icon: 'invest',
+            archived: true,
+            openingPaise: 800000,
+          ),
+        );
+      final held = netWorth(app.accounts, app.transactions);
+      await show(tester, app, const AccountsScreen());
+      expect(find.text('Investments'), findsOneWidget);
+      expect(find.text('Matured deposit'), findsNothing);
+      expect(find.text('₹60,000'), findsOneWidget);
+      await tap(tester, find.text('Investments'));
+      expect(find.text('₹60,000'), findsWidgets);
+      expect(find.text('Matured'), findsOneWidget);
+      await tap(tester, find.text('Matured'));
+      expect(find.text('Matured deposit'), findsOneWidget);
+      expect(find.text('Update value'), findsNothing);
+      expect(netWorth(app.accounts, app.transactions), held);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        BookScope(
+          controller: app,
+          child: MaterialApp(
+            theme: buildTheme(),
+            home: HomeScreen(onTab: (_) {}, onAdd: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final homeTotal = find.text('Worth ₹60,000');
+      await tester.scrollUntilVisible(homeTotal, 140, scrollable: _vertical);
+      expect(homeTotal, findsOneWidget);
+    },
+  );
 
   testWidgets('archived card opens from Accounts without losing its balance', (
     tester,

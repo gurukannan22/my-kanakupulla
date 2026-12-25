@@ -14,6 +14,7 @@ import '../domain/gold_loan.dart';
 import '../domain/home_board.dart';
 import '../domain/insights.dart';
 import '../domain/investment_funding.dart';
+import '../domain/investment_worth.dart';
 import '../domain/ledger.dart';
 import '../domain/list_pdf_model.dart';
 import '../domain/list_split_engine.dart';
@@ -831,18 +832,75 @@ abstract class _BookState {
     _notifyDurable();
   }
 
+  LedgerTransaction _valuationPosting(
+    LedgerAccount account, {
+    required String workspace,
+    required String title,
+    required DateTime date,
+    required int difference,
+    String? id,
+  }) => LedgerTransaction(
+    id: id ?? 'value-${DateTime.now().microsecondsSinceEpoch}',
+    workspaceId: workspace,
+    title: title,
+    date: date,
+    kind: TransactionKind.transfer,
+    category: 'Valuation adjustment',
+    accountLabel: account.name,
+    visibility: account.visibility,
+    status: RecordStatus.verified,
+    postings: [Posting(account.id, difference), Posting('equity', -difference)],
+  );
+
   /// Takes [change] into the first valuation of its account after [date], so
   /// what the investment was worth on that later day stays as it was checked.
-  bool _shiftNextValuation(Posting change, DateTime date) {
+  bool _shiftNextValuation(
+    Posting change,
+    DateTime date, {
+    String workspaceId = 'me',
+  }) {
     final end = DateTime(date.year, date.month, date.day + 1);
     LedgerTransaction? next;
-    for (final t in _repo.transactionsFor('me')) {
+    for (final t in _repo.transactionsFor(workspaceId)) {
       if (t.isValuation &&
           !t.date.isBefore(end) &&
           t.postings.any((p) => p.accountId == change.accountId) &&
           (next == null || t.date.isBefore(next.date))) {
         next = t;
       }
+    }
+    // An explicitly applied valuation can have no posting when its amount
+    // already matched the balance. It still fixes the value on its day.
+    final anchors =
+        itemsFor(workspaceId)
+            .where(
+              (item) =>
+                  item.tracksValuationApplication &&
+                  item.done &&
+                  item.account == change.accountId &&
+                  item.date != null &&
+                  !item.date!.isBefore(end),
+            )
+            .toList()
+          ..sort((a, b) => a.date!.compareTo(b.date!));
+    final anchor = anchors.firstOrNull;
+    if (anchor != null &&
+        (next == null ||
+            paymentDay(anchor.date!).isBefore(paymentDay(next.date)))) {
+      final account = _repo
+          .accountsFor(workspaceId)
+          .firstWhere((a) => a.id == change.accountId);
+      addTransaction(
+        _valuationPosting(
+          account,
+          workspace: workspaceId,
+          title: anchor.title,
+          date: anchor.date!,
+          difference: change.amountPaise,
+          id: 'value-${anchor.id}',
+        ),
+      );
+      return true;
     }
     if (next == null) return false;
     final paise = next.balanceAdjustmentPaise! + change.amountPaise;
@@ -861,8 +919,8 @@ abstract class _BookState {
   }
 
   /// Deletes [record]. Returns a way to put it back, or null when deleting it
-  /// also changed a debt, list, goal, bill, refund, later valuation or
-  /// captured payment.
+  /// also changed a debt, list, goal, bill, refund or captured payment.
+  /// A legacy valuation that shifted a later value has no undo.
   void Function()? deleteRecord(LedgerTransaction record) {
     final id = record.id;
     final alone =
@@ -887,14 +945,32 @@ abstract class _BookState {
         if (record.postings.any((p) => p.accountId == a.id)) a.id,
     };
     final before = held();
-    revise(record, null);
-    if (record.isValuation) {
+    final applied = record.isValuation
+        ? itemsFor(record.workspaceId)
+              .where(
+                (item) =>
+                    item.tracksValuationApplication &&
+                    item.done &&
+                    'value-${item.id}' == id,
+              )
+              .firstOrNull
+        : null;
+    if (applied != null && alone) {
+      return _deleteAppliedValuation(record, applied);
+    }
+    final shifted = _asOneChange(() {
+      revise(record, null);
+      if (!record.isValuation) return false;
       final posting = record.postings.firstWhere(
         (p) => p.accountId != 'equity',
       );
-      if (_shiftNextValuation(posting, record.date)) return null;
-    }
-    if (!alone) return null;
+      return _shiftNextValuation(
+        posting,
+        record.date,
+        workspaceId: record.workspaceId,
+      );
+    });
+    if (shifted || !alone) return null;
     return () {
       final space = record.workspaceId;
       if (_repo.transactionsFor(space).any((t) => t.id == id) ||
@@ -906,6 +982,57 @@ abstract class _BookState {
       matchedImports.addAll(imports);
       audit(space, 'Restored', record);
       _notifyDurable();
+    };
+  }
+
+  /// Undo restores both the dated posting and any later valuation it shifted.
+  void Function() _deleteAppliedValuation(
+    LedgerTransaction record,
+    PlannerItem applied,
+  ) {
+    final space = record.workspaceId;
+    final accountId = applied.account;
+    Map<String, LedgerTransaction> adjustments() => {
+      for (final t in _repo.transactionsFor(space))
+        if (t.isValuation && t.postings.any((p) => p.accountId == accountId))
+          t.id: t,
+    };
+    final before = adjustments();
+    final pending = PlannerItem.fromJson({...applied.toJson(), 'done': false});
+    final posting = record.postings.firstWhere((p) => p.accountId == accountId);
+    _asOneChange(() {
+      revise(record, null);
+      _items[_items.indexOf(applied)] = pending;
+      _shiftNextValuation(posting, record.date, workspaceId: space);
+      _notifyDurable();
+    });
+    final after = adjustments();
+    final affected = {
+      for (final id in {...before.keys, ...after.keys})
+        if (before[id] != after[id]) id,
+    };
+    return () {
+      final index = _items.indexOf(pending);
+      if (index < 0 ||
+          (space == 'together' && !linked) ||
+          !_repo.accountsFor(space).any((a) => a.id == accountId)) {
+        return;
+      }
+      final current = adjustments();
+      if (current.length != after.length ||
+          after.entries.any((e) => current[e.key] != e.value) ||
+          _repo.transactionsFor(space).any((t) => t.id == record.id)) {
+        return;
+      }
+      _asOneChange(() {
+        for (final id in affected) {
+          if (after.containsKey(id)) _repo.removeTransaction(space, id);
+          if (before[id] case final t?) _repo.addTransaction(t);
+        }
+        _items[index] = applied;
+        audit(space, 'Restored', record);
+        _notifyDurable();
+      });
     };
   }
 
