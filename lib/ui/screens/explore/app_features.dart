@@ -7,6 +7,7 @@ import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
 import '../../common/appearance_picker.dart';
 import '../../common/chosen_account.dart' show isLoanAccount;
+import '../../common/page_tint.dart';
 import '../../common/push_page.dart';
 import '../../theme.dart' show monthYear;
 import '../accounts/accounts_screen.dart';
@@ -27,6 +28,8 @@ import '../planner/plan_hub.dart';
 import '../planner/planner_screen.dart';
 import '../reports/reports_screen.dart';
 import '../setup/setup_screen.dart';
+import '../start_pages/permissions_screen.dart';
+import '../start_pages/tutorial_screen.dart';
 import '../tag_settings/tag_settings_screen.dart';
 import '../trackers/trackers_screen.dart';
 
@@ -205,6 +208,22 @@ enum AppFeature {
     Color(0xff3f6fc0),
     'start begin first new bank card balance onboarding many',
   ),
+  tutorial(
+    FeatureGroup.settings,
+    'Tutorial',
+    'See how to get started',
+    Icons.play_circle_outline_rounded,
+    PageTint.slate,
+    'tour onboarding help',
+  ),
+  permissions(
+    FeatureGroup.settings,
+    'Permissions',
+    'Manage bank SMS and notification access',
+    Icons.phonelink_lock_rounded,
+    PageTint.slate,
+    'allow android settings payment alerts',
+  ),
   tags(
     FeatureGroup.settings,
     'Categories & labels',
@@ -301,7 +320,7 @@ enum AppFeature {
 
   /// False when this phone or book cannot use it.
   bool available(AppController app, {required bool onDevice}) => switch (this) {
-    paymentPopup => onDevice,
+    paymentPopup || permissions => onDevice,
     captureInbox => onDevice || app.capturesToReview.isNotEmpty,
     earlierCopies => app.earlierCopies != null,
     backupFile => app.transfer != null,
@@ -471,6 +490,10 @@ enum AppFeature {
         go(const PaymentPopupScreen());
       case setup:
         go(const SetupScreen());
+      case tutorial:
+        pushPage<bool>(context, const TutorialScreen());
+      case permissions:
+        pushPage<bool>(context, const PermissionsScreen());
       case tags:
         go(const TagSettingsScreen());
       case templates:

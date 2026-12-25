@@ -17,7 +17,7 @@ import 'package:finance_app/ui/screens/dues/dues_screen.dart';
 import 'package:finance_app/ui/screens/entry_form/entry_form_screen.dart';
 import 'package:finance_app/ui/screens/home_widgets/home_widgets_screen.dart';
 import 'package:finance_app/ui/screens/lists/shopping_list_screen.dart';
-import 'package:finance_app/ui/shell/capture_request_opener.dart';
+import 'package:finance_app/ui/shell/start_coordinator.dart';
 import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart' hide Visibility;
 import 'package:flutter_test/flutter_test.dart';
@@ -243,7 +243,7 @@ void main() {
   testWidgets('a tap on a widget opens its page once', (tester) async {
     final app = _book();
     final list = _groceries(app);
-    await _open(tester, app, const CaptureRequestOpener(child: Scaffold()));
+    await _open(tester, app, const StartCoordinator(child: Scaffold()));
     Future<void> tap(WidgetPage page, String value, Finder shown) async {
       app.requestWidget((page: page, value: value));
       await tester.pumpAndSettle();

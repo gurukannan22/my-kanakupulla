@@ -67,6 +67,17 @@ internal object CaptureChannel {
                         "overAppsAllowed" to PaymentOverlay.isAllowed(activity),
                     ),
                 )
+                "permissionSettings" -> result.success(buildList {
+                    if (needsSettings(activity, Manifest.permission.RECEIVE_SMS)) add("sms")
+                    val promptSettings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val blocked = needsSettings(activity, Manifest.permission.POST_NOTIFICATIONS)
+                        blocked || activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                            PackageManager.PERMISSION_GRANTED
+                    } else {
+                        true
+                    }
+                    if (!promptsAllowed(activity) && promptSettings) add("prompts")
+                })
                 "requestSms" -> request(activity, Manifest.permission.RECEIVE_SMS, result)
                 "requestPrompts" -> {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -132,11 +143,24 @@ internal object CaptureChannel {
     }
 
     /** Called from `MainActivity.onRequestPermissionsResult`. */
-    fun onPermissionResult(requestCode: Int, grantResults: IntArray) {
+    fun onPermissionResult(
+        activity: Activity,
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
         if (requestCode != PERMISSION_REQUEST) return
         val result = pendingPermission ?: return
         pendingPermission = null
-        result.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        val permission = permissions.firstOrNull()
+        val grant = grantResults.firstOrNull()
+        val allowed = grant == PackageManager.PERMISSION_GRANTED
+        if (permission != null && grant != null) {
+            val prefs = activity.getSharedPreferences("payment_permission_denials", Activity.MODE_PRIVATE)
+            val denials = if (allowed) 0 else (prefs.getInt(permission, 0) + 1).coerceAtMost(2)
+            prefs.edit().putInt(permission, denials).apply()
+        }
+        result.success(allowed)
     }
 
     fun cancelPermission() {
@@ -155,6 +179,16 @@ internal object CaptureChannel {
                 activity.requestPermissions(arrayOf(permission), PERMISSION_REQUEST)
             }
         }
+    }
+
+    private fun needsSettings(activity: Activity, permission: String): Boolean {
+        val prefs = activity.getSharedPreferences("payment_permission_denials", Activity.MODE_PRIVATE)
+        if (activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            if (prefs.contains(permission)) prefs.edit().remove(permission).apply()
+            return false
+        }
+        return prefs.getInt(permission, 0) >= 2 &&
+            !activity.shouldShowRequestPermissionRationale(permission)
     }
 
     private fun open(activity: Activity, intent: Intent): Boolean = try {

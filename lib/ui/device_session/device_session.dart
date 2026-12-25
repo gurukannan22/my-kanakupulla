@@ -10,6 +10,7 @@ import '../../application/device_services.dart';
 import '../../application/dues.dart';
 import '../../application/home_widgets.dart';
 import '../common/brand.dart';
+import '../common/launch_access.dart';
 import '../common/opening_view.dart';
 import '../theme.dart';
 
@@ -61,12 +62,8 @@ class _DeviceSessionState extends State<DeviceSession>
       locked = book!.lockEnabled;
       if (!locked) {
         unawaited(scanIfEnabled());
-        unawaited(_openShortcut());
-        unawaited(_openReminder());
-        unawaited(_openWidget());
+        _collectLaunchRequests();
         unawaited(_syncWidgets());
-        unawaited(_openSharedStatement());
-        unawaited(drainCaptures());
         book!.recordDueBills(DateTime.now());
         syncReminders();
         _startLiveChecks();
@@ -120,12 +117,8 @@ class _DeviceSessionState extends State<DeviceSession>
       book?.recordDueBills(DateTime.now());
       syncReminders();
       unawaited(scanIfEnabled());
-      unawaited(_openShortcut());
-      unawaited(_openReminder());
-      unawaited(_openWidget());
+      _collectLaunchRequests();
       unawaited(_syncWidgets());
-      unawaited(_openSharedStatement());
-      unawaited(drainCaptures());
       unawaited(book?.cloudBackup?.sync(quiet: true));
       _startLiveChecks();
     }
@@ -159,16 +152,12 @@ class _DeviceSessionState extends State<DeviceSession>
         setState(() {
           locked = false;
           lockError = null;
+          _collectLaunchRequests();
         });
         book?.recordDueBills(DateTime.now());
         syncReminders();
         unawaited(scanIfEnabled());
-        unawaited(_openShortcut());
-        unawaited(_openReminder());
-        unawaited(_openWidget());
         unawaited(_syncWidgets());
-        unawaited(_openSharedStatement());
-        unawaited(drainCaptures());
         unawaited(book?.cloudBackup?.sync(quiet: true));
         _startLiveChecks();
       }
@@ -205,7 +194,22 @@ class _DeviceSessionState extends State<DeviceSession>
     }
   }
 
+  Future<void>? _firstLaunchChecks;
   bool _draining = false;
+
+  void _collectLaunchRequests() {
+    if (book == null) return;
+    final checks = [
+      _openShortcut(),
+      _openReminder(),
+      _openWidget(),
+      _openSharedStatement(),
+      _drainCaptures(),
+    ];
+    // Only the coordinator observes the first round. Every resume starts its
+    // own checks, even if a previous platform call has not answered.
+    _firstLaunchChecks ??= Future.wait<void>(checks);
+  }
 
   /// Lets the payment pop-up suggest a category while the app is closed.
   Future<void> _sendCaptureHints() async {
@@ -302,7 +306,7 @@ class _DeviceSessionState extends State<DeviceSession>
 
   /// Moves payment messages kept by the Android receivers into the capture
   /// queue. Waits while the app is locked so nothing is read before unlock.
-  Future<void> drainCaptures() async {
+  Future<void> _drainCaptures() async {
     final current = book;
     if (locked || current == null || _draining) return;
     _draining = true;
@@ -315,7 +319,7 @@ class _DeviceSessionState extends State<DeviceSession>
       if (choices.isNotEmpty) current.applyCaptureChoices(choices);
       if (opened != null) current.requestCaptureFromPrompt(opened);
       current.autoSaveCaptures();
-      await _sendCaptureHints();
+      unawaited(_sendCaptureHints());
     } catch (_) {
       /* The prompt is a convenience; manual entry remains available. */
     } finally {
@@ -382,7 +386,14 @@ class _DeviceSessionState extends State<DeviceSession>
           excluding: locked,
           child: ExcludeFocus(
             excluding: locked,
-            child: Offstage(offstage: locked, child: child),
+            child: Offstage(
+              offstage: locked,
+              child: LaunchAccess(
+                unlocked: !locked,
+                firstChecks: _firstLaunchChecks,
+                child: child,
+              ),
+            ),
           ),
         ),
         if (locked)

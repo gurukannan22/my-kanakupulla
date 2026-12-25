@@ -25,6 +25,14 @@ call out planned paths.
 
 ### 1. Open the app and find your way around
 
+On a new Android install, the tutorial comes first, then optional permissions
+for bank SMS, payment app alerts and Kanakupulla notifications. You can skip
+either page. On a new phone, the app checks for a cloud copy before opening
+the book. Owners who sign in to an empty book can get account setup, including
+after an update. Opening the app from a widget, reminder, payment prompt or
+shared statement gives that page priority. **More → Tutorial** and
+**More → Permissions** open the pages again any time, including after an update.
+
 ```mermaid
 flowchart TD
     open([Open Kanakupulla]) --> unlock["Unlock if device lock is on"]
@@ -32,7 +40,11 @@ flowchart TD
     entry -->|No| signin["Sign in with Google"]
     entry -->|Yes, also without internet| book["Your private book"]
     signin --> book
-    book --> setup["Start with Cash or add bank and card accounts"]
+    book -->|New install| tutorial["Tutorial, then optional permissions"]
+    tutorial --> ready{"Is account setup needed?"}
+    book -->|Existing install| ready
+    ready -->|Yes| setup["Start with Cash or add bank and card accounts"]
+    ready -->|No| home
     setup --> home["Home: balances, spending, and savings"]
     home --> records["Records<br/>Search, edit, label, and refund"]
     home --> add["Add a transaction<br/>Income, expense, or transfer"]
