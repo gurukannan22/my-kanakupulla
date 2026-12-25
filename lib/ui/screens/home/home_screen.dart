@@ -74,6 +74,7 @@ import '../planner/planner_screen.dart';
 import '../planner/upcoming_bill.dart';
 import '../reports/reports_screen.dart';
 import 'home_layout.dart';
+import 'food_home_tip.dart';
 import 'month_card.dart';
 import 'net_worth_card.dart';
 import 'spending_card.dart';
@@ -186,6 +187,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           padding: EdgeInsets.fromLTRB(K.pad, K.s3, K.pad, 0),
                           child: WorkspaceSwitch(),
                         ),
+                      if (!app.together) const FoodHomeTip(),
                       if (!app.together && shown(_startKey))
                         if (firstSteps(app.activeAccounts, tx) case final steps
                             when needsFirstSteps(steps, tx.length))

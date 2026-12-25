@@ -23,6 +23,7 @@ import '../../common/section_title.dart';
 import '../../common/header_block.dart';
 import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
+import '../../../domain/flat_and_food.dart';
 import '../../../domain/insights.dart';
 import '../../../domain/investment_worth.dart';
 import '../../../domain/ledger.dart';

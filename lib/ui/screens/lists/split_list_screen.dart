@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../common/person_circle.dart';
 import '../../../application/app_controller.dart';
+import '../../../domain/flat_and_food.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/list_pdf_model.dart';
 import '../../../domain/list_split_engine.dart';
@@ -481,6 +482,7 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
             list: list,
             summary: summary,
             entries: entries,
+            payments: payments,
             memberMap: memberMap,
             meMemberId: meMember?.id,
             fmt: fmt,
@@ -558,6 +560,7 @@ class _EntriesTab extends StatefulWidget {
     required this.list,
     required this.summary,
     required this.entries,
+    required this.payments,
     required this.memberMap,
     required this.meMemberId,
     required this.fmt,
@@ -570,6 +573,7 @@ class _EntriesTab extends StatefulWidget {
   final AppList list;
   final SplitListSummary summary;
   final List<ListEntry> entries;
+  final List<ListPayment> payments;
   final Map<String, ListMember> memberMap;
   final String? meMemberId;
   final String Function(int paise, {bool signed}) fmt;
@@ -605,6 +609,13 @@ class _EntriesTabState extends State<_EntriesTab> {
       if (hasRefunds) 'Refunds',
     ];
     final activeFilter = filterOptions.contains(_filter) ? _filter : 'All';
+    final recordedShares = friendPaidUnsettledShares(
+      list: list,
+      meMemberId: meMemberId,
+      entries: entries,
+      sharesForEntry: app.sharesForEntry,
+      payments: widget.payments,
+    );
     final visibleEntries = entries.where((e) {
       if (activeFilter == 'Paid by me') return e.payerMemberId == meMemberId;
       if (activeFilter == 'Payer needed') return e.needsPayer;
@@ -634,6 +645,42 @@ class _EntriesTabState extends State<_EntriesTab> {
           const SizedBox(height: K.s2),
           const Notice(
             'List is locked for final settlement. Unlock to edit entries.',
+          ),
+        ],
+        if (recordedShares.isNotEmpty) ...[
+          const SizedBox(height: K.s3),
+          Container(
+            padding: const EdgeInsets.all(K.s3),
+            decoration: BoxDecoration(
+              color: K.soft,
+              borderRadius: BorderRadius.circular(K.rMd),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Your recorded share', style: K.title),
+                const SizedBox(height: 2),
+                Text(
+                  'Friend-paid, not settled yet. Info only — not added to Spending.',
+                  style: K.small,
+                ),
+                const SizedBox(height: K.s2),
+                for (final row in recordedShares)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: AdaptivePair(
+                      primary: Text(
+                        '${monthYear(row.month)} · ${row.category}',
+                        style: K.body,
+                      ),
+                      secondary: MoneyLabel(
+                        app.showBalance ? fmt(row.amountPaise) : K.masked,
+                        style: K.amount,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
         if (alone) ...[
