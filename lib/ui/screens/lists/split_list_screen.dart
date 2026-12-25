@@ -273,6 +273,12 @@ class _SplitListScreenState extends ConsumerState<SplitListScreen> {
     final seen = {for (final name in existing) name.toLowerCase()};
     for (final name in picked) {
       final trimmed = name.trim();
+      if (app.existingSplitPartnerName(list.id, trimmed) case final partner?) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$partner is already a member.')),
+        );
+        continue;
+      }
       if (trimmed.isEmpty || !seen.add(trimmed.toLowerCase())) continue;
       app.addSplitMember(listId: list.id, name: trimmed);
     }
@@ -2593,6 +2599,10 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
   @override
   Widget build(BuildContext context) {
     final existing = widget.existing;
+    ref.watch(bookStateProvider);
+    final partner = existing == null
+        ? null
+        : widget.app.partnerLinkForMember(existing);
     final canToggleKitty = existing == null || !existing.isMe;
     return SafeArea(
       child: KeyboardPadding(
@@ -2608,6 +2618,22 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
                   existing == null ? 'Add member' : 'Edit member',
                   style: K.h2,
                 ),
+                if (existing != null && partner != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: () {
+                        if (widget.app.linkSplitMemberToPartner(
+                          widget.listId,
+                          existing.id,
+                          partner.id,
+                        )) {
+                          Navigator.pop(context, true);
+                        }
+                      },
+                      child: Text('This is ${partner.name}'),
+                    ),
+                  ),
                 const SizedBox(height: K.s4),
                 TextFormField(
                   controller: _name,
@@ -2632,6 +2658,13 @@ class _SplitMemberFormSheetState extends ConsumerState<_SplitMemberFormSheet> {
                   validator: (v) {
                     final name = (v ?? '').trim();
                     if (name.isEmpty) return 'Enter a name';
+                    final partner = existing == null
+                        ? widget.app.existingSplitPartnerName(
+                            widget.listId,
+                            name,
+                          )
+                        : null;
+                    if (partner != null) return '$partner is already a member.';
                     return _others.any(
                           (o) => o.toLowerCase() == name.toLowerCase(),
                         )
