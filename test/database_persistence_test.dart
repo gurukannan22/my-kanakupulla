@@ -283,6 +283,36 @@ void main() {
   setUp(() => kUseGoogleFonts = false);
 
   test(
+    'open balance checks persist on the device but stay out of backups',
+    () async {
+      final db = LocalDatabase.withDatabase(_InMemoryDatabase());
+      final app = decodeBook(null, 'Fixture');
+      final cash = app.accounts.single;
+      final before = exactBook(app);
+      expect(
+        app.saveBalanceCheck(cash, expectedBalance: 0, targetPaise: 130000),
+        isTrue,
+      );
+      expect(exactBook(app), before);
+      await db.saveBook(app);
+      final restored = (await db.loadBookWithStatus('Fixture')).app;
+      expect(restored.openBalanceGap?.id, cash.id);
+      final date = DateTime.now();
+      restored.addTransaction(
+        LedgerTransaction(
+          id: 'missing-deposit',
+          workspaceId: 'me',
+          title: 'Recorded deposit',
+          date: date,
+          kind: TransactionKind.income,
+          postings: const [Posting('cash', 130000), Posting('income', -130000)],
+        ),
+      );
+      expect(restored.openBalanceGap, isNull);
+    },
+  );
+
+  test(
     'SQLite retains the gold pledge and its payment ledger together',
     () async {
       final db = LocalDatabase.withDatabase(_InMemoryDatabase());
@@ -712,7 +742,7 @@ void main() {
         base: base,
         mine: exactBook(app),
         theirs: exactBook(other),
-      profileName: 'Owner',
+        profileName: 'Owner',
       );
       showExactBook(app, merged.book);
       expect(

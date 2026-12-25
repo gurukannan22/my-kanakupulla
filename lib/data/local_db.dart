@@ -414,6 +414,7 @@ class LocalDatabase {
       if (tagRows is List)
         for (final t in tagRows) ?RecordTag.fromJson(t),
     ]);
+    app.loadDeviceBalanceChecks(_decodeSavingsPlanning(meta['balance_checks']));
     app.hydrateFromDb(
       togetherLists: _decodeSavingsPlanning(meta['together_lists']),
       goldLoanData: _decodeSavingsPlanning(meta['gold_loans']),
@@ -632,6 +633,8 @@ class LocalDatabase {
       {'key': 'profile_name', 'value': app.profileName},
       {'key': 'gold_loans', 'value': jsonEncode(app.personalGoldLoanData)},
       {'key': 'savings_planning', 'value': jsonEncode(app.savingsPlanning)},
+      if (app.deviceBalanceChecks.isNotEmpty)
+        {'key': 'balance_checks', 'value': jsonEncode(app.deviceBalanceChecks)},
       {
         'key': 'hidden',
         'value': jsonEncode(app.hiddenSections.toList()..sort()),

@@ -119,7 +119,7 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
     LedgerAccount account,
     int currentPaise,
   ) async {
-    final mode = await showSnappyDialog<BalanceAdjustmentMode>(
+    final choice = await showSnappyDialog<({BalanceAdjustmentMode? mode})>(
       context: context,
       builder: (c) => AlertDialog(
         scrollable: true,
@@ -127,16 +127,26 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (app.canCheckBalance(account)) ...[
+              _AdjustOption(
+                title: account.icon == 'cash' ? 'Count cash' : 'Check balance',
+                subtitle: 'Compare what you have with the balance here.',
+                onTap: () => Navigator.pop(c, (mode: null)),
+              ),
+              const SizedBox(height: K.s3),
+            ],
             _AdjustOption(
               title: 'Record balance adjustment',
               subtitle: 'Add a dated entry for the difference. It won’t count as income or spending.',
-              onTap: () => Navigator.pop(c, BalanceAdjustmentMode.record),
+              onTap: () =>
+                  Navigator.pop(c, (mode: BalanceAdjustmentMode.record)),
             ),
             const SizedBox(height: 10),
             _AdjustOption(
               title: 'Change opening balance',
               subtitle: 'Correct the starting balance. Existing entries stay unchanged and no new entry is added.',
-              onTap: () => Navigator.pop(c, BalanceAdjustmentMode.opening),
+              onTap: () =>
+                  Navigator.pop(c, (mode: BalanceAdjustmentMode.opening)),
             ),
           ],
         ),
@@ -152,8 +162,11 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
         ],
       ),
     );
-    if (mode == null || !context.mounted) return;
+    if (choice == null || !context.mounted) return;
+    final mode = choice.mode;
     final recording = mode == BalanceAdjustmentMode.record;
+    final checking = mode == null;
+    final checkTitle = account.icon == 'cash' ? 'Count cash' : 'Check balance';
     var input = '';
     final owes = account.kind == AccountKind.liability;
     var negative = currentPaise < 0 || (owes && currentPaise == 0);
@@ -170,7 +183,9 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           return AlertDialog(
             scrollable: true,
             title: Text(
-              recording
+              checking
+                  ? checkTitle
+                  : recording
                   ? 'Record balance adjustment'
                   : 'Change opening balance',
             ),
@@ -207,14 +222,29 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                     initialValue: input,
                     selectAllOnFocus: true,
                     textInputAction: TextInputAction.done,
-                    labelText: 'New current balance',
+                    labelText: checking
+                        ? 'Actual balance'
+                        : 'New current balance',
                     onChanged: (value) => setState(() => input = value),
                     validator: (_) => target == null
                         ? 'Enter a rupee amount with up to two decimal places'
                         : null,
                   ),
                   const SizedBox(height: 12),
-                  if (input.trim().isEmpty)
+                  if (checking) ...[
+                    if (delta == null)
+                      const Text('Enter what you have today.')
+                    else if (delta == 0)
+                      const Text('The balances match.')
+                    else ...[
+                      Text(
+                        '${exact(delta.abs())} ${delta < 0 ? 'less' : 'more'} than recorded',
+                      ),
+                      const Text(
+                        'Keep this difference open. No record is added.',
+                      ),
+                    ],
+                  ] else if (input.trim().isEmpty)
                     const Text('Enter a different balance to save.')
                   else if (delta == 0)
                     const Text('The balance is unchanged.')
@@ -252,24 +282,36 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                   ),
                   FilledButton(
                     onPressed:
-                        input.trim().isEmpty || delta == 0 || conflict != null
+                        input.trim().isEmpty ||
+                            (!checking && delta == 0) ||
+                            conflict != null
                         ? null
                         : () {
                             if (!formKey.currentState!.validate()) return;
                             try {
-                              final changed = app.reconcileAccountBalance(
-                                account,
-                                expectedBalance: currentPaise,
-                                targetPaise: target!,
-                                mode: mode,
-                              );
+                              final changed = mode == null
+                                  ? app.saveBalanceCheck(
+                                      account,
+                                      expectedBalance: currentPaise,
+                                      targetPaise: target!,
+                                    )
+                                  : app.reconcileAccountBalance(
+                                      account,
+                                      expectedBalance: currentPaise,
+                                      targetPaise: target!,
+                                      mode: mode,
+                                    );
                               Navigator.pop(c, changed);
                             } on StateError catch (error) {
                               setState(() => conflict = error.message);
                             }
                           },
                     child: Text(
-                      recording
+                      checking
+                          ? (delta == 0
+                                ? 'Confirm balance'
+                                : 'Keep difference open')
+                          : recording
                           ? 'Record adjustment'
                           : 'Update opening balance',
                     ),
@@ -285,7 +327,9 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            recording
+            checking
+                ? 'Balance check saved.'
+                : recording
                 ? 'Balance adjustment recorded.'
                 : 'Opening balance updated.',
           ),
