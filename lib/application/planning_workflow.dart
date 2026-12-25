@@ -119,6 +119,77 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
     return true;
   }
 
+  DateTime? _dateAfterSkippedMonth(PlannerItem item, DateTime today) {
+    final date = item.date;
+    if (workspace != 'me' ||
+        item.workspace != 'me' ||
+        item.type != PlanType.bill ||
+        item.done ||
+        item.payment.dateUnknown ||
+        date == null ||
+        date.year != today.year ||
+        date.month != today.month ||
+        !_items.contains(item) ||
+        occurrenceRecorded(item, date)) {
+      return null;
+    }
+    final anchor = item.anchorDay == 0 ? date.day : item.anchorDay;
+    DateTime next;
+    if (item.payment.stock != null || !item.repeats) {
+      next = nextMonth(date, 1, anchor);
+    } else if (item.payment.everyDays > 0) {
+      final daysLeft = DateTime.utc(
+        today.year,
+        today.month + 1,
+      ).difference(paymentDay(date)).inDays;
+      final every = item.payment.everyDays;
+      next = DateTime(
+        date.year,
+        date.month,
+        date.day + ((daysLeft + every - 1) ~/ every) * every,
+      );
+    } else {
+      next = nextMonth(date, item.interval, anchor);
+    }
+    final end = item.payment.endDate;
+    if ((end != null && paymentDay(next).isAfter(paymentDay(end))) ||
+        planPastMaturity(
+          PlannerItem.fromJson({
+            ...item.toJson(),
+            'date': next.toIso8601String(),
+          }),
+        )) {
+      return null;
+    }
+    return next;
+  }
+
+  bool canSkipPlanThisMonth(PlannerItem item, DateTime today) =>
+      _dateAfterSkippedMonth(item, today) != null;
+
+  /// Moves just this month's scheduled payments, keeping the original terms
+  /// and writing neither a payment nor a paid occurrence.
+  void Function()? skipPlanThisMonth(PlannerItem item, {DateTime? today}) {
+    final next = _dateAfterSkippedMonth(item, today ?? DateTime.now());
+    if (next == null) return null;
+    final updated = PlannerItem.fromJson({
+      ...item.toJson(),
+      'date': next.toIso8601String(),
+      'anchor': item.anchorDay == 0 ? item.date!.day : item.anchorDay,
+    });
+    _storeItem(updated);
+    _notifyDurable();
+    return () {
+      if (workspace != 'me' ||
+          !_items.contains(updated) ||
+          occurrenceRecorded(updated, next)) {
+        return;
+      }
+      _storeItem(item);
+      _notifyDurable();
+    };
+  }
+
   LedgerAccount? _valuationAccount(PlannerItem item) {
     final date = item.date;
     if (item.type != PlanType.investment ||

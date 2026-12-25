@@ -370,6 +370,8 @@ class PlanCard extends ConsumerWidget {
                     child: const Text('Record repayment'),
                   ),
                 if (canRecordPlan) RecordPlannedPaymentButton(item: item),
+                if (type == PlanType.bill && canRecordPlan)
+                  PlannedPaymentAlternatives(item: item),
                 if (canRemind)
                   TextButton(
                     onPressed: () => _setReminder(context, app, device, item),

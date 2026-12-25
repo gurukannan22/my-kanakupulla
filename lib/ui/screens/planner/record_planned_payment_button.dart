@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/device_services.dart';
+import '../../../application/dues.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/planner.dart';
 import '../../common/amount_dialog.dart';
@@ -10,6 +13,9 @@ import '../../common/app_services.dart';
 import '../../common/gold_weight_dialog.dart';
 import 'planned_transfer_dialog.dart';
 import '../../common/control_animation.dart';
+import '../../common/choice_dialog.dart';
+import '../../common/undo_snack.dart';
+import '../entry_form/entry_form_screen.dart';
 
 class RecordPlannedPaymentButton extends ConsumerWidget {
   const RecordPlannedPaymentButton({super.key, required this.item});
@@ -144,5 +150,111 @@ Future<void> refreshReminder(
   await device.cancelReminder(paid);
   if (next != null && !next.done && next.payment.remindDays != null) {
     await device.scheduleReminder(next);
+  }
+}
+
+/// Actions for moving this month's planned money without recording the bill.
+class PlannedPaymentAlternatives extends ConsumerWidget {
+  const PlannedPaymentAlternatives({super.key, required this.item});
+  final PlannerItem item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
+    final device = ref.read(deviceServicesProvider);
+    final now = DateTime.now();
+    if (!app.canSkipPlanThisMonth(item, now)) return const SizedBox.shrink();
+    final source = app.bankAndCashAccounts
+        .where((a) => a.id == item.account)
+        .firstOrNull;
+    final cash = source == null
+        ? 0
+        : accountBalanceOn(source, app.transactions, now);
+    final loans = [
+      for (final a in app.activeAccounts)
+        if (a.kind == AccountKind.liability &&
+            a.icon == 'loan' &&
+            a.id != item.destinationAccount &&
+            accountBalanceOn(a, app.transactions, now) < 0)
+          a,
+    ];
+    PlannerItem? current() =>
+        app.items.where((i) => i.id == item.id).firstOrNull;
+    VoidCallback? skip() {
+      final undo = app.skipPlanThisMonth(item);
+      if (undo == null) return null;
+      final next = current();
+      if (device != null) refreshReminder(device, item, next).ignore();
+      return () {
+        undo();
+        if (device != null && next != null && identical(current(), item)) {
+          refreshReminder(device, next, item).ignore();
+        }
+      };
+    }
+
+    return Wrap(
+      children: [
+        TextButton(
+          onPressed: () {
+            final undo = skip();
+            if (undo != null) {
+              showUndo(
+                ScaffoldMessenger.of(context),
+                'Skipped this month',
+                undo,
+              );
+            }
+          },
+          child: const Text('Skip this month'),
+        ),
+        if (source != null &&
+            app.showBalance &&
+            cash > 0 &&
+            item.amount > 0 &&
+            loans.isNotEmpty)
+          TextButton(
+            onPressed: () async {
+              final loan = await showChoiceDialog(
+                context,
+                title: 'Pay a loan instead',
+                choices: loans,
+                label: (loan) => loan.name,
+              );
+              if (loan == null ||
+                  !context.mounted ||
+                  !app.canSkipPlanThisMonth(item, DateTime.now())) {
+                return;
+              }
+              final records = app.transactions;
+              final today = DateTime.now();
+              final amount = math.min(
+                item.amount,
+                math.min(
+                  accountBalanceOn(source, records, today),
+                  -accountBalanceOn(loan, records, today),
+                ),
+              );
+              if (amount <= 0) return;
+              await openEntryForm(
+                context,
+                EntryKind.transfer,
+                accountId: source.id,
+                toAccountId: loan.id,
+                amountPaise: amount,
+                afterSave: (record) =>
+                    record.workspaceId == 'me' &&
+                        record.kind == TransactionKind.transfer &&
+                        record.postings.any(
+                          (p) => p.accountId == loan.id && p.amountPaise > 0,
+                        )
+                    ? skip()
+                    : null,
+              );
+            },
+            child: const Text('Pay a loan instead'),
+          ),
+      ],
+    );
   }
 }

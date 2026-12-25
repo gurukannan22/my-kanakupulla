@@ -379,6 +379,22 @@ mixin _DebtPlanWorkflow on _BookState, _SavingsWorkflow, _GoldLoanWorkflow {
         .toList();
   }
 
+  bool hasCostlyDebt(DateTime today) {
+    final cards = {
+      for (final a in activeAccounts)
+        if (a.icon == 'card') a.id: a,
+    };
+    return owedDebts(today).any((d) {
+      if (d.owed <= 0) return false;
+      if (cards[d.id] case final card?) {
+        return _carriesBalance(card, d.owed, today);
+      }
+      return (d.source == DebtSource.loan || d.source == DebtSource.pledge) &&
+          !d.rateAssumed &&
+          d.rateBps >= 1500;
+    });
+  }
+
   /// Purchases stay free of interest for up to 50 days. A card that owes more
   /// than it was used for since then is carrying an older balance.
   bool _carriesBalance(LedgerAccount card, int owed, DateTime today) {

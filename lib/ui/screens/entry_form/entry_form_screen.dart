@@ -73,6 +73,7 @@ Future<void> openEntryForm(
   String? toAccountId,
   int? amountPaise,
   String? category,
+  VoidCallback? Function(LedgerTransaction)? afterSave,
 }) {
   // A confirmation from the previous screen must not cover the keypad.
   ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
@@ -88,6 +89,7 @@ Future<void> openEntryForm(
         toAccountId: toAccountId,
         amountPaise: amountPaise,
         category: category,
+        afterSave: afterSave,
       ),
     ),
   );
@@ -114,6 +116,7 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
     this.toAccountId,
     this.amountPaise,
     this.category,
+    this.afterSave,
   }) : record = null,
        copy = false;
 
@@ -128,10 +131,12 @@ class EntryFormScreen extends ConsumerStatefulWidget implements TintedPage {
        accountId = null,
        toAccountId = null,
        amountPaise = null,
-       category = null;
+       category = null,
+       afterSave = null;
 
   /// The category the form starts with.
   final String? category;
+  final VoidCallback? Function(LedgerTransaction)? afterSave;
 
   final LedgerTransaction? record;
   final bool copy;
@@ -731,7 +736,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         foreignAmount: foreign,
         clearForeignAmount: foreign == null,
         spentFor: !shared && kind == TransactionKind.expense ? _spentFor : null,
-        clearSpentFor: shared || kind != TransactionKind.expense || _spentFor == null,
+        clearSpentFor:
+            shared || kind != TransactionKind.expense || _spentFor == null,
         settlesDebtId: debtId,
       );
     }
@@ -758,6 +764,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
 
     // A payee rule can revise the record as it is added.
     final recorded = saved == null ? _kept(app, record) ?? record : record;
+    final undoAfterSave = widget.afterSave?.call(recorded);
     HapticFeedback.mediumImpact();
     FocusManager.instance.primaryFocus?.unfocus();
     if (another) {
@@ -774,7 +781,11 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         // A payment that also changed a debt, list or detected payment is
         // taken back on its own page, which says what else changes.
         undo: target == null && capture == null
-            ? () => _takeBack(app, recorded, messenger, navigator)
+            ? () {
+                if (_takeBack(app, recorded, messenger, navigator)) {
+                  undoAfterSave?.call();
+                }
+              }
             : null,
       );
     }
@@ -1086,7 +1097,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       _page,
       app,
       current: _spentFor,
-      allowUnset: _record != null || _capture != null || widget.template != null,
+      allowUnset:
+          _record != null || _capture != null || widget.template != null,
     );
     if (picked != null && mounted) {
       setState(() {
@@ -1645,7 +1657,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                       ],
                     ],
                   ),
-                  if (!shared && _transactionKind == TransactionKind.expense) ...[
+                  if (!shared &&
+                      _transactionKind == TransactionKind.expense) ...[
                     const SizedBox(height: K.s2),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -2206,7 +2219,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                     ? 'Save to Together'
                     : 'Save record',
                 tooltip: 'Save record',
-                beside: _record == null && _capture == null
+                beside:
+                    _record == null &&
+                        _capture == null &&
+                        widget.afterSave == null
                     ? Tooltip(
                         message: 'Save and add another',
                         excludeFromSemantics: true,
