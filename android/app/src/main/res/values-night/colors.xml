@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launch_background">#121212</color>
+    <color name="launch_background">#245C43</color>
     <color name="widget_canvas">#1B1E24</color>
     <color name="widget_soft">#2B303A</color>
     <color name="widget_main">#DCE3EF</color>

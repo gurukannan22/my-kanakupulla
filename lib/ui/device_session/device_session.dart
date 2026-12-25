@@ -10,6 +10,7 @@ import '../../application/device_services.dart';
 import '../../application/dues.dart';
 import '../../application/home_widgets.dart';
 import '../common/brand.dart';
+import '../common/opening_view.dart';
 import '../theme.dart';
 
 class DeviceSession extends StatefulWidget {
@@ -18,8 +19,10 @@ class DeviceSession extends StatefulWidget {
     required this.openBook,
     required this.services,
     required this.builder,
+    this.openingClock,
   });
 
+  final Stopwatch? openingClock;
   final Future<OpenBook> Function() openBook;
   final DeviceServices services;
   final Widget Function(AppController) builder;
@@ -33,6 +36,7 @@ class _DeviceSessionState extends State<DeviceSession>
   late final BookSession session;
   AppController? get book => session.controller;
   bool _started = false;
+  bool _retriedOpening = false;
 
   /// Changes from other devices arrive as they happen while the app is open.
   /// The timer finds any that were missed.
@@ -332,44 +336,42 @@ class _DeviceSessionState extends State<DeviceSession>
         localizationsDelegates: appLocalizations,
         debugShowCheckedModeBanner: false,
         theme: theme,
-        home: Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: failed || writeFailed
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const BrandIcon(size: 56),
-                          const SizedBox(height: 16),
-                          Text(
-                            writeFailed
-                                ? 'Your latest change could not be saved.'
-                                : 'Your records could not be opened.',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: writeFailed
-                                ? session.save
-                                : session.load,
-                            child: const Text('Retry'),
-                          ),
-                        ],
-                      )
-                    : const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Brand(iconSize: 40, centered: true),
-                          SizedBox(height: 20),
-                          CircularProgressIndicator(),
-                        ],
+        home: failed || writeFailed
+            ? Scaffold(
+                body: SafeArea(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const BrandIcon(size: 56),
+                            const SizedBox(height: 16),
+                            Text(
+                              writeFailed
+                                  ? 'Your latest change could not be saved.'
+                                  : 'Your records could not be opened.',
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton(
+                              onPressed: writeFailed
+                                  ? session.save
+                                  : () {
+                                      _retriedOpening = true;
+                                      session.load();
+                                    },
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
                       ),
-              ),
-            ),
-          ),
-        ),
+                    ),
+                  ),
+                ),
+              )
+            : OpeningView(clock: _retriedOpening ? null : widget.openingClock),
       );
     }
     final child = widget.builder(current);
