@@ -65,7 +65,7 @@ void main() {
       ('first', 'fake-key'),
       ('legacy', null),
     ]);
-    expect(exactVersion, 6);
+    expect(exactVersion, 9);
   });
 
   test('session start uses the authentication time rather than a refreshed token time', () {

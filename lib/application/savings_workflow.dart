@@ -177,6 +177,30 @@ mixin _SavingsWorkflow on _BookState {
         : _goalsFor('me').where((goal) => goal.id == id).firstOrNull;
   }
 
+  /// What the planned payments linked to [goal] will add up to by [until], in
+  /// paise. A deposit takes none from the day it matures.
+  int plannedForGoal(Goal goal, DateTime until) {
+    if (goal.workspaceId != 'me') return 0;
+    final accounts = {for (final a in _repo.accountsFor('me')) a.id: a};
+    final last = paymentDay(until);
+    var total = 0;
+    for (var item in _items.where((item) => goalForPlan(item) == goal.id)) {
+      final account = accounts[item.destinationAccount];
+      final ends = account == null ? null : accountMaturity(account);
+      for (var i = 0; i < 1200 && !item.done; i++) {
+        final date = item.date;
+        if (date == null ||
+            paymentDay(date).isAfter(last) ||
+            (ends != null && !paymentDay(date).isBefore(paymentDay(ends)))) {
+          break;
+        }
+        total += item.amount;
+        item = item.advance();
+      }
+    }
+    return total;
+  }
+
   String? goalForPlan(PlannerItem item) =>
       item.workspace == 'me' && item.isTransfer
       ? _savings.goalByPlan[item.id]

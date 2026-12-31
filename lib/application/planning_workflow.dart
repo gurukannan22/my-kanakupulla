@@ -211,19 +211,63 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
   bool saveInvestmentValuation(
     PlannerItem item, {
     required bool updateBalance,
+    GoldHolding? goldHolding,
   }) {
+    final account = _valuationAccount(item);
     if (!item.tracksValuationApplication ||
         item.done ||
-        _valuationAccount(item) == null ||
+        account == null ||
+        (goldHolding != null && !account.hasGoldWeight) ||
         itemsFor(item.workspace).any((existing) => existing.id == item.id)) {
       return false;
     }
     return _asOneChange(() {
       _items.add(item);
+      if (goldHolding != null) _savings.goldHoldings[account.id] = goldHolding;
       _notifyDurable();
       return !updateBalance || _applyValuation(item);
     });
   }
+
+  /// The open private accounts whose gold has a weight.
+  List<LedgerAccount> get weighedGold => [
+    for (final a in activeAccountsFor('me'))
+      if (goldHolding(a) != null && !isMatured(a)) a,
+  ];
+
+  /// The ones whose balance today is not what [price] makes them worth.
+  List<LedgerAccount> goldToRevalue(GoldPrice price) {
+    final today = DateTime.now(), records = _repo.transactionsFor('me');
+    return [
+      for (final a in weighedGold)
+        if (accountBalanceOn(a, records, today) !=
+            goldHolding(a)!.worthAt(price))
+          a,
+    ];
+  }
+
+  /// Values every weighed holding at [price], as one change. Returns how many
+  /// were updated.
+  int updateGoldValues(GoldPrice price) => _asOneChange(() {
+    final now = DateTime.now();
+    var updated = 0;
+    for (final account in goldToRevalue(price)) {
+      final saved = saveInvestmentValuation(
+        PlannerItem(
+          id: 'valuation-gold-${account.id}-${now.microsecondsSinceEpoch}',
+          workspace: 'me',
+          type: PlanType.investment,
+          account: account.id,
+          title: account.name,
+          date: now,
+          amount: goldHolding(account)!.worthAt(price),
+        ),
+        updateBalance: true,
+      );
+      if (saved) updated++;
+    }
+    return updated;
+  });
 
   bool canApplySavedValuation(PlannerItem item) {
     final account = _valuationAccount(item);

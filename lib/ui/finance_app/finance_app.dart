@@ -5,6 +5,7 @@ import '../../application/app_controller.dart';
 import '../../application/app_updates.dart';
 import '../../application/auth_service.dart';
 import '../../application/device_services.dart';
+import '../../application/gold_prices.dart';
 import '../../application/provider_directory.dart';
 import '../../application/together_repository.dart';
 import '../common/app_language.dart';
@@ -29,6 +30,7 @@ class FinanceApp extends StatelessWidget {
     this.together,
     this.providers,
     this.updates,
+    this.goldPrices,
     this.justSignedIn = false,
     this.startPages,
   });
@@ -48,6 +50,9 @@ class FinanceApp extends StatelessWidget {
   /// Banks, lenders and platforms people added for everyone.
   final ProviderDirectory? providers;
 
+  /// Today's gold price, for gold held by weight.
+  final GoldPrices? goldPrices;
+
   /// Finds newer versions of the app. Null skips the check.
   final AppUpdates? updates;
 
@@ -60,6 +65,7 @@ class FinanceApp extends StatelessWidget {
         bankLogoSourceProvider.overrideWithValue(bankLogos),
         togetherRepositoryProvider.overrideWithValue(together),
         providerDirectoryProvider.overrideWithValue(providers),
+        goldPricesProvider.overrideWithValue(goldPrices),
         appUpdatesProvider.overrideWithValue(updates),
         justSignedInProvider.overrideWithValue(justSignedIn),
         startPagesStoreProvider.overrideWithValue(startPages),

@@ -9,6 +9,7 @@ import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/debt_plan.dart';
 import 'package:finance_app/domain/gold_loan.dart';
+import 'package:finance_app/domain/gold_price.dart';
 import 'package:finance_app/domain/investment_funding.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/list_split_engine.dart';
@@ -65,6 +66,17 @@ AppController fullBook() {
   ]) {
     app.addAccount(a);
   }
+
+  app.addAccount(
+    const LedgerAccount(
+      id: 'coin',
+      name: 'Coins',
+      kind: AccountKind.asset,
+      ownerId: 'me',
+      icon: 'physical-gold',
+    ),
+    goldHolding: const GoldHolding(8250, GoldPurity.k22),
+  );
 
   LedgerTransaction expense(
     String id,

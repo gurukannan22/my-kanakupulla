@@ -32,6 +32,7 @@ import '../../../application/app_controller.dart';
 import '../../../domain/account_credit.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
+import '../../../domain/gold_weight.dart';
 import '../../../domain/investment_worth.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
@@ -73,6 +74,7 @@ String accountTypeLabel(LedgerAccount account) => switch (account.icon) {
   'rd' || 'fd' => account.termDepositType?.label ?? 'Investment',
   'gold' => 'Gold',
   'digital-gold' ||
+  'physical-gold' ||
   'gold-etf' ||
   'jewellery' => account.goldInvestmentType?.label ?? 'Gold',
   'loan' => account.loanType?.label ?? 'Loan',
@@ -636,6 +638,11 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           ),
         ],
       ],
+      if (app.goldHolding(account) case final gold?)
+        DetailRow(
+          'Weight',
+          hidden('${goldWeight(gold.weightMg)} · ${gold.purity.label}'),
+        ),
       if (worth != null && worth.used) ...[
         DetailRow('Money put in', hidden(money(worth.invested))),
         DetailRow(

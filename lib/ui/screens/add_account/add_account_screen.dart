@@ -11,6 +11,7 @@ import '../../../domain/investment_funding.dart';
 import '../../../domain/investment_product.dart';
 import '../../common/investment_product_fields.dart';
 import '../../../domain/ledger.dart';
+import '../../../domain/money.dart' show editableRupees;
 import '../../../domain/term_deposit.dart';
 import '../../../domain/planned_payment.dart';
 import '../../common/account_type_field.dart';
@@ -23,6 +24,7 @@ import '../../common/creation_fields.dart';
 import '../../common/deposit_fields.dart';
 import '../../common/form_page.dart';
 import '../../common/gold_investment_fields.dart';
+import '../../common/gold_value_fields.dart';
 import '../../common/investment_funding_fields.dart';
 import '../../common/space_picker.dart';
 import '../../common/amount_field.dart';
@@ -38,6 +40,7 @@ Future<void> openAddAccount(
   bool investmentsOnly = false,
   bool? initiallyTogether,
   BankDetails? loanDetails,
+  GoalInstalments? forGoal,
 }) => Navigator.of(context).push(
   SnappyPageRoute(
     fullscreenDialog: true,
@@ -47,9 +50,13 @@ Future<void> openAddAccount(
       fromPlannedPayment: fromPlannedPayment,
       initiallyTogether: initiallyTogether,
       loanDetails: loanDetails,
+      forGoal: forGoal,
     ),
   ),
 );
+
+/// Monthly payments to start for a goal, and when they end.
+typedef GoalInstalments = ({String id, int amountPaise, DateTime? maturity});
 
 class AddAccountScreen extends ConsumerStatefulWidget implements TintedPage {
   const AddAccountScreen({
@@ -59,11 +66,15 @@ class AddAccountScreen extends ConsumerStatefulWidget implements TintedPage {
     this.investmentsOnly = false,
     this.initiallyTogether,
     this.loanDetails,
+    this.forGoal,
   });
   final String initialType;
   final bool fromPlannedPayment;
   final bool investmentsOnly;
   final bool? initiallyTogether;
+
+  /// Fills in the payments that a goal suggested.
+  final GoalInstalments? forGoal;
 
   /// Carried back from the gold pledge form when another loan type is picked.
   final BankDetails? loanDetails;
@@ -92,7 +103,31 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   final _card = CardDetailsDraft();
   late final _bank = BankDetailsDraft(widget.loanDetails);
   late final _funding = InvestmentFundingDraft()
-    ..enabled = _depositType == TermDepositType.recurring;
+    ..enabled =
+        _depositType == TermDepositType.recurring || widget.forGoal != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final plan = widget.forGoal;
+    if (plan == null) return;
+    _maturity = plan.maturity;
+    // The first payment is today's, and it is still to be made.
+    _funding
+      ..goalId = plan.id
+      ..amount = plan.amountPaise > 0 ? editableRupees(plan.amountPaise) : ''
+      ..date = DateUtils.dateOnly(DateTime.now())
+      ..paidCount = 0;
+  }
+
+  final _gold = GoldHoldingDraft();
+
+  /// Digital or physical gold in the private book is held by weight.
+  bool _byWeight(bool together) =>
+      !together &&
+      _type == 'gold' &&
+      (_goldType == GoldInvestmentType.digital ||
+          _goldType == GoldInvestmentType.physical);
 
   InvestmentProduct? get _product => InvestmentProduct.fromKey(_type);
   var _productDraft = InvestmentProductDraft();
@@ -137,7 +172,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   late GoldInvestmentType? _goldType = GoldInvestmentType.fromIcon(
     widget.initialType,
   );
-  late String _type = widget.investmentsOnly
+  late String _type = widget.investmentsOnly && widget.initialType == 'bank'
       ? 'invest'
       : _goldType == null
       ? widget.initialType
@@ -175,6 +210,7 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
   void dispose() {
     _name.dispose();
     _balance.dispose();
+    _gold.dispose();
     super.dispose();
   }
 
@@ -236,6 +272,9 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
       ),
       offlineGoldPlan: _offlinePlan ? _goldDetails : null,
       funding: funding,
+      goldHolding: _byWeight(together)
+          ? _gold.build(digital: _goldType == GoldInvestmentType.digital)
+          : null,
       depositTerms: depositType == null
           ? null
           : DepositTerms(
@@ -455,11 +494,22 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
                 : null,
           ),
           const SizedBox(height: 14),
+          if (_byWeight(together)) ...[
+            GoldValueFields(
+              draft: _gold,
+              digital: _goldType == GoldInvestmentType.digital,
+              value: _balance,
+              onChanged: _markEdited,
+            ),
+            const SizedBox(height: 14),
+          ],
           AmountField(
             key: const ValueKey('add-account-balance'),
             controller: _balance,
             labelText: _owed
                 ? 'Amount you owe now'
+                : _byWeight(together)
+                ? 'Worth now (optional)'
                 : _isInvestment
                 ? 'Existing balance (optional)'
                 : 'Current balance',
@@ -517,7 +567,11 @@ class _AddAccountScreenState extends ConsumerState<AddAccountScreen> {
               together: _together ?? app.together,
               onChanged: (v) => _edit(() {
                 _together = v;
-                if (v && _offlinePlan) _goldType = null;
+                if (v &&
+                    (_offlinePlan ||
+                        _goldType == GoldInvestmentType.physical)) {
+                  _goldType = null;
+                }
                 if (v && _depositType != null) {
                   _type = 'bank';
                 }

@@ -239,7 +239,11 @@ class TypeMarker extends StatelessWidget {
     'invest' => 'Investment',
     'rd' => 'Recurring deposit',
     'fd' => 'Fixed deposit',
-    'gold' || 'digital-gold' || 'gold-etf' || 'jewellery' => 'Gold',
+    'gold' ||
+    'digital-gold' ||
+    'physical-gold' ||
+    'gold-etf' ||
+    'jewellery' => 'Gold',
     'loan' => 'Loan',
     _ => InvestmentProduct.fromKey(type)?.label ?? 'Bank account',
   };

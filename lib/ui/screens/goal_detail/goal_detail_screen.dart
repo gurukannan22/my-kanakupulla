@@ -19,6 +19,7 @@ import '../add_goal/add_goal_screen.dart';
 import '../record_editor/transaction_details.dart';
 import '../planner/investment_goal_link.dart';
 import 'goal_actions.dart';
+import 'goal_path_section.dart';
 import 'goal_purchases.dart';
 import '../../common/full_date.dart';
 import '../../common/header_block.dart';
@@ -179,6 +180,7 @@ class GoalDetailScreen extends ConsumerWidget implements TintedPage {
             DetailRow('Reached on', fullDate(date)),
           if (goal.detail.isNotEmpty) DetailRow('Notes', goal.detail),
         ]),
+        if (goal.active) GoalPathSection(goal),
         if (fundingAccounts.isNotEmpty ||
             (goal.workspaceId == 'me' && goal.active)) ...[
           const SizedBox(height: K.s3),

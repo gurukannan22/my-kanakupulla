@@ -61,6 +61,7 @@ Color accountTileColor(LedgerAccount account, int index) {
     'invest' || 'rd' || 'fd' => const Color(0xFF2D6A4F),
     'gold' ||
     'digital-gold' ||
+    'physical-gold' ||
     'gold-etf' ||
     'jewellery' => const Color(0xFFCA7A22),
     'loan' => const Color(0xFFB83B5E),

@@ -1,5 +1,6 @@
 enum GoldInvestmentType {
   digital('digital-gold', 'Digital Gold'),
+  physical('physical-gold', 'Physical Gold'),
   etf('gold-etf', 'Gold ETF'),
   // Keep the original persisted account type for existing jewellery plans.
   offlinePlan('jewellery', 'Offline Gold Plan');

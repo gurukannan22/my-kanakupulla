@@ -10,6 +10,7 @@ import '../domain/debt.dart';
 import '../domain/debt_plan.dart';
 import '../domain/dues.dart' show cardDues;
 import '../domain/gold_investment.dart';
+import '../domain/gold_price.dart';
 import '../domain/gold_loan.dart';
 import '../domain/home_board.dart';
 import '../domain/insights.dart';
@@ -1162,6 +1163,8 @@ abstract class _BookState {
     DepositTerms? depositTerms,
     OfflineGoldPlanDetails? offlineGoldPlan,
     EarlierInstalments? earlierInstalments,
+    GoldHolding? goldHolding,
+    bool forgetGoldWeight = false,
   }) {
     if (a.visibility == Visibility.shared && !linked) return;
     final space = a.visibility == Visibility.shared ? 'together' : 'me';
@@ -1190,6 +1193,19 @@ abstract class _BookState {
       return;
     }
     if (depositTerms != null && nextType == null) return;
+    final weighed = LedgerAccount(
+      id: current.id,
+      name: current.name,
+      kind: current.kind,
+      ownerId: current.ownerId,
+      visibility: current.visibility,
+      icon: requestedIcon,
+    ).hasGoldWeight;
+    if (!weighed || forgetGoldWeight) {
+      _savings.goldHoldings.remove(current.id);
+    } else if (goldHolding != null) {
+      _savings.goldHoldings[current.id] = goldHolding;
+    }
     if (offlineGoldPlan != null) {
       _storeOfflineGoldPlan(current.id, offlineGoldPlan);
     }
@@ -1314,6 +1330,7 @@ abstract class _BookState {
     _savings.maturityByAccount.remove(account.id);
     _savings.annualRateByAccount.remove(account.id);
     _savings.offlineGoldPlans.remove(account.id);
+    _savings.goldHoldings.remove(account.id);
     _savings.earlierInstalments.remove(account.id);
     _savings.debtPlan = _savings.debtPlan.without(account.id);
     _clearSmsAccountSelection(account.id);
@@ -1858,6 +1875,7 @@ abstract class _BookState {
     DepositTerms? depositTerms,
     OfflineGoldPlanDetails? offlineGoldPlan,
     InvestmentFunding? funding,
+    GoldHolding? goldHolding,
   }) {
     if (a.visibility == Visibility.shared && !linked) return false;
     final supportsDeposit =
@@ -1872,6 +1890,7 @@ abstract class _BookState {
       return false;
     }
     if (offlineGoldPlan != null && !offline) return false;
+    if (goldHolding != null && !a.hasGoldWeight) return false;
     final preset = investmentFundingPreset(
       a.icon,
       product: a.investmentProduct,
@@ -1953,6 +1972,7 @@ abstract class _BookState {
       }
     }
     if (offlineGoldPlan != null) _storeOfflineGoldPlan(a.id, offlineGoldPlan);
+    if (goldHolding != null) _savings.goldHoldings[a.id] = goldHolding;
     if (supportsDeposit) {
       _storeDepositTerms(
         a.id,
@@ -1979,6 +1999,10 @@ abstract class _BookState {
           account.goldInvestmentType == GoldInvestmentType.offlinePlan
       ? _savings.offlineGoldPlans[account.id]
       : null;
+
+  /// How much gold [account] holds, once the owner has said so.
+  GoldHolding? goldHolding(LedgerAccount account) =>
+      account.hasGoldWeight ? _savings.goldHoldings[account.id] : null;
 
   void _storeOfflineGoldPlan(String id, OfflineGoldPlanDetails details) {
     if (details.isEmpty) {

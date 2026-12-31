@@ -30,6 +30,7 @@ IconData investmentProductIcon(InvestmentProduct product) => switch (product) {
 
 IconData goldTypeIcon(GoldInvestmentType type) => switch (type) {
   GoldInvestmentType.digital => Icons.diamond_outlined,
+  GoldInvestmentType.physical => Icons.workspace_premium_outlined,
   GoldInvestmentType.etf => Icons.candlestick_chart_outlined,
   GoldInvestmentType.offlinePlan => Icons.storefront_outlined,
 };
@@ -42,6 +43,7 @@ IconData accountIcon(String key) => switch (key) {
   'fd' => Icons.lock_clock_outlined,
   'gold' ||
   'digital-gold' ||
+  'physical-gold' ||
   'gold-etf' ||
   'jewellery' => Icons.diamond_outlined,
   'loan' => Icons.request_quote_outlined,
