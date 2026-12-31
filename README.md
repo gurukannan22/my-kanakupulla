@@ -234,15 +234,15 @@ Choose **Add pledge**, enter the borrower, select a bank or lender, add its bran
 
 Choose **Preview or record payment** to enter a payment on its actual date. Select the paying account and confirm the receipt’s interest split. If the same debit already exists, select it to avoid paying twice in the book. Record renewals separately to preserve old terms. After final settlement, mark the gold collected when you receive it.
 
-**Plan payoff** on a pledge accepts weekly, monthly and individually dated payments and shows when that pledge is cleared. Save a plan to reuse it after recording payments, compare an extra payment today, or choose a date to finish by. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
+**Clear this loan** on a pledge asks what you can pay each month and shows when the loan ends and about how much interest you pay. You can also choose to finish in 6 months, 1 year or 2 years, which fills in the amount. Save the plan so the Debt-free plan uses it. Estimates use simple daily interest at today's rate and leave out renewal fees.
 
 ### Get out of debt sooner
 
 Open **Plan → Debt-free plan**, or the same row in **Debts and loans**. It puts gold loans, credit cards, other loans and money borrowed from people into one plan and shows the month you become debt-free, the interest until then and what to pay this month.
 
 1. Choose **Set monthly amount** and enter what you can put towards debts each month. Regular payments come first and the rest goes to one debt at a time. When a debt is cleared, its payment moves to the next one.
-2. Pick **Highest interest**, which costs least, or **Smallest balance**, which usually ends one debt sooner.
-3. Under **Finish sooner**, compare larger monthly amounts, a one-time payment, or a date to be debt-free by.
+2. **Finish sooner** suggests a larger monthly amount and a payment you can make today.
+3. **More choices** has which debt goes first (highest interest or smallest balance), a one-time payment, a date to be debt-free by, a chart and the cards left out.
 4. Tap a debt to add its interest rate and monthly payment. Until then the plan uses a typical rate and marks it as assumed.
 
 A card whose balance is only recent purchases is left out, because a bill paid in full costs no interest. The plan is an estimate and never records a payment.

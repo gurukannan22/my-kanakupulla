@@ -16,7 +16,6 @@ import '../../common/picker_field.dart';
 import '../../common/adaptive_pair.dart';
 import '../../common/amount_field.dart';
 import '../../common/color_strip.dart';
-import '../../common/calendar_date_field.dart';
 import '../debt_plan/debt_plan_screen.dart';
 import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
@@ -498,7 +497,7 @@ class _PledgeDetailState extends ConsumerState<GoldPledgeScreen> {
               children: [
                 Expanded(
                   child: SoftButton(
-                    label: 'Plan payoff',
+                    label: 'Clear this loan',
                     onPressed: () => _open(context, _PayoffScreen(loan.id)),
                   ),
                 ),

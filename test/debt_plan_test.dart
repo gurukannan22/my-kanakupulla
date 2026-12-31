@@ -95,6 +95,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text('More choices'));
+    await tester.pumpAndSettle();
     final finder = find.byType(StatChart, skipOffstage: false);
     final chart = tester.widget<StatChart>(finder);
     chart.onSelected(chart.slots.length - 1);
@@ -418,7 +420,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(DebtPlanScreen), findsOneWidget);
       await _capture(tester, 'plan-start-$name');
-      expect(find.text('Not in this plan'), findsOneWidget);
+      expect(find.text('Not in this plan'), findsNothing);
+      expect(find.bySemanticsLabel('Include Axis Card'), findsOneWidget);
 
       await tester.tap(find.text('Set monthly amount'));
       await tester.pumpAndSettle();
@@ -427,12 +430,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(app.debtPlan.monthly, 3000000);
       expect(find.text('Debt-free by'), findsOneWidget);
-      expect(
-        find.text('Anything extra goes to SBI Card first'),
-        findsOneWidget,
-      );
+      expect(find.text('Extra money goes to SBI Card first'), findsOneWidget);
       await _capture(tester, 'plan-$name');
 
+      expect(find.text('Which one first'), findsNothing);
+      await tester.tap(find.text('More choices'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not in this plan'), findsOneWidget);
+      await _capture(tester, 'plan-more-$name');
       await tester.tap(find.text('Smallest balance'));
       await tester.pumpAndSettle();
       expect(app.debtPlan.first, PayFirst.smallest);
@@ -444,7 +449,7 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(app.debtPlan.rates['sbi'], 4200);
-      expect(find.textContaining('42% a year ·'), findsOneWidget);
+      expect(find.text('Add the interest rate of Bike loan'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -453,11 +458,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open Asha · Chain'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Plan payoff'));
+      await tester.tap(find.text('Clear this loan'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText).first, '10000');
       await tester.pumpAndSettle();
-      expect(find.text('Cleared by'), findsOneWidget);
+      expect(find.text('You finish in'), findsOneWidget);
       await _capture(tester, 'pledge-$name');
       expect(tester.takeException(), isNull);
     });
