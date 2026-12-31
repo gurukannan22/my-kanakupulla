@@ -322,6 +322,7 @@ class LocalDatabase {
           if (e.key is String && e.value is String)
             e.key as String: e.value as String,
     };
+    final payees = stringMap(_decodeSavingsPlanning(meta['payees']));
     final txSpentFor = stringMap(spentForMap['entries']);
     final itemSpentFor = stringMap(spentForMap['items']);
     final budgetScope = stringMap(spentForMap['budgets']);
@@ -397,6 +398,7 @@ class LocalDatabase {
           linkedListId: t['linked_list_id'] as String?,
           linkedListEntryId: t['linked_list_entry_id'] as String?,
           spentFor: normalizeSpentFor(txSpentFor[id]),
+          payee: payees[id],
           foreignAmount: ForeignAmount.restore(
             t['foreign_currency'],
             t['foreign_minor'],
@@ -693,6 +695,14 @@ class LocalDatabase {
                 if (!b.everyone) b.id: 'me',
             },
             'choices': app.spentForChoices,
+          }),
+        },
+      if (app.ledger.transactionsFor('me').any((t) => t.payee != null))
+        {
+          'key': 'payees',
+          'value': jsonEncode({
+            for (final t in app.ledger.transactionsFor('me'))
+              if (t.payee != null) t.id: t.payee!,
           }),
         },
       {

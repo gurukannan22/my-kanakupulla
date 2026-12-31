@@ -184,7 +184,7 @@ List<FoundPayment> findRegularPayments(
         record.amountPaise <= 0) {
       continue;
     }
-    final key = titleKey(record.title);
+    final key = titleKey(record.matchName);
     if (key.length < 2 || known.contains(key)) continue;
     groups.putIfAbsent(key, () => []).add(record);
   }
@@ -228,7 +228,7 @@ List<FoundPayment> findRegularPayments(
         .firstOrNull
         ?.accountId;
     found.add((
-      title: last.title,
+      title: last.matchName,
       amount: last.amountPaise,
       interval: cadence.interval,
       everyDays: cadence.everyDays,
@@ -271,7 +271,7 @@ List<FoundPayment> findRegularPayments(
     if (record.kind != TransactionKind.expense || record.refundOf != null) {
       continue;
     }
-    final other = titleKey(record.title);
+    final other = titleKey(record.matchName);
     final matches =
         other == key ||
         ' $other '.contains(' $key ') ||

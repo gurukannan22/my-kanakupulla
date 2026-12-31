@@ -55,13 +55,7 @@ class RecordHeader extends StatelessWidget {
                   Icon(arrow, size: 34, color: K.onTint),
                   const SizedBox(width: K.s1),
                 ],
-                Text(
-                  arrow == null
-                      ? amount
-                      : amount.replaceFirst(RegExp('^[−+]'), ''),
-                  semanticsLabel: amount,
-                  style: K.heroAmount,
-                ),
+                Text(amount, style: K.heroAmount),
               ],
             ),
           ),

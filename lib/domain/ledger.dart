@@ -112,6 +112,7 @@ class LedgerTransaction {
     this.linkedListId,
     this.linkedListEntryId,
     this.spentFor,
+    this.payee,
     List<String> labels = const [],
   }) : assert(settlesListPaymentId == null || settlesDebtId == null),
        assert(
@@ -146,7 +147,31 @@ class LedgerTransaction {
   /// Optional private recipient ("Me", "Household", or a custom name). Null
   /// means "Not set" and is never treated as "Me".
   final String? spentFor;
+
+  /// Who the money went to or came from, apart from the note in [title]. Only
+  /// in the private book. Read it with [payeeName], which also knows older
+  /// imported records; an empty one was cleared by the owner.
+  final String? payee;
   final List<String> labels;
+
+  /// The payee, or an empty text when there is none. A statement or SMS record
+  /// from before payees had their own field holds it in [title].
+  String get payeeName =>
+      (payee ?? (id.startsWith('import-') ? title : '')).trim();
+
+  /// The name to compare with other payments: the payee, else the title.
+  String get matchName => payeeName.isEmpty ? title : payeeName;
+
+  /// What the owner wrote. A record saved without a note is titled after its
+  /// payee or category, which is not a note.
+  String get note {
+    final text = title.trim();
+    final key = text.toLowerCase();
+    return key == payeeName.toLowerCase() ||
+            key == category.trim().toLowerCase()
+        ? ''
+        : text;
+  }
 
   /// The signed change to the actual account, not its balancing equity leg.
   /// The ID discriminator falls outside manually entered category names.
@@ -185,6 +210,8 @@ class LedgerTransaction {
     bool clearListLinks = false,
     String? spentFor,
     bool clearSpentFor = false,
+    String? payee,
+    bool clearPayee = false,
   }) {
     final nextKind = kind ?? this.kind;
     final nextPostings = postings ?? this.postings;
@@ -221,6 +248,7 @@ class LedgerTransaction {
       spentFor: clearSpentFor || nextKind != TransactionKind.expense
           ? null
           : (spentFor ?? this.spentFor),
+      payee: clearPayee ? null : (payee ?? this.payee),
       labels: labels ?? this.labels,
       postings: amount == null
           ? nextPostings
@@ -351,7 +379,9 @@ Map<LedgerTransaction, String?> _expenseSpentFor(
   };
   return {
     for (final t in expenses)
-      t: t.refundOf != null && purchases.containsKey((t.workspaceId, t.refundOf))
+      t:
+          t.refundOf != null &&
+              purchases.containsKey((t.workspaceId, t.refundOf))
           ? purchases[(t.workspaceId, t.refundOf)]
           : t.spentFor,
   };

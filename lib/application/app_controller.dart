@@ -922,6 +922,11 @@ abstract class _BookState {
     _repo.removeTransaction(old.workspaceId, old.id);
     if (replacement != null) {
       var next = replacement;
+      if (next.payee != null &&
+          (next.workspaceId == 'together' ||
+              next.visibility == Visibility.shared)) {
+        next = next.revised(clearPayee: true);
+      }
       if (next.workspaceId == 'together' ||
           next.visibility == Visibility.shared ||
           next.kind != TransactionKind.expense) {
@@ -929,10 +934,7 @@ abstract class _BookState {
       } else {
         final clean = recipient.normalizeSpentFor(next.spentFor);
         if (clean != next.spentFor) {
-          next = next.revised(
-            spentFor: clean,
-            clearSpentFor: clean == null,
-          );
+          next = next.revised(spentFor: clean, clearSpentFor: clean == null);
         }
         _rememberSpentFor(clean);
       }
@@ -1480,6 +1482,7 @@ abstract class _BookState {
       spentFor: t.workspaceId == 'me' && t.visibility == Visibility.private
           ? t.spentFor
           : null,
+      payee: t.payeeName.isEmpty ? null : t.payeeName,
       postings: [
         Posting(assetPosting.accountId, amount),
         Posting('expense', -amount),
@@ -1676,6 +1679,10 @@ abstract class _BookState {
   }
 
   void addTransaction(LedgerTransaction t, {bool categoryChosen = false}) {
+    if (t.payee != null &&
+        (t.workspaceId == 'together' || t.visibility == Visibility.shared)) {
+      t = t.revised(clearPayee: true);
+    }
     if (t.workspaceId == 'together' ||
         t.visibility == Visibility.shared ||
         t.kind != TransactionKind.expense) {
@@ -1695,7 +1702,7 @@ abstract class _BookState {
                     i.workspace == t.workspaceId &&
                     i.type == PlanType.rule &&
                     i.title.trim().isNotEmpty &&
-                    t.title.toLowerCase().contains(
+                    '${t.title}\n${t.payeeName}'.toLowerCase().contains(
                       i.title.trim().toLowerCase(),
                     ),
               )

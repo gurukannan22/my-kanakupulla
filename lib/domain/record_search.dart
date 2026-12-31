@@ -2,7 +2,7 @@ import 'ledger.dart';
 
 final _number = RegExp(r'^\d+(\.\d{0,2})?$');
 
-/// Whether every word of [query] is in the record's title, category or labels,
+/// Whether every word of [query] is in the record's note, payee, category or labels,
 /// or is its amount: "450", "₹1,250" and "lunch 450" all work.
 bool recordMatches(LedgerTransaction t, String query) {
   final words = query
@@ -11,7 +11,12 @@ bool recordMatches(LedgerTransaction t, String query) {
       .split(RegExp(r'\s+'))
       .where((w) => w.isNotEmpty);
   if (words.isEmpty) return true;
-  final text = [t.title, t.category, ...t.labels].join('\n').toLowerCase();
+  final text = [
+    t.title,
+    t.payeeName,
+    t.category,
+    ...t.labels,
+  ].join('\n').toLowerCase();
   final amount = t.amountPaise.abs();
   return words.every((w) => text.contains(w) || _isAmount(w, amount));
 }

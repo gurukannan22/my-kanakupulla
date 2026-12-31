@@ -339,7 +339,7 @@ CategorySuggestion suggestCategory(
   if (names.isNotEmpty) {
     for (final t in expenses) {
       if (t.category == 'Other') continue;
-      if (names.contains(payeeKey(name: t.title))) {
+      if (names.contains(payeeKey(name: t.matchName))) {
         return result(t.category, SuggestionReason.lastUsed);
       }
     }
@@ -406,8 +406,8 @@ CaptureHints buildCaptureHints(
     add(r.payeeKey, r.category);
   }
   for (final t in expenses) {
-    if (t.category != 'Other' && t.title != t.category) {
-      add(payeeKey(name: t.title), t.category);
+    if (t.category != 'Other' && t.matchName != t.category) {
+      add(payeeKey(name: t.matchName), t.category);
     }
   }
   for (final r in recent) {

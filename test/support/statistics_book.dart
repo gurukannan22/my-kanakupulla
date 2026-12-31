@@ -78,6 +78,7 @@ AppController fullStatisticsBook() {
       id: 'r${n++}',
       workspaceId: 'me',
       title: title,
+      payee: title,
       category: category,
       labels: labels,
       date: day(back),

@@ -39,6 +39,7 @@ class StatementLine {
       id: 'import-${account.id}-$key',
       workspaceId: workspace,
       title: description,
+      payee: description,
       date: date,
       kind: kind,
       category: 'Other',

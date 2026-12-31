@@ -268,7 +268,8 @@ void main() {
     }) => LedgerTransaction(
       id: id,
       workspaceId: 'me',
-      title: title,
+      title: 'Weekly shop',
+      payee: title,
       category: category,
       date: date,
       kind: TransactionKind.expense,

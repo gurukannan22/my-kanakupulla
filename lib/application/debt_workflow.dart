@@ -146,6 +146,7 @@ mixin _DebtWorkflow on _BookState {
           foreignAmount: posted.foreignAmount,
           linkedListId: posted.linkedListId,
           linkedListEntryId: posted.linkedListEntryId,
+          payee: posted.payee,
           labels: posted.labels,
           postings: moved || resized
               ? [
@@ -365,7 +366,7 @@ mixin _DebtWorkflow on _BookState {
     return [
       for (final debt in _lentDebtsLike(
         tx.amountPaise,
-        title: tx.title,
+        title: '${tx.title} ${tx.payeeName}',
         space: tx.workspaceId,
       ))
         // A closed debt can already count this record.

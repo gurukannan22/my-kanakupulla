@@ -94,7 +94,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       return record.kind == TransactionKind.expense &&
           record.refundOf == null &&
           key.length > 2 &&
-          titleKey(record.title) == key;
+          titleKey(record.matchName) == key;
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 
@@ -722,6 +722,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       spentFor: space == 'me' && destination == null
           ? (match?.spentFor ?? item.spentFor)
           : null,
+      payee: match?.payee,
       labels: match?.labels ?? const [],
       foreignAmount: match?.foreignAmount,
       postings: [

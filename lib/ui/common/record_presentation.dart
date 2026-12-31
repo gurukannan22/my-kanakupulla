@@ -65,14 +65,33 @@ String recordRoute(LedgerTransaction t, Map<String, String> names) {
 }
 
 /// Green for money in (income, refunds, positive adjustments), blue for
-/// transfers and plain for money out.
+/// transfers and red for money out.
 Color recordAmountColor(LedgerTransaction t) {
   if (t.kind == TransactionKind.transfer && t.balanceAdjustmentPaise == null) {
     return K.transfer;
   }
   final signed = recordSignedPaise(t);
   if (signed > 0) return K.positive;
-  return K.text;
+  return signed < 0 ? K.negative : K.text;
+}
+
+/// The records a list of spending, income and transfers shows. An investment's
+/// value updates move no money, so they stay on the investment's own page.
+List<LedgerTransaction> listedRecords(List<LedgerTransaction> records) =>
+    records.any((t) => t.isValuation)
+    ? [
+        for (final t in records)
+          if (!t.isValuation) t,
+      ]
+    : records;
+
+/// "1:24 PM", or null when only the day is known: a statement row and a
+/// planned payment are saved at midnight.
+String? recordTime(BuildContext context, LedgerTransaction t) {
+  final at = t.date.toLocal();
+  return at.hour == 0 && at.minute == 0 && at.second == 0
+      ? null
+      : TimeOfDay.fromDateTime(at).format(context);
 }
 
 /// Balance of [account] after each record that touches it, newest first,

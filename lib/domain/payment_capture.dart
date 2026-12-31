@@ -5,6 +5,9 @@ enum CaptureStatus { pending, recorded, skipped, notPayment, hiddenFailed }
 
 enum AccountMatchConfidence { exact, likely, none }
 
+/// Shown when an alert names nobody. It is never saved as the payee.
+const unknownPayee = 'Unknown payee';
+
 /// One payment seen on this device, possibly merged from several messages.
 ///
 /// Only parsed fields live here. Raw message text is stored separately on the
@@ -113,7 +116,7 @@ class PaymentCapture {
       payeeVpa ??
       (direction == CaptureDirection.liteTopup
           ? 'UPI Lite top-up'
-          : 'Unknown payee');
+          : unknownPayee);
 
   PaymentCapture copyWith({
     CaptureDirection? direction,
