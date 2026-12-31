@@ -18,7 +18,9 @@ class _DebtRecordRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repaid = (signed >= 0) == (debt.kind == DebtKind.lent);
-    final word = repaid
+    final word = record.id.startsWith('debt-interest-')
+        ? 'Interest'
+        : repaid
         ? 'Repayment'
         : debt.kind == DebtKind.lent
         ? 'Lent'

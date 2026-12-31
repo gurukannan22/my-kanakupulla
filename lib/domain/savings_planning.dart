@@ -1,7 +1,9 @@
 import 'debt_plan.dart';
 import 'earlier_instalments.dart';
 import 'gold_investment.dart';
+import 'gold_price.dart';
 import 'ledger.dart';
+import 'month_plan.dart';
 
 /// A confirmed plan occurrence backed by an existing ledger transfer.
 class GoalFunding {
@@ -72,10 +74,12 @@ class SavingsPlanning {
   final maturityByAccount = <String, DateTime>{};
   final annualRateByAccount = <String, int>{};
   final offlineGoldPlans = <String, OfflineGoldPlanDetails>{};
+  final goldHoldings = <String, GoldHolding>{};
   final earlierInstalments = <String, EarlierInstalments>{};
   final goalByPurchase = <String, String>{};
   final paymentOccurrences = <String, String>{};
   DebtPlan debtPlan = const DebtPlan();
+  MonthPlans monthPlans = const MonthPlans();
 
   Map<String, Object> toJson() => {
     if (goalByFundedDeposit.isNotEmpty) 'fundedDeposits': goalByFundedDeposit,
@@ -107,6 +111,10 @@ class SavingsPlanning {
       'offlineGoldPlans': offlineGoldPlans.map(
         (id, details) => MapEntry(id, details.toJson()),
       ),
+    if (goldHoldings.isNotEmpty)
+      'goldHoldings': goldHoldings.map(
+        (id, holding) => MapEntry(id, holding.toJson()),
+      ),
     if (earlierInstalments.isNotEmpty)
       'earlierInstalments': earlierInstalments.map(
         (id, earlier) => MapEntry(id, earlier.toJson()),
@@ -114,6 +122,7 @@ class SavingsPlanning {
     if (goalByPurchase.isNotEmpty) 'purchases': goalByPurchase,
     if (paymentOccurrences.isNotEmpty) 'payments': paymentOccurrences,
     if (!debtPlan.isEmpty) 'debtPlan': debtPlan.toJson(),
+    if (!monthPlans.isEmpty) 'monthPlans': monthPlans.toJson(),
   };
 
   factory SavingsPlanning.fromJson(Object? raw) {
@@ -138,6 +147,7 @@ class SavingsPlanning {
     readGoalLinks(purchases, value.goalByPurchase);
     readGoalLinks(raw['payments'], value.paymentOccurrences);
     value.debtPlan = DebtPlan.fromJson(raw['debtPlan']);
+    value.monthPlans = MonthPlans.fromJson(raw['monthPlans']);
     if (funding is Map) {
       for (final entry in funding.entries) {
         final id = entry.key, link = GoalFunding.fromJson(entry.value);
@@ -191,6 +201,12 @@ class SavingsPlanning {
             reachedDate: date('reachedDate'),
           );
         }
+      }
+    }
+    if (raw['goldHoldings'] case final Map holdings) {
+      for (final entry in holdings.entries) {
+        final id = entry.key, holding = GoldHolding.fromJson(entry.value);
+        if (id is String && holding != null) value.goldHoldings[id] = holding;
       }
     }
     if (raw['earlierInstalments'] case final Map entries) {

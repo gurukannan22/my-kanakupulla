@@ -35,6 +35,8 @@ Map<String, dynamic> encodeEntry(LedgerTransaction t) => {
   if (t.linkedListId != null) 'linkedListId': t.linkedListId,
   if (t.linkedListEntryId != null) 'linkedListEntryId': t.linkedListEntryId,
   if (t.spentFor != null) 'spentFor': t.spentFor,
+  if (t.payee != null) 'payee': t.payee,
+  if (t.offRecords) 'offRecords': true,
   if (t.foreignAmount case final amount?) ...{
     'foreignCurrency': amount.currency.code,
     'foreignMinor': amount.minorUnits,
@@ -238,6 +240,8 @@ AppController decodeBook(String? raw, String name) {
         linkedListId: t['linkedListId'] as String?,
         linkedListEntryId: t['linkedListEntryId'] as String?,
         spentFor: normalizeSpentFor(t['spentFor'] as String?),
+        payee: t['payee'] as String?,
+        offRecords: t['offRecords'] == true,
         foreignAmount: ForeignAmount.restore(
           t['foreignCurrency'],
           t['foreignMinor'],

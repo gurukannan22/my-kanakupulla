@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import 'segment_gap.dart';
 import 'edit_row.dart';
+import 'icon_square.dart';
+import 'ledger_icons.dart' show outsideIcon;
 import 'section_title.dart';
 import 'page_tint.dart';
 import '../../domain/ledger.dart';
@@ -150,6 +152,7 @@ Future<String?> showTransactionAccountSheet(
   bool showBalance = true,
   String? selectedId,
   String? excludeId,
+  bool outside = false,
 }) {
   final choices = [
     for (final (i, a) in accounts.indexed)
@@ -167,6 +170,7 @@ Future<String?> showTransactionAccountSheet(
       transactions: transactions,
       showBalance: showBalance,
       selectedId: selectedId,
+      outside: outside && excludeId != outsideAccountId,
     ),
   );
 }
@@ -178,8 +182,11 @@ class _TransactionAccountSheet extends StatefulWidget {
     required this.transactions,
     required this.showBalance,
     required this.selectedId,
+    required this.outside,
   });
 
+  /// Offers [outsideAccountId] after the owner's accounts.
+  final bool outside;
   final String title;
   final List<(int, LedgerAccount)> choices;
   final List<LedgerTransaction> transactions;
@@ -237,7 +244,9 @@ class _TransactionAccountSheetState extends State<_TransactionAccountSheet> {
         for (final entry in filtered)
           if (_groupOf(entry.$2) == group) entry,
     ];
-    final list = filtered.isEmpty
+    final outside =
+        widget.outside && chosen == _allSections && 'outside'.contains(q);
+    final list = filtered.isEmpty && !outside
         ? Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(K.s5, K.s4, K.s5, K.s6),
@@ -314,6 +323,31 @@ class _TransactionAccountSheetState extends State<_TransactionAccountSheet> {
                       onTap: () => Navigator.pop(context, a.id),
                     );
                   },
+                ),
+              ],
+              if (outside) ...[
+                if (hasSearch && sections.length > 2)
+                  const SectionTitle('Not your accounts'),
+                ListTile(
+                  selected: widget.selectedId == outsideAccountId,
+                  leading: const IconSquare(
+                    outsideIcon,
+                    size: 40,
+                    radius: K.s3,
+                  ),
+                  title: const Text('Outside'),
+                  subtitle: const Text(
+                    'Paid in the past or by someone else. No account balance '
+                    'changes.',
+                  ),
+                  trailing: widget.selectedId == outsideAccountId
+                      ? Icon(
+                          Icons.check_rounded,
+                          color: context.tintInk,
+                          size: 20,
+                        )
+                      : null,
+                  onTap: () => Navigator.pop(context, outsideAccountId),
                 ),
               ],
             ],

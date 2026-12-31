@@ -413,7 +413,8 @@ String? categoryForTitle(
   LedgerTransaction? last;
   for (final t in history) {
     if (t.kind == kind &&
-        t.title.trim().toLowerCase() == text &&
+        (t.title.trim().toLowerCase() == text ||
+            t.payeeName.toLowerCase() == text) &&
         t.category.trim().isNotEmpty &&
         !systemCategories.contains(t.category.trim().toLowerCase()) &&
         (last == null || t.date.isAfter(last.date))) {

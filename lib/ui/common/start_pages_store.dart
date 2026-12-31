@@ -11,12 +11,16 @@ enum StartPage {
 }
 
 class StartPagesStore {
-  const StartPagesStore(this.owner);
+  const StartPagesStore(this.owner, {this.newSignUp = false});
 
   final String owner;
+
+  /// Only someone who just signed up sees the tutorial.
+  final bool newSignUp;
   static const _channel = MethodChannel('kanakupulla/app');
 
-  /// Null means this install is ineligible or storage was unavailable.
+  /// Pages that are done or not for this owner. An install that was updated
+  /// skips permissions. Null means storage was unavailable.
   Future<Set<StartPage>?> completed() async {
     try {
       final data = await _channel.invokeMapMethod<String, int>(
@@ -26,7 +30,12 @@ class StartPagesStore {
       if (data == null) return null;
       return {
         for (final stage in StartPage.values)
-          if ((data[stage.name] ?? 0) >= stage.version) stage,
+          if ((data[stage.name] ?? 0) >= stage.version ||
+              switch (stage) {
+                StartPage.tutorial => !newSignUp,
+                StartPage.permissions => data['fresh'] != 1,
+              })
+            stage,
       };
     } on MissingPluginException {
       return null;

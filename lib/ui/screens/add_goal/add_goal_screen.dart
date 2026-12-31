@@ -5,6 +5,7 @@ import '../../common/control_animation.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../domain/goal_path.dart';
 import '../../../domain/gold_weight.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart' show parseRupees;
@@ -14,7 +15,10 @@ import '../../common/creation_fields.dart';
 import '../../common/form_page.dart';
 import '../../common/ledger_icons.dart';
 import '../../common/space_picker.dart';
+import '../../common/notice.dart';
 import '../../theme.dart';
+import '../goal_detail/goal_detail_screen.dart';
+import '../goal_detail/goal_path_section.dart';
 import '../../common/press_scale.dart';
 import '../../common/amount_field.dart';
 import '../../common/page_tint.dart';
@@ -120,6 +124,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
         ? parseGoldWeight(_target.text)!
         : parseRupees(_target.text)!;
     final existing = widget.existing;
+    Goal? added;
     if (existing != null) {
       final saved = app.editGoal(
         existing,
@@ -140,7 +145,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
       }
     } else {
       app.addGoal(
-        Goal(
+        added = Goal(
           id: newFormId('g'),
           workspaceId: together ? 'together' : 'me',
           title: name,
@@ -159,7 +164,18 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
       );
     }
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.pop(context);
+    // Its page says how to reach a goal with a date.
+    if (added != null && added.targetDate != null && added.active) {
+      Navigator.pushReplacement(
+        context,
+        SnappyPageRoute<void>(
+          builder: (_) =>
+              GoalDetailScreen(id: added!.id, workspace: added.workspaceId),
+        ),
+      );
+    } else {
+      Navigator.pop(context);
+    }
     messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -167,6 +183,31 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
         ),
       ),
     );
+  }
+
+  /// What the goal would need as it is typed now.
+  String? get _advice {
+    final date = targetDate;
+    final target = _gold
+        ? parseGoldWeight(_target.text)
+        : parseRupees(_target.text);
+    final saved = _gold
+        ? parseGoldWeight(_saved.text, allowZero: true) ?? 0
+        : optionalRupees(_saved.text) ?? 0;
+    if (date == null || target == null || saved >= target) return null;
+    final goal = Goal(
+      id: '',
+      workspaceId: 'me',
+      title: '',
+      detail: '',
+      targetPaise: _gold ? 0 : target,
+      savedPaise: _gold ? 0 : saved,
+      targetGoldMg: _gold ? target : null,
+      savedGoldMg: _gold ? saved : 0,
+      targetDate: date,
+    );
+    final path = goalPath(goal, DateTime.now());
+    return path == null ? null : goalPathLine(goal, path);
   }
 
   @override
@@ -270,6 +311,17 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
           },
         ),
         const SizedBox(height: 14),
+        if (!editing)
+          ListenableBuilder(
+            listenable: Listenable.merge([_target, _saved]),
+            builder: (context, _) => switch (_advice) {
+              final advice? => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Notice(advice, icon: Icons.lightbulb_outline_rounded),
+              ),
+              null => const SizedBox.shrink(),
+            },
+          ),
         TextFormField(
           controller: _note,
           decoration: const InputDecoration(

@@ -37,10 +37,10 @@ class _HomeLoans extends ConsumerWidget {
 
     final borrowed = debts
         .where((d) => d.kind == DebtKind.borrowed)
-        .fold<int>(0, (sum, d) => sum + d.remainingPaise);
+        .fold<int>(0, (sum, d) => sum + d.owedOn(today));
     final lent = debts
         .where((d) => d.kind == DebtKind.lent)
-        .fold<int>(0, (sum, d) => sum + d.remainingPaise);
+        .fold<int>(0, (sum, d) => sum + d.owedOn(today));
     final total =
         loans.fold<int>(0, (sum, e) => sum + owedOn(e.$2)) +
         pledges.fold<int>(0, (sum, p) => sum + p.$2) +

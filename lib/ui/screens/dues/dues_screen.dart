@@ -26,9 +26,11 @@ import '../account_detail/edit_account_screen.dart';
 import '../entry_form/entry_form_screen.dart';
 import '../explore/app_features.dart';
 import '../plan_editor/plan_editor.dart';
+import '../planner/payment_shortfall.dart';
 import '../planner/plan_card.dart';
 import '../planner/record_planned_payment_button.dart';
 import '../planner/upcoming_bill.dart';
+import '../month_plan/month_plan_screen.dart';
 import '../trackers/tracker_detail_screen.dart';
 import '../trackers/tracker_payment_sheet.dart';
 import 'payday_line.dart';
@@ -93,7 +95,13 @@ class DuesScreen extends ConsumerWidget implements TintedPage {
     ];
     void add() => pushPage(context, const PlanEditor(PlanType.bill));
     final till = app.showBalance ? app.moneyTillPayday(now) : null;
-    final words = till == null ? null : paydayWords(till);
+    final warnings = app.paymentShortfalls();
+    final words = till == null
+        ? null
+        : paydayWords(
+            till,
+            accountShort: !sameShortfall(till, warnings.firstOrNull, now),
+          );
 
     return SubPage(
       title: AppFeature.dues.title,
@@ -126,6 +134,7 @@ class DuesScreen extends ConsumerWidget implements TintedPage {
               icon: Icons.account_balance_wallet_outlined,
             ),
           ),
+        ShortfallSummary(warnings),
         if (nearLimit.isNotEmpty && app.showBalance)
           Padding(
             padding: const EdgeInsets.only(bottom: K.s3),
@@ -264,6 +273,12 @@ Future<void> openReminder(
       return;
     }
     await pushPage<void>(context, const DuesScreen());
+    return;
+  }
+  if (id.startsWith(monthPlanReminderPrefix)) {
+    final key = id.substring(monthPlanReminderPrefix.length);
+    final month = DateTime.tryParse('${key.substring(0, 7)}-01');
+    await pushPage<void>(context, MonthPlanScreen(month: month));
     return;
   }
   final item = app.items.where((i) => i.id == id).firstOrNull;

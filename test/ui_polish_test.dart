@@ -210,13 +210,10 @@ void main() {
       app,
       const SingleChildScrollView(child: NetWorthCard()),
     );
-    final split = tester.widget<Text>(
-      find.byKey(const ValueKey('net-worth-split')),
-    );
-    expect(
-      split.data,
-      'You have ${money(have0 + 27425900)} · you owe ${money(owe0 + 25000000)}',
-    );
+    expect(find.text('You have'), findsOneWidget);
+    expect(find.text(money(have0 + 27425900)), findsOneWidget);
+    expect(find.text('You owe'), findsOneWidget);
+    expect(find.text(money(owe0 + 25000000)), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -333,10 +330,10 @@ void main() {
       ),
     );
     await _mount(tester, app, const TransactionsScreen());
-    // The month's total says it, and the record has an incoming arrow.
-    expect(find.text('+₹600'), findsOneWidget);
+    // The month's total and the record both say it.
+    expect(find.text('+₹600'), findsNWidgets(2));
     expect(
-      find.descendant(of: find.byType(TxRow), matching: find.text('₹600')),
+      find.descendant(of: find.byType(TxRow), matching: find.text('+₹600')),
       findsOneWidget,
     );
     expect(find.byIcon(Icons.south_west_rounded), findsWidgets);
@@ -964,8 +961,8 @@ void main() {
       expect(recordAmountColor(income), K.positive);
       expect(recordAmountColor(refund), K.positive);
       expect(recordAmountColor(posAdj), K.positive);
-      expect(recordAmountColor(expense), K.text);
-      expect(recordAmountColor(negAdj), K.text);
+      expect(recordAmountColor(expense), K.negative);
+      expect(recordAmountColor(negAdj), K.negative);
       expect(recordAmountColor(transfer), K.transfer);
 
       Color amountColorFor(String text) {
@@ -986,11 +983,11 @@ void main() {
       }
 
       expect(amountColorFor(signedAmount(income)), K.positive);
-      expect(amountColorFor(signedAmount(expense)), K.text);
+      expect(amountColorFor(signedAmount(expense)), K.negative);
       expect(amountColorFor(signedAmount(refund)), K.positive);
       expect(amountColorFor(signedAmount(transfer)), K.transfer);
       expect(amountColorFor(signedAmount(posAdj)), K.positive);
-      expect(amountColorFor(signedAmount(negAdj)), K.text);
+      expect(amountColorFor(signedAmount(negAdj)), K.negative);
 
       app.toggleBalance();
       await tester.pumpAndSettle();

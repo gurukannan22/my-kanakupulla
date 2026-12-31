@@ -67,6 +67,8 @@ class TxRow extends ConsumerWidget {
     };
     final route = recordRoute(t, accounts.map((id, a) => MapEntry(id, a.name)));
     final note = t.title.trim();
+    final payee = transfer ? '' : t.payeeName;
+    final comesIn = recordSignedPaise(t) > 0;
     final repeats = {
       heading.trim().toLowerCase(),
       kindLabel(t.kind).toLowerCase(),
@@ -75,10 +77,16 @@ class TxRow extends ConsumerWidget {
     // What the owner wrote names the record; the category then goes below.
     final showNote = note.isNotEmpty && !repeats.contains(note.toLowerCase());
     final caption = [
-      if (showDate) dayMonth(t.date.toLocal()),
+      [
+        if (showDate) dayMonth(t.date.toLocal()),
+        ?recordTime(context, t),
+      ].join(', '),
       if (route.isNotEmpty && (showAccount || transfer)) route,
+      if (payee.isNotEmpty && payee.toLowerCase() != note.toLowerCase())
+        '${comesIn ? 'From' : 'To'} $payee',
       if (showNote) heading,
-    ].join(' · ');
+      if (t.offRecords) 'Not in Records',
+    ].where((part) => part.isNotEmpty).join(' · ');
     final tone = transfer ? K.blue : categoryTone(t.category);
     final icon = transfer ? Icons.swap_horiz_rounded : categoryIcon(t.category);
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
@@ -103,16 +111,7 @@ class TxRow extends ConsumerWidget {
             ],
             Flexible(
               child: MoneyLabel(
-                !app.showBalance
-                    ? K.masked
-                    : arrow == null
-                    ? signedAmount(t)
-                    : money(
-                        recordSignedPaise(t) == 0
-                            ? t.amountPaise
-                            : recordSignedPaise(t).abs(),
-                      ),
-                semanticsLabel: app.showBalance ? signedAmount(t) : null,
+                !app.showBalance ? K.masked : signedAmount(t),
                 style: K.amount.copyWith(
                   color: amountColor,
                   fontFeatures: _figures,

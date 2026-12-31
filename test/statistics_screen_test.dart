@@ -29,6 +29,7 @@ Future<AppController> _open(
   StatTab tab = StatTab.spending,
   AppController? book,
   Brightness brightness = Brightness.dark,
+  bool investments = false,
 }) async {
   kUseGoogleFonts = false;
   tester.view.physicalSize = size;
@@ -49,7 +50,9 @@ Future<AppController> _open(
                 .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
-          home: ReportsScreen(tab: tab),
+          home: investments
+              ? const InvestmentsScreen()
+              : ReportsScreen(tab: tab),
         ),
       ),
     ),
@@ -179,7 +182,7 @@ void main() {
     }
   });
 
-  testWidgets('Investments orders values, holdings, matured and changes', (
+  testWidgets('Investments orders values, holdings, matured and old values', (
     tester,
   ) async {
     final app = fullStatisticsBook();
@@ -196,7 +199,7 @@ void main() {
     );
     await _open(
       tester,
-      tab: StatTab.investments,
+      investments: true,
       book: app,
       size: const Size(360, 2600),
     );
@@ -204,10 +207,9 @@ void main() {
       for (final finder in [
         find.textContaining('Total worth'),
         find.text('Values waiting to apply'),
-        find.text('Holdings'),
+        find.text('Deposits'),
+        find.text('Funds, shares and others'),
         find.text('Matured'),
-        find.text('What changed'),
-        find.text('Mix'),
         find.text('Values to check'),
       ])
         tester.getTopLeft(finder).dy,
@@ -224,7 +226,7 @@ void main() {
     await _capture(tester, 'growth-dark');
     await _open(
       tester,
-      tab: StatTab.investments,
+      investments: true,
       size: const Size(360, 3400),
       scale: 2,
       brightness: Brightness.light,
@@ -236,11 +238,7 @@ void main() {
   testWidgets('empty Investments opens an investment-only add form', (
     tester,
   ) async {
-    final app = await _open(
-      tester,
-      tab: StatTab.investments,
-      book: statisticsBook(),
-    );
+    final app = await _open(tester, investments: true, book: statisticsBook());
     expect(find.text('No investments yet'), findsOneWidget);
     await tester.tap(find.byTooltip('Add investment'));
     await tester.pumpAndSettle();
@@ -289,7 +287,7 @@ void main() {
       );
     await _open(
       tester,
-      tab: StatTab.investments,
+      investments: true,
       book: app,
       size: const Size(360, 1400),
     );
@@ -340,7 +338,7 @@ void main() {
       );
     await _open(
       tester,
-      tab: StatTab.investments,
+      investments: true,
       book: app,
       size: const Size(360, 800),
       scale: 2,
@@ -388,7 +386,7 @@ void main() {
   ) async {
     final app = await _open(
       tester,
-      tab: StatTab.investments,
+      investments: true,
       size: const Size(360, 2600),
     );
     final before = flowOf(app);

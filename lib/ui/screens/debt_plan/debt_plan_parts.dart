@@ -6,10 +6,6 @@ String _rupees(int paise) => money((paise / 100).round() * 100);
 String _percent(int bps) =>
     '${bps % 100 == 0 ? bps ~/ 100 : (bps / 100).toStringAsFixed(2)}%';
 
-String _rate(OwedDebt d) => d.rateBps == 0
-    ? 'No interest'
-    : '${_percent(d.rateBps)} a year${d.rateAssumed ? ' (assumed)' : ''}';
-
 /// "SBI Card", "SBI Card and Car loan" or "SBI Card and 3 more".
 String _names(List<OwedDebt> debts) => switch (debts) {
   [final a] => a.name,

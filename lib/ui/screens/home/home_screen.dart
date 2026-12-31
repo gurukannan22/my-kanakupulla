@@ -48,6 +48,7 @@ import '../../common/money_label.dart';
 import '../../common/push_page.dart';
 import '../../common/reveal.dart';
 import '../../common/sub_page.dart';
+import '../../common/record_presentation.dart' show listedRecords;
 import '../../common/tx_row.dart';
 import '../../common/workspace_switch.dart';
 import '../../theme.dart';
@@ -66,10 +67,12 @@ import '../explore/find_screen.dart';
 import '../import_review/import_review.dart';
 import '../setup/setup_screen.dart';
 import '../../../domain/first_setup.dart';
+import '../../../domain/month_plan.dart' show monthName;
 import '../../common/row_chevron.dart';
 import '../../common/row_inset.dart';
 import '../../common/section_title.dart';
 import '../../common/tick_mark.dart';
+import '../month_plan/month_plan_screen.dart';
 import '../planner/plan_hub.dart';
 import '../planner/planner_screen.dart';
 import '../planner/upcoming_bill.dart';
@@ -138,7 +141,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         chosen == null &&
         shown('Upcoming planned payments') &&
         comingDues(app, limit: 1).isNotEmpty;
-    final warning = comingUp ? app.paymentShortfalls().firstOrNull : null;
+    final warnings = comingUp
+        ? app.paymentShortfalls()
+        : const <PaymentShortfall>[];
     final sections = chosen != null
         ? const <(String, Widget)>[]
         : [
@@ -154,7 +159,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       today: today,
                       monthMoney: monthMoney,
                       comingUp: comingUp,
-                      warning: warning,
+                      warnings: warnings,
                     )
                     case final section?)
                   (key, section),
@@ -182,7 +187,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   : revealAll([
                       _BalanceHero(
                         balance: everydayBalance,
-                        warning: warning,
+                        warning: warnings.firstOrNull,
                         onAccounts: () => _push(const AccountsScreen()),
                         onStatistics: () => _push(const ReportsScreen()),
                         onDues: () => _push(const DuesScreen()),
@@ -276,6 +281,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           message: 'Review your renewal dates and interest.',
                           onTap: () => _push(const GoldLoansScreen()),
                         ),
+                      // Stays until the plan is finished.
+                      if (!app.together)
+                        if (app.monthPlans.waiting(today) case final month?)
+                          _ActionNotice(
+                            icon: AppFeature.monthPlan.icon,
+                            tone: K.notice,
+                            title: 'Plan ${monthName(month.month)}',
+                            message: 'Set what comes in, what to pay and what to save.',
+                            onTap: () => _push(MonthPlanScreen(month: month)),
+                          ),
                       for (final (i, (key, section)) in sections.indexed)
                         _HomeSection(
                           // Cards read as one block with the accounts above.
@@ -331,8 +346,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required DateTime today,
     required MonthMoney? monthMoney,
     required bool comingUp,
-    required PaymentShortfall? warning,
+    required List<PaymentShortfall> warnings,
   }) {
+    final recent = key == 'Recent transactions'
+        ? tx.where((t) => !t.isValuation && !t.offRecords).take(5).toList()
+        : const <LedgerTransaction>[];
     final goals = app.goals.where((g) => g.active).take(2).toList();
     String amount(int paise) => app.showBalance ? money(paise) : K.masked;
     return switch (key) {
@@ -437,13 +455,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       'Recent transactions' => _DashCard(
         title: homeCardTitles[key]!,
-        onMore: tx.isEmpty ? null : () => widget.onTab(1),
+        onMore: recent.isEmpty ? null : () => widget.onTab(1),
         padChild: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final t in tx.take(5)) TxRow(t),
-            if (tx.isEmpty)
+            for (final t in recent) TxRow(t),
+            if (recent.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(10),
                 child: TextButton.icon(
@@ -461,7 +479,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: const NetWorthCard(),
       ),
       'Upcoming planned payments' when comingUp => _UpcomingBillsCard(
-        warning: warning,
+        warnings: warnings,
       ),
       'Monthly summary' when app.together || monthMoney != null => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

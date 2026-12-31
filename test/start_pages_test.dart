@@ -6,7 +6,9 @@ import 'package:finance_app/application/cloud_backup.dart';
 import 'package:finance_app/application/device_services.dart';
 import 'package:finance_app/data/local_book.dart';
 import 'package:finance_app/data/platform_device_services.dart';
+import 'package:finance_app/data/supabase_auth.dart';
 import 'package:finance_app/domain/home_board.dart';
+import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
 import 'package:finance_app/ui/common/menu_row.dart';
@@ -24,6 +26,7 @@ import 'package:finance_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show User;
 
 import 'fake_cloud.dart';
 
@@ -129,7 +132,7 @@ void main() {
     messenger.setMockMethodCallHandler(appChannel, (call) async {
       switch (call.method) {
         case 'startPages':
-          return fresh ? (versions[call.arguments] ?? <String, int>{}) : null;
+          return {...?versions[call.arguments], 'fresh': fresh ? 1 : 0};
         case 'finishStartPage':
           final args = call.arguments as Map;
           final owner = args['owner'] as String;
@@ -159,6 +162,7 @@ void main() {
 
   Widget view(
     AppController app, {
+    bool newSignUp = true,
     String owner = 'owner',
     bool signedIn = false,
     StartPagesStore? store,
@@ -169,7 +173,7 @@ void main() {
     controller: app,
     overrides: [
       startPagesStoreProvider.overrideWithValue(
-        store ?? StartPagesStore(owner),
+        store ?? StartPagesStore(owner, newSignUp: newSignUp),
       ),
       justSignedInProvider.overrideWithValue(signedIn),
       deviceServicesProvider.overrideWithValue(device),
@@ -232,13 +236,75 @@ void main() {
     expect(find.byType(SetupScreen), findsOneWidget);
   });
 
-  testWidgets('signing in to an empty book on an updated install opens setup', (
+  testWidgets('someone who signed up before never gets the tutorial', (
+    tester,
+  ) async {
+    final app = decodeBook(null, 'Owner');
+    addTearDown(app.dispose);
+    await tester.pumpWidget(view(app, newSignUp: false, signedIn: true));
+    await tester.pumpAndSettle();
+    expect(find.byType(TutorialScreen, skipOffstage: false), findsNothing);
+    expect(find.byType(PermissionsScreen), findsOneWidget);
+    await tap(tester, 'Not now');
+    expect(find.byType(SetupScreen), findsOneWidget);
+  });
+
+  testWidgets('a new sign-up on an updated install gets the tutorial', (
     tester,
   ) async {
     fresh = false;
     final app = decodeBook(null, 'Owner');
     addTearDown(app.dispose);
     await tester.pumpWidget(view(app, signedIn: true));
+    await tester.pumpAndSettle();
+    expect(find.byType(TutorialScreen), findsOneWidget);
+    await tap(tester, 'Skip');
+    expect(find.byType(PermissionsScreen, skipOffstage: false), findsNothing);
+    expect(find.byType(SetupScreen), findsOneWidget);
+  });
+
+  testWidgets('a book with accounts skips the tutorial', (tester) async {
+    fresh = false;
+    final app = decodeBook(null, 'Owner')
+      ..addAccount(
+        const LedgerAccount(
+          id: 'bank',
+          name: 'Bank',
+          kind: AccountKind.asset,
+          ownerId: 'me',
+          icon: 'bank',
+          openingPaise: 100,
+        ),
+      );
+    addTearDown(app.dispose);
+    await tester.pumpWidget(view(app));
+    await tester.pumpAndSettle();
+    expect(find.byType(TutorialScreen, skipOffstage: false), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+  });
+
+  test('only the sign-in that made the account counts as a sign-up', () {
+    User user(String? latest) => User(
+      id: 'u',
+      appMetadata: const {},
+      userMetadata: const {},
+      aud: 'authenticated',
+      createdAt: '2026-12-01T10:00:00.120Z',
+      lastSignInAt: latest,
+    );
+    expect(isFirstSignIn(user('2026-12-01T10:00:02.5Z')), isTrue);
+    expect(isFirstSignIn(user('2026-12-20T10:00:00Z')), isFalse);
+    expect(isFirstSignIn(user(null)), isFalse);
+    expect(isFirstSignIn(null), isFalse);
+  });
+
+  testWidgets('signing in to an empty book on an updated install opens setup', (
+    tester,
+  ) async {
+    fresh = false;
+    final app = decodeBook(null, 'Owner');
+    addTearDown(app.dispose);
+    await tester.pumpWidget(view(app, newSignUp: false, signedIn: true));
     await tester.pumpAndSettle();
 
     expect(find.byType(SetupScreen), findsOneWidget);
@@ -284,13 +350,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('updates can open either page from More without starting setup', (
-    tester,
-  ) async {
+  testWidgets('More opens permissions and has no tutorial', (tester) async {
     fresh = false;
     final app = decodeBook(null, 'Owner');
     addTearDown(app.dispose);
-    await tester.pumpWidget(view(app, home: const MoreScreen()));
+    await tester.pumpWidget(
+      view(app, newSignUp: false, home: const MoreScreen()),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(MoreScreen), findsOneWidget);
     expect(find.byType(TutorialScreen), findsNothing);
@@ -307,22 +373,11 @@ void main() {
       await tap(tester, label);
     }
 
-    await openMoreRow('Tutorial');
-    for (final title in [
-      'Catch payments',
-      'Plan budgets and goals',
-      'Plan Together',
-    ]) {
-      await tap(tester, 'Next');
-      expect(find.text(title), findsOneWidget);
-    }
-    await tap(tester, 'Done');
-    expect(find.byType(PermissionsScreen), findsNothing);
-    expect(find.byType(SetupScreen), findsNothing);
     await openMoreRow('Permissions');
     expect(find.byType(PermissionsScreen), findsOneWidget);
     await tap(tester, 'Not now');
     expect(find.byType(MoreScreen), findsOneWidget);
+    expect(find.text('Tutorial', skipOffstage: false), findsNothing);
     expect(versions, isEmpty);
   });
 

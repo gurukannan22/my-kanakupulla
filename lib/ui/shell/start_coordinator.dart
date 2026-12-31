@@ -25,7 +25,7 @@ import '../screens/start_pages/permissions_screen.dart';
 import '../screens/start_pages/tutorial_screen.dart';
 
 /// Gives Android launch requests priority and offers each start page when
-/// the home route is free. In More, both pages open independently of this flow.
+/// the home route is free. Permissions also opens from More.
 class StartCoordinator extends ConsumerStatefulWidget {
   const StartCoordinator({super.key, required this.child});
 
@@ -123,6 +123,8 @@ class _StartCoordinatorState extends ConsumerState<StartCoordinator> {
     final completed = _completed;
     if (completed != null) {
       for (final stage in StartPage.values) {
+        // Someone with records already knows the app.
+        if (stage == StartPage.tutorial && !app.personalBookUntouched) continue;
         if (!completed.contains(stage) && _offered.add(stage)) {
           unawaited(_openStage(store!, stage));
           return;

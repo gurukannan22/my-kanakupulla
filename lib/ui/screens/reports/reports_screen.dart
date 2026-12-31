@@ -21,9 +21,14 @@ import '../../common/thumb_bar.dart';
 import '../../common/full_date.dart';
 import '../../common/section_title.dart';
 import '../../common/header_block.dart';
+import '../../common/app_services.dart';
+import '../../common/gold_value_fields.dart';
+import '../../common/soft_button.dart';
 import '../explore/app_features.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/flat_and_food.dart';
+import '../../../domain/gold_investment.dart';
+import '../../../domain/gold_weight.dart';
 import '../../../domain/insights.dart';
 import '../../../domain/investment_worth.dart';
 import '../../../domain/ledger.dart';
@@ -57,6 +62,7 @@ part 'assets_tab.dart';
 part 'balance_tab.dart';
 part 'cash_flow_tab.dart';
 part 'credit_tab.dart';
+part 'investments_page.dart';
 part 'investments_tab.dart';
 part 'outlook_tab.dart';
 part 'report_tab.dart';
@@ -154,14 +160,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
             widget.investmentWorkspace == app.workspace
         ? stats
         : _Stats(app, _range, null, workspace: widget.investmentWorkspace);
-    final investmentPage = current == StatTab.investments;
     return PageTint.scope(
-      color: investmentPage
-          ? AppFeature.investments.color
-          : AppFeature.statistics.color,
+      color: AppFeature.statistics.color,
       child: Scaffold(
         appBar: AppBar(
-          title: PageTitle(investmentPage ? 'Investments' : 'Statistics'),
+          title: const PageTitle('Statistics'),
           actions: [
             if (current.byAccount && options.length > 1)
               TextButton.icon(
@@ -200,11 +203,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                         ),
                       ),
                     ),
-                    if (investmentPage &&
-                        investmentStats.canEditInvestments) ...[
-                      const SizedBox(height: K.s2),
-                      _addInvestmentAction(context, investmentStats),
-                    ],
                   ],
                 ),
               ),
@@ -227,7 +225,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                     StatTab.assets => _AssetsTab(
                       stats,
                       onInvestments: () =>
-                          _tabs.animateTo(StatTab.investments.index),
+                          pushPage(context, const InvestmentsScreen()),
                     ),
                     StatTab.report => _ReportTab(stats),
                   },

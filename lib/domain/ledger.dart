@@ -54,6 +54,15 @@ class LedgerAccount {
       kind == AccountKind.asset &&
       (icon == 'gold' || goldInvestmentType != null);
 
+  /// Gold of the owner's own that is held by weight. A fund is held in units
+  /// and a jeweller's plan in rupees. Weights stay in the private book.
+  bool get hasGoldWeight =>
+      visibility == Visibility.private &&
+      kind == AccountKind.asset &&
+      (icon == 'gold' ||
+          goldInvestmentType == GoldInvestmentType.digital ||
+          goldInvestmentType == GoldInvestmentType.physical);
+
   /// The kind of loan, for loan accounts; unlabelled loans are [LoanType.other].
   LoanType? get loanType => kind == AccountKind.liability && icon == 'loan'
       ? LoanType.fromLabel(bankDetails?.accountType) ?? LoanType.other
@@ -68,6 +77,10 @@ class LedgerAccount {
   /// Signed opening balance: assets positive, liabilities negative.
   final int openingPaise;
 }
+
+/// Stands in for an account when money moved outside the owner's accounts,
+/// such as a payment made before the book was started or by someone else.
+const outsideAccountId = 'equity';
 
 class Posting {
   const Posting(this.accountId, this.amountPaise);
@@ -112,6 +125,8 @@ class LedgerTransaction {
     this.linkedListId,
     this.linkedListEntryId,
     this.spentFor,
+    this.payee,
+    this.offRecords = false,
     List<String> labels = const [],
   }) : assert(settlesListPaymentId == null || settlesDebtId == null),
        assert(
@@ -146,7 +161,43 @@ class LedgerTransaction {
   /// Optional private recipient ("Me", "Household", or a custom name). Null
   /// means "Not set" and is never treated as "Me".
   final String? spentFor;
+
+  /// Who the money went to or came from, apart from the note in [title]. Only
+  /// in the private book. Read it with [payeeName], which also knows older
+  /// imported records; an empty one was cleared by the owner.
+  final String? payee;
+
+  /// The payee, or an empty text when there is none. A statement or SMS record
+  /// from before payees had their own field holds it in [title].
+  String get payeeName =>
+      (payee ?? (id.startsWith('import-') ? title : '')).trim();
+
+  /// The name to compare with other payments: the payee, else the title.
+  String get matchName => payeeName.isEmpty ? title : payeeName;
+
+  /// What the owner wrote. A record saved without a note is titled after its
+  /// payee or category, which is not a note.
+  String get note {
+    final text = title.trim();
+    final key = text.toLowerCase();
+    return key == payeeName.toLowerCase() ||
+            key == category.trim().toLowerCase()
+        ? ''
+        : text;
+  }
+
+  /// Left out of Records by the owner's choice. It still counts in balances
+  /// and stays on the page of the loan it paid.
+  final bool offRecords;
   final List<String> labels;
+
+  /// Whether the owner chose Outside as one of its accounts. Records of a debt
+  /// and balance corrections balance against the same leg.
+  bool get isOutside =>
+      kind != TransactionKind.repayment &&
+      balanceAdjustmentPaise == null &&
+      !id.startsWith('debt-') &&
+      postings.any((p) => p.accountId == outsideAccountId);
 
   /// The signed change to the actual account, not its balancing equity leg.
   /// The ID discriminator falls outside manually entered category names.
@@ -185,6 +236,9 @@ class LedgerTransaction {
     bool clearListLinks = false,
     String? spentFor,
     bool clearSpentFor = false,
+    String? payee,
+    bool clearPayee = false,
+    bool? offRecords,
   }) {
     final nextKind = kind ?? this.kind;
     final nextPostings = postings ?? this.postings;
@@ -221,6 +275,8 @@ class LedgerTransaction {
       spentFor: clearSpentFor || nextKind != TransactionKind.expense
           ? null
           : (spentFor ?? this.spentFor),
+      payee: clearPayee ? null : (payee ?? this.payee),
+      offRecords: offRecords ?? this.offRecords,
       labels: labels ?? this.labels,
       postings: amount == null
           ? nextPostings
@@ -351,7 +407,9 @@ Map<LedgerTransaction, String?> _expenseSpentFor(
   };
   return {
     for (final t in expenses)
-      t: t.refundOf != null && purchases.containsKey((t.workspaceId, t.refundOf))
+      t:
+          t.refundOf != null &&
+              purchases.containsKey((t.workspaceId, t.refundOf))
           ? purchases[(t.workspaceId, t.refundOf)]
           : t.spentFor,
   };

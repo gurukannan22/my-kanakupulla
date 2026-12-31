@@ -77,7 +77,7 @@ const _units = <String, Set<String>>{
     'cycleStart',
     'payment',
   },
-  'debts': {'amount', 'status', 'closedDate'},
+  'debts': {'amount', 'status', 'closedDate', 'interest'},
   'goals': {'paused', 'reachedDate'},
   'budgets': {'period', 'start', 'end'},
   'listEntries': {

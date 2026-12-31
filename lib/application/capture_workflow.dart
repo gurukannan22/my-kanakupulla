@@ -138,6 +138,7 @@ mixin _CaptureWorkflow on _BookState {
       workspaceId: 'me',
       refundOf: draft.refundOf,
       title: transfer ? 'Transfer' : draft.payee,
+      payee: transfer || draft.payee == unknownPayee ? null : draft.payee,
       date: draft.date,
       kind: draft.kind,
       category: transfer ? 'Transfer' : draft.category.trim(),
@@ -150,11 +151,7 @@ mixin _CaptureWorkflow on _BookState {
         Posting(other, inflow ? -paise : paise),
       ],
     );
-    return recordCapture(
-          id,
-          record,
-          categoryChosen: draft.categoryPicked,
-        )
+    return recordCapture(id, record, categoryChosen: draft.categoryPicked)
         ? record.id
         : null;
   }

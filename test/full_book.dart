@@ -9,11 +9,13 @@ import 'package:finance_app/domain/budget.dart';
 import 'package:finance_app/domain/debt.dart';
 import 'package:finance_app/domain/debt_plan.dart';
 import 'package:finance_app/domain/gold_loan.dart';
+import 'package:finance_app/domain/gold_price.dart';
 import 'package:finance_app/domain/investment_funding.dart';
 import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/list_split_engine.dart';
 import 'package:finance_app/domain/lists.dart';
 import 'package:finance_app/domain/money.dart';
+import 'package:finance_app/domain/month_plan.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/record_tags.dart';
@@ -66,6 +68,17 @@ AppController fullBook() {
     app.addAccount(a);
   }
 
+  app.addAccount(
+    const LedgerAccount(
+      id: 'coin',
+      name: 'Coins',
+      kind: AccountKind.asset,
+      ownerId: 'me',
+      icon: 'physical-gold',
+    ),
+    goldHolding: const GoldHolding(8250, GoldPurity.k22),
+  );
+
   LedgerTransaction expense(
     String id,
     int paise, {
@@ -74,6 +87,7 @@ AppController fullBook() {
     ForeignAmount? foreign,
     String? title,
     String? spentFor,
+    String? payee,
   }) => LedgerTransaction(
     id: id,
     workspaceId: 'me',
@@ -86,10 +100,13 @@ AppController fullBook() {
     refundOf: refundOf,
     foreignAmount: foreign,
     spentFor: spentFor,
+    payee: payee,
     postings: [Posting('bank', -paise), Posting('expense', paise)],
   );
   app
-    ..addTransaction(expense('plain', 25000, spentFor: 'Mum'))
+    ..addTransaction(
+      expense('plain', 25000, spentFor: 'Mum', payee: 'Tea shop'),
+    )
     ..addTransaction(expense('refund', -5000, refundOf: 'plain'))
     ..addTransaction(
       expense(
@@ -277,8 +294,41 @@ AppController fullBook() {
         dueDate: DateTime(2027, 2, 1),
         note: 'rent',
       ),
+    )
+    ..addDebt(
+      Debt(
+        id: 'with-interest',
+        workspaceId: 'me',
+        kind: DebtKind.borrowed,
+        person: 'Mani',
+        amountPaise: 300000,
+        date: DateTime(2026, 6, 16),
+        interest: const DebtInterest(200, InterestPer.month),
+      ),
+    )
+    ..addTransaction(
+      LedgerTransaction(
+        id: 'past-emi',
+        workspaceId: 'me',
+        title: 'Past EMI',
+        date: DateTime(2026, 1, 5),
+        kind: TransactionKind.transfer,
+        accountLabel: 'Outside → Home loan',
+        offRecords: true,
+        postings: const [
+          Posting(outsideAccountId, -100000),
+          Posting('home-loan', 100000),
+        ],
+      ),
     );
-  app.repayDebt(app.debtsFor('me').first, 40000, accountId: 'bank');
+  app
+    ..repayDebt(app.debtsFor('me').first, 40000, accountId: 'bank')
+    ..repayDebt(
+      app.debtsFor('me').firstWhere((d) => d.id == 'with-interest'),
+      50000,
+      accountId: 'bank',
+      paidOn: day,
+    );
 
   final shopping = app.createShoppingList(name: 'Groceries');
   app.saveListItem(
@@ -324,6 +374,34 @@ AppController fullBook() {
       rates: {'card': 4200},
       payments: {'card': 90000},
       included: {'card': false},
+    ),
+  );
+
+  app.saveMonthPlans(
+    MonthPlans(
+      income: const {
+        'freelance': ExpectedIncome(
+          id: 'freelance',
+          title: 'Freelance',
+          amount: 600000,
+          day: 20,
+          month: '2027-01',
+        ),
+      },
+      always: const {'usual-income': 6200000},
+      months: const {
+        '2027-02': {'budgets': 1500000},
+      },
+      finished: const {
+        '2027-01': (
+          moneyIn: 6800000,
+          mustPay: 3040000,
+          setAside: 1000000,
+          everyday: 1800000,
+        ),
+      },
+      remindDay: 25,
+      remindFrom: DateTime(2027, 1, 1),
     ),
   );
 

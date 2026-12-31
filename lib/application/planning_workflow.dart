@@ -94,7 +94,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       return record.kind == TransactionKind.expense &&
           record.refundOf == null &&
           key.length > 2 &&
-          titleKey(record.title) == key;
+          titleKey(record.matchName) == key;
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 
@@ -211,18 +211,105 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
   bool saveInvestmentValuation(
     PlannerItem item, {
     required bool updateBalance,
+    GoldHolding? goldHolding,
   }) {
+    final account = _valuationAccount(item);
     if (!item.tracksValuationApplication ||
         item.done ||
-        _valuationAccount(item) == null ||
+        account == null ||
+        (goldHolding != null && !account.hasGoldWeight) ||
         itemsFor(item.workspace).any((existing) => existing.id == item.id)) {
       return false;
     }
     return _asOneChange(() {
       _items.add(item);
+      if (goldHolding != null) _storeGoldHolding(account.id, goldHolding);
       _notifyDurable();
       return !updateBalance || _applyValuation(item);
     });
+  }
+
+  /// The open private accounts whose gold has a weight.
+  List<LedgerAccount> get weighedGold => [
+    for (final a in activeAccountsFor('me'))
+      if (goldHolding(a) != null && !isMatured(a)) a,
+  ];
+
+  /// The ones whose balance today is not what [price] makes them worth. One
+  /// whose weight is out of date waits for its new weight, because the old one
+  /// would turn the latest purchase into a loss.
+  List<LedgerAccount> goldToRevalue(GoldPrice price) {
+    final today = DateTime.now(), records = _repo.transactionsFor('me');
+    return [
+      for (final a in weighedGold)
+        if (accountBalanceOn(a, records, today) !=
+                goldHolding(a)!.worthAt(price) &&
+            !goldWeightOutdated(a))
+          a,
+    ];
+  }
+
+  /// Values every weighed holding at [price], as one change. Returns how many
+  /// were updated.
+  ///
+  /// Each holding keeps one value a day, under the same ids on every phone, so
+  /// a price that is read often leaves no trail and two phones never add up.
+  int updateGoldValues(GoldPrice price) {
+    final due = goldToRevalue(price);
+    if (due.isEmpty) return 0;
+    return _asOneChange(() {
+      final now = DateTime.now();
+      var updated = 0;
+      for (final account in due) {
+        final item = PlannerItem(
+          id: 'valuation-gold-${account.id}-${savingsDay(now)}',
+          workspace: 'me',
+          type: PlanType.investment,
+          account: account.id,
+          title: account.name,
+          date: now,
+          amount: goldHolding(account)!.worthAt(price),
+        );
+        final index = _items.indexWhere(
+          (i) => i.id == item.id && i.workspace == 'me',
+        );
+        if (index < 0) {
+          if (saveInvestmentValuation(item, updateBalance: true)) updated++;
+        } else {
+          _replaceTodaysValue(account, item, index);
+          updated++;
+        }
+      }
+      return updated;
+    });
+  }
+
+  void _replaceTodaysValue(LedgerAccount account, PlannerItem item, int index) {
+    final records = _repo.transactionsFor('me'), id = 'value-${item.id}';
+    final change = item.amount - accountBalanceOn(account, records, item.date!);
+    final before = records.where((t) => t.id == id).firstOrNull;
+    final difference =
+        change +
+        (before?.postings
+                .where((p) => p.accountId == account.id)
+                .fold<int>(0, (sum, p) => sum + p.amountPaise) ??
+            0);
+    if (before != null) _repo.removeTransaction('me', id);
+    if (difference != 0) {
+      addTransaction(
+        _valuationPosting(
+          account,
+          workspace: 'me',
+          title: item.title,
+          date: item.date!,
+          difference: difference,
+          id: id,
+        ),
+      );
+    }
+    _shiftNextValuation(Posting(account.id, -change), item.date!);
+    _items[index] = PlannerItem.fromJson({...item.toJson(), 'done': true});
+    _notifyDurable();
   }
 
   bool canApplySavedValuation(PlannerItem item) {
@@ -722,6 +809,7 @@ mixin _PlanningWorkflow on _BookState, _SavingsWorkflow {
       spentFor: space == 'me' && destination == null
           ? (match?.spentFor ?? item.spentFor)
           : null,
+      payee: match?.payee,
       labels: match?.labels ?? const [],
       foreignAmount: match?.foreignAmount,
       postings: [

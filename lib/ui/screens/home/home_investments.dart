@@ -7,8 +7,7 @@ class _HomeInvestments extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final app = ref.watch(bookStateProvider).controller;
     final total = app.investmentTotalFor(app.workspace);
-    void open() =>
-        pushPage(context, const ReportsScreen(tab: StatTab.investments));
+    void open() => pushPage(context, const InvestmentsScreen());
 
     return _SectionHeader(
       'Investments',

@@ -9,6 +9,9 @@ import '../theme.dart';
 import 'menu_row.dart' show menuTileFill;
 import 'tag_looks.dart';
 
+/// Money that moved outside the owner's accounts.
+const outsideIcon = Icons.door_front_door_outlined;
+
 IconData investmentProductIcon(InvestmentProduct product) => switch (product) {
   InvestmentProduct.mutualFund => Icons.pie_chart_outline_rounded,
   InvestmentProduct.elss => Icons.savings_outlined,
@@ -30,6 +33,7 @@ IconData investmentProductIcon(InvestmentProduct product) => switch (product) {
 
 IconData goldTypeIcon(GoldInvestmentType type) => switch (type) {
   GoldInvestmentType.digital => Icons.diamond_outlined,
+  GoldInvestmentType.physical => Icons.workspace_premium_outlined,
   GoldInvestmentType.etf => Icons.candlestick_chart_outlined,
   GoldInvestmentType.offlinePlan => Icons.storefront_outlined,
 };
@@ -42,6 +46,7 @@ IconData accountIcon(String key) => switch (key) {
   'fd' => Icons.lock_clock_outlined,
   'gold' ||
   'digital-gold' ||
+  'physical-gold' ||
   'gold-etf' ||
   'jewellery' => Icons.diamond_outlined,
   'loan' => Icons.request_quote_outlined,

@@ -194,7 +194,8 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Record detail'), findsOneWidget);
-    expect(find.text('₹75'), findsNWidgets(2));
+    expect(find.text('₹75'), findsOneWidget);
+    expect(find.text('−₹75'), findsOneWidget);
     expect(app.transactions.single.amountPaise, 20000);
   });
 

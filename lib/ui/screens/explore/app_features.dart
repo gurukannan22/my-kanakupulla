@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../application/app_controller.dart';
 import '../../../application/dues.dart';
 import '../../../domain/dues.dart';
+import '../../../domain/month_plan.dart' show monthName;
 import '../../../domain/planner.dart';
 import '../../../domain/tracked_plan.dart';
 import '../../common/appearance_picker.dart';
@@ -23,13 +24,13 @@ import '../gold_loans/gold_loans_screen.dart';
 import '../home_widgets/home_widgets_screen.dart';
 import '../import_review/import_review.dart';
 import '../lists/lists_screen.dart';
+import '../month_plan/month_plan_screen.dart';
 import '../payment_popup/payment_popup_screen.dart';
 import '../planner/plan_hub.dart';
 import '../planner/planner_screen.dart';
 import '../reports/reports_screen.dart';
 import '../setup/setup_screen.dart';
 import '../start_pages/permissions_screen.dart';
-import '../start_pages/tutorial_screen.dart';
 import '../tag_settings/tag_settings_screen.dart';
 import '../trackers/trackers_screen.dart';
 
@@ -84,6 +85,15 @@ enum AppFeature {
     Color(0xffb9761a),
     'limit spending category month save overspend',
   ),
+  monthPlan(
+    FeatureGroup.plan,
+    'Plan a month',
+    'What comes in, what to pay and what is left',
+    Icons.event_note_outlined,
+    Color(0xff6f7d1e),
+    'plan this next upcoming month salary income expected afford reminder '
+        'budget money left',
+  ),
   goals(
     FeatureGroup.plan,
     'Goals',
@@ -99,7 +109,7 @@ enum AppFeature {
     Icons.event_available_outlined,
     Color(0xffb5533c),
     'credit card due date bill emi rent pay late overdue reminder statement '
-        'renewal upcoming',
+        'renewal upcoming short shortfall',
   ),
   bills(
     FeatureGroup.plan,
@@ -207,14 +217,6 @@ enum AppFeature {
     Icons.checklist_rounded,
     Color(0xff3f6fc0),
     'start begin first new bank card balance onboarding many',
-  ),
-  tutorial(
-    FeatureGroup.settings,
-    'Tutorial',
-    'See how to get started',
-    Icons.play_circle_outline_rounded,
-    PageTint.slate,
-    'tour onboarding help',
   ),
   permissions(
     FeatureGroup.settings,
@@ -324,7 +326,7 @@ enum AppFeature {
     captureInbox => onDevice || app.capturesToReview.isNotEmpty,
     earlierCopies => app.earlierCopies != null,
     backupFile => app.transfer != null,
-    goldLoans || debtPlan => app.workspace == 'me',
+    goldLoans || debtPlan || monthPlan => app.workspace == 'me',
     _ => true,
   };
 
@@ -338,6 +340,10 @@ enum AppFeature {
         final n => '$n active',
       },
       budgets => budgetSummary(app, today),
+      monthPlan => switch (app.monthPlans.waiting(today)) {
+        null => about,
+        final month => '${monthName(month.month)} isn’t planned yet',
+      },
       goals => goalSummary(app),
       dues => switch (_late(app, today, everything: true)) {
         0 => switch (app.duesWithin(30, now: today).firstOrNull) {
@@ -401,6 +407,7 @@ enum AppFeature {
         1 => '1 budget',
         final n => '$n budgets',
       },
+      monthPlan => 'What is left',
       goals => 'Save up',
       trackers => 'Renewals',
       dues => 'By date',
@@ -444,6 +451,7 @@ enum AppFeature {
     captureInbox => app.capturesToReview.isNotEmpty,
     trackers => trackersWaiting(app, today) > 0,
     budgets => budgetsOver(app, today) > 0,
+    monthPlan => app.monthPlans.waiting(today) != null,
     bills => _late(app, today) > 0,
     dues => _late(app, today, everything: true) > 0,
     _ => false,
@@ -457,9 +465,11 @@ enum AppFeature {
       case statistics:
         go(const ReportsScreen());
       case investments:
-        go(const ReportsScreen(tab: StatTab.investments));
+        go(const InvestmentsScreen());
       case budgets:
         go(const BudgetsScreen());
+      case monthPlan:
+        go(const MonthPlanScreen());
       case goals:
         openGoals(context);
       case dues:
@@ -490,8 +500,6 @@ enum AppFeature {
         go(const PaymentPopupScreen());
       case setup:
         go(const SetupScreen());
-      case tutorial:
-        pushPage<bool>(context, const TutorialScreen());
       case permissions:
         pushPage<bool>(context, const PermissionsScreen());
       case tags:

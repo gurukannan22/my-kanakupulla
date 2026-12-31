@@ -25,13 +25,13 @@ call out planned paths.
 
 ### 1. Open the app and find your way around
 
-On a new Android install, the tutorial comes first, then optional permissions
-for bank SMS, payment app alerts and Kanakupulla notifications. You can skip
-either page. On a new phone, the app checks for a cloud copy before opening
+After signing up, you see a short tutorial once. A new Android install then
+offers optional permissions for bank SMS, payment app alerts and Kanakupulla
+notifications. You can skip either page. On a new phone, the app checks for a cloud copy before opening
 the book. Owners who sign in to an empty book can get account setup, including
 after an update. Opening the app from a widget, reminder, payment prompt or
-shared statement gives that page priority. **More → Tutorial** and
-**More → Permissions** open the pages again any time, including after an update.
+shared statement gives that page priority. **More → Permissions** opens
+that page again any time, including after an update.
 
 ```mermaid
 flowchart TD
@@ -40,7 +40,7 @@ flowchart TD
     entry -->|No| signin["Sign in with Google"]
     entry -->|Yes, also without internet| book["Your private book"]
     signin --> book
-    book -->|New install| tutorial["Tutorial, then optional permissions"]
+    book -->|New sign-up or install| tutorial["Tutorial for a new sign-up, optional permissions on a new install"]
     tutorial --> ready{"Is account setup needed?"}
     book -->|Existing install| ready
     ready -->|Yes| setup["Start with Cash or add bank and card accounts"]
@@ -174,6 +174,8 @@ After you sign in, Home offers to add them to your account.
 
 ### Your own categories and labels
 
+Open **Budgets > Plan this month** to see what comes in, what you must pay, what you set aside and what is left. The arrows open any other month, so you can plan ahead. **Try a change** shows what another amount does before you keep it, and never adds a record. **Plan reminder** at the bottom picks a day to plan the next month. It stays on Home and notifies you once a day until you tap **Finish plan**.
+
 Open **More > Categories & labels** to add your own categories and labels and choose their icon and colour. A new name also changes the records, budgets and plans that used the old one. Ready-made categories keep their name, but you can recolour or hide them. **Edit** in the category picker opens the same page.
 
 ### The payment pop-up
@@ -234,20 +236,20 @@ Choose **Add pledge**, enter the borrower, select a bank or lender, add its bran
 
 Choose **Preview or record payment** to enter a payment on its actual date. Select the paying account and confirm the receipt’s interest split. If the same debit already exists, select it to avoid paying twice in the book. Record renewals separately to preserve old terms. After final settlement, mark the gold collected when you receive it.
 
-**Plan payoff** on a pledge accepts weekly, monthly and individually dated payments and shows when that pledge is cleared. Save a plan to reuse it after recording payments, compare an extra payment today, or choose a date to finish by. Estimates use simple interest on outstanding principal over a 365-day year and assume the current rate continues.
+**Clear this loan** on a pledge asks what you can pay each month and shows when the loan ends and about how much interest you pay. You can also choose to finish in 6 months, 1 year or 2 years, which fills in the amount. Save the plan so the Debt-free plan uses it. Estimates use simple daily interest at today's rate and leave out renewal fees.
 
 ### Get out of debt sooner
 
 Open **Plan → Debt-free plan**, or the same row in **Debts and loans**. It puts gold loans, credit cards, other loans and money borrowed from people into one plan and shows the month you become debt-free, the interest until then and what to pay this month.
 
 1. Choose **Set monthly amount** and enter what you can put towards debts each month. Regular payments come first and the rest goes to one debt at a time. When a debt is cleared, its payment moves to the next one.
-2. Pick **Highest interest**, which costs least, or **Smallest balance**, which usually ends one debt sooner.
-3. Under **Finish sooner**, compare larger monthly amounts, a one-time payment, or a date to be debt-free by.
+2. **Finish sooner** suggests a larger monthly amount and a payment you can make today.
+3. **More choices** has which debt goes first (highest interest or smallest balance), a one-time payment, a date to be debt-free by, a chart and the cards left out.
 4. Tap a debt to add its interest rate and monthly payment. Until then the plan uses a typical rate and marks it as assumed.
 
 A card whose balance is only recent purchases is left out, because a bill paid in full costs no interest. The plan is an estimate and never records a payment.
 
-Home flags the earliest projected shortfall among overdue payments and those due within 30 days. Open **Planned payments → Review upcoming shortfalls** for the list. The loan payment preview also checks the selected account after the proposed debit, and offers the most you can pay while your other payments stay covered. Expected income remains separate until its recorded date.
+Home flags the earliest projected shortfall among overdue payments and those due within 30 days. An account's own Home page and Dues show it too. Tap **more payments are short**, or open **Planned payments → Review upcoming shortfalls**, for the list. The loan payment preview also checks the selected account after the proposed debit, and offers the most you can pay while your other payments stay covered. Expected income remains separate until its recorded date.
 
 ### Fund a goal through a deposit
 

@@ -43,20 +43,9 @@ class _BalanceHero extends ConsumerWidget {
     final till = app.showBalance && gap == null
         ? app.moneyTillPayday(now)
         : null;
-    final short = till?.short;
-    final shown = warning;
-    final today = DateUtils.dateOnly(now);
-    final sameWarning =
-        short != null &&
-        shown != null &&
-        short.account.id == shown.item.account &&
-        DateUtils.isSameDay(
-          short.day,
-          shown.day.isBefore(today) ? today : shown.day,
-        );
     final words = till == null
         ? null
-        : paydayWords(till, accountShort: !sameWarning);
+        : paydayWords(till, accountShort: !sameShortfall(till, warning, now));
 
     Widget flow(String label, IconData icon, int paise) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,

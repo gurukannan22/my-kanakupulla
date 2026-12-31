@@ -10,6 +10,7 @@ import '../domain/debt.dart';
 import '../domain/debt_plan.dart';
 import '../domain/dues.dart' show cardDues;
 import '../domain/gold_investment.dart';
+import '../domain/gold_price.dart';
 import '../domain/gold_loan.dart';
 import '../domain/home_board.dart';
 import '../domain/insights.dart';
@@ -22,6 +23,7 @@ import '../domain/lists.dart';
 import '../domain/loan_type.dart';
 import '../domain/money.dart';
 import '../domain/month_money.dart' as monthly;
+import '../domain/month_plan.dart';
 import '../domain/money_message.dart';
 import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
@@ -51,6 +53,7 @@ part 'planning_workflow.dart';
 part 'savings_workflow.dart';
 part 'gold_loan_workflow.dart';
 part 'debt_plan_workflow.dart';
+part 'month_plan_workflow.dart';
 part 'lists_workflow.dart';
 part 'tag_workflow.dart';
 part 'capture_workflow.dart';
@@ -60,6 +63,16 @@ final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 // Legacy IDs contain only a timestamp, not a debt ID.
 String? _repaymentDebtId(LedgerTransaction record) =>
     _debtRepaymentId.firstMatch(record.id)?.group(1);
+
+/// The interest part of a repayment has a record of its own.
+final _debtInterestId = RegExp(r'^debt-interest-(.+)-\d+$');
+
+String? _interestDebtId(LedgerTransaction record) =>
+    _debtInterestId.firstMatch(record.id)?.group(1);
+
+/// The debt [record] pays, whether the amount itself or its interest.
+String? _debtPaidBy(LedgerTransaction record) =>
+    record.settlesDebtId ?? _repaymentDebtId(record) ?? _interestDebtId(record);
 
 /// The starting values the Quick log form takes from a capture.
 typedef CaptureDraft = ({
@@ -87,6 +100,7 @@ class AppController extends _BookState
         _PlanningWorkflow,
         _GoldLoanWorkflow,
         _DebtPlanWorkflow,
+        _MonthPlanWorkflow,
         _ListsWorkflow,
         _CaptureWorkflow,
         _TagWorkflow {
@@ -809,6 +823,36 @@ abstract class _BookState {
                       'pledge-fee-${l.id}-${term.start.microsecondsSinceEpoch}',
             ),
       );
+
+  /// [debt] with the payment [old] records changed to [replacement], or taken
+  /// back when that is null.
+  Debt _withPaymentRevised(
+    Debt debt,
+    LedgerTransaction old,
+    LedgerTransaction? replacement,
+  ) {
+    final id = _DebtWorkflow._paymentStamp.firstMatch(old.id)?.group(1);
+    final interest = _interestDebtId(old) != null;
+    final paise = replacement?.amountPaise ?? 0;
+    return debt.copyWith(
+      payments: [
+        for (final p in debt.payments)
+          if (p.id != (id ?? old.id))
+            p
+          else if (DebtPayment(
+                id: p.id,
+                date: replacement != null && (!interest || p.principal == 0)
+                    ? replacement.date
+                    : p.date,
+                principal: interest ? p.principal : paise,
+                interest: interest ? paise : p.interest,
+              )
+              case final next when next.principal + next.interest > 0)
+            next,
+      ],
+    );
+  }
+
   void revise(LedgerTransaction old, LedgerTransaction? replacement) {
     if (old.workspaceId == 'together' && !linked) return;
     if (!_repo.transactionsFor(old.workspaceId).contains(old)) {
@@ -888,6 +932,18 @@ abstract class _BookState {
         );
       }
     }
+    final paidIndex = switch (_debtPaidBy(old)) {
+      null => -1,
+      final id => _debts.indexWhere(
+        (debt) => debt.id == id && debt.workspaceId == old.workspaceId,
+      ),
+    };
+    if (paidIndex >= 0) {
+      final debt = revisedDebt ?? _debts[paidIndex];
+      if (debt.payments.isNotEmpty) {
+        revisedDebt = _withPaymentRevised(debt, old, replacement);
+      }
+    }
     final lists = this as AppController;
     final resized =
         replacement != null && replacement.amountPaise != old.amountPaise
@@ -922,6 +978,11 @@ abstract class _BookState {
     _repo.removeTransaction(old.workspaceId, old.id);
     if (replacement != null) {
       var next = replacement;
+      if (next.payee != null &&
+          (next.workspaceId == 'together' ||
+              next.visibility == Visibility.shared)) {
+        next = next.revised(clearPayee: true);
+      }
       if (next.workspaceId == 'together' ||
           next.visibility == Visibility.shared ||
           next.kind != TransactionKind.expense) {
@@ -929,16 +990,13 @@ abstract class _BookState {
       } else {
         final clean = recipient.normalizeSpentFor(next.spentFor);
         if (clean != next.spentFor) {
-          next = next.revised(
-            spentFor: clean,
-            clearSpentFor: clean == null,
-          );
+          next = next.revised(spentFor: clean, clearSpentFor: clean == null);
         }
         _rememberSpentFor(clean);
       }
       _repo.addTransaction(next);
     }
-    if (revisedDebt != null) _debts[debtIndex] = revisedDebt;
+    if (revisedDebt != null) _debts[paidIndex] = revisedDebt;
     if (resized != null) lists._resizeSplitEntry(resized, replacement!);
     if (settled != null) lists._resizeSplitPayment(settled, replacement!);
     _notifyDurable();
@@ -1038,7 +1096,7 @@ abstract class _BookState {
     final alone =
         record.refundOf == null &&
         record.settlesDebtId == null &&
-        _repaymentDebtId(record) == null &&
+        _debtPaidBy(record) == null &&
         record.settlesListPaymentId == null &&
         record.linkedListId == null &&
         !_lists.any((l) => l.linkedTransactionIds.contains(id)) &&
@@ -1160,6 +1218,8 @@ abstract class _BookState {
     DepositTerms? depositTerms,
     OfflineGoldPlanDetails? offlineGoldPlan,
     EarlierInstalments? earlierInstalments,
+    GoldHolding? goldHolding,
+    bool forgetGoldWeight = false,
   }) {
     if (a.visibility == Visibility.shared && !linked) return;
     final space = a.visibility == Visibility.shared ? 'together' : 'me';
@@ -1188,6 +1248,23 @@ abstract class _BookState {
       return;
     }
     if (depositTerms != null && nextType == null) return;
+    final weighed = LedgerAccount(
+      id: current.id,
+      name: current.name,
+      kind: current.kind,
+      ownerId: current.ownerId,
+      visibility: current.visibility,
+      icon: requestedIcon,
+    ).hasGoldWeight;
+    if (!weighed || forgetGoldWeight) {
+      _savings.goldHoldings.remove(current.id);
+    } else if (goldHolding != null) {
+      final old = _savings.goldHoldings[current.id];
+      if (old?.weightMg != goldHolding.weightMg ||
+          old?.purity != goldHolding.purity) {
+        _storeGoldHolding(current.id, goldHolding);
+      }
+    }
     if (offlineGoldPlan != null) {
       _storeOfflineGoldPlan(current.id, offlineGoldPlan);
     }
@@ -1312,6 +1389,7 @@ abstract class _BookState {
     _savings.maturityByAccount.remove(account.id);
     _savings.annualRateByAccount.remove(account.id);
     _savings.offlineGoldPlans.remove(account.id);
+    _savings.goldHoldings.remove(account.id);
     _savings.earlierInstalments.remove(account.id);
     _savings.debtPlan = _savings.debtPlan.without(account.id);
     _clearSmsAccountSelection(account.id);
@@ -1480,6 +1558,7 @@ abstract class _BookState {
       spentFor: t.workspaceId == 'me' && t.visibility == Visibility.private
           ? t.spentFor
           : null,
+      payee: t.payeeName.isEmpty ? null : t.payeeName,
       postings: [
         Posting(assetPosting.accountId, amount),
         Posting('expense', -amount),
@@ -1676,6 +1755,10 @@ abstract class _BookState {
   }
 
   void addTransaction(LedgerTransaction t, {bool categoryChosen = false}) {
+    if (t.payee != null &&
+        (t.workspaceId == 'together' || t.visibility == Visibility.shared)) {
+      t = t.revised(clearPayee: true);
+    }
     if (t.workspaceId == 'together' ||
         t.visibility == Visibility.shared ||
         t.kind != TransactionKind.expense) {
@@ -1695,7 +1778,7 @@ abstract class _BookState {
                     i.workspace == t.workspaceId &&
                     i.type == PlanType.rule &&
                     i.title.trim().isNotEmpty &&
-                    t.title.toLowerCase().contains(
+                    '${t.title}\n${t.payeeName}'.toLowerCase().contains(
                       i.title.trim().toLowerCase(),
                     ),
               )
@@ -1851,6 +1934,7 @@ abstract class _BookState {
     DepositTerms? depositTerms,
     OfflineGoldPlanDetails? offlineGoldPlan,
     InvestmentFunding? funding,
+    GoldHolding? goldHolding,
   }) {
     if (a.visibility == Visibility.shared && !linked) return false;
     final supportsDeposit =
@@ -1865,6 +1949,7 @@ abstract class _BookState {
       return false;
     }
     if (offlineGoldPlan != null && !offline) return false;
+    if (goldHolding != null && !a.hasGoldWeight) return false;
     final preset = investmentFundingPreset(
       a.icon,
       product: a.investmentProduct,
@@ -1946,6 +2031,7 @@ abstract class _BookState {
       }
     }
     if (offlineGoldPlan != null) _storeOfflineGoldPlan(a.id, offlineGoldPlan);
+    if (goldHolding != null) _storeGoldHolding(a.id, goldHolding);
     if (supportsDeposit) {
       _storeDepositTerms(
         a.id,
@@ -1972,6 +2058,35 @@ abstract class _BookState {
           account.goldInvestmentType == GoldInvestmentType.offlinePlan
       ? _savings.offlineGoldPlans[account.id]
       : null;
+
+  /// How much gold [account] holds, once the owner has said so.
+  GoldHolding? goldHolding(LedgerAccount account) =>
+      account.hasGoldWeight ? _savings.goldHoldings[account.id] : null;
+
+  void _storeGoldHolding(String id, GoldHolding holding) =>
+      _savings.goldHoldings[id] = GoldHolding(
+        holding.weightMg,
+        holding.purity,
+        _goldMoneyMoved(id),
+      );
+
+  /// Money recorded in and out of an account, without changes in its value.
+  int _goldMoneyMoved(String id) {
+    var sum = 0;
+    for (final t in _repo.transactionsFor('me')) {
+      if (t.isValuation) continue;
+      for (final p in t.postings) {
+        if (p.accountId == id) sum += p.amountPaise;
+      }
+    }
+    return sum;
+  }
+
+  /// Whether gold was bought or sold since the weight of [account] was saved.
+  bool goldWeightOutdated(LedgerAccount account) {
+    final holding = goldHolding(account);
+    return holding != null && holding.movedPaise != _goldMoneyMoved(account.id);
+  }
 
   void _storeOfflineGoldPlan(String id, OfflineGoldPlanDetails details) {
     if (details.isEmpty) {

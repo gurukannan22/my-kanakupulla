@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../data/bank_logo_cache.dart';
 import '../data/device_book_store.dart';
 import '../data/last_owner.dart';
+import '../data/oropocket_gold_prices.dart';
 import '../data/platform_device_services.dart';
 import '../data/supabase_app_updates.dart';
 import '../data/supabase_auth.dart';
@@ -26,6 +27,7 @@ Future<Widget> openKanakupulla({
 }) async {
   const services = PlatformDeviceServices();
   final logos = BankLogoCache();
+  final goldPrices = OroPocketGoldPrices();
   const lastOwner = LastOwner();
 
   try {
@@ -59,6 +61,7 @@ Future<Widget> openKanakupulla({
             : null,
         services: services,
         bankLogos: logos,
+        goldPrices: goldPrices,
       ),
     );
   }
@@ -120,11 +123,12 @@ Future<Widget> openKanakupulla({
             updates: updates,
             justSignedIn: askedToSignIn,
             startPages: defaultTargetPlatform == TargetPlatform.android
-                ? StartPagesStore(userId)
+                ? StartPagesStore(userId, newSignUp: auth.newSignUp)
                 : null,
             controller: controller,
             services: services,
             bankLogos: logos,
+            goldPrices: goldPrices,
           ),
         );
       },

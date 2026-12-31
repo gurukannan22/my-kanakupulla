@@ -14,6 +14,9 @@ class SupabaseAuthService implements AuthService {
   final GoTrueClient _auth;
   String? get userId => _user?.id;
   User? get _user => _auth.currentUser;
+
+  /// True from signing up until this person signs in again.
+  bool get newSignUp => isFirstSignIn(_user);
   static bool _initialized = false;
 
   Future<void> _ensureGoogleInit() async {
@@ -71,6 +74,16 @@ class SupabaseAuthService implements AuthService {
 
   @override
   Future<void> signOutOthers() => _auth.signOut(scope: SignOutScope.others);
+}
+
+/// Whether the latest sign-in is the one that created the account. Both times
+/// come from the server, so the phone's clock does not matter.
+bool isFirstSignIn(User? user) {
+  final created = DateTime.tryParse(user?.createdAt ?? '');
+  final latest = DateTime.tryParse(user?.lastSignInAt ?? '');
+  return created != null &&
+      latest != null &&
+      latest.difference(created).abs() < const Duration(minutes: 10);
 }
 
 /// The ID of one sign-in, read from its own access token. It names the device

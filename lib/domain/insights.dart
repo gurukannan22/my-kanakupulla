@@ -160,21 +160,22 @@ List<GroupStat> groupStats(
 class _Payees {
   _Payees(Iterable<CashEntry> entries) {
     for (final e in entries) {
-      _titles[e.record.id] = e.record.title;
-      if (e.record.refundOf != null) continue;
-      final key = _key(e.record.title);
+      _names[e.record.id] = e.record.payeeName;
+      if (e.record.refundOf != null || e.record.payeeName.isEmpty) continue;
+      final key = _key(e.record.payeeName);
       final held = _newest[key];
       if (held == null || e.date.isAfter(held.date)) _newest[key] = e.record;
     }
   }
-  final _titles = <String, String>{}, _keys = <String, String>{};
+  final _names = <String, String>{}, _keys = <String, String>{};
   final _newest = <String, LedgerTransaction>{};
 
-  String _key(String title) => _keys.putIfAbsent(title, () => titleKey(title));
+  String _key(String name) => _keys.putIfAbsent(name, () => titleKey(name));
 
   String of(LedgerTransaction t) {
-    final title = _titles[t.refundOf] ?? t.title;
-    return (_newest[_key(title)]?.title ?? title).trim();
+    final name = _names[t.refundOf] ?? t.payeeName;
+    if (name.isEmpty) return '';
+    return _newest[_key(name)]?.payeeName ?? name;
   }
 }
 

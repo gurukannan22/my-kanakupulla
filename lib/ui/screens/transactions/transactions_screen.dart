@@ -73,6 +73,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final _days = <LedgerTransaction, DateTime>{};
   List<LedgerTransaction>? _daysFor;
 
+  /// Every record without value updates, kept until a record changes.
+  List<LedgerTransaction>? _listedFor;
+  List<LedgerTransaction> _listed = const [];
+
   (List<LedgerAccount>, List<LedgerTransaction>, Map<String, int>)? _worked;
 
   /// The balance after each record. Kept until an account or a record changes,
@@ -311,15 +315,22 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final account = pill ?? other;
     final today = DateUtils.dateOnly(DateTime.now());
     final q = _query.trim().toLowerCase();
-    final transactions = app.transactions;
+    final all = app.transactions;
+    if (!identical(_listedFor, all)) {
+      _listedFor = all;
+      _listed = listedRecords(all);
+    }
+    final transactions = _listed;
     final activeLabel = transactions.any((t) => t.labels.contains(_label))
         ? _label
         : null;
-    final own = account == null
-        ? transactions
-        : transactions
-              .where((t) => t.postings.any((p) => p.accountId == account.id))
-              .toList();
+    final own = [
+      for (final t in transactions)
+        if (!t.offRecords &&
+            (account == null ||
+                t.postings.any((p) => p.accountId == account.id)))
+          t,
+    ];
     final period =
         _period ??
         (q.isNotEmpty || _reviewOnly || activeLabel != null
@@ -363,7 +374,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 if (a.kind == AccountKind.asset && a.icon == 'bank') a,
             ]
           : [account],
-      transactions,
+      all,
     );
     final balanceLabel = account == null ? 'Bank bal' : 'Bal';
     final filterCount =
@@ -489,7 +500,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 if (list.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: K.s4),
-                    child: transactions.isEmpty
+                    child: own.isEmpty && account == null
                         ? EmptyState(
                             title: 'No records yet',
                             message: 'Add an expense, income or transfer to get started.',

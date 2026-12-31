@@ -4,6 +4,7 @@ import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/tracked_plan.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/common/full_date.dart';
 import 'package:finance_app/ui/common/sub_page.dart';
 import 'package:finance_app/ui/screens/gold_loans/gold_loans_screen.dart';
 import 'package:finance_app/ui/screens/debts/debts_screen.dart';
@@ -530,26 +531,26 @@ void main() {
       expect(find.text('Pledge terms'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Plan payoff'),
+        find.text('Clear this loan'),
         -150,
         scrollable: pledgeScroll,
       );
-      await tester.ensureVisible(find.text('Plan payoff'));
+      await tester.ensureVisible(find.text('Clear this loan'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Plan payoff'));
+      await tester.tap(find.text('Clear this loan'));
       await tester.pumpAndSettle();
-      expect(find.text('Payoff plan'), findsOneWidget);
-      expect(find.text('Owed today'), findsOneWidget);
+      expect(find.text('What can you pay each month?'), findsOneWidget);
+      expect(find.text('You owe'), findsOneWidget);
       final payoffScroll = find.descendant(
         of: find.byType(SubPage),
         matching: verticalScroll,
       );
       await tester.scrollUntilVisible(
-        find.text('Finish sooner'),
+        find.text('Or choose when to finish'),
         150,
         scrollable: payoffScroll.last,
       );
-      expect(find.text('Finish sooner'), findsOneWidget);
+      expect(find.text('Or choose when to finish'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -669,23 +670,94 @@ void main() {
 
     await tester.tap(find.textContaining('a · SBI').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Plan payoff'));
+    await tester.tap(find.text('Clear this loan'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(EditableText).at(0), '1000');
+    await tester.enterText(find.byType(EditableText).first, '100');
     await tester.pumpAndSettle();
-    expect(find.text('Cleared by'), findsOneWidget);
-    await tester.enterText(find.byType(EditableText).at(1), '5000');
+    expect(find.textContaining('too little to ever finish'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText).first, '1000');
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining('The extra payment clears it'),
-      findsOneWidget,
-    );
+    expect(find.text('You finish in'), findsOneWidget);
+
+    // A choice fills the amount, and the plan saves what the field shows.
+    await tester.tap(find.text('In 1 year'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save plan'));
     await tester.pumpAndSettle();
-    expect(app.goldLoans.first.schedule?.amount, 100000);
+    final saved = app.goldLoans.first.schedule!;
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .controller
+          .text
+          .replaceAll(',', ''),
+      '${saved.amount ~/ 100}',
+    );
+    final end = forecastGoldLoan(
+      app.goldLoans.first.balance(today),
+      1100,
+      today,
+      saved.amount,
+    )!;
+    expect(end.day.isAfter(nextMonth(today, 12, today.day)), isFalse);
 
     await tester.tap(find.text('Debt-free plan'));
     await tester.pumpAndSettle();
     expect(find.text('Pay this month'), findsOneWidget);
+  });
+
+  testWidgets('a weekly plan with a dated payment is kept until changed', (
+    tester,
+  ) async {
+    kUseGoogleFonts = false;
+    tester.view.physicalSize = const Size(450, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = decodeBook(null, 'Fixture');
+    addTearDown(app.dispose);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final later = DateTime(today.year, today.month, today.day + 40);
+    app.createGoldLoan(
+      GoldLoan(
+        id: 'a',
+        borrower: 'a',
+        lender: 'SBI',
+        opening: 5000000,
+        unpaid: 0,
+        terms: [PledgeTerms(today, 1100, later, later)],
+      ),
+    );
+    app.saveGoldSchedule([
+      'a',
+    ], PayoffSchedule(today, 120000, true, {later: 500000}));
+    await tester.pumpWidget(
+      BookScope(
+        controller: app,
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const GoldPledgeScreen('a'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear this loan'));
+    await tester.pumpAndSettle();
+    expect(find.text('What can you pay each week?'), findsOneWidget);
+    expect(find.text('Payments you planned'), findsOneWidget);
+    await tester.tap(find.text('Save plan'));
+    await tester.pumpAndSettle();
+    var plan = app.goldLoans.single.schedule!;
+    expect((plan.weekly, plan.amount, plan.dated.length), (true, 120000, 1));
+
+    await tester.tap(find.text('Pay monthly instead'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byTooltip('Remove the payment on ${fullDate(later)}'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save plan'));
+    await tester.pumpAndSettle();
+    plan = app.goldLoans.single.schedule!;
+    expect((plan.weekly, plan.amount, plan.dated.length), (false, 520000, 0));
   });
 }

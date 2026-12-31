@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../application/app_controller.dart';
 import '../../../domain/debt.dart';
 import '../../common/confirm_removal.dart';
+import '../../common/deposit_fields.dart' show depositRateText;
 import '../../common/full_date.dart';
 import '../../common/undo_snack.dart';
 
@@ -63,6 +64,12 @@ void forgiveDebtFlow(BuildContext context, AppController app, Debt debt) {
 }
 
 extension DebtWords on Debt {
+  /// The rate, such as "2% per month", or null without interest.
+  String? get rateLabel => switch (interest) {
+    final terms? => '${depositRateText(terms.rateBps)}% ${terms.per.label}',
+    null => null,
+  };
+
   /// Who owes whom, such as "Karthik owes me".
   String get sentence =>
       kind == DebtKind.lent ? '$person owes me' : 'I owe $person';

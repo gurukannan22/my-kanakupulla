@@ -415,7 +415,7 @@ mixin _ImportReview on _BookState {
                 p.accountId == account.id &&
                 statementFingerprint(
                       record.date,
-                      record.title,
+                      record.matchName,
                       p.amountPaise,
                     ) ==
                     signature,
