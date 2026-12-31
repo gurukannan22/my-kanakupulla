@@ -1,6 +1,7 @@
 import 'debt_plan.dart';
 import 'earlier_instalments.dart';
 import 'gold_investment.dart';
+import 'gold_price.dart';
 import 'ledger.dart';
 
 /// A confirmed plan occurrence backed by an existing ledger transfer.
@@ -72,6 +73,7 @@ class SavingsPlanning {
   final maturityByAccount = <String, DateTime>{};
   final annualRateByAccount = <String, int>{};
   final offlineGoldPlans = <String, OfflineGoldPlanDetails>{};
+  final goldHoldings = <String, GoldHolding>{};
   final earlierInstalments = <String, EarlierInstalments>{};
   final goalByPurchase = <String, String>{};
   final paymentOccurrences = <String, String>{};
@@ -106,6 +108,10 @@ class SavingsPlanning {
     if (offlineGoldPlans.isNotEmpty)
       'offlineGoldPlans': offlineGoldPlans.map(
         (id, details) => MapEntry(id, details.toJson()),
+      ),
+    if (goldHoldings.isNotEmpty)
+      'goldHoldings': goldHoldings.map(
+        (id, holding) => MapEntry(id, holding.toJson()),
       ),
     if (earlierInstalments.isNotEmpty)
       'earlierInstalments': earlierInstalments.map(
@@ -191,6 +197,12 @@ class SavingsPlanning {
             reachedDate: date('reachedDate'),
           );
         }
+      }
+    }
+    if (raw['goldHoldings'] case final Map holdings) {
+      for (final entry in holdings.entries) {
+        final id = entry.key, holding = GoldHolding.fromJson(entry.value);
+        if (id is String && holding != null) value.goldHoldings[id] = holding;
       }
     }
     if (raw['earlierInstalments'] case final Map entries) {

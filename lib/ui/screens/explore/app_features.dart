@@ -457,7 +457,7 @@ enum AppFeature {
       case statistics:
         go(const ReportsScreen());
       case investments:
-        go(const ReportsScreen(tab: StatTab.investments));
+        go(const InvestmentsScreen());
       case budgets:
         go(const BudgetsScreen());
       case goals:

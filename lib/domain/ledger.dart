@@ -54,6 +54,15 @@ class LedgerAccount {
       kind == AccountKind.asset &&
       (icon == 'gold' || goldInvestmentType != null);
 
+  /// Gold of the owner's own that is held by weight. A fund is held in units
+  /// and a jeweller's plan in rupees. Weights stay in the private book.
+  bool get hasGoldWeight =>
+      visibility == Visibility.private &&
+      kind == AccountKind.asset &&
+      (icon == 'gold' ||
+          goldInvestmentType == GoldInvestmentType.digital ||
+          goldInvestmentType == GoldInvestmentType.physical);
+
   /// The kind of loan, for loan accounts; unlabelled loans are [LoanType.other].
   LoanType? get loanType => kind == AccountKind.liability && icon == 'loan'
       ? LoanType.fromLabel(bankDetails?.accountType) ?? LoanType.other
@@ -351,7 +360,9 @@ Map<LedgerTransaction, String?> _expenseSpentFor(
   };
   return {
     for (final t in expenses)
-      t: t.refundOf != null && purchases.containsKey((t.workspaceId, t.refundOf))
+      t:
+          t.refundOf != null &&
+              purchases.containsKey((t.workspaceId, t.refundOf))
           ? purchases[(t.workspaceId, t.refundOf)]
           : t.spentFor,
   };

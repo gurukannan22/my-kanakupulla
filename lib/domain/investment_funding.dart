@@ -16,6 +16,7 @@ PaymentPreset? investmentFundingPreset(
     PaymentPreset.investment,
   'invest' => PaymentPreset.sip,
   'gold' || 'digital-gold' => PaymentPreset.digitalGold,
+  'physical-gold' => PaymentPreset.investment,
   'gold-etf' => PaymentPreset.goldEtf,
   'jewellery' => PaymentPreset.jewellery,
   _ => null,

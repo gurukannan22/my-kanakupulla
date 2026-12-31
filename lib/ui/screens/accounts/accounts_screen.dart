@@ -138,10 +138,7 @@ class AccountsScreen extends ConsumerWidget implements TintedPage {
                 ),
                 onTap: () => pushPage(
                   context,
-                  ReportsScreen(
-                    tab: StatTab.investments,
-                    investmentWorkspace: workspaceId,
-                  ),
+                  InvestmentsScreen(workspace: workspaceId),
                 ),
               )
             else if (selected.isNotEmpty) ...[

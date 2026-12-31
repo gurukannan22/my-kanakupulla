@@ -35,7 +35,9 @@ class GoldTypeField extends StatelessWidget {
           leading: Icon(Icons.diamond_outlined, size: 18),
         ),
       for (final option in GoldInvestmentType.values)
-        if (personal || option != GoldInvestmentType.offlinePlan)
+        if (personal ||
+            (option != GoldInvestmentType.offlinePlan &&
+                option != GoldInvestmentType.physical))
           SheetSelectOption(
             value: option.icon,
             label: option.label,

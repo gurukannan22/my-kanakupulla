@@ -28,6 +28,7 @@ import '../../common/app_services.dart';
 import '../../common/calendar_date_field.dart';
 import '../../common/form_page.dart';
 import '../../common/gold_investment_fields.dart';
+import '../../common/gold_value_fields.dart';
 import '../../common/paid_instalments_field.dart';
 import 'investment_payments_card.dart';
 import '../../common/control_animation.dart';
@@ -78,6 +79,21 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
       ? 'gold'
       : account.investmentProduct?.name ?? account.icon;
   late GoldInvestmentType? _goldType = account.goldInvestmentType;
+  late final GoldHoldingDraft _gold;
+
+  @override
+  void initState() {
+    super.initState();
+    _gold = GoldHoldingDraft(
+      ref.read(bookControllerProvider).goldHolding(account),
+    );
+  }
+
+  bool get _byWeight =>
+      _icon == 'gold' &&
+      account.visibility == Visibility.private &&
+      _goldType != GoldInvestmentType.etf &&
+      _goldType != GoldInvestmentType.offlinePlan;
   late OfflineGoldPlanDetails _goldDetails;
   bool get _offlinePlan =>
       _icon == 'gold' && _goldType == GoldInvestmentType.offlinePlan;
@@ -246,6 +262,10 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
               ? null
               : const BankDetails(),
           offlineGoldPlan: _offlinePlan ? _goldDetails : null,
+          goldHolding: _byWeight
+              ? _gold.build(digital: _goldType == GoldInvestmentType.digital)
+              : null,
+          forgetGoldWeight: _byWeight && _gold.weight.text.trim().isEmpty,
           earlierInstalments: _recurring && _instalmentsEdited
               ? _earlier
               : null,
@@ -328,6 +348,7 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
   void dispose() {
     _nameField.dispose();
     _opening.dispose();
+    _gold.dispose();
     super.dispose();
   }
 
@@ -453,6 +474,14 @@ class _EditAccountScreenState extends ConsumerState<EditAccountScreen> {
             bankOnly: true,
             product: GoldInvestmentType.digital.icon,
             onChanged: () => _edit(() {}),
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_byWeight) ...[
+          GoldValueFields(
+            draft: _gold,
+            digital: _goldType == GoldInvestmentType.digital,
+            onChanged: _markEdited,
           ),
           const SizedBox(height: 14),
         ],
