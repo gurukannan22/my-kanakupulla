@@ -239,6 +239,63 @@ void main() {
     expect(_line(app.monthPlan(_now)!, 'debt-d'), isNull);
   });
 
+  test(
+    'interest on money borrowed from a person is part of paying it back',
+    () {
+      final app = _book();
+      app.addDebt(
+        Debt(
+          id: 'd',
+          workspaceId: 'me',
+          kind: DebtKind.borrowed,
+          person: 'Karthik',
+          amountPaise: 1000000,
+          date: _in(-2),
+          dueDate: _in(1, 1),
+          interest: const DebtInterest(200, InterestPer.month),
+        ),
+      );
+      // Three whole months at 2% a month.
+      expect(_line(app.monthPlan(_in(1))!, 'debt-d')!.amount, 1060000);
+
+      final due = app.debts.single.interestDue(_now);
+      expect(
+        app.repayDebt(app.debts.single, due + 100000, accountId: 'hdfc'),
+        isTrue,
+      );
+      final view = app.monthPlan(_now)!;
+      expect(_line(view, 'debt-d')!.done, due + 100000);
+      expect(_line(view, 'everyday')?.done ?? 0, 0);
+    },
+  );
+
+  test('expected income is found by who paid it', () {
+    final app = _book();
+    app.saveMonthPlans(
+      app.monthPlans.withIncome(
+        const ExpectedIncome(
+          id: 'rent',
+          title: 'Tenant',
+          amount: 900000,
+          day: 5,
+        ),
+      ),
+    );
+    app.addTransaction(
+      LedgerTransaction(
+        id: 'paid',
+        workspaceId: 'me',
+        title: 'January and part of last month',
+        payee: 'Tenant',
+        category: 'Other',
+        date: _now,
+        kind: TransactionKind.income,
+        postings: const [Posting('income', -500000), Posting('hdfc', 500000)],
+      ),
+    );
+    expect(_line(app.monthPlan(_now)!, 'income-rent')!.done, 500000);
+  });
+
   test('an amount can change for one month or for every month', () {
     final app = _book();
     app.saveItem(_bill('SIP', 3000, _in(1, 7), to: 'fund'));

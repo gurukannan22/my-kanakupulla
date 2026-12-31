@@ -112,7 +112,10 @@ extension MonthPlanBook on AppController {
     final claimed = <String>{...planOf.keys};
     for (final t in records) {
       final pledge = isPledgeRecord(t);
-      if (pledge) claimed.add(t.id);
+      // The interest part of paying a person back is a record of its own.
+      final owedTo = t.id.startsWith('debt-interest-') ? debtRepaidBy(t) : null;
+      final interest = owedTo?.kind == DebtKind.borrowed;
+      if (pledge || interest) claimed.add(t.id);
       if (!span.contains(t.date.toLocal())) continue;
       final out = -t.postings
           .where((p) => cash.contains(p.accountId))
@@ -126,6 +129,10 @@ extension MonthPlanBook on AppController {
           'pledges',
           _Line(MonthPart.mustPay, MonthLineKind.pledge, 'Gold loans'),
         ).paid(amount, t.date);
+        continue;
+      }
+      if (interest) {
+        at('debt-${owedTo!.id}', _personLine(owedTo)).paid(amount, t.date);
         continue;
       }
       if (planOf[t.id] case final plan?) {
@@ -513,7 +520,8 @@ extension MonthPlanBook on AppController {
           (!current && localDay(on).isBefore(span.start))) {
         continue;
       }
-      at('debt-${debt.id}', _personLine(debt)).due(debt.remainingPaise, on);
+      final owed = debt.owedOn(on.isBefore(today) ? today : on);
+      at('debt-${debt.id}', _personLine(debt)).due(owed, on);
     }
   }
 
@@ -578,6 +586,7 @@ extension MonthPlanBook on AppController {
               .where(
                 (e) =>
                     e.record.title.trim().toLowerCase() == name ||
+                    e.record.payeeName.toLowerCase() == name ||
                     e.category.trim().toLowerCase() == name,
               )
               .firstOrNull ??
