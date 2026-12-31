@@ -52,7 +52,9 @@ check to confirm the book is empty.
 
 Android classifies the install on its first launch with this feature by
 comparing its package's first install and last update times. An install updated
-before that launch will skip the automatic pages. Android preferences excluded
+before that launch skips the permissions page. The tutorial depends on the
+account instead: it shows when the latest sign-in is the one that created the
+account and the book is still empty. Android preferences excluded
 from backup and device transfer keep each owner's tutorial and permission
 versions. The app saves a version when the owner finishes or skips its page.
 

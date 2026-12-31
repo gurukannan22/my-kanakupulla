@@ -138,7 +138,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         chosen == null &&
         shown('Upcoming planned payments') &&
         comingDues(app, limit: 1).isNotEmpty;
-    final warning = comingUp ? app.paymentShortfalls().firstOrNull : null;
+    final warnings = comingUp
+        ? app.paymentShortfalls()
+        : const <PaymentShortfall>[];
     final sections = chosen != null
         ? const <(String, Widget)>[]
         : [
@@ -154,7 +156,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       today: today,
                       monthMoney: monthMoney,
                       comingUp: comingUp,
-                      warning: warning,
+                      warnings: warnings,
                     )
                     case final section?)
                   (key, section),
@@ -182,7 +184,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   : revealAll([
                       _BalanceHero(
                         balance: everydayBalance,
-                        warning: warning,
+                        warning: warnings.firstOrNull,
                         onAccounts: () => _push(const AccountsScreen()),
                         onStatistics: () => _push(const ReportsScreen()),
                         onDues: () => _push(const DuesScreen()),
@@ -331,7 +333,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required DateTime today,
     required MonthMoney? monthMoney,
     required bool comingUp,
-    required PaymentShortfall? warning,
+    required List<PaymentShortfall> warnings,
   }) {
     final goals = app.goals.where((g) => g.active).take(2).toList();
     String amount(int paise) => app.showBalance ? money(paise) : K.masked;
@@ -461,7 +463,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: const NetWorthCard(),
       ),
       'Upcoming planned payments' when comingUp => _UpcomingBillsCard(
-        warning: warning,
+        warnings: warnings,
       ),
       'Monthly summary' when app.together || monthMoney != null => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
