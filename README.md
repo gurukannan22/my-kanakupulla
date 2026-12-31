@@ -174,6 +174,8 @@ After you sign in, Home offers to add them to your account.
 
 ### Your own categories and labels
 
+Open **Budgets > Plan this month** to see what comes in, what you must pay, what you set aside and what is left. The arrows open any other month, so you can plan ahead. **Try a change** shows what another amount does before you keep it, and never adds a record. **Plan reminder** at the bottom picks a day to plan the next month. It stays on Home and notifies you once a day until you tap **Finish plan**.
+
 Open **More > Categories & labels** to add your own categories and labels and choose their icon and colour. A new name also changes the records, budgets and plans that used the old one. Ready-made categories keep their name, but you can recolour or hide them. **Edit** in the category picker opens the same page.
 
 ### The payment pop-up

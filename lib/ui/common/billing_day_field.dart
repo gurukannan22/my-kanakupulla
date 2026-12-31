@@ -7,47 +7,42 @@ import 'page_tint.dart';
 import 'press_scale.dart';
 import '../theme.dart';
 
-/// A recurring statement day is not a one-off date; every month can use 1–31.
+/// A recurring day is not a one-off date; every month can use 1–31.
 class BillingDayField extends StatelessWidget {
   const BillingDayField({
     super.key,
     required this.value,
     required this.onSelected,
+    this.label = 'Billing cycle day',
+    this.question = 'Pick the day of the month your statement is issued.',
+    this.canClear = true,
   });
 
+  final String label, question;
+  final bool canClear;
   final int? value;
   final ValueChanged<int?> onSelected;
 
   @override
   Widget build(BuildContext context) => PickerField(
-    label: 'Billing cycle day',
+    label: label,
     value: value == null ? 'Choose day' : 'Day $value each month',
-    onClear: value == null ? null : () => onSelected(null),
+    onClear: value == null || !canClear ? null : () => onSelected(null),
     onOpen: () async {
       final day = await showSnappyDialog<int>(
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,
-          title: const Text('Billing cycle day'),
+          title: Text(label),
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Pick the day of the month your statement is issued.'),
+              Text(question),
               const SizedBox(height: K.s3),
-              // Seven across, like a calendar.
-              Table(
-                children: [
-                  for (var first = 1; first <= 31; first += 7)
-                    TableRow(
-                      children: [
-                        for (var day = first; day < first + 7; day++)
-                          day > 31
-                              ? const SizedBox.shrink()
-                              : _Day(day, selected: day == value),
-                      ],
-                    ),
-                ],
+              MonthDays(
+                value: value,
+                onSelected: (day) => Navigator.pop(context, day),
               ),
             ],
           ),
@@ -68,9 +63,36 @@ class BillingDayField extends StatelessWidget {
   );
 }
 
+/// The days 1 to 31, seven across like a calendar.
+class MonthDays extends StatelessWidget {
+  const MonthDays({super.key, required this.value, required this.onSelected});
+  final int? value;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) => Table(
+    children: [
+      for (var first = 1; first <= 31; first += 7)
+        TableRow(
+          children: [
+            for (var day = first; day < first + 7; day++)
+              day > 31
+                  ? const SizedBox.shrink()
+                  : _Day(
+                      day,
+                      selected: day == value,
+                      onTap: () => onSelected(day),
+                    ),
+          ],
+        ),
+    ],
+  );
+}
+
 class _Day extends StatelessWidget {
-  const _Day(this.day, {required this.selected});
+  const _Day(this.day, {required this.selected, required this.onTap});
   final int day;
+  final VoidCallback onTap;
   final bool selected;
 
   @override
@@ -83,7 +105,7 @@ class _Day extends StatelessWidget {
       shape: const CircleBorder(),
       child: PressInk(
         borderRadius: BorderRadius.circular(K.rPill),
-        onTap: () => Navigator.pop(context, day),
+        onTap: onTap,
         child: SizedBox(
           height: 48,
           child: Center(

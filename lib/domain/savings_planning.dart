@@ -2,6 +2,7 @@ import 'debt_plan.dart';
 import 'earlier_instalments.dart';
 import 'gold_investment.dart';
 import 'ledger.dart';
+import 'month_plan.dart';
 
 /// A confirmed plan occurrence backed by an existing ledger transfer.
 class GoalFunding {
@@ -76,6 +77,7 @@ class SavingsPlanning {
   final goalByPurchase = <String, String>{};
   final paymentOccurrences = <String, String>{};
   DebtPlan debtPlan = const DebtPlan();
+  MonthPlans monthPlans = const MonthPlans();
 
   Map<String, Object> toJson() => {
     if (goalByFundedDeposit.isNotEmpty) 'fundedDeposits': goalByFundedDeposit,
@@ -114,6 +116,7 @@ class SavingsPlanning {
     if (goalByPurchase.isNotEmpty) 'purchases': goalByPurchase,
     if (paymentOccurrences.isNotEmpty) 'payments': paymentOccurrences,
     if (!debtPlan.isEmpty) 'debtPlan': debtPlan.toJson(),
+    if (!monthPlans.isEmpty) 'monthPlans': monthPlans.toJson(),
   };
 
   factory SavingsPlanning.fromJson(Object? raw) {
@@ -138,6 +141,7 @@ class SavingsPlanning {
     readGoalLinks(purchases, value.goalByPurchase);
     readGoalLinks(raw['payments'], value.paymentOccurrences);
     value.debtPlan = DebtPlan.fromJson(raw['debtPlan']);
+    value.monthPlans = MonthPlans.fromJson(raw['monthPlans']);
     if (funding is Map) {
       for (final entry in funding.entries) {
         final id = entry.key, link = GoalFunding.fromJson(entry.value);

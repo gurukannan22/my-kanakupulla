@@ -14,6 +14,7 @@ import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/list_split_engine.dart';
 import 'package:finance_app/domain/lists.dart';
 import 'package:finance_app/domain/money.dart';
+import 'package:finance_app/domain/month_plan.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/domain/planner.dart';
 import 'package:finance_app/domain/record_tags.dart';
@@ -324,6 +325,34 @@ AppController fullBook() {
       rates: {'card': 4200},
       payments: {'card': 90000},
       included: {'card': false},
+    ),
+  );
+
+  app.saveMonthPlans(
+    MonthPlans(
+      income: const {
+        'freelance': ExpectedIncome(
+          id: 'freelance',
+          title: 'Freelance',
+          amount: 600000,
+          day: 20,
+          month: '2027-01',
+        ),
+      },
+      always: const {'usual-income': 6200000},
+      months: const {
+        '2027-02': {'budgets': 1500000},
+      },
+      finished: const {
+        '2027-01': (
+          moneyIn: 6800000,
+          mustPay: 3040000,
+          setAside: 1000000,
+          everyday: 1800000,
+        ),
+      },
+      remindDay: 25,
+      remindFrom: DateTime(2027, 1, 1),
     ),
   );
 

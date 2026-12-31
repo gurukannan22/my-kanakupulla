@@ -21,6 +21,7 @@ import '../../common/segmented.dart';
 import '../../common/sub_page.dart';
 
 import '../budget_editor/budget_editor.dart';
+import '../month_plan/month_plan_screen.dart';
 
 class BudgetsScreen extends ConsumerStatefulWidget implements TintedPage {
   const BudgetsScreen({super.key});
@@ -211,50 +212,53 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         label: 'Budget',
         onPressed: () => _edit(context, null, period: period),
       ),
-      children: budgets.isEmpty
-          ? [
-              EmptyState(
-                title: 'No ${periods[period]!.toLowerCase()} budgets',
-                message: oneTime
-                    ? 'Set a limit for a trip, a festival or any other '
-                          'stretch of days. It does not repeat.'
-                    : 'Set a limit for a category or all spending, and see '
-                          'how much is safe to spend before the period ends.',
-                icon: Icons.savings_outlined,
-              ),
-            ]
-          : [
-              SectionTitle(
-                oneTime ? 'One-time' : periodTitle,
-                note: [
-                  for (final (status, words) in const [
-                    (BudgetStatus.within, 'on track'),
-                    (BudgetStatus.close, 'close'),
-                    (BudgetStatus.over, 'over'),
-                  ])
-                    if (having(status) case final count when count > 0)
-                      '$count $words',
-                ].join(', '),
-              ),
-              for (final budget in budgets)
-                BudgetLine(
-                  budget: budget,
-                  spent: spentOf[budget.id]!,
-                  notSetSpent: notSetOf[budget.id]!,
-                  hidden: !visible,
-                  onTap: () => _edit(context, budget),
+      children: [
+        if (period == 1 && app.workspace == 'me') MonthPlanBlock(month: month),
+        ...budgets.isEmpty
+            ? [
+                EmptyState(
+                  title: 'No ${periods[period]!.toLowerCase()} budgets',
+                  message: oneTime
+                      ? 'Set a limit for a trip, a festival or any other '
+                            'stretch of days. It does not repeat.'
+                      : 'Set a limit for a category or all spending, and see '
+                            'how much is safe to spend before the period ends.',
+                  icon: Icons.savings_outlined,
                 ),
-              if (visible) ...[
-                const SizedBox(height: K.s2),
-                const SegmentGap(),
-                DetailRow(
-                  'Forecasted spend at end',
-                  '${money(forecast)} · ${(forecast * 100 / limit).round()}%',
+              ]
+            : [
+                SectionTitle(
+                  oneTime ? 'One-time' : periodTitle,
+                  note: [
+                    for (final (status, words) in const [
+                      (BudgetStatus.within, 'on track'),
+                      (BudgetStatus.close, 'close'),
+                      (BudgetStatus.over, 'over'),
+                    ])
+                      if (having(status) case final count when count > 0)
+                        '$count $words',
+                  ].join(', '),
                 ),
-                const SegmentGap(),
-                DetailRow('Expected balance at end', money(limit - forecast)),
+                for (final budget in budgets)
+                  BudgetLine(
+                    budget: budget,
+                    spent: spentOf[budget.id]!,
+                    notSetSpent: notSetOf[budget.id]!,
+                    hidden: !visible,
+                    onTap: () => _edit(context, budget),
+                  ),
+                if (visible) ...[
+                  const SizedBox(height: K.s2),
+                  const SegmentGap(),
+                  DetailRow(
+                    'Forecasted spend at end',
+                    '${money(forecast)} · ${(forecast * 100 / limit).round()}%',
+                  ),
+                  const SegmentGap(),
+                  DetailRow('Expected balance at end', money(limit - forecast)),
+                ],
               ],
-            ],
+      ],
     );
   }
 
