@@ -9,6 +9,9 @@ import '../theme.dart';
 import 'menu_row.dart' show menuTileFill;
 import 'tag_looks.dart';
 
+/// Money that moved outside the owner's accounts.
+const outsideIcon = Icons.door_front_door_outlined;
+
 IconData investmentProductIcon(InvestmentProduct product) => switch (product) {
   InvestmentProduct.mutualFund => Icons.pie_chart_outline_rounded,
   InvestmentProduct.elss => Icons.savings_outlined,

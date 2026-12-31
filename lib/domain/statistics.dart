@@ -200,14 +200,17 @@ BalanceSheet balanceSheet(
 
 /// Open amounts between people. Accounts do not hold these, so net worth does
 /// not count them.
-({int toGet, int toPay}) openWithPeople(Iterable<Debt> debts) {
+({int toGet, int toPay}) openWithPeople(
+  Iterable<Debt> debts, {
+  required DateTime today,
+}) {
   var toGet = 0, toPay = 0;
   for (final debt in debts) {
     if (debt.isClosed) continue;
     if (debt.kind == DebtKind.lent) {
-      toGet += debt.remainingPaise;
+      toGet += debt.owedOn(today);
     } else {
-      toPay += debt.remainingPaise;
+      toPay += debt.owedOn(today);
     }
   }
   return (toGet: toGet, toPay: toPay);

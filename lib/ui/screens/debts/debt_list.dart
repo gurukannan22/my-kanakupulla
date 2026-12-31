@@ -10,7 +10,9 @@ class _DebtTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String shown(int paise) => showBalance ? money(paise) : K.masked;
-    final due = debtDue(debt, DateTime.now());
+    final today = DateTime.now();
+    final due = debtDue(debt, today);
+    final interest = debt.interestDue(today);
     final active = debt.status == DebtStatus.active;
     final when = due?.text ?? 'On ${fullDate(debt.closedDate ?? debt.date)}';
     return Padding(
@@ -44,10 +46,17 @@ class _DebtTile extends StatelessWidget {
                           children: [
                             Text(debt.sentence, style: K.label),
                             MoneyLabel(switch (debt.status) {
-                              DebtStatus.active => shown(debt.remainingPaise),
+                              DebtStatus.active => shown(debt.owedOn(today)),
                               DebtStatus.repaid => 'Repaid',
                               DebtStatus.forgiven => 'Forgiven',
                             }, style: K.h3),
+                            if (debt.rateLabel case final rate?)
+                              Text(
+                                interest > 0
+                                    ? '${shown(interest)} interest · $rate'
+                                    : 'Interest $rate',
+                                style: K.small,
+                              ),
                             if (debt.note.isNotEmpty)
                               Text(debt.note, style: K.small),
                           ],

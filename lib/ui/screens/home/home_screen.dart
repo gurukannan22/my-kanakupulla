@@ -442,7 +442,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final t in tx.take(5)) TxRow(t),
+            for (final t in tx.where((t) => !t.offRecords).take(5)) TxRow(t),
             if (tx.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(10),

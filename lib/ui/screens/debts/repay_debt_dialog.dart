@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../common/soft_button.dart';
@@ -14,17 +16,27 @@ import '../../common/control_animation.dart';
 import '../../common/keyboard_motion.dart';
 
 /// Repayment sheet shared by the debts list and Debt Records.
-Future<void> repayDebtDialog(
+///
+/// Starts with everything owed, or with [amountPaise], [paidFrom] and [date]
+/// already entered elsewhere. Returns whether the repayment was saved.
+Future<bool> repayDebtDialog(
   BuildContext context,
   AppController app,
-  Debt debt,
-) async {
+  Debt debt, {
+  int? amountPaise,
+  String? paidFrom,
+  DateTime? date,
+}) async {
+  final start = amountPaise ?? debt.owedOn(DateTime.now());
   var amountInput =
-      '${debt.remainingPaise ~/ 100}.${(debt.remainingPaise % 100).toString().padLeft(2, '0')}';
+      '${start ~/ 100}.${(start % 100).toString().padLeft(2, '0')}';
   final accounts = app.repaymentAccounts(debt);
-  var paidOn = DateUtils.dateOnly(DateTime.now());
+  final today = DateUtils.dateOnly(DateTime.now());
+  var paidOn = date == null || date.isAfter(today)
+      ? today
+      : DateUtils.dateOnly(date);
   String? accountId = accounts
-      .where((account) => account.id == debt.accountId)
+      .where((account) => account.id == (paidFrom ?? debt.accountId))
       .firstOrNull
       ?.id;
   // Only preselect an account already associated with the debt. A repayment
@@ -57,16 +69,27 @@ Future<void> repayDebtDialog(
                 const SizedBox(height: K.s4),
                 AmountField(
                   initialValue: amountInput,
-                  onChanged: (text) => amountInput = text,
+                  onChanged: (text) => setState(() => amountInput = text),
                   labelText: 'Amount',
                   validator: (s) {
                     final p = parseRupees(s ?? '');
-                    if (p == null || p > debt.remainingPaise) {
-                      return 'Enter up to ${money(debt.remainingPaise, showPaise: true)}';
+                    final most = debt.owedOn(paidOn);
+                    if (p == null || p > most) {
+                      return 'Enter up to ${money(most, showPaise: true)}';
                     }
                     return null;
                   },
                 ),
+                if (_parts(debt, amountInput, paidOn) case final parts?)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      K.rowPad,
+                      K.s2,
+                      K.rowPad,
+                      0,
+                    ),
+                    child: Text(parts, style: K.small),
+                  ),
                 const SizedBox(height: K.s3),
                 CalendarDateField(
                   label: 'Payment date',
@@ -147,12 +170,24 @@ Future<void> repayDebtDialog(
       accountId: updateAccount ? accountId : null,
       paidOn: paidOn,
     );
-    if (!saved) {
+    if (!saved && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('This debt or account changed. Open repayment again.'),
         ),
       );
     }
+    return saved;
   }
+  return false;
+}
+
+/// How a repayment divides between interest and the amount itself.
+String? _parts(Debt debt, String input, DateTime day) {
+  final paise = parseRupees(input);
+  if (debt.interest == null || paise == null || paise > debt.owedOn(day)) {
+    return null;
+  }
+  final interest = math.min(paise, debt.interestDue(day));
+  return 'Interest ${money(interest)} · Principal ${money(paise - interest)}';
 }

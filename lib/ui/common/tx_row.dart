@@ -78,6 +78,7 @@ class TxRow extends ConsumerWidget {
       if (showDate) dayMonth(t.date.toLocal()),
       if (route.isNotEmpty && (showAccount || transfer)) route,
       if (showNote) heading,
+      if (t.offRecords) 'Not in Records',
     ].join(' · ');
     final tone = transfer ? K.blue : categoryTone(t.category);
     final icon = transfer ? Icons.swap_horiz_rounded : categoryIcon(t.category);

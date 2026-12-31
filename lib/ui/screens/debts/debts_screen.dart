@@ -105,7 +105,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> {
       );
     int left(DebtKind kind) => app.debts
         .where((d) => !d.isClosed && d.kind == kind)
-        .fold(0, (sum, d) => sum + d.remainingPaise);
+        .fold(0, (sum, d) => sum + d.owedOn(DateTime.now()));
     String shown(int paise) => app.showBalance ? money(paise) : K.masked;
     final list = _closed ? closed : active;
     final loans = _Loans(

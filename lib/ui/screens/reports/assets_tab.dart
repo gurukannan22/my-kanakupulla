@@ -23,7 +23,7 @@ class _AssetsTabState extends State<_AssetsTab> {
     final s = widget.stats;
     if (s.accounts.isEmpty) return const _NoAccounts();
     final sheet = balanceSheet(s.accounts, recordsToday(s.transactions));
-    final people = openWithPeople(s.app.debts);
+    final people = openWithPeople(s.app.debts, today: DateTime.now());
     final scale = sheet.ownedTotal > sheet.owedTotal
         ? sheet.ownedTotal
         : sheet.owedTotal;

@@ -69,6 +69,10 @@ class LedgerAccount {
   final int openingPaise;
 }
 
+/// Stands in for an account when money moved outside the owner's accounts,
+/// such as a payment made before the book was started or by someone else.
+const outsideAccountId = 'equity';
+
 class Posting {
   const Posting(this.accountId, this.amountPaise);
   final String accountId;
@@ -112,6 +116,7 @@ class LedgerTransaction {
     this.linkedListId,
     this.linkedListEntryId,
     this.spentFor,
+    this.offRecords = false,
     List<String> labels = const [],
   }) : assert(settlesListPaymentId == null || settlesDebtId == null),
        assert(
@@ -146,7 +151,19 @@ class LedgerTransaction {
   /// Optional private recipient ("Me", "Household", or a custom name). Null
   /// means "Not set" and is never treated as "Me".
   final String? spentFor;
+
+  /// Left out of Records by the owner's choice. It still counts in balances
+  /// and stays on the page of the loan it paid.
+  final bool offRecords;
   final List<String> labels;
+
+  /// Whether the owner chose Outside as one of its accounts. Records of a debt
+  /// and balance corrections balance against the same leg.
+  bool get isOutside =>
+      kind != TransactionKind.repayment &&
+      balanceAdjustmentPaise == null &&
+      !id.startsWith('debt-') &&
+      postings.any((p) => p.accountId == outsideAccountId);
 
   /// The signed change to the actual account, not its balancing equity leg.
   /// The ID discriminator falls outside manually entered category names.
@@ -185,6 +202,7 @@ class LedgerTransaction {
     bool clearListLinks = false,
     String? spentFor,
     bool clearSpentFor = false,
+    bool? offRecords,
   }) {
     final nextKind = kind ?? this.kind;
     final nextPostings = postings ?? this.postings;
@@ -221,6 +239,7 @@ class LedgerTransaction {
       spentFor: clearSpentFor || nextKind != TransactionKind.expense
           ? null
           : (spentFor ?? this.spentFor),
+      offRecords: offRecords ?? this.offRecords,
       labels: labels ?? this.labels,
       postings: amount == null
           ? nextPostings
@@ -351,7 +370,9 @@ Map<LedgerTransaction, String?> _expenseSpentFor(
   };
   return {
     for (final t in expenses)
-      t: t.refundOf != null && purchases.containsKey((t.workspaceId, t.refundOf))
+      t:
+          t.refundOf != null &&
+              purchases.containsKey((t.workspaceId, t.refundOf))
           ? purchases[(t.workspaceId, t.refundOf)]
           : t.spentFor,
   };

@@ -35,6 +35,8 @@ MonthMoney? monthMoney({
   final reserved = <String, int>{};
   var income = 0, spent = 0, debtPaid = 0, invested = 0;
   for (final record in month) {
+    // It used none of this month's money.
+    if (record.isOutside && record.kind != TransactionKind.transfer) continue;
     if (record.kind == TransactionKind.income) income += record.amountPaise;
     income += record.depositPayoutInterestPaise;
     spent += expenses[record] ?? 0;

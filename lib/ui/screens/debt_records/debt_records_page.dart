@@ -56,7 +56,8 @@ class DebtRecordsPage extends ConsumerWidget implements TintedPage {
       );
     }
     final records = app.recordsForDebt(debt);
-    final due = debtDue(debt, DateTime.now());
+    final today = DateTime.now();
+    final due = debtDue(debt, today);
     String shown(int paise) => app.showBalance ? money(paise) : K.masked;
 
     Future<void> delete() async {
@@ -79,7 +80,7 @@ class DebtRecordsPage extends ConsumerWidget implements TintedPage {
         children: [
           HeaderFigure(
             label: debt.sentence,
-            figure: Text(shown(debt.remainingPaise), style: K.heroAmount),
+            figure: Text(shown(debt.owedOn(today)), style: K.heroAmount),
             note: [
               'Repaid ${shown(debt.repaidPaise)} of ${shown(debt.amountPaise)}',
               if (debt.status == DebtStatus.forgiven) 'Forgiven',
@@ -109,6 +110,14 @@ class DebtRecordsPage extends ConsumerWidget implements TintedPage {
       children: [
         if (debt.note.isNotEmpty) DetailRow('Description', debt.note),
         DetailRow('Date', fullDate(debt.date)),
+        if (debt.rateLabel case final rate?) ...[
+          DetailRow('Interest rate', rate),
+          DetailRow('Interest due today', shown(debt.interestDue(today))),
+          DetailRow(
+            'Interest paid',
+            shown(debt.payments.fold<int>(0, (sum, p) => sum + p.interest)),
+          ),
+        ],
         const SizedBox(height: K.s2),
         const SectionTitle('Debt Records'),
         if (records.isEmpty)

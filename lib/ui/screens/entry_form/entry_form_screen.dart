@@ -41,6 +41,7 @@ import '../../common/spent_for_picker.dart';
 import '../../common/transaction_form_parts.dart';
 import '../../theme.dart';
 import '../add_account/add_account_screen.dart';
+import '../debts/repay_debt_dialog.dart';
 import '../record_editor/transaction_details.dart';
 import 'calculator_keys.dart';
 import 'choice_card.dart';
@@ -50,7 +51,7 @@ import 'transaction_template_picker.dart';
 import '../../common/press_scale.dart';
 import '../../common/thumb_bar.dart';
 
-final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
+final _debtRepaymentId = RegExp(r'^debt-(?:repay|interest)-(.+)-\d+$');
 
 enum EntryKind { expense, income, transfer, repayment, shared }
 
@@ -191,6 +192,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   bool _categoryChosen = false;
   String? _spentFor;
   bool _spentForTouched = false;
+  bool _offRecords = false;
   DateTime _date = DateTime.now();
   CaptureDraft? _capture;
   bool _always = false;
@@ -230,6 +232,28 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
             (_entry == EntryKind.shared ||
                 (app.together && _entry != EntryKind.transfer));
 
+  /// Whether money can come from or go to somewhere outside the accounts. A
+  /// detected payment always used one of them.
+  bool _canUseOutside(AppController app) =>
+      _space(app) == 'me' &&
+      !_isShared(app) &&
+      _capture == null &&
+      _transactionKind != TransactionKind.repayment;
+
+  /// A loan payment from Outside can be kept off Records. Any other record
+  /// would leave an account's balance unexplained there.
+  bool _canLeaveOut(AppController app) {
+    if (_transactionKind != TransactionKind.transfer || !_canUseOutside(app)) {
+      return false;
+    }
+    final chosen = _chosen(app);
+    return chosen.from == outsideAccountId &&
+        _accountById(app, chosen.to)?.loanType != null;
+  }
+
+  String? _accountName(AppController app, String? id) =>
+      id == outsideAccountId ? 'Outside' : _accountById(app, id)?.name;
+
   /// The accounts that can be chosen.
   List<LedgerAccount> _accounts(AppController app) =>
       app.activeAccountsFor(_space(app));
@@ -241,8 +265,12 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     if (_record != null) return (from: _from, to: _to);
     final list = _accounts(app);
     final usual = _usual(app, list);
-    final from = _pick(_from ?? usual.from, list);
-    return (from: from, to: _pick(_to ?? usual.to, list, not: from));
+    final outside = _canUseOutside(app);
+    final from = _pick(_from ?? usual.from, list, outside: outside);
+    return (
+      from: from,
+      to: _pick(_to ?? usual.to, list, not: from, outside: outside),
+    );
   }
 
   ({String? from, String? to}) _usual(
@@ -278,11 +306,20 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       _transactionKind == TransactionKind.transfer &&
       _saved != null &&
       !_kindChanged &&
+      !_saved.isOutside &&
       _saved.balanceAdjustmentPaise == null &&
       (_accountById(app, _from) == null) != (_accountById(app, _to) == null);
 
   /// Picks a valid account id, defaulting to the first of the list.
-  String? _pick(String? chosen, List<LedgerAccount> list, {String? not}) {
+  String? _pick(
+    String? chosen,
+    List<LedgerAccount> list, {
+    String? not,
+    bool outside = false,
+  }) {
+    if (outside && chosen == outsideAccountId && not != outsideAccountId) {
+      return chosen;
+    }
     if (list.any((a) => a.id == chosen && a.id != not)) return chosen;
     for (final a in list) {
       if (a.id != not) return a.id;
@@ -330,6 +367,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _record == null
         ? null
         : (_entry, _from, _to, _date, _status, _paidByMe, _repaymentTarget),
+    _offRecords,
   );
   late Object _asOpened;
 
@@ -350,6 +388,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _category = t.category;
     _categoryChosen = t.category.trim().isNotEmpty;
     _spentFor = t.spentFor;
+    _offRecords = t.offRecords;
     _calculator.setAmount(t.amountPaise);
     _date = (widget.copy ? DateTime.now() : t.date).toLocal();
     _labels = [...t.labels];
@@ -503,7 +542,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   bool _canChangeKind(AppController app) {
     final t = _saved;
     if (t == null) return true;
-    bool own(Posting p) => _accountById(app, p.accountId) != null;
+    bool own(Posting p) =>
+        _accountById(app, p.accountId) != null ||
+        (t.isOutside && p.accountId == outsideAccountId);
     return _canEditAccounts &&
         t.workspaceId == 'me' &&
         t.visibility != Visibility.shared &&
@@ -584,6 +625,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       }
       if (_isShared(app) != wasShared) _from = _to = null;
       if (_record != null) _moveAccounts(old, kind);
+      if (!_canUseOutside(app)) {
+        if (_from == outsideAccountId) _from = null;
+        if (_to == outsideAccountId) _to = null;
+      }
     });
   }
 
@@ -660,8 +705,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         refund: refundOf != null,
       );
       accountLabel = [
-        _accountById(app, from)?.name,
-        if (transfer) _accountById(app, to)?.name,
+        _accountName(app, from),
+        if (transfer) _accountName(app, to),
       ].nonNulls.join(' → ');
     }
 
@@ -692,6 +737,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         ? null
         : _foreignAmount;
 
+    final offRecords = _offRecords && _canLeaveOut(app);
     final LedgerTransaction record;
     if (saved == null) {
       record = LedgerTransaction(
@@ -712,6 +758,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
             ? Split(paidByMe: _paidByMe)
             : null,
         settlesDebtId: debtId,
+        offRecords: offRecords,
         postings: postings!,
       );
     } else {
@@ -739,6 +786,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         clearSpentFor:
             shared || kind != TransactionKind.expense || _spentFor == null,
         settlesDebtId: debtId,
+        offRecords: offRecords,
       );
     }
 
@@ -868,6 +916,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       _labels = [];
       _foreignAmount = null;
       _repaymentTarget = null;
+      _offRecords = false;
       _status = RecordStatus.verified;
       _details = false;
       _keypad = true;
@@ -1176,6 +1225,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       title: title,
       selectedId: destination ? chosen.to : chosen.from,
       excludeId: destination && pair ? chosen.from : null,
+      outside: _canUseOutside(app) && !_isOneSided(app),
     );
     if (id == null || !mounted) return;
     setState(() {
@@ -1192,11 +1242,16 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   List<SheetSelectOption<String>> _repaymentTargets(AppController app) => [
     const SheetSelectOption(value: '', label: 'None (standalone)'),
     for (final d in app.debts.where(
-      (d) => d.kind == DebtKind.lent && !d.isClosed,
+      (d) =>
+          d.kind == DebtKind.lent &&
+          !d.isClosed &&
+          // Its repayment is split into two new records.
+          (d.interest == null || (_record == null && _capture == null)),
     ))
       SheetSelectOption(
         value: 'debt:${d.id}',
-        label: 'Debt · ${d.person} (${_shown(app, d.remainingPaise)} left)',
+        label:
+            'Debt · ${d.person} (${_shown(app, d.owedOn(DateTime.now()))} left)',
         category: 'Debts',
       ),
     for (final list in app.allLists.where(
@@ -1356,12 +1411,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final toAccount = _accountById(app, chosen.to);
     Widget account(String label, LedgerAccount? account, {bool to = false}) =>
         ChoiceRow(
-          leading: account == null
+          leading: (to ? chosen.to : chosen.from) == outsideAccountId
+              ? const ChoiceIcon(outsideIcon)
+              : account == null
               ? const ChoiceIcon(Icons.account_balance_outlined)
               : AccountBadge(account, size: 40, radius: K.s3),
           label: label,
           value:
-              account?.name ??
+              _accountName(app, to ? chosen.to : chosen.from) ??
               (_accounts(app).isEmpty ? 'Add an account' : 'Choose'),
           trailing: account == null ? null : _balanceText(app, account),
           onTap: _canEditAccounts
@@ -1424,6 +1481,20 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       category,
     ]);
   }
+
+  Widget _recordsSwitch(AppController app, {EdgeInsets? padding}) =>
+      SwitchListTile(
+        contentPadding: padding,
+        title: const Text('Show in Records'),
+        subtitle: Text(
+          _offRecords
+              ? 'Only on the page of ${_accountName(app, _chosen(app).to)}. It '
+                    'still lowers what you owe.'
+              : 'It lowers what you owe, and no account pays for it.',
+        ),
+        value: !_offRecords,
+        onChanged: (show) => setState(() => _offRecords = !show),
+      );
 
   String _shown(AppController app, int paise) =>
       app.showBalance ? money(paise) : K.masked;
@@ -1494,6 +1565,22 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       selected: chosen ?? targets.first,
     );
     if (picked == null || !mounted) return;
+    final app = ref.read(bookControllerProvider);
+    final debt = app.debts
+        .where((d) => 'debt:${d.id}' == picked.value)
+        .firstOrNull;
+    if (debt?.interest != null) {
+      final saved = await repayDebtDialog(
+        _page,
+        app,
+        debt!,
+        amountPaise: _paise,
+        paidFrom: _chosen(app).from,
+        date: _date,
+      );
+      if (saved && mounted) Navigator.pop(context);
+      return;
+    }
     setState(
       () => _repaymentTarget = picked.value.isEmpty ? null : picked.value,
     );
@@ -1581,6 +1668,15 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                   if (_last == null || _calculator.input.isNotEmpty)
                     const SizedBox(height: K.s4),
                   _choices(app, shared),
+                  if (_canLeaveOut(app)) ...[
+                    const SizedBox(height: K.s2),
+                    ChoiceCard([
+                      _recordsSwitch(
+                        app,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                    ]),
+                  ],
                   const SizedBox(height: K.s3),
                   Row(
                     children: [
@@ -1870,8 +1966,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final transfer = kind == TransactionKind.transfer;
     final oneSided = _isOneSided(app);
     final chosen = _chosen(app);
-    final from = _accountById(app, chosen.from)?.name;
-    final to = _accountById(app, chosen.to)?.name;
+    final from = _accountName(app, chosen.from);
+    final to = _accountName(app, chosen.to);
     final paise = _paise ?? 0;
     return RecordHeader(
       category: _effectiveCategory,
@@ -1951,7 +2047,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     Widget account(String label, LedgerAccount? account, {bool to = false}) =>
         EditRow(
           label,
-          account?.name ??
+          _accountName(app, to ? chosen.to : chosen.from) ??
               (t == null || _kindChanged ? 'Choose' : t.accountLabel),
           note: account == null ? null : _balanceText(app, account),
           leading: account == null
@@ -1989,6 +2085,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       else if (transfer && !adjustment) ...[
         account('From account', from),
         account('To account', to, to: true),
+        if (_canLeaveOut(app)) _recordsSwitch(app),
       ] else
         account(
           adjustment

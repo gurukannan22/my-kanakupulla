@@ -326,6 +326,16 @@ class LocalDatabase {
     final itemSpentFor = stringMap(spentForMap['items']);
     final budgetScope = stringMap(spentForMap['budgets']);
     final rawSpentForChoices = spentForMap['choices'];
+    final offRecords = switch (_decodeSavingsPlanning(meta['off_records'])) {
+      final List ids => ids.toSet(),
+      _ => const <Object?>{},
+    };
+    final debtInterest = switch (_decodeSavingsPlanning(
+      meta['debt_interest'],
+    )) {
+      final Map terms => terms,
+      _ => const <String, Object?>{},
+    };
     app.loadSpentForChoices([
       if (rawSpentForChoices is List)
         for (final c in rawSpentForChoices)
@@ -397,6 +407,7 @@ class LocalDatabase {
           linkedListId: t['linked_list_id'] as String?,
           linkedListEntryId: t['linked_list_entry_id'] as String?,
           spentFor: normalizeSpentFor(txSpentFor[id]),
+          offRecords: offRecords.contains(id),
           foreignAmount: ForeignAmount.restore(
             t['foreign_currency'],
             t['foreign_minor'],
@@ -488,6 +499,14 @@ class LocalDatabase {
             note: d['note'] as String,
             accountId: d['account_id'] as String?,
             status: DebtStatus.values.byName(d['status'] as String),
+            interest: switch (debtInterest[d['id']]) {
+              final Map saved => DebtInterest.fromJson(saved['interest']),
+              _ => null,
+            },
+            payments: switch (debtInterest[d['id']]) {
+              final Map saved => DebtPayment.listFrom(saved['payments']),
+              _ => const [],
+            },
           ),
       ],
       loadedMatched: {
@@ -693,6 +712,28 @@ class LocalDatabase {
                 if (!b.everyone) b.id: 'me',
             },
             'choices': app.spentForChoices,
+          }),
+        },
+      if (app.ledger.transactionsFor('me').any((t) => t.offRecords))
+        {
+          'key': 'off_records',
+          'value': jsonEncode([
+            for (final t in app.ledger.transactionsFor('me'))
+              if (t.offRecords) t.id,
+          ]),
+        },
+      if (app
+          .debtsFor('me')
+          .any((d) => d.interest != null || d.payments.isNotEmpty))
+        {
+          'key': 'debt_interest',
+          'value': jsonEncode({
+            for (final d in app.debtsFor('me'))
+              if (d.interest != null || d.payments.isNotEmpty)
+                d.id: {
+                  if (d.interest != null) 'interest': d.interest!.toJson(),
+                  'payments': [for (final p in d.payments) p.toJson()],
+                },
           }),
         },
       {

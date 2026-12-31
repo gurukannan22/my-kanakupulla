@@ -53,7 +53,9 @@ String recordHeading(LedgerTransaction t) {
 
 /// Which account the record touched; "From → To" for transfers.
 String recordRoute(LedgerTransaction t, Map<String, String> names) {
-  String? name(Posting p) => names[p.accountId];
+  String? name(Posting p) => t.isOutside && p.accountId == outsideAccountId
+      ? 'Outside'
+      : names[p.accountId];
   if (t.kind == TransactionKind.transfer && t.balanceAdjustmentPaise == null) {
     final from = t.postings.where((p) => p.amountPaise < 0).map(name).nonNulls;
     final to = t.postings.where((p) => p.amountPaise > 0).map(name).nonNulls;
