@@ -85,6 +85,7 @@ class TxRow extends ConsumerWidget {
       if (payee.isNotEmpty && payee.toLowerCase() != note.toLowerCase())
         '${comesIn ? 'From' : 'To'} $payee',
       if (showNote) heading,
+      if (t.offRecords) 'Not in Records',
     ].where((part) => part.isNotEmpty).join(' · ');
     final tone = transfer ? K.blue : categoryTone(t.category);
     final icon = transfer ? Icons.swap_horiz_rounded : categoryIcon(t.category);

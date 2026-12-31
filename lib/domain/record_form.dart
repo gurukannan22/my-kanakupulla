@@ -21,11 +21,15 @@ String? recordAccountProblem({
   required Set<String> usable,
 }) {
   final transfer = kind == TransactionKind.transfer;
-  if (usable.isEmpty) return 'Create an account first.';
+  final outside = from == outsideAccountId || to == outsideAccountId;
+  if (usable.isEmpty && !outside) return 'Create an account first.';
   if (transfer && (from == null || to == null)) {
     return 'Choose both accounts for a transfer.';
   }
-  if (!usable.contains(from) || (transfer && !usable.contains(to))) {
+  bool valid(String? id) =>
+      usable.contains(id) ||
+      (id == outsideAccountId && kind != TransactionKind.repayment);
+  if (!valid(from) || (transfer && !valid(to))) {
     return 'Select an active account before saving.';
   }
   if (transfer && from == to) {

@@ -15,6 +15,8 @@ import '../../common/account_identity.dart';
 import '../../common/book_scope.dart';
 import '../../common/app_services.dart';
 import '../../common/contact_picker.dart';
+import '../../common/deposit_fields.dart'
+    show depositRateText, parseDepositRate;
 import '../../common/name_suggestions.dart';
 import '../../common/form_page.dart';
 import '../../common/sheet_select_field.dart';
@@ -56,6 +58,20 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   late DateTime? _due = _old?.dueDate;
   bool _accountResolved = false;
 
+  late bool _withInterest = _old?.interest != null;
+  late InterestPer _per = _old?.interest?.per ?? InterestPer.month;
+  late final _startRate = switch (_old?.interest) {
+    final terms? => depositRateText(terms.rateBps),
+    null => '',
+  };
+  late final _rate = TextEditingController(text: _startRate);
+
+  /// Null without interest, or while the rate is not valid.
+  DebtInterest? get _interest => switch (parseDepositRate(_rate.text)) {
+    final rate? when _withInterest && rate > 0 => DebtInterest(rate, _per),
+    _ => null,
+  };
+
   final _form = GlobalKey<FormState>();
   late DebtKind _kind = widget.kind;
   late final _amount = TextEditingController(
@@ -89,6 +105,10 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
       _note.text != (_old?.note ?? widget.record?.title ?? '') ||
       _amountPaise != (_old?.amountPaise ?? widget.record?.amountPaise ?? 0) ||
       _due != _old?.dueDate ||
+      _withInterest != (_old?.interest != null) ||
+      (_withInterest &&
+          (_rate.text != _startRate ||
+              _per != (_old?.interest?.per ?? InterestPer.month))) ||
       (_old != null && (_date != _old.date || _accountId != _old.accountId));
 
   @override
@@ -96,6 +116,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
     _name.dispose();
     _nameFocus.dispose();
     _amount.dispose();
+    _rate.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -139,6 +160,16 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
     }
   });
 
+  /// What the rate comes to, in rupees once there is an amount.
+  String get _interestNote {
+    const order = 'Repayments cover interest first, then the amount.';
+    final terms = _interest;
+    if (terms == null || _amountPaise <= 0) return order;
+    final paise = (_amountPaise * terms.rateBps / 10000).round();
+    return 'About ${money(paise)} ${terms.per.label} on '
+        '${money(_amountPaise)}. $order';
+  }
+
   void _save() {
     final name = _name.text.trim();
     final messenger = ScaffoldMessenger.of(context);
@@ -155,6 +186,14 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
     if (_amountPaise <= 0) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Enter an amount greater than zero.')),
+      );
+      return;
+    }
+    if (_withInterest && _interest == null) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Enter an interest rate above 0, up to 100%.'),
+        ),
       );
       return;
     }
@@ -181,6 +220,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
         dueDate: _due,
         note: _note.text.trim(),
         accountId: _accountId,
+        interest: _interest,
       )) {
         messenger.showSnackBar(
           const SnackBar(
@@ -204,6 +244,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
       dueDate: _due,
       note: _note.text.trim(),
       accountId: _accountId,
+      interest: _interest,
     );
     if (record == null) {
       app.addDebt(debt, postToAccount: _accountId != null);
@@ -367,6 +408,41 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
             clearTooltip: 'Remove due date',
           ),
         ),
+        // Together keeps no interest records of its own.
+        if (app.workspace == 'me') ...[
+          const SizedBox(height: K.s2),
+          SwitchListTile(
+            title: const Text('With interest'),
+            value: _withInterest,
+            onChanged: (on) => setState(() => _withInterest = on),
+          ),
+          if (_withInterest) ...[
+            const SizedBox(height: K.s2),
+            TextFormField(
+              controller: _rate,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Interest rate',
+                suffixText: '%',
+              ),
+            ),
+            const SizedBox(height: K.s3),
+            Segmented<InterestPer>(
+              options: const {
+                InterestPer.month: 'Per month',
+                InterestPer.year: 'Per year',
+              },
+              value: _per,
+              onChanged: (per) => setState(() => _per = per),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(K.s5, K.s2, K.s5, 0),
+              child: Text(_interestNote, style: K.small),
+            ),
+          ],
+        ],
       ],
     );
   }

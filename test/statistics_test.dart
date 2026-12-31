@@ -118,7 +118,7 @@ void main() {
       status: status,
     );
     expect(
-      openWithPeople([
+      openWithPeople(today: DateTime(2026, 12, 25), [
         debt('a', DebtKind.lent, DebtStatus.active),
         debt('b', DebtKind.borrowed, DebtStatus.active),
         debt('c', DebtKind.lent, DebtStatus.repaid),

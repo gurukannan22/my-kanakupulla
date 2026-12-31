@@ -12,6 +12,7 @@ class _AccountHome extends ConsumerWidget {
     final app = ref.watch(bookStateProvider).controller;
     final card = isCreditCardAccount(account);
     final latest = listedRecords(app.transactions)
+        .where((t) => !t.offRecords)
         .where((t) => t.postings.any((p) => p.accountId == account.id))
         .take(6)
         .toList();

@@ -78,6 +78,10 @@ class LedgerAccount {
   final int openingPaise;
 }
 
+/// Stands in for an account when money moved outside the owner's accounts,
+/// such as a payment made before the book was started or by someone else.
+const outsideAccountId = 'equity';
+
 class Posting {
   const Posting(this.accountId, this.amountPaise);
   final String accountId;
@@ -122,6 +126,7 @@ class LedgerTransaction {
     this.linkedListEntryId,
     this.spentFor,
     this.payee,
+    this.offRecords = false,
     List<String> labels = const [],
   }) : assert(settlesListPaymentId == null || settlesDebtId == null),
        assert(
@@ -161,7 +166,6 @@ class LedgerTransaction {
   /// in the private book. Read it with [payeeName], which also knows older
   /// imported records; an empty one was cleared by the owner.
   final String? payee;
-  final List<String> labels;
 
   /// The payee, or an empty text when there is none. A statement or SMS record
   /// from before payees had their own field holds it in [title].
@@ -181,6 +185,19 @@ class LedgerTransaction {
         ? ''
         : text;
   }
+
+  /// Left out of Records by the owner's choice. It still counts in balances
+  /// and stays on the page of the loan it paid.
+  final bool offRecords;
+  final List<String> labels;
+
+  /// Whether the owner chose Outside as one of its accounts. Records of a debt
+  /// and balance corrections balance against the same leg.
+  bool get isOutside =>
+      kind != TransactionKind.repayment &&
+      balanceAdjustmentPaise == null &&
+      !id.startsWith('debt-') &&
+      postings.any((p) => p.accountId == outsideAccountId);
 
   /// The signed change to the actual account, not its balancing equity leg.
   /// The ID discriminator falls outside manually entered category names.
@@ -221,6 +238,7 @@ class LedgerTransaction {
     bool clearSpentFor = false,
     String? payee,
     bool clearPayee = false,
+    bool? offRecords,
   }) {
     final nextKind = kind ?? this.kind;
     final nextPostings = postings ?? this.postings;
@@ -258,6 +276,7 @@ class LedgerTransaction {
           ? null
           : (spentFor ?? this.spentFor),
       payee: clearPayee ? null : (payee ?? this.payee),
+      offRecords: offRecords ?? this.offRecords,
       labels: labels ?? this.labels,
       postings: amount == null
           ? nextPostings

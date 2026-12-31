@@ -347,19 +347,22 @@ mixin _DebtPlanWorkflow on _BookState, _SavingsWorkflow, _GoldLoanWorkflow {
       final paid = thisMonth
           .where(
             (t) =>
-                (t.settlesDebtId ?? _repaymentDebtId(t)) == d.id &&
+                _debtPaidBy(t) == d.id &&
                 t.postings.any(
                   (p) => p.amountPaise < 0 && ownMoney.contains(p.accountId),
                 ),
           )
           .fold(0, (sum, t) => sum + t.amountPaise);
-      final remaining = d.isClosed ? 0 : d.remainingPaise;
+      final interest = d.interestDue(today);
+      final remaining = d.isClosed ? 0 : d.remainingPaise + interest;
       all.add(
         debt(
           d.id,
           d.person,
           DebtSource.person,
-          principal: remaining,
+          principal: remaining - interest,
+          interest: interest,
+          rate: d.interest?.yearlyBps,
           // Spread what was left at the start of the month over the payment
           // days up to due (all of it if overdue), so planDebts and
           // nextPaymentDue subtract paidThisMonth once.

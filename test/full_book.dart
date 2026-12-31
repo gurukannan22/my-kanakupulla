@@ -293,8 +293,41 @@ AppController fullBook() {
         dueDate: DateTime(2027, 2, 1),
         note: 'rent',
       ),
+    )
+    ..addDebt(
+      Debt(
+        id: 'with-interest',
+        workspaceId: 'me',
+        kind: DebtKind.borrowed,
+        person: 'Mani',
+        amountPaise: 300000,
+        date: DateTime(2026, 6, 16),
+        interest: const DebtInterest(200, InterestPer.month),
+      ),
+    )
+    ..addTransaction(
+      LedgerTransaction(
+        id: 'past-emi',
+        workspaceId: 'me',
+        title: 'Past EMI',
+        date: DateTime(2026, 1, 5),
+        kind: TransactionKind.transfer,
+        accountLabel: 'Outside → Home loan',
+        offRecords: true,
+        postings: const [
+          Posting(outsideAccountId, -100000),
+          Posting('home-loan', 100000),
+        ],
+      ),
     );
-  app.repayDebt(app.debtsFor('me').first, 40000, accountId: 'bank');
+  app
+    ..repayDebt(app.debtsFor('me').first, 40000, accountId: 'bank')
+    ..repayDebt(
+      app.debtsFor('me').firstWhere((d) => d.id == 'with-interest'),
+      50000,
+      accountId: 'bank',
+      paidOn: day,
+    );
 
   final shopping = app.createShoppingList(name: 'Groceries');
   app.saveListItem(

@@ -337,7 +337,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required List<PaymentShortfall> warnings,
   }) {
     final recent = key == 'Recent transactions'
-        ? tx.where((t) => !t.isValuation).take(5).toList()
+        ? tx.where((t) => !t.isValuation && !t.offRecords).take(5).toList()
         : const <LedgerTransaction>[];
     final goals = app.goals.where((g) => g.active).take(2).toList();
     String amount(int paise) => app.showBalance ? money(paise) : K.masked;

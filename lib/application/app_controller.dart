@@ -62,6 +62,16 @@ final _debtRepaymentId = RegExp(r'^debt-repay-(.+)-\d+$');
 String? _repaymentDebtId(LedgerTransaction record) =>
     _debtRepaymentId.firstMatch(record.id)?.group(1);
 
+/// The interest part of a repayment has a record of its own.
+final _debtInterestId = RegExp(r'^debt-interest-(.+)-\d+$');
+
+String? _interestDebtId(LedgerTransaction record) =>
+    _debtInterestId.firstMatch(record.id)?.group(1);
+
+/// The debt [record] pays, whether the amount itself or its interest.
+String? _debtPaidBy(LedgerTransaction record) =>
+    record.settlesDebtId ?? _repaymentDebtId(record) ?? _interestDebtId(record);
+
 /// The starting values the Quick log form takes from a capture.
 typedef CaptureDraft = ({
   String captureId,
@@ -810,6 +820,36 @@ abstract class _BookState {
                       'pledge-fee-${l.id}-${term.start.microsecondsSinceEpoch}',
             ),
       );
+
+  /// [debt] with the payment [old] records changed to [replacement], or taken
+  /// back when that is null.
+  Debt _withPaymentRevised(
+    Debt debt,
+    LedgerTransaction old,
+    LedgerTransaction? replacement,
+  ) {
+    final id = _DebtWorkflow._paymentStamp.firstMatch(old.id)?.group(1);
+    final interest = _interestDebtId(old) != null;
+    final paise = replacement?.amountPaise ?? 0;
+    return debt.copyWith(
+      payments: [
+        for (final p in debt.payments)
+          if (p.id != (id ?? old.id))
+            p
+          else if (DebtPayment(
+                id: p.id,
+                date: replacement != null && (!interest || p.principal == 0)
+                    ? replacement.date
+                    : p.date,
+                principal: interest ? p.principal : paise,
+                interest: interest ? paise : p.interest,
+              )
+              case final next when next.principal + next.interest > 0)
+            next,
+      ],
+    );
+  }
+
   void revise(LedgerTransaction old, LedgerTransaction? replacement) {
     if (old.workspaceId == 'together' && !linked) return;
     if (!_repo.transactionsFor(old.workspaceId).contains(old)) {
@@ -889,6 +929,18 @@ abstract class _BookState {
         );
       }
     }
+    final paidIndex = switch (_debtPaidBy(old)) {
+      null => -1,
+      final id => _debts.indexWhere(
+        (debt) => debt.id == id && debt.workspaceId == old.workspaceId,
+      ),
+    };
+    if (paidIndex >= 0) {
+      final debt = revisedDebt ?? _debts[paidIndex];
+      if (debt.payments.isNotEmpty) {
+        revisedDebt = _withPaymentRevised(debt, old, replacement);
+      }
+    }
     final lists = this as AppController;
     final resized =
         replacement != null && replacement.amountPaise != old.amountPaise
@@ -941,7 +993,7 @@ abstract class _BookState {
       }
       _repo.addTransaction(next);
     }
-    if (revisedDebt != null) _debts[debtIndex] = revisedDebt;
+    if (revisedDebt != null) _debts[paidIndex] = revisedDebt;
     if (resized != null) lists._resizeSplitEntry(resized, replacement!);
     if (settled != null) lists._resizeSplitPayment(settled, replacement!);
     _notifyDurable();
@@ -1041,7 +1093,7 @@ abstract class _BookState {
     final alone =
         record.refundOf == null &&
         record.settlesDebtId == null &&
-        _repaymentDebtId(record) == null &&
+        _debtPaidBy(record) == null &&
         record.settlesListPaymentId == null &&
         record.linkedListId == null &&
         !_lists.any((l) => l.linkedTransactionIds.contains(id)) &&

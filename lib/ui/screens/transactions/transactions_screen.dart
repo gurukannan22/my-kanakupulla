@@ -324,11 +324,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final activeLabel = transactions.any((t) => t.labels.contains(_label))
         ? _label
         : null;
-    final own = account == null
-        ? transactions
-        : transactions
-              .where((t) => t.postings.any((p) => p.accountId == account.id))
-              .toList();
+    final own = [
+      for (final t in transactions)
+        if (!t.offRecords &&
+            (account == null ||
+                t.postings.any((p) => p.accountId == account.id)))
+          t,
+    ];
     final period =
         _period ??
         (q.isNotEmpty || _reviewOnly || activeLabel != null
@@ -498,7 +500,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 if (list.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: K.s4),
-                    child: transactions.isEmpty
+                    child: own.isEmpty && account == null
                         ? EmptyState(
                             title: 'No records yet',
                             message: 'Add an expense, income or transfer to get started.',

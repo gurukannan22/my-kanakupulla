@@ -81,6 +81,7 @@ mixin _DebtWorkflow on _BookState {
     required DateTime? dueDate,
     required String note,
     required String? accountId,
+    DebtInterest? interest,
   }) {
     final index = _debts.indexWhere((d) => identical(d, debt));
     if (index < 0 ||
@@ -121,6 +122,10 @@ mixin _DebtWorkflow on _BookState {
       note: note,
       accountId: accountId,
       status: status,
+      interest: interest,
+      payments: interest != null && debt.interest == null
+          ? _paymentsOnRecord(debt)
+          : debt.payments,
     );
     String title(String name) => lent ? 'Lent to $name' : 'Borrowed from $name';
     if (posted != null && moved && account == null) {
@@ -172,11 +177,34 @@ mixin _DebtWorkflow on _BookState {
     return true;
   }
 
+  static final _paymentStamp = RegExp(r'^debt-(?:repay|interest)-.+-(\d+)$');
+
+  String _paymentId(LedgerTransaction record) =>
+      _paymentStamp.firstMatch(record.id)?.group(1) ?? record.id;
+
+  /// The dated repayments of [debt], for when interest is turned on later.
+  List<DebtPayment> _paymentsOnRecord(Debt debt) {
+    final known = {for (final p in debt.payments) p.id};
+    return [
+      ...debt.payments,
+      for (final t in _repo.transactionsFor(debt.workspaceId))
+        if ((t.settlesDebtId ?? _repaymentDebtId(t)) == debt.id &&
+            !known.contains(_paymentId(t)))
+          DebtPayment(
+            id: _paymentId(t),
+            date: t.date,
+            principal: t.amountPaise,
+          ),
+    ];
+  }
+
   Iterable<LedgerAccount> repaymentAccounts(Debt debt) => paymentAccountsFor(
     debt.workspaceId,
     paying: debt.kind == DebtKind.borrowed,
   );
 
+  /// Records a repayment. Interest due on that day is paid first, as income or
+  /// spending with a record of its own, and the rest lowers the debt.
   bool repayDebt(
     Debt debt,
     int amountPaise, {
@@ -192,44 +220,86 @@ mixin _DebtWorkflow on _BookState {
       (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
     );
     if (idx < 0 || !identical(_debts[idx], debt) || debt.isClosed) return false;
-    if (amountPaise > debt.remainingPaise) return false;
+    if (amountPaise > debt.owedOn(day)) return false;
     final acct = accountId == null
         ? null
         : repaymentAccounts(debt).where((a) => a.id == accountId).firstOrNull;
     if (accountId != null && acct == null) return false;
-    final applied = amountPaise;
-    final nextRepaid = debt.repaidPaise + applied;
+    final interest = math.min(amountPaise, debt.interestDue(day));
+    final principal = amountPaise - interest;
+    final nextRepaid = debt.repaidPaise + principal;
     final done = nextRepaid >= debt.amountPaise;
+    final stamp = '${now.microsecondsSinceEpoch}';
     _debts[idx] = debt.copyWith(
       repaidPaise: nextRepaid,
       status: done ? DebtStatus.repaid : DebtStatus.active,
       closedDate: done ? day : null,
+      payments: debt.interest == null
+          ? null
+          : [
+              ...debt.payments,
+              DebtPayment(
+                id: stamp,
+                date: day,
+                principal: principal,
+                interest: interest,
+              ),
+            ],
     );
-    if (acct != null) {
-      final isLent = debt.kind == DebtKind.lent;
+    if (acct == null) {
+      _notifyDurable();
+      return true;
+    }
+    final isLent = debt.kind == DebtKind.lent;
+    void post(
+      String id,
+      int paise, {
+      required String title,
+      required TransactionKind kind,
+      required String category,
+      required String other,
+      String? settles,
+    }) {
+      if (paise == 0) return;
+      final signed = isLent ? paise : -paise;
       addTransaction(
         LedgerTransaction(
-          id: 'debt-repay-${debt.id}-${DateTime.now().microsecondsSinceEpoch}',
+          id: id,
           workspaceId: debt.workspaceId,
-          title: isLent
-              ? 'Repaid by ${debt.person}'
-              : 'Repaid to ${debt.person}',
+          title: title,
           date: day,
-          kind: isLent ? TransactionKind.repayment : TransactionKind.transfer,
-          category: 'Debt repayment',
+          kind: kind,
+          category: category,
           accountLabel: acct.name,
           status: RecordStatus.verified,
-          settlesDebtId: isLent ? debt.id : null,
-          postings: [
-            Posting(acct.id, isLent ? applied : -applied),
-            Posting('equity', isLent ? -applied : applied),
-          ],
+          settlesDebtId: settles,
+          postings: [Posting(acct.id, signed), Posting(other, -signed)],
         ),
         categoryChosen: true,
       );
-      return true;
     }
-    _notifyDurable();
+
+    _asOneChange(() {
+      post(
+        'debt-interest-${debt.id}-$stamp',
+        interest,
+        title: isLent
+            ? 'Interest from ${debt.person}'
+            : 'Interest to ${debt.person}',
+        kind: isLent ? TransactionKind.income : TransactionKind.expense,
+        category: isLent ? 'Interest' : 'Loan interest',
+        other: isLent ? 'income' : 'expense',
+      );
+      post(
+        'debt-repay-${debt.id}-$stamp',
+        principal,
+        title: isLent ? 'Repaid by ${debt.person}' : 'Repaid to ${debt.person}',
+        kind: isLent ? TransactionKind.repayment : TransactionKind.transfer,
+        category: 'Debt repayment',
+        other: 'equity',
+        settles: isLent ? debt.id : null,
+      );
+    });
     return true;
   }
 
@@ -251,17 +321,9 @@ mixin _DebtWorkflow on _BookState {
       (d) => d.id == debt.id && d.workspaceId == debt.workspaceId,
     );
     if (idx < 0 || !debt.isClosed) return;
-    _debts[idx] = Debt(
-      id: debt.id,
-      workspaceId: debt.workspaceId,
-      kind: debt.kind,
-      person: debt.person,
-      amountPaise: debt.amountPaise,
-      repaidPaise: debt.repaidPaise,
-      date: debt.date,
-      dueDate: debt.dueDate,
-      note: debt.note,
-      accountId: debt.accountId,
+    _debts[idx] = debt.copyWith(
+      status: DebtStatus.active,
+      clearClosedDate: true,
     );
     _notifyDurable();
   }
@@ -273,8 +335,7 @@ mixin _DebtWorkflow on _BookState {
     return _repo.transactionsFor(debt.workspaceId).where((t) {
       return t.id == 'debt-${debt.id}' ||
           t.id == source ||
-          t.settlesDebtId == debt.id ||
-          _repaymentDebtId(t) == debt.id;
+          _debtPaidBy(t) == debt.id;
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 
@@ -289,7 +350,7 @@ mixin _DebtWorkflow on _BookState {
 
   /// The debt [record] paid back, when it is one of its repayments.
   Debt? debtRepaidBy(LedgerTransaction record) {
-    final id = record.settlesDebtId ?? _repaymentDebtId(record);
+    final id = _debtPaidBy(record);
     return id == null
         ? null
         : _debts
@@ -305,9 +366,12 @@ mixin _DebtWorkflow on _BookState {
   }
 
   /// Whether [debt] is open with at least [amountPaise] left to pay. A record
-  /// that pays more could not be taken back out of the debt later.
+  /// that pays more could not be taken back out of the debt later. A debt with
+  /// interest is only repaid with [repayDebt], which splits the amount.
   bool canRepay(Debt debt, int amountPaise) =>
-      !debt.isClosed && amountPaise <= debt.remainingPaise;
+      !debt.isClosed &&
+      debt.interest == null &&
+      amountPaise <= debt.remainingPaise;
 
   /// The part of a debt marked as repaid that no record accounts for.
   int _repaidWithoutRecord(Debt debt) => _repo
@@ -335,7 +399,11 @@ mixin _DebtWorkflow on _BookState {
     final lowerTitle = (title ?? '').trim().toLowerCase();
     final result = <Debt>[];
     for (final debt in _debts) {
-      if (debt.workspaceId != space || debt.kind != DebtKind.lent) continue;
+      if (debt.workspaceId != space ||
+          debt.kind != DebtKind.lent ||
+          debt.interest != null) {
+        continue;
+      }
       final person = debt.person.trim().toLowerCase();
       final nameMatch =
           person.isNotEmpty &&
