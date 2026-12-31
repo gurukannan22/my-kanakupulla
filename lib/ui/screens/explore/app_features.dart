@@ -29,7 +29,6 @@ import '../planner/planner_screen.dart';
 import '../reports/reports_screen.dart';
 import '../setup/setup_screen.dart';
 import '../start_pages/permissions_screen.dart';
-import '../start_pages/tutorial_screen.dart';
 import '../tag_settings/tag_settings_screen.dart';
 import '../trackers/trackers_screen.dart';
 
@@ -99,7 +98,7 @@ enum AppFeature {
     Icons.event_available_outlined,
     Color(0xffb5533c),
     'credit card due date bill emi rent pay late overdue reminder statement '
-        'renewal upcoming',
+        'renewal upcoming short shortfall',
   ),
   bills(
     FeatureGroup.plan,
@@ -207,14 +206,6 @@ enum AppFeature {
     Icons.checklist_rounded,
     Color(0xff3f6fc0),
     'start begin first new bank card balance onboarding many',
-  ),
-  tutorial(
-    FeatureGroup.settings,
-    'Tutorial',
-    'See how to get started',
-    Icons.play_circle_outline_rounded,
-    PageTint.slate,
-    'tour onboarding help',
   ),
   permissions(
     FeatureGroup.settings,
@@ -490,8 +481,6 @@ enum AppFeature {
         go(const PaymentPopupScreen());
       case setup:
         go(const SetupScreen());
-      case tutorial:
-        pushPage<bool>(context, const TutorialScreen());
       case permissions:
         pushPage<bool>(context, const PermissionsScreen());
       case tags:

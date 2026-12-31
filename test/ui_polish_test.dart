@@ -210,13 +210,10 @@ void main() {
       app,
       const SingleChildScrollView(child: NetWorthCard()),
     );
-    final split = tester.widget<Text>(
-      find.byKey(const ValueKey('net-worth-split')),
-    );
-    expect(
-      split.data,
-      'You have ${money(have0 + 27425900)} · you owe ${money(owe0 + 25000000)}',
-    );
+    expect(find.text('You have'), findsOneWidget);
+    expect(find.text(money(have0 + 27425900)), findsOneWidget);
+    expect(find.text('You owe'), findsOneWidget);
+    expect(find.text(money(owe0 + 25000000)), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -25,13 +25,13 @@ call out planned paths.
 
 ### 1. Open the app and find your way around
 
-On a new Android install, the tutorial comes first, then optional permissions
-for bank SMS, payment app alerts and Kanakupulla notifications. You can skip
-either page. On a new phone, the app checks for a cloud copy before opening
+After signing up, you see a short tutorial once. A new Android install then
+offers optional permissions for bank SMS, payment app alerts and Kanakupulla
+notifications. You can skip either page. On a new phone, the app checks for a cloud copy before opening
 the book. Owners who sign in to an empty book can get account setup, including
 after an update. Opening the app from a widget, reminder, payment prompt or
-shared statement gives that page priority. **More → Tutorial** and
-**More → Permissions** open the pages again any time, including after an update.
+shared statement gives that page priority. **More → Permissions** opens
+that page again any time, including after an update.
 
 ```mermaid
 flowchart TD
@@ -40,7 +40,7 @@ flowchart TD
     entry -->|No| signin["Sign in with Google"]
     entry -->|Yes, also without internet| book["Your private book"]
     signin --> book
-    book -->|New install| tutorial["Tutorial, then optional permissions"]
+    book -->|New sign-up or install| tutorial["Tutorial for a new sign-up, optional permissions on a new install"]
     tutorial --> ready{"Is account setup needed?"}
     book -->|Existing install| ready
     ready -->|Yes| setup["Start with Cash or add bank and card accounts"]
@@ -247,7 +247,7 @@ Open **Plan → Debt-free plan**, or the same row in **Debts and loans**. It put
 
 A card whose balance is only recent purchases is left out, because a bill paid in full costs no interest. The plan is an estimate and never records a payment.
 
-Home flags the earliest projected shortfall among overdue payments and those due within 30 days. Open **Planned payments → Review upcoming shortfalls** for the list. The loan payment preview also checks the selected account after the proposed debit, and offers the most you can pay while your other payments stay covered. Expected income remains separate until its recorded date.
+Home flags the earliest projected shortfall among overdue payments and those due within 30 days. An account's own Home page and Dues show it too. Tap **more payments are short**, or open **Planned payments → Review upcoming shortfalls**, for the list. The loan payment preview also checks the selected account after the proposed debit, and offers the most you can pay while your other payments stay covered. Expected income remains separate until its recorded date.
 
 ### Fund a goal through a deposit
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/ledger.dart';
+import '../../common/adaptive_pair.dart';
 import '../../common/animated_money.dart';
 import '../../common/book_scope.dart';
 import '../../common/control_animation.dart';
@@ -146,22 +147,34 @@ class NetWorthCard extends ConsumerWidget {
               },
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            'You have ${money(owned)} · you owe ${money(owed)}',
-            key: const ValueKey('net-worth-split'),
-            style: K.small.copyWith(color: K.text),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'On ${dayMonth(lastDay)} ${lastDay.year} it was ${money(before)}',
-            style: K.small,
-          ),
+          const SizedBox(height: K.s3),
+          _Figure('You have', money(owned)),
+          _Figure('You owe', money(owed)),
+          // With no change the badge above already says it.
+          if (change != 0)
+            _Figure('Balance on ${dayMonth(lastDay)}', money(before)),
         ] else
           Text('Amounts are hidden.', style: K.small),
       ],
     );
   }
+}
+
+/// One figure under the chart, with its amount at the right edge.
+class _Figure extends StatelessWidget {
+  const _Figure(this.label, this.amount);
+  final String label, amount;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: K.s1),
+      child: AdaptivePair(
+        primary: Text(label, style: K.body),
+        secondary: Text(amount, style: K.bodyStrong),
+      ),
+    ),
+  );
 }
 
 /// Where each balance sits in the chart, from 0 (bottom) to 1 (top). The chart

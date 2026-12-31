@@ -25,6 +25,7 @@ class _AccountHome extends ConsumerWidget {
         )
         .take(4)
         .toList();
+    final short = app.paymentShortfalls(account: account.id);
     void add(EntryKind kind, {String? from, String? to}) =>
         openEntryForm(context, kind, accountId: from, toAccountId: to);
     void details() => pushPage(
@@ -144,13 +145,18 @@ class _AccountHome extends ConsumerWidget {
                   ),
           ),
         ),
-        if (coming.isNotEmpty)
+        if (coming.isNotEmpty || short.isNotEmpty)
           _HomeSection(
             child: _DashCard(
               title: homeSectionTitles['Upcoming planned payments']!,
               onMore: () => pushPage(context, const DuesScreen()),
               padChild: false,
-              child: Column(children: [for (final due in coming) DueRow(due)]),
+              child: Column(
+                children: [
+                  ShortfallSummary(short),
+                  for (final due in coming) DueRow(due),
+                ],
+              ),
             ),
           ),
         const _HomeSection(child: _ShortcutsSection()),

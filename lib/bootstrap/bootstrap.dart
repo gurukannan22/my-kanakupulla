@@ -120,7 +120,7 @@ Future<Widget> openKanakupulla({
             updates: updates,
             justSignedIn: askedToSignIn,
             startPages: defaultTargetPlatform == TargetPlatform.android
-                ? StartPagesStore(userId)
+                ? StartPagesStore(userId, newSignUp: auth.newSignUp)
                 : null,
             controller: controller,
             services: services,

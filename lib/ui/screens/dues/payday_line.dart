@@ -1,3 +1,6 @@
+import 'package:flutter/material.dart';
+
+import '../../../application/app_controller.dart';
 import '../../../domain/payday.dart';
 import '../../theme.dart';
 
@@ -37,4 +40,17 @@ import '../../theme.dart';
       'Missing: ${till.missing.first} and ${till.missing.length - 1} more',
   ];
   return (title: title, note: notes.join(' '));
+}
+
+/// Whether [warning]'s card already tells what [till] would say about an
+/// account that runs out. Late payments count as today.
+bool sameShortfall(TillPayday till, PaymentShortfall? warning, DateTime now) {
+  final short = till.short;
+  if (short == null || warning == null) return false;
+  final today = DateUtils.dateOnly(now);
+  return short.account.id == warning.item.account &&
+      DateUtils.isSameDay(
+        short.day,
+        warning.day.isBefore(today) ? today : warning.day,
+      );
 }

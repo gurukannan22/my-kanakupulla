@@ -75,10 +75,11 @@ class MainActivity : FlutterFragmentActivity() {
             } else if (call.method == "startPages") {
                 val prefs = getSharedPreferences("start_pages", MODE_PRIVATE)
                 val owner = call.arguments as? String
-                val versions = if (owner.isNullOrBlank() || !prefs.getBoolean("fresh_install", false)) {
+                val versions = if (owner.isNullOrBlank()) {
                     null
                 } else {
-                    listOf("tutorial", "permissions").associateWith { prefs.getInt("$owner:$it", 0) }
+                    listOf("tutorial", "permissions").associateWith { prefs.getInt("$owner:$it", 0) } +
+                        ("fresh" to if (prefs.getBoolean("fresh_install", false)) 1 else 0)
                 }
                 result.success(versions)
             } else if (call.method == "finishStartPage") {
