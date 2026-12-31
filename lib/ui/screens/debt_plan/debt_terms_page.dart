@@ -111,7 +111,7 @@ class _DebtTermsPageState extends ConsumerState<DebtTermsPage> {
               : d.payment > 0 && _startPayment.isEmpty
               ? switch (d.source) {
                   DebtSource.pledge =>
-                    'Using ${shown(d.payment)} from this pledge’s payoff plan.',
+                    'Using ${shown(d.payment)} from this pledge’s saved plan.',
                   DebtSource.person =>
                     d.overdue
                         ? 'Overdue since ${fullDate(d.due!)}. Using all that is left.'

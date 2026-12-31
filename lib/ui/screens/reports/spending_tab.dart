@@ -293,38 +293,34 @@ class _FlatAndFoodCard extends StatelessWidget {
         ),
       ),
     );
-    return _StatCard(
-      'Flat and food',
-      'Your share only · ${s.periodLabel}',
-      [
-        if (summary.flatCount > 0) ...[
-          PressInk(
-            borderRadius: BorderRadius.circular(K.rSm),
-            onTap: () => open('Living in the flat', flatCategories),
-            child: _Line(
-              'Living in the flat',
-              s.amount(summary.flatPaise),
-              strong: true,
-              note: 'Rent, maintenance, electricity, water/RO, gas, house help',
-            ),
+    return _StatCard('Flat and food', 'Your share only · ${s.periodLabel}', [
+      if (summary.flatCount > 0) ...[
+        PressInk(
+          borderRadius: BorderRadius.circular(K.rSm),
+          onTap: () => open('Living in the flat', flatCategories),
+          child: _Line(
+            'Living in the flat',
+            s.amount(summary.flatPaise),
+            strong: true,
+            note: 'Rent, maintenance, electricity, water/RO, gas, house help',
           ),
-          const SizedBox(height: K.s3),
-        ],
-        if (summary.groceriesCount > 0 || summary.eatingOutCount > 0)
-          AdaptivePair(
-            even: true,
-            primary: box('Groceries for home', summary.groceriesPaise, {
-              groceriesCategory,
-            }),
-            secondary: box(
-              'Dining out & delivery',
-              summary.eatingOutPaise,
-              eatingOutCategories,
-            ),
-          ),
-        const SizedBox(height: K.s2),
-        Text('Excludes money spent for someone else.', style: K.small),
+        ),
+        const SizedBox(height: K.s3),
       ],
-    );
+      if (summary.groceriesCount > 0 || summary.eatingOutCount > 0)
+        AdaptivePair(
+          even: true,
+          primary: box('Groceries for home', summary.groceriesPaise, {
+            groceriesCategory,
+          }),
+          secondary: box(
+            'Dining out & delivery',
+            summary.eatingOutPaise,
+            eatingOutCategories,
+          ),
+        ),
+      const SizedBox(height: K.s2),
+      Text('Excludes money spent for someone else.', style: K.small),
+    ]);
   }
 }

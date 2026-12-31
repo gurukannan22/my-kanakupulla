@@ -1681,9 +1681,8 @@ class _SplitEntryFormPageState extends State<_SplitEntryFormPage> {
       if (!valid) return;
       if (_category.trim().isEmpty) {
         setState(() => _categoryMissing = true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Choose a category.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Choose a category.')));
         return;
       }
       final originalMinor = _computedOriginalMinor();
