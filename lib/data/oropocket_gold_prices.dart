@@ -25,7 +25,7 @@ class OroPocketGoldPrices implements GoldPrices {
 
   static final _address = Uri.https('api.oropocket.com', '/public/prices');
   static const _maxBytes = 16 * 1024;
-  static const _keep = Duration(minutes: 5);
+  static const _keep = goldPriceAge;
 
   GoldPrice? _last;
   DateTime? _readAt;

@@ -6,6 +6,7 @@ import '../../domain/gold_weight.dart';
 import '../theme.dart';
 import 'amount_field.dart';
 import 'app_services.dart';
+import 'book_scope.dart';
 import 'sheet_select_field.dart';
 
 /// What a gold form holds while it is open.
@@ -138,8 +139,11 @@ class _GoldValueFieldsState extends ConsumerState<GoldValueFields> {
 
 /// Today's price for a gram, whose it is and what it leaves out.
 class GoldPriceLine extends ConsumerWidget {
-  const GoldPriceLine({super.key, this.physical = false});
+  const GoldPriceLine({super.key, this.physical = false, this.saved = false});
   final bool physical;
+
+  /// Whether saved gold follows this price.
+  final bool saved;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -147,7 +151,7 @@ class GoldPriceLine extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
       child: switch (ref.watch(goldPriceProvider)) {
-        AsyncData(value: final price?) => Text(
+        AsyncValue(value: final price?) => Text(
           '${money(price.sellPaise)} for a gram of 24K. '
           '${price.source} sell price, ${dayMonth(price.at)}, '
           '${TimeOfDay.fromDateTime(price.at).format(context)}. '
@@ -157,7 +161,12 @@ class GoldPriceLine extends ConsumerWidget {
         AsyncError() => Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('Could not get the gold price.', style: K.small),
+            Text(
+              saved
+                  ? 'Could not get the gold price. Your gold keeps its last value.'
+                  : 'Could not get the gold price.',
+              style: K.small,
+            ),
             TextButton(
               onPressed: () => ref.invalidate(goldPriceProvider),
               child: const Text('Try again'),
@@ -167,5 +176,23 @@ class GoldPriceLine extends ConsumerWidget {
         _ => Text('Getting the gold price…', style: K.small),
       },
     );
+  }
+}
+
+/// Keeps weighed gold at today's price while a page that shows it is open.
+class GoldUpkeep extends ConsumerWidget {
+  const GoldUpkeep({super.key, required this.physical});
+  final bool physical;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(bookStateProvider).controller;
+    final price = ref.watch(goldPriceProvider).value;
+    if (price != null && app.goldToRevalue(price).isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) app.updateGoldValues(price);
+      });
+    }
+    return GoldPriceLine(physical: physical, saved: true);
   }
 }

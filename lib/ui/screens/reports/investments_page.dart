@@ -108,7 +108,7 @@ class InvestmentsScreen extends ConsumerWidget implements TintedPage {
   }
 }
 
-/// Today's gold price, and one tap to value all weighed gold at it.
+/// Today's gold price, which weighed gold follows.
 class _GoldToday extends ConsumerWidget {
   const _GoldToday();
 
@@ -116,45 +116,17 @@ class _GoldToday extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(goldPricesProvider) == null) return const SizedBox.shrink();
     final app = ref.watch(bookStateProvider).controller;
-    final price = ref.watch(goldPriceProvider).value;
-    final due = price == null ? const [] : app.goldToRevalue(price);
     return Padding(
       padding: const EdgeInsets.only(bottom: K.s4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SectionTitle('Gold price today'),
-          GoldPriceLine(
+          GoldUpkeep(
             physical: app.weighedGold.any(
               (a) => a.goldInvestmentType != GoldInvestmentType.digital,
             ),
           ),
-          if (due.isNotEmpty) ...[
-            const SizedBox(height: K.s2),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
-              child: RowActions(
-                strong: true,
-                children: [
-                  TextButton(
-                    onPressed: () {
-                      final count = app.updateGoldValues(price!);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            count == 1
-                                ? '1 gold value updated'
-                                : '$count gold values updated',
-                          ),
-                        ),
-                      );
-                    },
-                    child: const Text('Update my gold to this price'),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -246,6 +218,8 @@ class _HoldingRow extends StatelessWidget {
                     '${goldWeight(gold.weightMg)} ${gold.purity.label}',
                   'Put in ${stats.amount(worth.invested)}',
                   'Gain ${stats.signed(worth.growth)}',
+                  if (editable && stats.app.goldWeightOutdated(account))
+                    'Update the weight, money moved since',
                 ].join(' · ')
               : 'Paid out ${stats.amount(payout.amountPaise)} · ${fullDate(payout.date)}',
           value: MoneyLabel(stats.amount(worth.value)),
@@ -374,6 +348,15 @@ class _InvestmentValueFormState extends ConsumerState<_InvestmentValueForm> {
             // The price is today's, so it says nothing about an earlier day.
             value: DateUtils.isSameDay(_date, DateTime.now()) ? _amount : null,
             onChanged: () => setState(() => _edited = true),
+          ),
+          const SizedBox(height: K.s2),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: K.rowPad),
+            child: Text(
+              'With a weight, the value follows the gold price. '
+              'Clear the weight in Edit account to set your own value.',
+              style: K.small,
+            ),
           ),
           const SizedBox(height: K.s3),
         ],
