@@ -23,6 +23,7 @@ import '../domain/lists.dart';
 import '../domain/loan_type.dart';
 import '../domain/money.dart';
 import '../domain/month_money.dart' as monthly;
+import '../domain/month_plan.dart';
 import '../domain/money_message.dart';
 import '../domain/payment_capture.dart';
 import '../domain/payment_capture_rules.dart';
@@ -52,6 +53,7 @@ part 'planning_workflow.dart';
 part 'savings_workflow.dart';
 part 'gold_loan_workflow.dart';
 part 'debt_plan_workflow.dart';
+part 'month_plan_workflow.dart';
 part 'lists_workflow.dart';
 part 'tag_workflow.dart';
 part 'capture_workflow.dart';
@@ -98,6 +100,7 @@ class AppController extends _BookState
         _PlanningWorkflow,
         _GoldLoanWorkflow,
         _DebtPlanWorkflow,
+        _MonthPlanWorkflow,
         _ListsWorkflow,
         _CaptureWorkflow,
         _TagWorkflow {

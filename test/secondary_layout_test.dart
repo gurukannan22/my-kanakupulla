@@ -23,6 +23,7 @@ import 'package:finance_app/ui/screens/gold_loans/gold_loans_screen.dart';
 import 'package:finance_app/ui/screens/goals/goals_screen.dart';
 import 'package:finance_app/ui/screens/home/home_screen.dart';
 import 'package:finance_app/ui/screens/accounts/accounts_screen.dart';
+import 'package:finance_app/ui/screens/month_plan/month_plan_screen.dart';
 import 'package:finance_app/ui/screens/more/more_screen.dart';
 import 'package:finance_app/ui/screens/online_couple/online_couple_screen.dart';
 import 'package:finance_app/ui/screens/online_couple/together_tab.dart';
@@ -139,6 +140,10 @@ final _surfaces = <String, Widget Function()>{
   'Goals': () => const GoalsScreen(),
   'Add goal': () => const AddGoalScreen(),
   'Budgets': () => const BudgetsScreen(),
+  'Month plan': () => const MonthPlanScreen(),
+  'Next month plan': () => MonthPlanScreen(
+    month: DateTime(DateTime.now().year, DateTime.now().month + 1),
+  ),
   'Budget editor': () => const BudgetEditor(),
   'Reports': () => const ReportsScreen(),
   'Debts': () => const DebtsScreen(),

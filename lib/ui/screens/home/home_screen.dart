@@ -67,10 +67,12 @@ import '../explore/find_screen.dart';
 import '../import_review/import_review.dart';
 import '../setup/setup_screen.dart';
 import '../../../domain/first_setup.dart';
+import '../../../domain/month_plan.dart' show monthName;
 import '../../common/row_chevron.dart';
 import '../../common/row_inset.dart';
 import '../../common/section_title.dart';
 import '../../common/tick_mark.dart';
+import '../month_plan/month_plan_screen.dart';
 import '../planner/plan_hub.dart';
 import '../planner/planner_screen.dart';
 import '../planner/upcoming_bill.dart';
@@ -279,6 +281,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           message: 'Review your renewal dates and interest.',
                           onTap: () => _push(const GoldLoansScreen()),
                         ),
+                      // Stays until the plan is finished.
+                      if (!app.together)
+                        if (app.monthPlans.waiting(today) case final month?)
+                          _ActionNotice(
+                            icon: AppFeature.monthPlan.icon,
+                            tone: K.notice,
+                            title: 'Plan ${monthName(month.month)}',
+                            message: 'Set what comes in, what to pay and what to save.',
+                            onTap: () => _push(MonthPlanScreen(month: month)),
+                          ),
                       for (final (i, (key, section)) in sections.indexed)
                         _HomeSection(
                           // Cards read as one block with the accounts above.

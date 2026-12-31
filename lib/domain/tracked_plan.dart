@@ -86,6 +86,9 @@ List<DateTime> reminderDays(PlannerItem item) {
   ];
 }
 
+/// Starts the id of a reminder to plan a month, followed by its `2027-02`.
+const monthPlanReminderPrefix = 'month-plan-';
+
 /// Shown on the lock screen, so it never names the item.
 String reminderText(PlannerItem item) => switch (item.trackerKind) {
   TrackerKind.refill => 'Something you use daily is running low.',
@@ -93,6 +96,8 @@ String reminderText(PlannerItem item) => switch (item.trackerKind) {
   TrackerKind.renewal => 'A policy or document needs renewing soon.',
   TrackerKind.subscription when item.payment.autoPay => 'An automatic payment is due soon. Cancel it first if you no longer need it.',
   TrackerKind.subscription => 'A subscription is due soon.',
+  null when item.id.startsWith(monthPlanReminderPrefix) =>
+    'Your plan for ${item.title} isn’t finished yet.',
   null when item.type == PlanType.loan =>
     'A loan is due or needs renewing soon.',
   null when item.type == PlanType.card => 'A card payment is due soon.',

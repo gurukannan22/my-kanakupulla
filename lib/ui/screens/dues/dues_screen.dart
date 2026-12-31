@@ -30,6 +30,7 @@ import '../planner/payment_shortfall.dart';
 import '../planner/plan_card.dart';
 import '../planner/record_planned_payment_button.dart';
 import '../planner/upcoming_bill.dart';
+import '../month_plan/month_plan_screen.dart';
 import '../trackers/tracker_detail_screen.dart';
 import '../trackers/tracker_payment_sheet.dart';
 import 'payday_line.dart';
@@ -272,6 +273,12 @@ Future<void> openReminder(
       return;
     }
     await pushPage<void>(context, const DuesScreen());
+    return;
+  }
+  if (id.startsWith(monthPlanReminderPrefix)) {
+    final key = id.substring(monthPlanReminderPrefix.length);
+    final month = DateTime.tryParse('${key.substring(0, 7)}-01');
+    await pushPage<void>(context, MonthPlanScreen(month: month));
     return;
   }
   final item = app.items.where((i) => i.id == id).firstOrNull;

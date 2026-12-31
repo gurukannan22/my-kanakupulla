@@ -1,10 +1,12 @@
+import '../domain/budget.dart';
 import '../domain/dues.dart';
 import '../domain/gold_loan.dart';
 import '../domain/ledger.dart';
+import '../domain/month_plan.dart';
 import '../domain/payday.dart';
-import '../domain/planned_payment.dart';
 import '../domain/planner.dart';
 import '../domain/statistics_period.dart';
+import '../domain/tracked_plan.dart';
 import 'app_controller.dart';
 
 /// Worked out once for each state of the records and cards.
@@ -51,6 +53,15 @@ extension Dues on AppController {
         renewalReminder(loan),
     for (final due in cardDuesOn(now, space: 'me'))
       if (due.amount > 0) cardReminder(due),
+    for (final (:month, :day) in monthPlans.remindersFrom(now))
+      PlannerItem(
+        id: '$monthPlanReminderPrefix${monthKey(month)}-${budgetDay(day)}',
+        workspace: 'me',
+        type: PlanType.template,
+        title: monthName(month.month),
+        date: day,
+        payment: const PlannedPayment(remindDays: 0),
+      ),
   ];
 
   /// Cards, planned payments and pledge renewals up to [days] from now.
