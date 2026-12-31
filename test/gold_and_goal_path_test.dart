@@ -11,6 +11,7 @@ import 'package:finance_app/domain/ledger.dart';
 import 'package:finance_app/domain/planned_payment.dart';
 import 'package:finance_app/ui/common/app_services.dart';
 import 'package:finance_app/ui/common/book_scope.dart';
+import 'package:finance_app/ui/screens/account_detail/account_detail_screen.dart';
 import 'package:finance_app/ui/screens/account_detail/edit_account_screen.dart';
 import 'package:finance_app/ui/screens/add_account/add_account_screen.dart';
 import 'package:finance_app/ui/screens/add_goal/add_goal_screen.dart';
@@ -193,7 +194,7 @@ void main() {
       }
     });
 
-    test('is read once in five minutes, and again after a failure', () async {
+    test('is read once an hour, and again after a failure', () async {
       var clock = now, reads = 0, fails = true;
       final prices = OroPocketGoldPrices(
         now: () => clock,
@@ -207,7 +208,10 @@ void main() {
       await Future.wait([prices.latest(), prices.latest()]);
       await prices.latest();
       expect(reads, 2);
-      clock = clock.add(const Duration(minutes: 6));
+      clock = clock.add(const Duration(minutes: 59));
+      await prices.latest();
+      expect(reads, 2);
+      clock = clock.add(const Duration(minutes: 2));
       await prices.latest();
       expect(reads, 3);
     });
@@ -291,7 +295,7 @@ void main() {
     expect(again.savingsPlanning.containsKey('goldHoldings'), isFalse);
   });
 
-  test('one tap values all weighed gold and changes no spending', () {
+  test('a new price values all weighed gold and changes no spending', () {
     final app = _book();
     app
       ..addAccount(
@@ -393,6 +397,98 @@ void main() {
     expect(prices.asked, 0);
   });
 
+  test('prices through a day keep one value and one record', () {
+    final app = _book()
+      ..addAccount(
+        _gold('coin', 'digital-gold', opening: 3000000),
+        goldHolding: const GoldHolding(2500),
+      );
+    final coin = app.accounts.firstWhere((a) => a.id == 'coin');
+    for (final sell in [1253278, 1300000, 1200000, 1250000]) {
+      final price = GoldPrice(
+        buyPaise: 1350000,
+        sellPaise: sell,
+        at: DateTime.now(),
+        source: 'OroPocket',
+      );
+      final worth = const GoldHolding(2500).worthAt(price);
+      app.updateGoldValues(price);
+      expect(accountBalance(coin, app.transactions), worth);
+      // The third price is exactly what was put in, so it needs no record.
+      expect(
+        app.transactions.where((t) => t.isValuation).length,
+        worth == 3000000 ? 0 : 1,
+      );
+      expect(app.items.where((i) => i.account == 'coin'), hasLength(1));
+    }
+  });
+
+  test('a purchase after the weight was saved waits for a new weight', () {
+    final app = _book()
+      ..addAccount(
+        _gold('coin', 'digital-gold', opening: 3000000),
+        goldHolding: const GoldHolding(2500),
+      );
+    final coin = app.accounts.firstWhere((a) => a.id == 'coin');
+    app
+      ..updateGoldValues(_price)
+      ..addTransaction(
+        LedgerTransaction(
+          id: 'sip',
+          workspaceId: 'me',
+          title: 'Gold SIP',
+          date: DateTime.now(),
+          kind: TransactionKind.transfer,
+          category: 'Investment',
+          accountLabel: 'Bank',
+          status: RecordStatus.verified,
+          postings: const [Posting('equity', -100000), Posting('coin', 100000)],
+        ),
+      );
+    expect(app.goldWeightOutdated(coin), isTrue);
+    expect(app.updateGoldValues(_price), 0);
+    expect(accountBalance(coin, app.transactions), 3233195);
+    // Editing something else is not a new weight.
+    app.editAccount(
+      coin,
+      'coin',
+      3000000,
+      goldHolding: const GoldHolding(2500),
+    );
+    expect(app.goldWeightOutdated(coin), isTrue);
+    app.editAccount(
+      coin,
+      'coin',
+      3000000,
+      goldHolding: const GoldHolding(2575),
+    );
+    expect(app.goldWeightOutdated(coin), isFalse);
+    expect(app.updateGoldValues(_price), 1);
+    expect(
+      accountBalance(coin, app.transactions),
+      const GoldHolding(2575).worthAt(_price),
+    );
+  });
+
+  testWidgets('opening a gold holding brings its value up to date', (
+    tester,
+  ) async {
+    final app = _book()
+      ..addAccount(
+        _gold('coin', 'digital-gold', opening: 3000000),
+        goldHolding: const GoldHolding(2500),
+      );
+    await _show(
+      tester,
+      app,
+      const AccountDetailScreen(accountId: 'coin', workspaceId: 'me'),
+      prices: _Prices(_price),
+    );
+    final coin = app.accounts.firstWhere((a) => a.id == 'coin');
+    expect(accountBalance(coin, app.transactions), 3133195);
+    expect(find.textContaining('OroPocket sell price'), findsOneWidget);
+  });
+
   testWidgets('Investments is a page of holdings with today\'s gold price', (
     tester,
   ) async {
@@ -410,9 +506,27 @@ void main() {
     expect(find.text('Deposits'), findsOneWidget);
     expect(find.textContaining('2.5 g 24K'), findsOneWidget);
     await _capture(tester, 'investments');
-    await _tap(tester, find.text('Update my gold to this price'));
-    expect(find.text('1 gold value updated'), findsOneWidget);
-    expect(find.text('Update my gold to this price'), findsNothing);
+    // Opening the page was enough.
+    expect(find.text('₹31,331.95'), findsWidgets);
+    // A newer price is read by itself while the page stays open.
+    prices.price = GoldPrice(
+      buyPaise: 1350000,
+      sellPaise: 1300000,
+      at: DateTime.now(),
+      source: 'OroPocket',
+    );
+    await tester.pump(const Duration(hours: 1));
+    await tester.pumpAndSettle();
+    expect(prices.asked, 2);
+    expect(find.text('₹32,500'), findsWidgets);
+    // With no internet the last value stays.
+    prices.price = null;
+    await tester.pump(const Duration(hours: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('₹32,500'), findsWidgets);
+    prices.price = _price;
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
     expect(find.text('₹31,331.95'), findsWidgets);
     await _tap(tester, find.text('Update value').first);
     expect(_field(tester, 'Value'), '31,331.95');

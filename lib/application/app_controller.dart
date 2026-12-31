@@ -1199,7 +1199,11 @@ abstract class _BookState {
     if (!weighed || forgetGoldWeight) {
       _savings.goldHoldings.remove(current.id);
     } else if (goldHolding != null) {
-      _savings.goldHoldings[current.id] = goldHolding;
+      final old = _savings.goldHoldings[current.id];
+      if (old?.weightMg != goldHolding.weightMg ||
+          old?.purity != goldHolding.purity) {
+        _storeGoldHolding(current.id, goldHolding);
+      }
     }
     if (offlineGoldPlan != null) {
       _storeOfflineGoldPlan(current.id, offlineGoldPlan);
@@ -1962,7 +1966,7 @@ abstract class _BookState {
       }
     }
     if (offlineGoldPlan != null) _storeOfflineGoldPlan(a.id, offlineGoldPlan);
-    if (goldHolding != null) _savings.goldHoldings[a.id] = goldHolding;
+    if (goldHolding != null) _storeGoldHolding(a.id, goldHolding);
     if (supportsDeposit) {
       _storeDepositTerms(
         a.id,
@@ -1993,6 +1997,31 @@ abstract class _BookState {
   /// How much gold [account] holds, once the owner has said so.
   GoldHolding? goldHolding(LedgerAccount account) =>
       account.hasGoldWeight ? _savings.goldHoldings[account.id] : null;
+
+  void _storeGoldHolding(String id, GoldHolding holding) =>
+      _savings.goldHoldings[id] = GoldHolding(
+        holding.weightMg,
+        holding.purity,
+        _goldMoneyMoved(id),
+      );
+
+  /// Money recorded in and out of an account, without changes in its value.
+  int _goldMoneyMoved(String id) {
+    var sum = 0;
+    for (final t in _repo.transactionsFor('me')) {
+      if (t.isValuation) continue;
+      for (final p in t.postings) {
+        if (p.accountId == id) sum += p.amountPaise;
+      }
+    }
+    return sum;
+  }
+
+  /// Whether gold was bought or sold since the weight of [account] was saved.
+  bool goldWeightOutdated(LedgerAccount account) {
+    final holding = goldHolding(account);
+    return holding != null && holding.movedPaise != _goldMoneyMoved(account.id);
+  }
 
   void _storeOfflineGoldPlan(String id, OfflineGoldPlanDetails details) {
     if (details.isEmpty) {

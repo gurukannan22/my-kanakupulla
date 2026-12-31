@@ -32,6 +32,7 @@ import '../../../application/app_controller.dart';
 import '../../../domain/account_credit.dart';
 import '../../../domain/bank_details.dart';
 import '../../../domain/card_catalogue.dart';
+import '../../../domain/gold_investment.dart';
 import '../../../domain/gold_weight.dart';
 import '../../../domain/investment_worth.dart';
 import '../../../domain/ledger.dart';
@@ -52,6 +53,8 @@ import 'jewellery_advance_card.dart';
 import 'rd_progress_card.dart';
 import 'investment_payments_card.dart';
 import '../../common/amount_field.dart';
+import '../../common/app_services.dart';
+import '../../common/gold_value_fields.dart';
 import '../../common/full_date.dart';
 import '../../common/press_scale.dart';
 import '../../common/animated_money.dart';
@@ -723,6 +726,21 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                     limit: limit,
                   ),
                 ...divided(cardRows),
+                if (!account.archived &&
+                    app.goldHolding(account) != null &&
+                    ref.watch(goldPricesProvider) != null) ...[
+                  const SizedBox(height: K.s2),
+                  GoldUpkeep(
+                    physical:
+                        account.goldInvestmentType !=
+                        GoldInvestmentType.digital,
+                  ),
+                  if (app.goldWeightOutdated(account))
+                    const Notice(
+                      'Money moved here since the weight was saved. Update the weight to keep the value right.',
+                      icon: Icons.scale_outlined,
+                    ),
+                ],
                 if (app.showBalance &&
                     card != null &&
                     card.isLowAvailable(todayBalance))

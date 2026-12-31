@@ -37,10 +37,17 @@ enum GoldPurity {
 
 /// How much gold an account holds.
 class GoldHolding {
-  const GoldHolding(this.weightMg, [this.purity = GoldPurity.k24])
-    : assert(weightMg > 0);
+  const GoldHolding(
+    this.weightMg, [
+    this.purity = GoldPurity.k24,
+    this.movedPaise = 0,
+  ]) : assert(weightMg > 0);
   final int weightMg;
   final GoldPurity purity;
+
+  /// The money recorded in and out of the account when the weight was saved.
+  /// A different sum later means gold was bought or sold since.
+  final int movedPaise;
 
   /// What the gold alone would sell for, without making charges or stones.
   int worthAt(GoldPrice price) {
@@ -48,13 +55,18 @@ class GoldHolding {
     return (weightMg * purity.karat * price.sellPaise + whole ~/ 2) ~/ whole;
   }
 
-  Map<String, Object> toJson() => {'mg': weightMg, 'karat': purity.karat};
+  Map<String, Object> toJson() => {
+    'mg': weightMg,
+    'karat': purity.karat,
+    if (movedPaise != 0) 'moved': movedPaise,
+  };
 
   static GoldHolding? fromJson(Object? value) {
     if (value is! Map) return null;
     final weight = value['mg'], purity = GoldPurity.fromKarat(value['karat']);
+    final moved = value['moved'];
     return weight is int && weight > 0 && purity != null
-        ? GoldHolding(weight, purity)
+        ? GoldHolding(weight, purity, moved is int ? moved : 0)
         : null;
   }
 }
