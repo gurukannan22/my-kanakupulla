@@ -84,12 +84,12 @@ void main() {
       }
       await tester.tap(find.byTooltip('More record details'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, 'Tea');
+      await tester.enterText(find.widgetWithText(TextField, 'Note'), 'Tea');
       await tester.tap(find.byTooltip('Save record'));
       await tester.pumpAndSettle();
       await _tab(tester, 'Records');
       expect(find.text('Tea'), findsOneWidget);
-      expect(find.text('₹42.50'), findsOneWidget);
+      expect(find.text('−₹42.50'), findsWidgets);
 
       await _tapText(tester, 'Tea');
       expect(find.text('Record detail'), findsOneWidget);

@@ -74,6 +74,7 @@ AppController fullBook() {
     ForeignAmount? foreign,
     String? title,
     String? spentFor,
+    String? payee,
   }) => LedgerTransaction(
     id: id,
     workspaceId: 'me',
@@ -86,10 +87,13 @@ AppController fullBook() {
     refundOf: refundOf,
     foreignAmount: foreign,
     spentFor: spentFor,
+    payee: payee,
     postings: [Posting('bank', -paise), Posting('expense', paise)],
   );
   app
-    ..addTransaction(expense('plain', 25000, spentFor: 'Mum'))
+    ..addTransaction(
+      expense('plain', 25000, spentFor: 'Mum', payee: 'Tea shop'),
+    )
     ..addTransaction(expense('refund', -5000, refundOf: 'plain'))
     ..addTransaction(
       expense(

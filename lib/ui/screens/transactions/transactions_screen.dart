@@ -73,6 +73,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final _days = <LedgerTransaction, DateTime>{};
   List<LedgerTransaction>? _daysFor;
 
+  /// Every record without value updates, kept until a record changes.
+  List<LedgerTransaction>? _listedFor;
+  List<LedgerTransaction> _listed = const [];
+
   (List<LedgerAccount>, List<LedgerTransaction>, Map<String, int>)? _worked;
 
   /// The balance after each record. Kept until an account or a record changes,
@@ -311,7 +315,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final account = pill ?? other;
     final today = DateUtils.dateOnly(DateTime.now());
     final q = _query.trim().toLowerCase();
-    final transactions = app.transactions;
+    final all = app.transactions;
+    if (!identical(_listedFor, all)) {
+      _listedFor = all;
+      _listed = listedRecords(all);
+    }
+    final transactions = _listed;
     final activeLabel = transactions.any((t) => t.labels.contains(_label))
         ? _label
         : null;
@@ -363,7 +372,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 if (a.kind == AccountKind.asset && a.icon == 'bank') a,
             ]
           : [account],
-      transactions,
+      all,
     );
     final balanceLabel = account == null ? 'Bank bal' : 'Bal';
     final filterCount =

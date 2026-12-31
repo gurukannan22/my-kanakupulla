@@ -41,6 +41,7 @@ class _DebtRecordPickerState extends ConsumerState<DebtRecordPicker> {
               (t) =>
                   _query.isEmpty ||
                   t.title.toLowerCase().contains(_query) ||
+                  t.payeeName.toLowerCase().contains(_query) ||
                   t.category.toLowerCase().contains(_query) ||
                   t.accountLabel.toLowerCase().contains(_query),
             )

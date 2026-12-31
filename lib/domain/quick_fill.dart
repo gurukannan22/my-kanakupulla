@@ -124,16 +124,29 @@ List<String> noteSuggestions(
     for (final t in history)
       if (t.kind == kind &&
           t.balanceAdjustmentPaise == null &&
-          t.title.trim().toLowerCase() != t.category.trim().toLowerCase())
+          t.note.isNotEmpty)
         t,
   ]..sort((a, b) => b.date.compareTo(a.date));
   return [
     for (final t in matchNames(
       used,
       typed,
-      nameOf: (t) => t.title,
+      nameOf: (t) => t.note,
       limit: limit,
     ))
-      t.title.trim(),
+      t.note,
+  ];
+}
+
+/// Everyone paid or received from before, newest first and each name once.
+List<String> usedPayees(Iterable<LedgerTransaction> history) {
+  final named = [
+    for (final t in history)
+      if (t.payeeName.isNotEmpty) t,
+  ]..sort((a, b) => b.date.compareTo(a.date));
+  final seen = <String>{};
+  return [
+    for (final t in named)
+      if (seen.add(t.payeeName.toLowerCase())) t.payeeName,
   ];
 }

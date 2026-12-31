@@ -24,6 +24,7 @@ import '../../../domain/amount_calculator.dart';
 import '../../../domain/debt.dart';
 import '../../../domain/ledger.dart';
 import '../../../domain/money.dart';
+import '../../../domain/payment_capture.dart' show unknownPayee;
 import '../../../domain/planner.dart';
 import '../../../domain/quick_fill.dart';
 import '../../../domain/record_form.dart';
@@ -167,7 +168,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   /// Inside the page's colour, so sheets and dialogs open in it too.
   late BuildContext _page;
 
+  /// The note. The record's title comes from it, see [_effectiveTitle].
   final _title = TextEditingController();
+  final _payee = TextEditingController();
   final _calculator = AmountCalculator();
 
   /// The record this opened with. [_saved] is null while it is being copied.
@@ -195,7 +198,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   CaptureDraft? _capture;
   bool _always = false;
   String? _repaymentTarget;
-  final _noteFocus = FocusNode();
+  final _noteFocus = FocusNode(), _payeeFocus = FocusNode();
 
   /// Hidden in quick log, where the amount is already known.
   late bool _keypad = widget.captureId == null;
@@ -323,6 +326,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   Object get _typed => (
     _record == null ? (_calculator.input, _calculator.pending) : _paise,
     _title.text,
+    _payee.text,
     _category,
     _record == null ? (_spentForTouched ? _spentFor : null) : _spentFor,
     _labels.join('\n'),
@@ -346,7 +350,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       TransactionKind.repayment => EntryKind.repayment,
       TransactionKind.expense => EntryKind.expense,
     };
-    _title.text = t.title;
+    _title.text = t.note;
+    _payee.text = t.payeeName;
     _category = t.category;
     _categoryChosen = t.category.trim().isNotEmpty;
     _spentFor = t.spentFor;
@@ -394,6 +399,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     };
     _calculator.setAmount(draft.amountPaise);
     _date = draft.date;
+    if (draft.kind != TransactionKind.transfer && draft.payee != unknownPayee) {
+      _payee.text = draft.payee;
+    }
     _category = draft.category;
     _categoryChosen = draft.categoryPicked;
     _spentFor = null;
@@ -440,7 +448,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   @override
   void dispose() {
     _title.dispose();
+    _payee.dispose();
     _noteFocus.dispose();
+    _payeeFocus.dispose();
     super.dispose();
   }
 
@@ -484,12 +494,29 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     return trimmed.isEmpty ? defaultCategoryFor(kind) : trimmed;
   }
 
+  /// Transfers name their accounts, and Together has no place for a payee.
+  bool get _hasPayee =>
+      _transactionKind != TransactionKind.transfer &&
+      !_isShared(ref.read(bookControllerProvider));
+
+  /// What is saved as the payee. An older import keeps its payee in the title,
+  /// so clearing it there is saved as an empty one.
+  String? get _payeeToSave {
+    final payee = _payee.text.trim();
+    if (!_hasPayee) return _saved?.payee;
+    return payee.isEmpty && !(_saved?.id.startsWith('import-') ?? false)
+        ? null
+        : payee;
+  }
+
   /// What the record is called when the note is left empty.
   String get _effectiveTitle {
     final note = _title.text.trim();
     if (note.isNotEmpty) return note;
     final kind = _transactionKind;
     if (kind != TransactionKind.transfer) {
+      final payee = _payee.text.trim();
+      if (_hasPayee && payee.isNotEmpty) return payee;
       if (_capture case final capture?) return capture.payee;
       if (_category.trim().isNotEmpty) return _category.trim();
     }
@@ -699,6 +726,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         workspaceId: _space(app),
         refundOf: refundOf,
         title: _effectiveTitle,
+        payee: _payeeToSave,
         date: _date,
         kind: kind,
         labels: _labels,
@@ -718,6 +746,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       final split = saved.split;
       record = saved.revised(
         title: _effectiveTitle,
+        payee: _payeeToSave,
+        clearPayee: _payeeToSave == null,
         category: category,
         accountLabel: accountLabel,
         labels: _labels,
@@ -857,6 +887,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       _to = to;
       _calculator.press('AC');
       _title.clear();
+      _payee.clear();
       _category = '';
       _categoryChosen = false;
       _spentFor =
@@ -1044,12 +1075,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       kind: _transactionKind,
       history: app.transactions,
       selected: _category,
-      suggested: categoryForTitle(
-        _title.text,
-        _transactionKind,
-        app.transactions,
-        skip: app.tags.hidesCategory,
-      ),
+      suggested: _categoryFromText(app),
     );
     if (picked != null && mounted) {
       setState(() {
@@ -1059,21 +1085,28 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     }
   }
 
-  /// Fills the category from the note until the owner picks one.
+  /// A category that fits the note, else one that fits the payee.
+  String? _categoryFromText(AppController app) {
+    for (final text in [_title.text, if (_hasPayee) _payee.text]) {
+      final found = categoryForTitle(
+        text,
+        _transactionKind,
+        app.transactions,
+        skip: app.tags.hidesCategory,
+      );
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  /// Fills the category from the note or payee until the owner picks one.
   void _suggestCategory() => setState(() {
     if (_categoryChosen ||
         _transactionKind == TransactionKind.transfer ||
         _transactionKind == TransactionKind.repayment) {
       return;
     }
-    _category =
-        categoryForTitle(
-          _title.text,
-          _transactionKind,
-          ref.read(bookControllerProvider).transactions,
-          skip: ref.read(bookControllerProvider).tags.hidesCategory,
-        ) ??
-        '';
+    _category = _categoryFromText(ref.read(bookControllerProvider)) ?? '';
   });
 
   Future<void> _addLabel(AppController app) async {
@@ -1702,6 +1735,21 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     },
   );
 
+  /// Kept while the records are the same, because every letter asks again.
+  List<LedgerTransaction>? _payeesFor;
+  List<String> _payees = const [];
+
+  List<String> _knownPayees(AppController app) {
+    if (!identical(_payeesFor, app.transactions)) {
+      _payeesFor = app.transactions;
+      _payees = {
+        ...usedPayees(app.transactions),
+        for (final p in app.knownPeople) p.name,
+      }.toList();
+    }
+    return _payees;
+  }
+
   void _openNote() {
     _toggleDetails(true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2061,6 +2109,33 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                 ...divided(_rows(app)),
                 const SizedBox(height: K.s3),
                 const SectionTitle('More details'),
+                if (_hasPayee) ...[
+                  TextField(
+                    controller: _payee,
+                    focusNode: _payeeFocus,
+                    onChanged: (_) => _suggestCategory(),
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      labelText: _transactionKind == TransactionKind.expense
+                          ? 'Paid to'
+                          : 'Received from',
+                      hintText: 'Shop or person (optional)',
+                    ),
+                  ),
+                  PeopleSuggestions(
+                    controller: _payee,
+                    focusNode: _payeeFocus,
+                    known: _knownPayees(app),
+                    onPicked: (name) {
+                      _payee.value = TextEditingValue(
+                        text: name,
+                        selection: TextSelection.collapsed(offset: name.length),
+                      );
+                      _suggestCategory();
+                    },
+                  ),
+                  const SizedBox(height: K.s2),
+                ],
                 TextField(
                   controller: _title,
                   focusNode: _noteFocus,

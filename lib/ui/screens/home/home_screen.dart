@@ -48,6 +48,7 @@ import '../../common/money_label.dart';
 import '../../common/push_page.dart';
 import '../../common/reveal.dart';
 import '../../common/sub_page.dart';
+import '../../common/record_presentation.dart' show listedRecords;
 import '../../common/tx_row.dart';
 import '../../common/workspace_switch.dart';
 import '../../theme.dart';
@@ -335,6 +336,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required bool comingUp,
     required List<PaymentShortfall> warnings,
   }) {
+    final recent = key == 'Recent transactions'
+        ? tx.where((t) => !t.isValuation).take(5).toList()
+        : const <LedgerTransaction>[];
     final goals = app.goals.where((g) => g.active).take(2).toList();
     String amount(int paise) => app.showBalance ? money(paise) : K.masked;
     return switch (key) {
@@ -439,13 +443,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       'Recent transactions' => _DashCard(
         title: homeCardTitles[key]!,
-        onMore: tx.isEmpty ? null : () => widget.onTab(1),
+        onMore: recent.isEmpty ? null : () => widget.onTab(1),
         padChild: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final t in tx.take(5)) TxRow(t),
-            if (tx.isEmpty)
+            for (final t in recent) TxRow(t),
+            if (recent.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(10),
                 child: TextButton.icon(

@@ -10,7 +10,7 @@
     <group
         android:pivotX="12"
         android:pivotY="12"
-        android:rotation="90"
+        android:rotation="0"
         android:translateX="12"
         android:translateY="12">
         <path

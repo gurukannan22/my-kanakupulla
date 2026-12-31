@@ -33,6 +33,9 @@ abstract final class K {
   static Color get muted => _c(0xff5a6675, 0xffa3afbd);
   static Color get faint => _c(0xff667282, 0xff919dab);
   static Color get positive => _c(0xff12693b, 0xff7fdca4);
+
+  /// Money out on a record.
+  static Color get negative => _c(0xffb3261e, 0xffff8a80);
   static Color get border => _c(0xffe3e8ee, 0xff2a3440);
   static Color get divider => _c(0xffe9edf2, 0xff242e39);
 
